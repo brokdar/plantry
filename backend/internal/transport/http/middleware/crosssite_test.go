@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -85,7 +86,7 @@ func TestCrossSite_Decisions(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
-			rec, reached := run(t, middleware.CrossSiteGuard(slog.New(slog.NewJSONHandler(&logs, nil))), tc.spec)
+			rec, reached := run(t, middleware.CrossSiteGuard(slog.New(slog.NewJSONHandler(&logs, nil)), nil), tc.spec)
 			assert.Equal(t, tc.allow, reached)
 			if tc.allow {
 				assert.Equal(t, http.StatusNoContent, rec.Code)
@@ -148,4 +149,73 @@ func TestContentType_Decisions(t *testing.T) {
 			assert.NotEmpty(t, lines[0]["request_id"])
 		})
 	}
+}
+
+func TestCrossSite_TrustedOrigins(t *testing.T) {
+	// Behind a proxy that does not keep Host and a browser that sends no Sec-Fetch-Site.
+	proxied := func(origin string) reqSpec {
+		return reqSpec{"POST", "/api/x", `{"a":1}`, map[string]string{"Origin": origin, "Content-Type": "application/json"}}
+	}
+	cases := []struct {
+		name    string
+		trusted []string
+		spec    reqSpec
+		allow   bool
+	}{
+		{"mismatch, not listed", nil, proxied("https://plantry.example.com"), false},
+		{"mismatch, listed", []string{"https://plantry.example.com"}, proxied("https://plantry.example.com"), true},
+		{"listed, other origin still refused", []string{"https://plantry.example.com"}, proxied("https://evil.example"), false},
+		{
+			"listed, cross-site Sec-Fetch-Site still refused",
+			[]string{"https://plantry.example.com"},
+			reqSpec{"POST", "/api/x", `{"a":1}`, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example", "Content-Type": "application/json"}},
+			false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			_, reached := run(t, middleware.CrossSiteGuard(slog.New(slog.NewJSONHandler(&logs, nil)), tc.trusted), tc.spec)
+			assert.Equal(t, tc.allow, reached)
+			if !tc.allow {
+				lines := logLines(t, &logs)
+				require.Len(t, lines, 1)
+				assert.Equal(t, tc.spec.headers["Origin"], lines[0]["origin"])
+				assert.Equal(t, "plantry.lan:8080", lines[0]["host"])
+				assert.NotContains(t, lines[0], "content_type")
+			}
+		})
+	}
+}
+
+func TestContentType_ChunkedBodyless(t *testing.T) {
+	var logs bytes.Buffer
+	mw := middleware.RequireBodyType(slog.New(slog.NewJSONHandler(&logs, nil)), isUpload)
+	serve := func(body string, ct string) (int, string) {
+		var got string
+		h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			got = string(b)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		req := httptest.NewRequest("POST", "/api/x", io.NopCloser(strings.NewReader(body)))
+		req.ContentLength = -1 // chunked
+		if ct != "" {
+			req.Header.Set("Content-Type", ct)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, got
+	}
+	code, _ := serve("", "")
+	assert.Equal(t, http.StatusNoContent, code, "empty chunked body, no type")
+	code, _ = serve("", "text/plain")
+	assert.Equal(t, http.StatusUnsupportedMediaType, code, "a wrong declared type is rejected even when empty")
+	code, _ = serve("a=b", "")
+	assert.Equal(t, http.StatusUnsupportedMediaType, code, "real chunked body without a type")
+	code, _ = serve("a=b", "text/plain")
+	assert.Equal(t, http.StatusUnsupportedMediaType, code)
+	code, got := serve(`{"a":1}`, "application/json")
+	assert.Equal(t, http.StatusNoContent, code)
+	assert.Equal(t, `{"a":1}`, got)
 }

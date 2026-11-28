@@ -123,3 +123,20 @@ func TestLoadDevClockInvalid(t *testing.T) {
 	_, err := config.Load()
 	assert.Error(t, err)
 }
+
+func TestLoadTrustedOrigins(t *testing.T) {
+	t.Setenv("PLANTRY_TRUSTED_ORIGINS", "https://plantry.example.com, http://192.168.1.5:8080,")
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"https://plantry.example.com", "http://192.168.1.5:8080"}, cfg.TrustedOrigins)
+}
+
+func TestLoadTrustedOriginsInvalid(t *testing.T) {
+	for _, v := range []string{"plantry.example.com", "https://plantry.example.com/app", "*", "https://a.example,nonsense"} {
+		t.Run(v, func(t *testing.T) {
+			t.Setenv("PLANTRY_TRUSTED_ORIGINS", v)
+			_, err := config.Load()
+			assert.ErrorContains(t, err, "PLANTRY_TRUSTED_ORIGINS")
+		})
+	}
+}

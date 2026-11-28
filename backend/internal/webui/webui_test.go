@@ -3,6 +3,8 @@ package webui
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -81,5 +83,42 @@ func TestHandler_ContentSecurityPolicy(t *testing.T) {
 				t.Errorf("CSP %q allows script eval or inline script", csp)
 			}
 		})
+	}
+}
+
+// connect-src names the exact zxing-wasm release the frontend resolves
+// (frontend/bun.lock; package.json has none, barcode-detector pulls it in);
+// bumping barcode-detector without the CSP would break the barcode scanner.
+func TestZxingWasmVersionMatchesFrontend(t *testing.T) {
+	raw, err := os.ReadFile("../../../frontend/bun.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`"zxing-wasm": \["zxing-wasm@([^"]+)"`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("zxing-wasm not found in frontend/bun.lock")
+	}
+	got := string(m[1])
+	if got != zxingWasmVersion {
+		t.Fatalf("frontend/bun.lock resolves zxing-wasm %q, webui.go zxingWasmVersion is %q: update both", got, zxingWasmVersion)
+	}
+	if !strings.Contains(contentSecurityPolicy, "connect-src 'self' https://fastly.jsdelivr.net/npm/zxing-wasm@"+got+"/dist/;") {
+		t.Fatalf("CSP does not pin zxing-wasm@%s: %s", got, contentSecurityPolicy)
+	}
+}
+
+// The production constructor (the real embedded FS, whatever the build put
+// there) sets the policy on an SPA route, the root and a missing asset.
+func TestHandler_EmbeddedFSCarriesCSP(t *testing.T) {
+	h, err := Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/", "/plan/new", "/assets/missing-0000.js"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
+			t.Errorf("%s: CSP = %q", path, got)
+		}
 	}
 }

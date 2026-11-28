@@ -155,3 +155,18 @@ func TestRouter_GuardsCoverTheWholeAPI(t *testing.T) {
 	assert.NotEqual(t, nethttp.StatusUnsupportedMediaType, rec.Code)
 	assert.NotEqual(t, nethttp.StatusForbidden, rec.Code)
 }
+
+func TestRouter_TrustedOriginsReachTheGuard(t *testing.T) {
+	body := `{"url":"http://x.test/a.png"}`
+	hdr := map[string]string{"Origin": "https://plantry.example.com", "Content-Type": "application/json"}
+	build := func(trusted []string) nethttp.Handler {
+		return transport.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)), nil, transport.Handlers{
+			ImageProxy:     handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
+			TrustedOrigins: trusted,
+		})
+	}
+	assert.Equal(t, nethttp.StatusForbidden, post(build(nil), "/api/image/fetch-url", body, hdr).Code)
+	assert.NotEqual(t, nethttp.StatusForbidden, post(build([]string{"https://plantry.example.com"}), "/api/image/fetch-url", body, hdr).Code)
+	other := map[string]string{"Origin": "https://evil.example", "Content-Type": "application/json"}
+	assert.Equal(t, nethttp.StatusForbidden, post(build([]string{"https://plantry.example.com"}), "/api/image/fetch-url", body, other).Code)
+}

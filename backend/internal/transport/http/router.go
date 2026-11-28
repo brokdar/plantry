@@ -59,6 +59,9 @@ type Handlers struct {
 	Version       string               // build version shown by /api/health
 	DevMode       bool                 // gates dev-only debug endpoints
 	Dev           *handlers.DevHandler // /api/dev/*; set only in dev mode
+
+	// TrustedOrigins: PLANTRY_TRUSTED_ORIGINS, extra origins allowed to write.
+	TrustedOrigins []string
 }
 
 func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http.Handler {
@@ -78,7 +81,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 		// refused, and a write must carry JSON (or multipart on an upload),
 		// which a browser sends across sites only after a CORS preflight that
 		// this server never grants.
-		api.Use(plantrymw.CrossSiteGuard(logger))
+		api.Use(plantrymw.CrossSiteGuard(logger, h.TrustedOrigins))
 		api.Use(plantrymw.RequireBodyType(logger, isUpload))
 		api.Get("/health", handlers.Health(h.Version))
 		api.Get("/units", handlers.Units)

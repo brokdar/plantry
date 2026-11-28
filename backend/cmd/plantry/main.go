@@ -734,6 +734,8 @@ func run() error {
 		DevMode:       cfg.DevMode,
 		Dev:           devHandler,
 		Version:       version,
+
+		TrustedOrigins: cfg.TrustedOrigins,
 	}
 	handler := transport.NewRouter(logger, static, h)
 

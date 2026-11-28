@@ -19,6 +19,10 @@ const (
 	// so a new build is picked up at once.
 	cacheRevalidate = "no-cache"
 
+	// zxingWasmVersion is the zxing-wasm release barcode-detector loads its
+	// .wasm from; it must equal frontend/package.json (a test checks).
+	zxingWasmVersion = "3.0.2"
+
 	// contentSecurityPolicy lets only the app's own scripts run. The
 	// exceptions are what the app needs: inline styles (React style props,
 	// Radix and sonner inject them), images from any http(s) host (recipe
@@ -30,7 +34,7 @@ const (
 		"style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob: https: http:; " +
 		"font-src 'self' data:; " +
-		"connect-src 'self' https://fastly.jsdelivr.net; " +
+		"connect-src 'self' https://fastly.jsdelivr.net/npm/zxing-wasm@" + zxingWasmVersion + "/dist/; " +
 		"object-src 'none'; " +
 		"base-uri 'none'; " +
 		"frame-ancestors 'none'; " +
