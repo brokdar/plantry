@@ -41,7 +41,7 @@ const page = await browser.newPage()
 await page.addInitScript(() => {
   window.__csp = []
   document.addEventListener('securitypolicyviolation', (e) =>
-    window.__csp.push(`${e.violatedDirective} blocked ${e.blockedURI}`),
+    window.__csp.push(`${e.violatedDirective} blocked ${e.blockedURI} in ${e.sourceFile}`),
   )
 })
 page.on('console', (m) => {
@@ -76,8 +76,9 @@ if (zxing) {
 }
 await browser.close()
 
-// zod 4 probes `new Function('')` once per load; it falls back by itself. Not a defect.
-const real = problems.filter((p) => !/unsafe-eval/.test(p) || !/zod|Function/i.test(p))
+// zod 4 probes `new Function('')` once per load (vendor-forms chunk) and
+// falls back by itself: the one known, harmless violation.
+const real = problems.filter((p) => !/blocked eval in \S*vendor-forms/.test(p))
 const evalOnly = problems.filter((p) => !real.includes(p))
 if (evalOnly.length) console.log(`  ignored (zod eval probe): ${evalOnly.length}`)
 if (real.length) {
