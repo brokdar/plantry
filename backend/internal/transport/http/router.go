@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"runtime/debug"
 	"time"
 
@@ -73,6 +74,12 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 
 	r.Route("/api", func(api chi.Router) {
 		api.Use(plantrymw.MaxBodySize(10 << 20)) // 10 MB cap; accommodates image uploads
+		// No other site may change data: a cross-site browser request is
+		// refused, and a write must carry JSON (or multipart on an upload),
+		// which a browser sends across sites only after a CORS preflight that
+		// this server never grants.
+		api.Use(plantrymw.CrossSiteGuard(logger))
+		api.Use(plantrymw.RequireBodyType(logger, isUpload))
 		api.Get("/health", handlers.Health(h.Version))
 		api.Get("/units", handlers.Units)
 
@@ -422,6 +429,11 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 
 	return r
 }
+
+// uploadPath matches the routes that take a multipart/form-data body.
+var uploadPath = regexp.MustCompile(`^/api/foods/[^/]+/image$`)
+
+func isUpload(r *http.Request) bool { return uploadPath.MatchString(r.URL.Path) }
 
 func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

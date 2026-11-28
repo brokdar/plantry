@@ -1299,6 +1299,10 @@
     "invalid_query": "Invalid request parameters.",
     "server": "Something went wrong.",
     "network": "Can't reach Plantry. Check your connection and try again.",
+    "request": {
+      "cross_site": "Plantry refused a change sent from another website.",
+      "content_type": "Plantry refused a change in an unexpected format."
+    },
     "ingredient": {
       "duplicate_name": "An ingredient with this name already exists.",
       "in_use": "This ingredient is used in a component and cannot be deleted.",
@@ -1355,7 +1359,9 @@
       "upload_failed": "Image operation failed. Please try again.",
       "url_invalid": "That URL is not a valid image address.",
       "url_fetch_failed": "Could not fetch image from that URL.",
-      "url_blocked": "That address is not allowed."
+      "url_blocked": "That address is not allowed.",
+      "not_image": "That address is not a JPEG, PNG, GIF or WebP image.",
+      "too_large": "That image is too large."
     },
     "profile": {
       "invalid_macros": "Macro percentages must sum to 100 or less, and calorie target must be positive.",

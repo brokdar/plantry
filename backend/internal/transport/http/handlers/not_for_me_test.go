@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,7 +39,7 @@ func TestNotForMeHandler(t *testing.T) {
 	})
 	post := func(id int64, body string) int {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/foods/"+itoa(id)+"/not-for-me", strings.NewReader(body)))
+		router.ServeHTTP(rec, apiRequest(http.MethodPost, "/api/foods/"+itoa(id)+"/not-for-me", body))
 		return rec.Code
 	}
 

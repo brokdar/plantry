@@ -46,3 +46,40 @@ func TestHandler(t *testing.T) {
 		})
 	}
 }
+
+// The shell and the files it loads carry the Content-Security-Policy: only
+// the app's own scripts run, nothing embeds or frames it, and no <base>
+// can redirect its relative URLs.
+func TestHandler_ContentSecurityPolicy(t *testing.T) {
+	h := newHandler(fstest.MapFS{
+		"index.html":      {Data: []byte("<!doctype html>shell")},
+		"assets/app-1.js": {Data: []byte("console.log(1)")},
+	})
+	want := []string{
+		"default-src 'self'",
+		"script-src 'self' 'wasm-unsafe-eval'",
+		"object-src 'none'",
+		"base-uri 'none'",
+		"frame-ancestors 'none'",
+		"form-action 'self'",
+	}
+	for _, path := range []string{"/", "/plan", "/assets/app-1.js"} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			csp := rec.Header().Get("Content-Security-Policy")
+			directives := map[string]bool{}
+			for _, d := range strings.Split(csp, ";") {
+				directives[strings.TrimSpace(d)] = true
+			}
+			for _, d := range want {
+				if !directives[d] {
+					t.Errorf("CSP %q lacks %q", csp, d)
+				}
+			}
+			if strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+				t.Errorf("CSP %q allows script eval or inline script", csp)
+			}
+		})
+	}
+}

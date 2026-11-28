@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +36,7 @@ func devRouter(clock *devclock.Clock, devMode bool, rec *dateRecorder) http.Hand
 
 func do(t *testing.T, r http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := apiRequest(method, path, body)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w

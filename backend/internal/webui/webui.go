@@ -18,6 +18,23 @@ const (
 	// index.html and the other unhashed files are revalidated on each load,
 	// so a new build is picked up at once.
 	cacheRevalidate = "no-cache"
+
+	// contentSecurityPolicy lets only the app's own scripts run. The
+	// exceptions are what the app needs: inline styles (React style props,
+	// Radix and sonner inject them), images from any http(s) host (recipe
+	// and product photos), and the barcode scanner's zxing-wasm module,
+	// which is fetched from jsDelivr and compiled ('wasm-unsafe-eval' allows
+	// WebAssembly only, not JavaScript eval).
+	contentSecurityPolicy = "default-src 'self'; " +
+		"script-src 'self' 'wasm-unsafe-eval'; " +
+		"style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob: https: http:; " +
+		"font-src 'self' data:; " +
+		"connect-src 'self' https://fastly.jsdelivr.net; " +
+		"object-src 'none'; " +
+		"base-uri 'none'; " +
+		"frame-ancestors 'none'; " +
+		"form-action 'self'"
 )
 
 // Handler returns a handler that serves the embedded Vite build with an
@@ -36,6 +53,7 @@ func newHandler(sub fs.FS) http.Handler {
 	fileServer := http.FileServer(http.FS(sub))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		cleaned := path.Clean(r.URL.Path)
 		trimmed := strings.TrimPrefix(cleaned, "/")
 		if trimmed == "" {

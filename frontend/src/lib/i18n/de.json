@@ -1326,6 +1326,10 @@
     "invalid_query": "Ungültige Anfrageparameter.",
     "server": "Etwas ist schiefgelaufen.",
     "network": "Plantry ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+    "request": {
+      "cross_site": "Plantry hat eine Änderung abgelehnt, die von einer anderen Website kam.",
+      "content_type": "Plantry hat eine Änderung in einem unerwarteten Format abgelehnt."
+    },
     "ingredient": {
       "duplicate_name": "Eine Zutat mit diesem Namen existiert bereits.",
       "in_use": "Diese Zutat wird in einer Komponente verwendet und kann nicht gelöscht werden.",
@@ -1382,7 +1386,9 @@
       "upload_failed": "Bildvorgang fehlgeschlagen. Bitte versuche es erneut.",
       "url_invalid": "Die URL ist keine gültige Bildadresse.",
       "url_fetch_failed": "Bild konnte von dieser URL nicht geladen werden.",
-      "url_blocked": "Diese Adresse ist nicht erlaubt."
+      "url_blocked": "Diese Adresse ist nicht erlaubt.",
+      "not_image": "Unter dieser Adresse liegt kein JPEG-, PNG-, GIF- oder WebP-Bild.",
+      "too_large": "Das Bild ist zu groß."
     },
     "profile": {
       "invalid_macros": "Die Makroprozentsätze dürfen zusammen höchstens 100 ergeben, und das Kalorienziel muss positiv sein.",
