@@ -90,6 +90,7 @@ All configuration is via environment variables. Set them in `docker-compose.yml`
 | `PLANTRY_AI_API_KEY` | — | API key for the AI provider |
 | `PLANTRY_SECRET_KEY` | auto-generated | Key that encrypts API keys saved in the UI (optional, at least 32 chars) |
 | `PLANTRY_OFF_DISABLED` | `false` | Skip Open Food Facts lookups (used by the e2e tests) |
+| `PLANTRY_TRUSTED_ORIGINS` | — | Comma-separated `scheme://host[:port]` allowed to save changes from a browser when a reverse proxy changes `Host` (see "Run on a server"); a bad value stops the start |
 
 AI features are entirely optional. Plantry is fully usable without an API key.
 
@@ -134,6 +135,7 @@ cat > .env <<'ENV'
 # PLANTRY_AI_PROVIDER=anthropic  # optional, see Configuration
 # PLANTRY_AI_MODEL=
 # PLANTRY_AI_API_KEY=
+# PLANTRY_TRUSTED_ORIGINS=       # only if a reverse proxy does not keep Host, see below
 ENV
 docker compose -f docker-compose.server.yml pull
 docker compose -f docker-compose.server.yml up -d
@@ -153,6 +155,16 @@ curl -s localhost:8080/api/health        # {"status":"ok","version":"..."}
 ```
 
 For a thorough check, `scripts/deploy-smoke.sh -image ghcr.io/brokdar/plantry:<tag>` starts the image on a scratch volume and port, runs the upgrade, restart, backup and time-zone checks, and cleans up after itself (`-h` lists the options; `SMOKE_LIVE=1` with your AI settings in the environment adds one real help question, a few cents).
+
+**Behind a reverse proxy.** A browser may only save changes (POST, PUT, DELETE) from the address Plantry sees. Modern browsers send `Sec-Fetch-Site`, which makes this work behind any proxy over https. Over plain http, a proxy must pass the original `Host` on, or every save fails with 403 `error.request.cross_site`:
+
+```nginx
+location / { proxy_pass http://plantry:8080; proxy_set_header Host $host; }   # nginx
+```
+```
+plantry.example.com { reverse_proxy plantry:8080 }                            # Caddy (keeps Host)
+```
+Traefik forwards `Host` unchanged by default. If the proxy cannot keep it, list the address the browser shows in `.env`: `PLANTRY_TRUSTED_ORIGINS=https://plantry.example.com` (comma-separated for several). A refused save logs `http.cross_site_rejected` with `origin` and `host`, which shows what to list.
 
 **Logs.** Everything goes to stdout as one JSON object per line: `docker compose -f docker-compose.server.yml logs --since 1h plantry`. The first line of a start is `server.start` (version, schema version, Chef on or off, provider and model, time zone and local time). Problems are `"level":"ERROR"` lines: a 5xx request (`http.request`, with `request_id`), a panic (`http.panic`, with the stack), a failed AI run (`ai.run.end`, with `run_id` and `request_id`, which match the `ai_runs` table) and a failed Chef job (`chef.jobs.failed`). Keys are never logged.
 

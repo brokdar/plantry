@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ type Config struct {
 	SecretKey         string    // PLANTRY_SECRET_KEY: optional; falls back to <data>/secret.key (see EnsureSecretKey)
 	OFFDisabled       bool      // PLANTRY_OFF_DISABLED: skip Open Food Facts lookups (hermetic e2e)
 	DevClock          time.Time // PLANTRY_DEV_CLOCK: simulated start time; zero is the real clock; needs DevMode
+	TrustedOrigins    []string  // PLANTRY_TRUSTED_ORIGINS: comma-separated scheme://host[:port] allowed to make browser writes behind a proxy
 }
 
 func Load() (Config, error) {
@@ -132,6 +134,20 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("PLANTRY_DEV_CLOCK invalid: %w", err)
 		}
 		cfg.DevClock = t
+	}
+
+	if v := os.Getenv("PLANTRY_TRUSTED_ORIGINS"); v != "" {
+		check := http.NewCrossOriginProtection()
+		for _, o := range strings.Split(v, ",") {
+			o = strings.TrimSpace(o)
+			if o == "" {
+				continue
+			}
+			if err := check.AddTrustedOrigin(o); err != nil {
+				return Config{}, fmt.Errorf("PLANTRY_TRUSTED_ORIGINS invalid: %q: %w", o, err)
+			}
+			cfg.TrustedOrigins = append(cfg.TrustedOrigins, o)
+		}
 	}
 
 	// Validate AI config: if a provider is set, model must also be set. API

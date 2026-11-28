@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,7 +41,7 @@ func TestFoodEventHTTP_RevertAndStale(t *testing.T) {
 
 	post := func(body string) (int, map[string]any) {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/food-events/revert", strings.NewReader(body)))
+		router.ServeHTTP(rec, apiRequest(http.MethodPost, "/api/food-events/revert", body))
 		var out map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		return rec.Code, out

@@ -18,6 +18,9 @@ services:
       PLANTRY_AI_PROVIDER: "${PLANTRY_AI_PROVIDER:-}"
       PLANTRY_AI_MODEL: "${PLANTRY_AI_MODEL:-}"
       PLANTRY_AI_API_KEY: "${PLANTRY_AI_API_KEY:-}"
+      # Optional: origins a reverse proxy shows the browser when it does not
+      # keep the Host header (README, "Behind a reverse proxy").
+      PLANTRY_TRUSTED_ORIGINS: "${PLANTRY_TRUSTED_ORIGINS:-}"
       # "Today" is the container's local date, so it follows TZ.
       TZ: "${TZ:-Etc/UTC}"
     volumes:

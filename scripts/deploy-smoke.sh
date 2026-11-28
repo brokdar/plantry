@@ -226,6 +226,29 @@ check_fresh() {
   logs_are_json "$P-a"
 }
 
+# check_csp: the real image sends the Content-Security-Policy on the shell, a
+# deep SPA route and a missing asset, and a headless browser loading the built
+# pages sees no violation. Uses the container started by check_fresh (PORT).
+check_csp() {
+  local u="http://127.0.0.1:$PORT" p csp
+  for p in / /plan/new /assets/missing-0000.js; do
+    csp="$(curl -s -D - -o /dev/null "$u$p" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')"
+    case "$csp" in
+      *"script-src 'self' 'wasm-unsafe-eval'"*"connect-src 'self' https://fastly.jsdelivr.net/npm/zxing-wasm@"*"object-src 'none'"*"frame-ancestors 'none'"*) ;;
+      *) echo "$p: CSP missing or wrong: [$csp]"; return 1 ;;
+    esac
+    case "$csp" in *"'unsafe-eval'"*) echo "$p: CSP allows unsafe-eval"; return 1 ;; esac
+  done
+  echo "CSP header on /, /plan/new, missing asset"
+  local rc=0
+  command -v node >/dev/null && node "$HERE/scripts/csp-browser-check.mjs" "$u" || rc=$?
+  case $rc in
+    0) ;;
+    3) echo "browser check skipped (no node, playwright or Chromium)" ;;
+    *) return 1 ;;
+  esac
+}
+
 logs_are_json() {
   docker logs "$1" 2>&1 | python3 -I -c '
 import json, sys
@@ -441,6 +464,7 @@ fi
 docker image inspect -f 'arch {{.Architecture}}{{.Variant}}/{{.Os}}' "$IMAGE" 2>/dev/null
 
 check "fresh volume: health, SPA, JSON logs" check_fresh
+check "CSP header and browser, real build" check_csp
 check "startup line"                     check_startup_line
 check "fake AI: help, import, find"      check_ai_paths
 check "live provider: one help question" check_live

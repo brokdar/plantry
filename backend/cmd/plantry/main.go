@@ -673,7 +673,7 @@ func run() error {
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithClock(clock.Now),
 		Lookup:       handlers.NewLookupHandler(resolver, foodSvc, fdcProvider),
-		ImageProxy:   handlers.NewImageProxyHandler(),
+		ImageProxy:   handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
 		ImageStore:   imgStore,
 		Slots:        handlers.NewSlotHandler(slotSvc),
 		Plates:       handlers.NewPlateHandler(plateSvc),
@@ -734,6 +734,8 @@ func run() error {
 		DevMode:       cfg.DevMode,
 		Dev:           devHandler,
 		Version:       version,
+
+		TrustedOrigins: cfg.TrustedOrigins,
 	}
 	handler := transport.NewRouter(logger, static, h)
 
