@@ -2013,7 +2013,9 @@
       "changed_added": "+ {{names}}",
       "changed_removed": "Removed: {{before}}",
       "changed_aria": "Changed by the assistant, was {{before}}.",
-      "changed_aria_new": "Added by the assistant."
+      "changed_aria_new": "Added by the assistant.",
+      "changed_aria_cook": "Changed by the assistant: {{food}} is cooked here.",
+      "changed_cook": "Cooks here"
     },
     "row": {
       "collapsed": "{{slot}}: {{routine}} every day"
@@ -2090,7 +2092,8 @@
       "routine_saved": "Saved as routine “{{name}}”",
       "delete": "Delete plate",
       "changed_banner": "The assistant changed this plate. Before: {{before}}.",
-      "changed_banner_new": "The assistant added this plate."
+      "changed_banner_new": "The assistant added this plate.",
+      "changed_banner_cook": "The assistant set {{food}} to be cooked here."
     },
     "feedback": {
       "loved": "Loved",

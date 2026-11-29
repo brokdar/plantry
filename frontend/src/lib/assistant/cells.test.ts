@@ -227,6 +227,20 @@ describe("cellMark", () => {
     )
     expect(p).toEqual({ kind: "portions", before: "4" })
   })
+  it("marks a cook-only cell as cooking, never as removed with no name", () => {
+    const cookOnly = {
+      ...mockCellState(),
+      foods: [{ name: "Chili", role: "batch" }],
+    }
+    expect(
+      cellMark(mockChangeCell({ before: mockCellState(), after: cookOnly }))
+    ).toEqual({ kind: "cook", before: "Chili" })
+    expect(
+      cellMark(
+        mockChangeCell({ before: mockCellState(), after: mockCellState() })
+      )
+    ).toBeNull()
+  })
   it("names only the side that changed on the same dish", () => {
     expect(
       cellMark(

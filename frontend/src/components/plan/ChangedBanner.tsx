@@ -33,9 +33,11 @@ export function ChangedBanner({
         aria-hidden="true"
       />
       <p className="min-w-0 flex-1">
-        {changed.before
-          ? t("plan.sheet.changed_banner", { before: changed.before })
-          : t("plan.sheet.changed_banner_new")}
+        {changed.kind === "cook"
+          ? t("plan.sheet.changed_banner_cook", { food: changed.before })
+          : changed.before
+            ? t("plan.sheet.changed_banner", { before: changed.before })
+            : t("plan.sheet.changed_banner_new")}
       </p>
       <div className="flex shrink-0 gap-2">
         <Button

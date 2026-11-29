@@ -217,6 +217,26 @@ describe("PlateCell changed mark", () => {
     expect(screen.getByTestId("cell-changed")).toHaveTextContent("New")
   })
 
+  it("says Cooks here on a cook-only cell, with the food in the accessible name", () => {
+    const c = marked({
+      before: mockCellState(),
+      after: {
+        ...mockCellState(),
+        foods: [{ name: "Chili", role: "batch" }],
+      },
+    })
+    const button = renderCell(c)
+    expect(screen.getByTestId("cell-changed")).toHaveTextContent("Cooks here")
+    expect(button.getAttribute("aria-label")).toMatch(
+      /Changed by the assistant: Chili is cooked here\.$/
+    )
+  })
+
+  it("renders no mark for a blank change", () => {
+    renderCell(marked({ before: mockCellState(), after: mockCellState() }))
+    expect(screen.queryByTestId("cell-changed")).toBeNull()
+  })
+
   it("keeps the label of an unchanged cell and adds the change to the accessible name", () => {
     expect(
       renderCell(cell("2026-11-01|3")).getAttribute("aria-label")

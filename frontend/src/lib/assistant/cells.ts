@@ -255,13 +255,13 @@ function diffLine(cell: ChangeCell, ctx: CellText): string {
 }
 
 /** The short "was ..." text of the board: what the cell held before, or
- *  null when it did not hold a plate. */
+ *  the food a cook-only cell cooks (kind "cook"). */
 export interface CellMark {
-  kind: "was" | "portions" | "new" | "removed" | "added"
+  kind: "was" | "portions" | "new" | "removed" | "added" | "cook"
   before: string
 }
 
-export function cellMark(cell: ChangeCell): CellMark {
+export function cellMark(cell: ChangeCell): CellMark | null {
   const was = main(cell.before)
   if (cell.after.kind === "plate" && plateFoods(cell.after).length > 0) {
     if (cell.before.kind !== "plate" || !was) return { kind: "new", before: "" }
@@ -277,6 +277,11 @@ export function cellMark(cell: ChangeCell): CellMark {
       return { kind: "was", before: was }
     }
     return { kind: "was", before: was }
+  }
+  if (!was) {
+    // A cook-only cell: the food is cooked here, nothing was removed.
+    const cook = cookFood(cell.after)
+    return cook ? { kind: "cook", before: cook } : null
   }
   return { kind: "removed", before: was }
 }

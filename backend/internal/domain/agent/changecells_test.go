@@ -128,6 +128,8 @@ func TestChangeCells_AddSide(t *testing.T) {
 	assert.NotNil(t, c.After.Eaters)
 }
 
+// Every food still in the library has a role; a deleted food is named "#<id>"
+// with an empty role, and this test never touches one.
 func TestChangeCells_EveryFoodHasARole(t *testing.T) {
 	t.Parallel()
 	e := newPlanToolEnv(t)
