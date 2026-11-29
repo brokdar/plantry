@@ -671,7 +671,7 @@ func run() error {
 	}, aiRateLimiter)
 
 	h := transport.Handlers{
-		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithClock(clock.Now),
+		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
 		Lookup:       handlers.NewLookupHandler(resolver, foodSvc, fdcProvider),
 		ImageProxy:   handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
 		ImageStore:   imgStore,

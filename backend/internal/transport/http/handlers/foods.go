@@ -28,6 +28,7 @@ type FoodHandler struct {
 	svc      *food.Service
 	resolver *food.NutritionResolver
 	store    *imagestore.Store
+	tx       domain.Transactor
 	now      func() time.Time
 }
 
@@ -743,23 +744,42 @@ func (h *FoodHandler) List(w http.ResponseWriter, r *http.Request) {
 			q.Offset = n
 		}
 	}
-	result, err := h.svc.List(r.Context(), q)
-	if err != nil {
-		status, key := foodHTTPError(err)
-		writeError(w, status, key)
-		return
-	}
-	foods := make([]*food.Food, len(result.Items))
-	for i := range result.Items {
-		foods[i] = &result.Items[i]
-	}
-	items, err := h.respond(r.Context(), today, foods...)
+	// The page and the nutrition trees are separate statements: a delete from
+	// another request could run between them, and the tree load then reported
+	// "not found" for a list that never asked for it. One transaction gives
+	// both reads the same snapshot.
+	var (
+		result *food.ListResult
+		items  []foodResponse
+	)
+	err := h.readSnapshot(r.Context(), func(ctx context.Context) error {
+		var err error
+		result, err = h.svc.List(ctx, q)
+		if err != nil {
+			return err
+		}
+		foods := make([]*food.Food, len(result.Items))
+		for i := range result.Items {
+			foods[i] = &result.Items[i]
+		}
+		items, err = h.respond(ctx, today, foods...)
+		return err
+	})
 	if err != nil {
 		status, key := foodHTTPError(err)
 		writeError(w, status, key)
 		return
 	}
 	writeJSON(w, http.StatusOK, foodListResponse{Items: items, Total: result.Total})
+}
+
+// readSnapshot runs fn in one transaction (one consistent snapshot) when a
+// Transactor is set, else directly.
+func (h *FoodHandler) readSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	if h.tx == nil {
+		return fn(ctx)
+	}
+	return h.tx.InTx(ctx, fn)
 }
 
 func (h *FoodHandler) Nutrition(w http.ResponseWriter, r *http.Request) {
@@ -1062,17 +1082,19 @@ func (h *FoodHandler) ListVariants(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_id")
 		return
 	}
-	siblings, err := h.svc.ListVariants(r.Context(), id)
-	if err != nil {
-		status, key := foodHTTPError(err)
-		writeError(w, status, key)
-		return
-	}
-	foods := make([]*food.Food, len(siblings))
-	for i := range siblings {
-		foods[i] = &siblings[i]
-	}
-	items, err := h.respond(r.Context(), today, foods...)
+	var items []foodResponse
+	err = h.readSnapshot(r.Context(), func(ctx context.Context) error {
+		siblings, err := h.svc.ListVariants(ctx, id)
+		if err != nil {
+			return err
+		}
+		foods := make([]*food.Food, len(siblings))
+		for i := range siblings {
+			foods[i] = &siblings[i]
+		}
+		items, err = h.respond(ctx, today, foods...)
+		return err
+	})
 	if err != nil {
 		status, key := foodHTTPError(err)
 		writeError(w, status, key)
@@ -1294,6 +1316,10 @@ func (h *FoodHandler) SyncPortions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
+
+// WithTx makes list reads run in one transaction, so the page and the
+// nutrition trees come from one snapshot.
+func (h *FoodHandler) WithTx(tx domain.Transactor) *FoodHandler { h.tx = tx; return h }
 
 // WithClock makes "today" read the given clock (the dev clock).
 func (h *FoodHandler) WithClock(now func() time.Time) *FoodHandler { h.now = now; return h }
