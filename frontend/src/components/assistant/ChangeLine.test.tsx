@@ -176,6 +176,24 @@ describe("ChangeLine with cells", () => {
     expect(screen.queryByTestId("assistant-change-undo")).toBeNull()
   })
 
+  it("keeps the per-row Undone caption in a turn when every group was undone one by one", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          cells: [
+            mockChangeCell({ group: 1, key: "a" }),
+            mockChangeCell({ group: 2, key: "b" }),
+          ],
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        hideUndoneLabel
+        cells={cells({ groupStates: { "5:1": "undone", "5:2": "undone" } })}
+      />
+    )
+    expect(screen.getAllByText("Undone")).toHaveLength(2)
+  })
+
   it("keeps per-row captions when the groups differ", () => {
     render(
       <ChangeLine

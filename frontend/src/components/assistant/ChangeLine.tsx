@@ -232,7 +232,9 @@ export function ChangeLine({
               window={cells.window}
               slotKeys={cells.slotKeys}
               state={cells.groupStates[groupKey(change.id, g.group)] ?? state}
-              hideState={uniform !== null}
+              hideState={
+                uniform !== null && !(uniform === "undone" && hideUndoneLabel)
+              }
               keepable={g.cells.some((c) => cells.keepable(change.id, c.key))}
               undoable={change.undoable && change.undo_blocked === null}
               onJump={cells.onJump}
