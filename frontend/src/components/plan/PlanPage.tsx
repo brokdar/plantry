@@ -10,7 +10,13 @@ import { CopyFromWeekDialog } from "@/components/plan/CopyFromWeekDialog"
 import { Button } from "@/components/ui/button"
 import type { Plan, ReplanCell } from "@/lib/api/plan"
 import { chefPlanning } from "@/lib/chef-settings"
+import { inWindow, windowStartFor } from "@/lib/assistant/cells"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
+import {
+  assistantStream,
+  useFocusRequest,
+  useReview,
+} from "@/lib/stores/assistant-stream"
 import {
   isAcceptShortcut,
   isAssistantShortcut,
@@ -142,7 +148,12 @@ function PlanView({
   assistant: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const board = useMemo(() => buildBoard(plan, i18n), [plan, i18n])
+  // The cells the assistant changed, marked "was X" until kept or undone.
+  const review = useReview()
+  const board = useMemo(
+    () => buildBoard(plan, i18n, review),
+    [plan, i18n, review]
+  )
   const boardRef = useRef<HTMLDivElement>(null)
   const [copyOpen, setCopyOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -313,6 +324,37 @@ function PlanView({
     el?.scrollIntoView({ block: "nearest", inline: "nearest" })
     el?.focus()
   }, [initialDay])
+
+  // A chip in the assistant panel asks to show a changed cell: switch to its
+  // week when it is outside this one, then focus it and replay the pulse. On
+  // a phone the panel closes first (one overlay at a time).
+  const focusRequest = useFocusRequest()
+  useEffect(() => {
+    if (!focusRequest) return
+    const { key } = focusRequest
+    const date = key.split("|")[0]
+    const outside = !inWindow(date, win)
+    if (outside || (phone && assistantShown)) {
+      void navigate({
+        to: "/plan",
+        search: (prev) => ({
+          ...prev,
+          start: outside ? windowStartFor(date, win) : prev.start,
+          assistant: phone ? undefined : prev.assistant,
+        }),
+        replace: !outside,
+      })
+      return
+    }
+    const el = boardRef.current?.querySelector<HTMLElement>(
+      `[data-cell-key="${key}"] [data-cell-focus]`
+    )
+    if (!el) return
+    el.scrollIntoView({ block: "nearest", inline: "nearest" })
+    el.focus()
+    assistantStream.pulseCell(key)
+    assistantStream.clearFocusRequest()
+  }, [focusRequest, win, phone, assistantShown, navigate, board])
 
   function focusCell(selector: string) {
     const el = boardRef.current?.querySelector<HTMLElement>(
@@ -510,7 +552,17 @@ function PlanView({
             )}
             {/* Phones keep the strip; the grid draws the batch lines. */}
             {phone && <CookStrip batches={board.cookStrip} />}
-            <div ref={boardRef}>
+            <div
+              ref={boardRef}
+              // The overlay panel (768-1279 px) covers the board's right
+              // edge: a focused cell scrolls clear of it.
+              className={cn(
+                assistantShown &&
+                  !phone &&
+                  !wide &&
+                  "[&_[data-cell-focus]]:[scroll-margin-inline-end:380px]"
+              )}
+            >
               <Board
                 plan={plan}
                 slotName={slotName}

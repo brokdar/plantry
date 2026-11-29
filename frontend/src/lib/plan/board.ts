@@ -19,6 +19,7 @@ import {
   type BatchBadgeContent,
   type Formatter,
 } from "@/lib/plan/format"
+import { cellMark, type ReviewCell } from "@/lib/assistant/cells"
 import { lightLabel } from "@/lib/plan/ledger"
 import { slotLabel } from "@/lib/slot-label"
 
@@ -40,6 +41,23 @@ export interface CellWarning {
   code: string
   severity: Issue["severity"]
   issue: Issue | null
+}
+
+/** The assistant's change on a cell, until kept, undone or superseded. */
+export interface ChangedMark {
+  /** The caption in three parts, the old name between `lead` and `trail`
+   *  struck through: "was " / "Lentil curry" / "". "New" and "was 4
+   *  portions" carry no old name (`old` empty, all text in `lead`). */
+  lead: string
+  old: string
+  trail: string
+  /** The caption as one string. */
+  caption: string
+  /** What the cell held before ("4" for a portions-only change); empty for
+   *  a new plate. */
+  before: string
+  changeId: number
+  group: number
 }
 
 export interface BoardCell {
@@ -77,6 +95,8 @@ export interface BoardCell {
   sessionIds: number[]
   /** Sessions cooked in this cell (the cook strip scrolls to them). */
   cookOf: number[]
+  /** The assistant changed this cell (review set); null otherwise. */
+  changed: ChangedMark | null
   /** Full name, e.g. "Monday dinner, Chili, leftover 3 of 3". */
   ariaLabel: string
 }
@@ -155,7 +175,11 @@ function sortedComponents(plate: Plate): PlateComponent[] {
  * render only from this. Batch geometry, consumption and warnings come from
  * the API; this only joins and labels them.
  */
-export function buildBoard(plan: Plan, f: Formatter): Board {
+export function buildBoard(
+  plan: Plan,
+  f: Formatter,
+  marks?: ReadonlyMap<string, ReviewCell>
+): Board {
   // A routine is no cooking occasion: its session gets no badge, lane or
   // cook day (spec §3.2).
   const coloured = colourBatches(
@@ -286,6 +310,7 @@ export function buildBoard(plan: Plan, f: Formatter): Board {
       sideComponentId: side?.id ?? null,
       sessionIds,
       cookOf,
+      changed: changedMark(marks?.get(key), f),
       ariaLabel: "",
     }
     cell.ariaLabel = cellAriaLabel(cell, slotName.get(slotId) ?? "", f)
@@ -461,6 +486,43 @@ function collapsedText(
   return f.t("plan.row.collapsed", { slot: slotName, routine })
 }
 
+/** Stands in for the old name while a caption is split around it. */
+const NAME_AT = "\u0001"
+
+function changedMark(
+  review: ReviewCell | undefined,
+  f: Formatter
+): ChangedMark | null {
+  if (!review) return null
+  const mark = cellMark(review)
+  const split = (key: string) => {
+    const [lead, trail = ""] = f.t(key, { before: NAME_AT }).split(NAME_AT)
+    return { lead, old: mark.before, trail }
+  }
+  const parts =
+    mark.kind === "new"
+      ? { lead: f.t("plan.cell.changed_new"), old: "", trail: "" }
+      : mark.kind === "portions"
+        ? {
+            lead: f.t("plan.cell.changed_was_portions", {
+              count: Number(mark.before),
+            }),
+            old: "",
+            trail: "",
+          }
+        : mark.kind === "removed"
+          ? split("plan.cell.changed_removed")
+          : split("plan.cell.changed_was")
+  const caption = `${parts.lead}${parts.old}${parts.trail}`
+  return {
+    ...parts,
+    caption,
+    before: mark.kind === "new" ? "" : mark.before,
+    changeId: review.changeId,
+    group: review.group,
+  }
+}
+
 function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
   const parts = [
     f.t("plan.cell.name", {
@@ -484,6 +546,13 @@ function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
     parts.push(f.t("plan.cell.nothing_planned"))
   }
   if (cell.attention) parts.push(f.t("plan.cell.needs_attention"))
+  if (cell.changed) {
+    parts.push(
+      cell.changed.before
+        ? f.t("plan.cell.changed_aria", { before: cell.changed.before })
+        : f.t("plan.cell.changed_aria_new")
+    )
+  }
   return parts.join(", ")
 }
 

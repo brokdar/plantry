@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import type { Plan } from "@/lib/api/plan"
+import { reviewSet } from "@/lib/assistant/cells"
 import { buildTranscript } from "@/lib/assistant/transcript"
 import type { Change, ConversationChange } from "@/lib/domain/assistantEvents"
 import {
@@ -82,7 +83,10 @@ export function AssistantPanel({
     const latest = [...conversations.items].sort((a, b) =>
       b.updated_at.localeCompare(a.updated_at)
     )[0]
-    if (latest) assistantStream.setConversation(latest.id)
+    if (latest) {
+      assistantStream.setConversation(latest.id)
+      assistantStream.markConversation(latest.id)
+    }
   }, [conversations])
 
   // The aside has no focus trap to move focus in: put it in the composer.
@@ -117,6 +121,33 @@ export function AssistantPanel({
     const held = new Set((conversation?.changes ?? []).map((c) => c.id))
     return stream.changes.filter((c) => !held.has(c.id))
   }, [conversation, stream.changes])
+  // The board marks the cells of the latest plan-changing turn until they
+  // are kept or undone; only for the conversation that made them (a
+  // conversation opened from the history shows no marks).
+  const marked =
+    activeConversationId !== null &&
+    stream.markedConversation === activeConversationId
+  const review = useMemo(
+    () =>
+      marked
+        ? reviewSet(transcript, liveChanges, stream.kept, {
+            lines: stream.lineStates,
+            groups: stream.groupStates,
+          })
+        : new Map(),
+    [
+      marked,
+      transcript,
+      liveChanges,
+      stream.kept,
+      stream.lineStates,
+      stream.groupStates,
+    ]
+  )
+  useEffect(() => {
+    assistantStream.setReview(review)
+  }, [review])
+  useEffect(() => () => assistantStream.setReview(new Map()), [])
   // Failed calls of the turn in flight, until the conversation holds them.
   const liveFailures = useMemo(() => {
     const held = new Set(
@@ -267,7 +298,7 @@ export function AssistantPanel({
           sendError={stream.sendError?.messageKey ?? null}
           onRetry={retry}
           lineState={lineState}
-          onUndo={(id) => undo.mutate(id)}
+          onUndo={(id) => undo.mutate({ id })}
         />
         {unlockRequest && (
           <UnlockCard

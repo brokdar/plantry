@@ -612,7 +612,7 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     act(() => assistantStream.setConversation(1))
     renderPanel()
     await user.click(screen.getByTestId("assistant-change-undo"))
-    expect(undo).toHaveBeenCalledWith(5)
+    expect(undo).toHaveBeenCalledWith({ id: 5 })
   })
 
   test("a persisted undone change is marked undone without a button", () => {

@@ -375,7 +375,7 @@ describe("useUndoChange", () => {
       json(200, { plate_ids: [12], session_ids: [4] })
     )
     await act(async () => {
-      await hook.result.current.mutateAsync(5)
+      await hook.result.current.mutateAsync({ id: 5 })
     })
     expect(assistantStream.get().lineStates[5]).toBe("undone")
     const keys = invalidateSpy.mock.calls.map((c) => c[0]?.queryKey)
@@ -387,7 +387,7 @@ describe("useUndoChange", () => {
       json(409, { message_key: "error.ai.change_stale", status: 409 })
     )
     await act(async () => {
-      await hook.result.current.mutateAsync(5)
+      await hook.result.current.mutateAsync({ id: 5 })
     })
     expect(assistantStream.get().lineStates[5]).toBe("stale")
     expect(
@@ -395,12 +395,43 @@ describe("useUndoChange", () => {
     ).not.toContainEqual(planKeys.all)
   })
 
+  it("cells: posts the keys and marks the group, not the line", async () => {
+    const { hook } = run(
+      json(200, { plate_ids: [12], session_ids: [], cells: ["2026-11-24|3"] })
+    )
+    await act(async () => {
+      await hook.result.current.mutateAsync({
+        id: 5,
+        cells: [{ key: "2026-11-24|3", group: 1 }],
+      })
+    })
+    const [, init] = vi.mocked(fetch).mock.calls[0]
+    expect(JSON.parse(init?.body as string)).toEqual({
+      cells: ["2026-11-24|3"],
+    })
+    expect(assistantStream.get().groupStates["5:1"]).toBe("undone")
+    expect(assistantStream.get().lineStates[5]).toBeUndefined()
+  })
+
+  it("cells: a 409 change_stale marks only that group", async () => {
+    const { hook } = run(
+      json(409, { message_key: "error.ai.change_stale", status: 409 })
+    )
+    await act(async () => {
+      await hook.result.current.mutateAsync({
+        id: 5,
+        cells: [{ key: "2026-11-24|3", group: 2 }],
+      })
+    })
+    expect(assistantStream.get().groupStates["5:2"]).toBe("stale")
+  })
+
   it("409 change_undone maps to the line state undone", async () => {
     const { hook } = run(
       json(409, { message_key: "error.ai.change_undone", status: 409 })
     )
     await act(async () => {
-      await hook.result.current.mutateAsync(5)
+      await hook.result.current.mutateAsync({ id: 5 })
     })
     expect(assistantStream.get().lineStates[5]).toBe("undone")
   })
@@ -410,7 +441,7 @@ describe("useUndoChange", () => {
       json(409, { message_key: "error.ai.change_not_undoable", status: 409 })
     )
     await act(async () => {
-      await hook.result.current.mutateAsync(5)
+      await hook.result.current.mutateAsync({ id: 5 })
     })
     expect(assistantStream.get().lineStates[5]).toBe("nothing_to_undo")
     expect(
@@ -423,9 +454,9 @@ describe("useUndoChange", () => {
       json(404, { message_key: "error.not_found", status: 404 })
     )
     await act(async () => {
-      await expect(hook.result.current.mutateAsync(5)).rejects.toBeInstanceOf(
-        ApiError
-      )
+      await expect(
+        hook.result.current.mutateAsync({ id: 5 })
+      ).rejects.toBeInstanceOf(ApiError)
     })
     expect(assistantStream.get().lineStates[5]).toBeUndefined()
   })
