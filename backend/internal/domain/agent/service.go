@@ -193,11 +193,11 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 			status, errKey := chatOutcome(ctx, err)
 			run.Finish(ctx, status, errKey)
 		}()
-		// The run exists now: tell the client its id (the first event came
-		// before the run could start).
+		// The run exists now: tell the client its id (conversation_ready came
+		// before the run could start and is sent once only).
 		if !send(ctx, out, llm.Event{
-			Type:    llm.EventConversationReady,
-			Payload: llm.ConversationReadyPayload{ConversationID: conv.ID, RunID: run.ID()},
+			Type:    llm.EventRunStarted,
+			Payload: llm.RunStartedPayload{RunID: run.ID()},
 		}) {
 			err = ctx.Err()
 			return err

@@ -28,21 +28,23 @@ func TestChat_StepFactsStreamedStoredAndListed(t *testing.T) {
 	var runID int64
 	require.NoError(t, db.QueryRow(`SELECT id FROM ai_runs`).Scan(&runID))
 	var ready []llm.ConversationReadyPayload
+	var started []llm.RunStartedPayload
 	steps := map[string]*llm.StepFact{}
 	for _, e := range evts {
 		switch p := e.Payload.(type) {
 		case llm.ConversationReadyPayload:
 			ready = append(ready, p)
+		case llm.RunStartedPayload:
+			started = append(started, p)
 		case llm.ToolExecEndPayload:
 			steps[p.ID] = p.Step
 		case llm.ToolResultPayload:
 			assert.NotContains(t, string(p.Output), "text_key", "facts are not model input")
 		}
 	}
-	require.Len(t, ready, 2)
-	assert.Zero(t, ready[0].RunID)
-	assert.Equal(t, runID, ready[1].RunID)
-	assert.Equal(t, ready[0].ConversationID, ready[1].ConversationID)
+	require.Len(t, ready, 1, "conversation_ready is sent once")
+	require.Len(t, started, 1)
+	assert.Equal(t, runID, started[0].RunID)
 
 	find := steps["tu_find_foods"]
 	require.NotNil(t, find)

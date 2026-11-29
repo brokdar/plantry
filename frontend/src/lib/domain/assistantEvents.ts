@@ -4,6 +4,7 @@
 
 export type ChatEventType =
   | "conversation_ready"
+  | "run_started"
   | "message_start"
   | "assistant_delta"
   | "tool_call_start"
@@ -18,9 +19,10 @@ export type ChatEventType =
 
 export interface ConversationReadyPayload {
   conversation_id: number
-  /** The turn's AI run; absent on the first event, which comes before the
-   *  run exists, and when the turn is not recorded. */
-  run_id?: number
+}
+/** Sent once the turn's AI run exists. */
+export interface RunStartedPayload {
+  run_id: number
 }
 export interface MessageStartPayload {
   model: string
@@ -164,6 +166,7 @@ export interface StreamErrorPayload {
 
 export type ChatEvent =
   | { type: "conversation_ready"; data: ConversationReadyPayload }
+  | { type: "run_started"; data: RunStartedPayload }
   | { type: "message_start"; data: MessageStartPayload }
   | { type: "assistant_delta"; data: AssistantDeltaPayload }
   | { type: "tool_call_start"; data: ToolCallStartPayload }

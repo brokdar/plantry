@@ -236,7 +236,9 @@ function handleEvent(evt: ChatEvent, qc: ReturnType<typeof useQueryClient>) {
   switch (evt.type) {
     case "conversation_ready":
       assistantStream.setConversation(evt.data.conversation_id)
-      if (evt.data.run_id) assistantStream.setRunId(evt.data.run_id)
+      return
+    case "run_started":
+      assistantStream.setRunId(evt.data.run_id)
       return
     case "message_start":
       assistantStream.resetText()

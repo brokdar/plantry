@@ -21,7 +21,10 @@ type StepFactStore interface {
 // stepHolder carries one call's fact from Execute (which sees the raw tool
 // output, rule codes still in it) back to the loop, which knows the tool_use
 // id and the duration and persists and sends it. Facts never enter a tool
-// result: they are for people, not the model.
+// result: they are for people, not the model. (A ctx holder rather than a new
+// return value: Execute's results are (output, ToolEffect, *Change, error),
+// ToolEffect is a bare enum with nothing to extend, and a fifth result would
+// change its ~100 callers.)
 type stepHolder struct {
 	fact *llm.StepFact
 	seq  int

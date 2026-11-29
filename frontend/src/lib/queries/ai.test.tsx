@@ -301,7 +301,7 @@ describe("useAssistantStream", () => {
     }
     const sse =
       `event: conversation_ready\ndata: {"conversation_id":4}\n\n` +
-      `event: conversation_ready\ndata: {"conversation_id":4,"run_id":77}\n\n` +
+      `event: run_started\ndata: {"run_id":77}\n\n` +
       `event: tool_exec_start\ndata: {"id":"tu_1","name":"get_plan"}\n\n` +
       `event: tool_exec_end\ndata: ${JSON.stringify({ id: "tu_1", name: "get_plan", status: "ok", duration_ms: 12, step: fact })}\n\n` +
       `event: tool_exec_start\ndata: {"id":"tu_2","name":"apply_changes"}\n\n` +

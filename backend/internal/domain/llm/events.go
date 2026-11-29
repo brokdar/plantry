@@ -13,6 +13,10 @@ const (
 	// subsequent turns.
 	EventConversationReady EventType = "conversation_ready"
 
+	// Emitted once the turn's AI run exists (after the prompt is built), with
+	// its id. Separate from conversation_ready, which the client reads once.
+	EventRunStarted EventType = "run_started"
+
 	// Emitted once at the start of a new assistant turn.
 	EventMessageStart EventType = "message_start"
 
@@ -60,9 +64,11 @@ type Event struct {
 // ConversationReadyPayload accompanies EventConversationReady.
 type ConversationReadyPayload struct {
 	ConversationID int64 `json:"conversation_id"`
-	// RunID is the turn's AI run (0 and left out when the turn is not
-	// recorded); the event is sent again once the run exists.
-	RunID int64 `json:"run_id,omitempty"`
+}
+
+// RunStartedPayload accompanies EventRunStarted.
+type RunStartedPayload struct {
+	RunID int64 `json:"run_id"`
 }
 
 // MessageStartPayload accompanies EventMessageStart.

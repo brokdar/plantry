@@ -675,8 +675,8 @@ GET    /api/plan/runs/{id}/events         (not built: the client polls GET /api/
                                            run is re-attachable through `running_run_id` on GET /api/plan, D9)
 POST   /api/plan/regenerate               { scope: { kind, date | plate_id | component_id }, start, chooser?, instruction? } → { run_id }
 GET    /api/ai/conversations/{id}         → messages, changes[], steps[] (the facts of the tool calls, by run then seq)
-                                          SSE: tool_exec_end carries `step` (the fact); conversation_ready carries
-                                          `run_id` (sent again once the run exists)
+                                          SSE: tool_exec_end carries `step` (the fact);
+                                          `run_started {run_id}` is sent once the run exists
 POST   /api/plan/accept                   { from, to }
 POST   /api/plan/discard                  { from, to }
 POST   /api/plates/{id}/confirm           POST /api/plates/{id}/unlock
