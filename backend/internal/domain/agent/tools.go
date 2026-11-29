@@ -75,6 +75,7 @@ type ToolSet struct {
 	byName  map[string]*Tool
 	schemas map[string]*gojsonschema.Schema
 	changes ChangeStore // nil: changes are not recorded
+	undo    *Changes    // nil: a change carries no cells
 	offered *offeredMemo
 }
 
@@ -163,6 +164,7 @@ func NewToolSet(svc Services) (*ToolSet, error) {
 		byName:  map[string]*Tool{},
 		schemas: map[string]*gojsonschema.Schema{},
 		changes: svc.Changes,
+		undo:    svc.Undo,
 		offered: svc.Offered,
 	}
 	for _, t := range defaultTools(svc) {

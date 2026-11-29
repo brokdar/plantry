@@ -149,6 +149,82 @@ func (r *AIChangeRepo) MarkUndone(ctx context.Context, id int64, at time.Time) (
 	return n == 1, err
 }
 
+// CreateUndo stores the undo of one or more groups of cells of a change.
+func (r *AIChangeRepo) CreateUndo(ctx context.Context, u agent.ChangeUndo) error {
+	p := sqlcgen.CreateAIChangeUndoParams{ChangeID: u.ChangeID, UndoneAt: formatTime(u.UndoneAt)}
+	var err error
+	for _, f := range []struct {
+		dst *string
+		v   any
+	}{
+		{&p.CellsJson, u.Cells},
+		{&p.PlateIdsJson, u.PlateIDs},
+		{&p.SessionIdsJson, u.SessionIDs},
+	} {
+		if *f.dst, err = marshalString(f.v); err != nil {
+			return err
+		}
+	}
+	if err := r.queriesFor(ctx).CreateAIChangeUndo(ctx, p); err != nil {
+		return fmt.Errorf("create ai change undo: %w", err)
+	}
+	return nil
+}
+
+// Undos lists the partial undos of a change by id.
+func (r *AIChangeRepo) Undos(ctx context.Context, changeID int64) ([]agent.ChangeUndo, error) {
+	rows, err := r.queriesFor(ctx).ListAIChangeUndos(ctx, changeID)
+	if err != nil {
+		return nil, err
+	}
+	return mapAIChangeUndos(rows)
+}
+
+// ConversationUndos lists the partial undos of a conversation's changes.
+func (r *AIChangeRepo) ConversationUndos(ctx context.Context, conversationID int64) ([]agent.ChangeUndo, error) {
+	rows, err := r.queriesFor(ctx).ListAIChangeUndosByConversation(ctx, sql.NullInt64{Int64: conversationID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	return mapAIChangeUndos(rows)
+}
+
+// UndosAfter lists the partial undos of the changes whose events begin after
+// eventID.
+func (r *AIChangeRepo) UndosAfter(ctx context.Context, eventID int64) ([]agent.ChangeUndo, error) {
+	rows, err := r.queriesFor(ctx).ListAIChangeUndosAfter(ctx, sql.NullInt64{Int64: eventID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	return mapAIChangeUndos(rows)
+}
+
+func mapAIChangeUndos(rows []sqlcgen.AiChangeUndo) ([]agent.ChangeUndo, error) {
+	out := make([]agent.ChangeUndo, len(rows))
+	for i, row := range rows {
+		u := agent.ChangeUndo{ChangeID: row.ChangeID}
+		for _, f := range []struct {
+			src string
+			dst any
+		}{
+			{row.CellsJson, &u.Cells},
+			{row.PlateIdsJson, &u.PlateIDs},
+			{row.SessionIdsJson, &u.SessionIDs},
+		} {
+			if err := json.Unmarshal([]byte(f.src), f.dst); err != nil {
+				return nil, fmt.Errorf("ai change undo %d: %w", row.ID, err)
+			}
+		}
+		t, err := time.Parse(timeLayout, row.UndoneAt)
+		if err != nil {
+			return nil, fmt.Errorf("ai change undo %d undone_at: %w", row.ID, err)
+		}
+		u.UndoneAt = t
+		out[i] = u
+	}
+	return out, nil
+}
+
 func mapAIChange(row sqlcgen.AiChange) (*agent.Change, error) {
 	c := &agent.Change{
 		ID: row.ID, RunID: row.RunID, StepSeq: int(row.StepSeq), Tool: row.Tool, TextKey: row.TextKey,

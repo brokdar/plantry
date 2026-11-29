@@ -108,19 +108,10 @@ func (s *Service) RevertCheckedTolerating(ctx context.Context, events []Event, t
 	}
 	var rows RowSet
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		plateIDs, sessionIDs := EventRows(events)
-		n, err := s.events.CountAfter(ctx, events[0].ID-1, plateIDs, sessionIDs)
-		if err != nil {
+		if err := s.checkUntouched(ctx, events, func() (map[int64]bool, error) { return tolerated, nil }); err != nil {
 			return err
 		}
-		if n != int64(len(events)) {
-			if n < int64(len(events)) || len(tolerated) == 0 {
-				return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
-			}
-			if err := s.checkTolerated(ctx, events, plateIDs, sessionIDs, tolerated); err != nil {
-				return err
-			}
-		}
+		var err error
 		rows, err = s.Revert(ctx, events)
 		if errors.Is(err, domain.ErrAIChangeStale) {
 			return fmt.Errorf("%w: %v", domain.ErrPlanChangeStale, err)
@@ -131,6 +122,39 @@ func (s *Service) RevertCheckedTolerating(ctx context.Context, events []Event, t
 		return RowSet{}, err
 	}
 	return rows, nil
+}
+
+// CheckUntouched is the staleness check of RevertCheckedTolerating without
+// the revert: domain.ErrPlanChangeStale when a row of events was written
+// after them by something that is neither one of them nor tolerated. tolerated
+// is read only when a later write is found.
+func (s *Service) CheckUntouched(ctx context.Context, events []Event, tolerated func() (map[int64]bool, error)) error {
+	return s.checkUntouched(ctx, events, tolerated)
+}
+
+func (s *Service) checkUntouched(ctx context.Context, events []Event, tolerated func() (map[int64]bool, error)) error {
+	if len(events) == 0 {
+		return nil
+	}
+	plateIDs, sessionIDs := EventRows(events)
+	n, err := s.events.CountAfter(ctx, events[0].ID-1, plateIDs, sessionIDs)
+	if err != nil {
+		return err
+	}
+	if n == int64(len(events)) {
+		return nil
+	}
+	if n < int64(len(events)) {
+		return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
+	}
+	tol, err := tolerated()
+	if err != nil {
+		return err
+	}
+	if len(tol) == 0 {
+		return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
+	}
+	return s.checkTolerated(ctx, events, plateIDs, sessionIDs, tol)
 }
 
 // checkTolerated fails with domain.ErrPlanChangeStale when a row has an event

@@ -27,6 +27,15 @@ type AiChange struct {
 	LightBeforeJson        sql.NullString
 }
 
+type AiChangeUndo struct {
+	ID             int64
+	ChangeID       int64
+	CellsJson      string
+	PlateIdsJson   string
+	SessionIdsJson string
+	UndoneAt       string
+}
+
 type AiConversation struct {
 	ID                 int64
 	Title              sql.NullString

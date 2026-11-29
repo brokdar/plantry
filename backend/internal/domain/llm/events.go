@@ -135,6 +135,55 @@ type ChangePayload struct {
 	// has no id and cannot be undone (the tool result carries
 	// warning "change_not_recorded").
 	Recorded bool `json:"recorded"`
+	// Cells are the cells the change touched, each with what it held before
+	// and after and the state of its undo group; [] when it touched none.
+	Cells []ChangeCell `json:"cells"`
+}
+
+// ChangeCell is one cell a change touched (assistant traceability).
+// Group is the undo group index within the change: cells that share a plate
+// or a cook session are undone together. State is applied, undone, stale or
+// confirmed.
+type ChangeCell struct {
+	Key     string          `json:"key"`
+	Date    string          `json:"date"`
+	SlotID  int64           `json:"slot_id"`
+	SlotKey string          `json:"slot_key"`
+	Group   int             `json:"group"`
+	Before  ChangeCellState `json:"before"`
+	After   ChangeCellState `json:"after"`
+	State   string          `json:"state"`
+}
+
+// Cell kinds and states of a ChangeCell.
+const (
+	CellKindPlate   = "plate"
+	CellKindEmpty   = "empty"
+	CellKindNoPlate = "no_plate"
+
+	CellStateApplied   = "applied"
+	CellStateUndone    = "undone"
+	CellStateStale     = "stale"
+	CellStateConfirmed = "confirmed"
+)
+
+// ChangeCellState is a cell's content at one point: the plate's foods, its
+// eaters and, for a cook cell, the batch's portions and frozen portions
+// (null when the cell is no cook cell). From is the cell a moved plate came
+// from.
+type ChangeCellState struct {
+	Kind     string           `json:"kind"`
+	Foods    []ChangeCellFood `json:"foods"`
+	Eaters   *float64         `json:"eaters"`
+	Portions *float64         `json:"portions"`
+	Frozen   *float64         `json:"frozen"`
+	From     string           `json:"from,omitempty"`
+}
+
+// ChangeCellFood is one food on a plate with its position (main, side, extra).
+type ChangeCellFood struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 // UnlockRequestPayload accompanies EventUnlockRequest: the rows the unlock

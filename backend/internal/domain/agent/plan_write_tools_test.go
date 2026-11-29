@@ -133,8 +133,8 @@ func (e *planToolEnv) wire() {
 		clock = e.clock
 	}
 	e.plates, e.avail = testsvc.PlanAt(db, nil, func() time.Time { return clock })
-	e.changes = agent.NewChanges(sqlite.NewAIChangeRepo(db), e.plates, e.avail, sqlite.NewPlanLightRepo(db), sqlite.NewTxRunner(db), func() time.Time { return planToday })
 	foods := sqlite.NewFoodRepo(db)
+	e.changes = agent.NewChanges(sqlite.NewAIChangeRepo(db), e.plates, e.avail, sqlite.NewPlanLightRepo(db), sqlite.NewTxRunner(db), func() time.Time { return planToday }).WithCellNames(foods, slot.NewService(sqlite.NewSlotRepo(db)))
 	var err error
 	e.ts, err = agent.NewToolSet(agent.Services{
 		Foods: food.NewService(foods), NutritionResolver: food.NewNutritionResolver(foods),

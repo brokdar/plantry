@@ -50,6 +50,8 @@ var (
 	// ErrAIChangeConfirmed: a plate or session of the change is confirmed
 	// now, so undo would rewrite a decision (Z1).
 	ErrAIChangeConfirmed = errors.New("the change's rows are confirmed")
+	// ErrAIChangeCell: an undo named a cell the change did not touch.
+	ErrAIChangeCell = errors.New("the cell is not in the change")
 
 	// ErrThemeLimit: a window holds at most two week themes (THEME-2).
 	ErrThemeLimit = errors.New("a window holds at most two themes")
@@ -214,6 +216,7 @@ var messageKeys = []struct {
 	{ErrAIChangeUndone, "error.ai.change_undone"},
 	{ErrAIChangeNotUndoable, "error.ai.change_not_undoable"},
 	{ErrAIChangeConfirmed, "error.ai.change_confirmed"},
+	{ErrAIChangeCell, "error.ai.cell_not_in_change"},
 	{ErrInvalidFeedbackStatus, "error.feedback.invalid_status"},
 	{ErrImportBodyTooLarge, "error.import.body_too_large"},
 	{ErrImportNotHTML, "error.import.not_html"},
