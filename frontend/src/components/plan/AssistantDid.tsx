@@ -40,8 +40,9 @@ export function AssistantDid({
               {t("plan.assistant_did.find_placed", { name: item.name })}
             </span>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
+              className="h-11 shrink-0 md:pointer-fine:h-7"
               disabled={undo.isPending}
               aria-label={t("plan.assistant_did.undo_label", {
                 name: item.name,

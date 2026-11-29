@@ -20,11 +20,12 @@ import {
 
 import { Composer } from "./Composer"
 import { ConversationHistory } from "./ConversationHistory"
+import { EmptyState } from "./EmptyState"
 import { LiveRegion } from "./LiveRegion"
 import { MessageList } from "./MessageList"
 import { PanelShell } from "./PanelShell"
 import { StatusLine } from "./StatusLine"
-import { SuggestionChips } from "./SuggestionChips"
+import { FollowUpChips, SuggestionChips } from "./SuggestionChips"
 import { UnlockCard } from "./UnlockCard"
 import { useStickToBottom } from "./use-stick-to-bottom"
 
@@ -139,6 +140,25 @@ export function AssistantPanel({
     stream.sendError === null &&
     !chatStream.isStreaming
 
+  // A window that is over has nothing to change (the board's `readOnly`).
+  const readOnly = plan.window.end < plan.window.today
+  // Next requests once a reply is finished: the last turn is the
+  // assistant's, nothing is in flight and no unlock waits.
+  const showFollowUps =
+    enabled &&
+    !empty &&
+    transcript.turns.at(-1)?.message.role === "assistant" &&
+    transcript.turns.at(-1)?.text !== "" &&
+    transcript.rest.length === 0 &&
+    liveChanges.length === 0 &&
+    liveFailures.length === 0 &&
+    !showStreamText &&
+    pendingUser === null &&
+    stream.sendError === null &&
+    !chatStream.isStreaming &&
+    !chatStream.isError &&
+    unlockRequest === null
+
   // Follow new content (lines, the unlock card, the reply) while the user
   // is at the bottom; scrolling up pauses it.
   const followKey = useMemo(
@@ -152,6 +172,7 @@ export function AssistantPanel({
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
+      showFollowUps,
     ],
     [
       transcript,
@@ -163,6 +184,7 @@ export function AssistantPanel({
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
+      showFollowUps,
     ]
   )
   const onTranscriptScroll = useStickToBottom(
@@ -221,7 +243,7 @@ export function AssistantPanel({
       onClose={onClose}
       actions={
         enabled && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 md:flex-wrap md:gap-2">
             <ConversationHistory />
             {activeConversationId !== null && (
               <Button
@@ -230,9 +252,13 @@ export function AssistantPanel({
                 size="sm"
                 onClick={handleNewConversation}
                 data-testid="assistant-new-conversation"
+                aria-label={t("assistant.new_conversation")}
+                className="h-11 max-md:w-11 max-md:px-0 md:pointer-fine:h-7"
               >
-                <Plus className="mr-1.5 size-4" aria-hidden="true" />
-                {t("assistant.new_conversation")}
+                <Plus className="size-4 md:mr-1.5" aria-hidden="true" />
+                <span className="max-md:sr-only">
+                  {t("assistant.new_conversation")}
+                </span>
               </Button>
             )}
           </div>
@@ -277,7 +303,13 @@ export function AssistantPanel({
             onConfirm={(text) => void handleSubmit(text)}
           />
         )}
-        {enabled && empty && <SuggestionChips plan={plan} onPick={pick} />}
+        {enabled && empty && <EmptyState readOnly={readOnly} />}
+        {enabled && empty && (
+          <SuggestionChips plan={plan} onPick={pick} readOnly={readOnly} />
+        )}
+        {showFollowUps && (
+          <FollowUpChips plan={plan} onPick={pick} readOnly={readOnly} />
+        )}
       </div>
       <LiveRegion change={stream.changes.at(-1) ?? null} />
       <StatusLine
