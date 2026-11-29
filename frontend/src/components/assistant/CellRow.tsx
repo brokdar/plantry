@@ -81,7 +81,7 @@ export function CellRow({
                 cell: cellLongName(cell, ctx),
               })}
               onClick={() => onJump(cell)}
-              className="shrink-0 rounded-tag bg-panel-sunken px-2 py-0.5 text-caption font-semibold text-ink tabular-nums hover:bg-line focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="shrink-0 rounded-tag bg-panel-sunken px-2 py-3 text-caption font-semibold text-ink tabular-nums hover:bg-line focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pointer-fine:py-0.5"
             >
               {cellChipText(cell, window, ctx)}
             </button>
@@ -130,6 +130,7 @@ export function CellRow({
             variant="ghost"
             size="sm"
             data-testid="assistant-cell-keep"
+            className="h-11 md:pointer-fine:h-7"
             aria-label={t("assistant.cell.keep_name", {
               cell: cellShortName(first, ctx),
             })}
@@ -145,6 +146,7 @@ export function CellRow({
             size="sm"
             disabled={state === "undoing"}
             data-testid="assistant-cell-undo"
+            className="h-11 md:pointer-fine:h-7"
             aria-label={t("assistant.cell.undo_name", {
               cell: cellShortName(first, ctx),
               diff,

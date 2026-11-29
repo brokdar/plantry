@@ -1,7 +1,7 @@
 {
   "_comment": [
     "Chat script for assistant-trace.spec.ts (PR C2). A template: fill the placeholders, write the result to a unique path and PUT it as ai.fake_script.",
-    "\"{{pc}}\" (plate component id), \"{{b}}\", \"{{c}}\" (food ids), \"{{lunch}}\" and \"{{dinner}}\" (slot ids) are replaced with their quotes, so they become numbers; {{wed}} and {{next_mon}} are replaced inside the date strings.",
+    "\"{{pc}}\" (plate component id), \"{{b}}\", \"{{c}}\", \"{{d}}\" (food ids), \"{{lunch}}\" and \"{{dinner}}\" (slot ids) are replaced with their quotes, so they become numbers; {{wed}} and {{next_mon}} are replaced inside the date strings.",
     "Turn \"plan\": one apply_changes with a swap on Tuesday dinner, an add on Wednesday lunch and an add on next week's Monday dinner."
   ],
   "turns": [
@@ -47,7 +47,7 @@
                 },
                 {
                   "op": "add",
-                  "food_id": "{{c}}",
+                  "food_id": "{{d}}",
                   "date": "{{next_mon}}",
                   "slot_id": "{{dinner}}",
                   "portions": 1

@@ -1,6 +1,4 @@
 import { TriangleAlert } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -9,7 +7,8 @@ import type { Change } from "@/lib/domain/assistantEvents"
 import type { ChangeLineState } from "@/lib/stores/assistant-stream"
 import { cn } from "@/lib/utils"
 
-import { ChangeLine } from "./ChangeLine"
+import { ChangeLine, type CellsContext } from "./ChangeLine"
+import { Markdown } from "./Markdown"
 import { RecipeChangeLine } from "./RecipeChangeLine"
 import { StatementChips } from "./StatementChips"
 
@@ -19,34 +18,33 @@ interface MessageProps {
 }
 
 function Message({ role, text }: MessageProps) {
-  const isUser = role === "user"
-  return (
-    <div
-      data-testid={`assistant-message-${role}`}
-      className={cn("flex", isUser ? "justify-end" : "justify-start")}
-    >
-      <div
-        className={cn(
-          "max-w-[85%] rounded-lg px-3 py-2 text-sm",
-          isUser && "bg-primary text-primary-foreground",
-          role === "assistant" && "bg-muted",
-          role === "error" && "bg-destructive/15 text-destructive"
-        )}
-      >
-        {isUser ? (
-          <p className="break-words whitespace-pre-wrap">{text}</p>
-        ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none break-words">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              // react-markdown sanitizes by default; skipHtml prevents raw HTML.
-              skipHtml
-            >
-              {text || " "}
-            </ReactMarkdown>
-          </div>
-        )}
+  const { t } = useTranslation()
+  if (role === "assistant") {
+    return (
+      <div data-testid="assistant-message-assistant">
+        <Markdown text={text} />
       </div>
+    )
+  }
+  if (role === "error") {
+    return (
+      <div
+        data-testid="assistant-message-error"
+        className="flex items-start gap-2 rounded-cell border border-line bg-panel-sunken px-3 py-2 text-small text-danger"
+      >
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p className="min-w-0 break-words whitespace-pre-wrap">
+          <span className="font-semibold">{t("assistant.error_label")}</span>{" "}
+          {text}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div data-testid="assistant-message-user" className="flex justify-end">
+      <p className="max-w-[85%] rounded-cell bg-panel-sunken px-3 py-2 text-body break-words whitespace-pre-wrap text-ink">
+        {text}
+      </p>
     </div>
   )
 }
@@ -119,6 +117,10 @@ interface MessageListProps {
   onRetry?: () => void
   lineState: (change: Change) => ChangeLineState | null
   onUndo: (id: number) => void
+  /** Lists each change's cells as rows (absent in tests of the legacy line). */
+  cells?: CellsContext
+  /** The latest plan-changing turn's marks: Keep all clears them. */
+  keepAll?: { changeIds: ReadonlySet<number>; onKeepAll: () => void }
 }
 
 /** The transcript: persisted turns with their change lines, then the
@@ -134,6 +136,8 @@ export function MessageList({
   onRetry,
   lineState,
   onUndo,
+  cells,
+  keepAll,
 }: MessageListProps) {
   const { t } = useTranslation()
   const failures = (list: ToolFailure[], partial: boolean, live = false) =>
@@ -146,8 +150,24 @@ export function MessageList({
         state={lineState(c)}
         onUndo={onUndo}
         hideUndoneLabel={hideUndoneLabel}
+        cells={cells}
       />
     ))
+  const keepAllButton = (changes: Change[]) =>
+    keepAll && changes.some((c) => keepAll.changeIds.has(c.id)) ? (
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="assistant-turn-keep-all"
+          className="h-11 md:pointer-fine:h-7"
+          onClick={keepAll.onKeepAll}
+        >
+          {t("assistant.turn.keep_all")}
+        </Button>
+      </div>
+    ) : null
   return (
     <>
       {transcript.turns.map(
@@ -173,6 +193,7 @@ export function MessageList({
               />
             )}
             {lines(changes, true)}
+            {keepAllButton(changes)}
             {changes.length > 0 &&
               changes.every((c) => lineState(c) === "undone") && (
                 <p
@@ -193,7 +214,10 @@ export function MessageList({
         )
       )}
       {transcript.rest.length > 0 && (
-        <div className="space-y-2">{lines(transcript.rest)}</div>
+        <div className="space-y-2">
+          {lines(transcript.rest)}
+          {keepAllButton(transcript.rest)}
+        </div>
       )}
       {pendingUser !== null && <Message role="user" text={pendingUser} />}
       {sendError !== null && onRetry && (
@@ -205,6 +229,7 @@ export function MessageList({
         liveFailures.length > 0) && (
         <div data-testid="assistant-streaming" className="space-y-2">
           {lines(liveChanges)}
+          {keepAllButton(liveChanges)}
           {failures(liveFailures, liveChanges.length > 0, true)}
           {streamText !== "" && <Message role="assistant" text={streamText} />}
         </div>

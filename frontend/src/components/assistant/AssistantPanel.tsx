@@ -1,11 +1,16 @@
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import type { Plan } from "@/lib/api/plan"
-import { reviewSet } from "@/lib/assistant/cells"
+import {
+  cellShortName,
+  keptKey,
+  latestTurnChanges,
+  reviewSet,
+} from "@/lib/assistant/cells"
 import { buildTranscript } from "@/lib/assistant/transcript"
 import type { Change, ConversationChange } from "@/lib/domain/assistantEvents"
 import {
@@ -20,12 +25,14 @@ import {
 } from "@/lib/stores/assistant-stream"
 
 import { Composer } from "./Composer"
+import type { CellsContext } from "./ChangeLine"
 import { ConversationHistory } from "./ConversationHistory"
+import { EmptyState } from "./EmptyState"
 import { LiveRegion } from "./LiveRegion"
 import { MessageList } from "./MessageList"
 import { PanelShell } from "./PanelShell"
 import { StatusLine } from "./StatusLine"
-import { SuggestionChips } from "./SuggestionChips"
+import { FollowUpChips, SuggestionChips } from "./SuggestionChips"
 import { UnlockCard } from "./UnlockCard"
 import { useStickToBottom } from "./use-stick-to-bottom"
 
@@ -58,7 +65,7 @@ export function AssistantPanel({
   plan,
   onClose,
 }: AssistantPanelProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const chatStream = useAssistantStream()
   const stream = useAssistantStreamState()
   const activeConversationId = stream.conversationId
@@ -144,6 +151,50 @@ export function AssistantPanel({
       stream.groupStates,
     ]
   )
+  // The latest plan-changing turn's changes: only they offer Keep.
+  const latestIds = useMemo(
+    () => new Set(latestTurnChanges(transcript, liveChanges).map((c) => c.id)),
+    [transcript, liveChanges]
+  )
+  const slotKeys = useMemo(
+    () => new Map(plan.slots.map((s) => [s.id, s.name_key])),
+    [plan.slots]
+  )
+  const [announce, setAnnounce] = useState<string | null>(null)
+  const cellsContext: CellsContext = {
+    window: plan.window,
+    slotKeys,
+    groupStates: stream.groupStates,
+    keepable: (changeId, key) =>
+      latestIds.has(changeId) && review.get(key)?.changeId === changeId,
+    onJump: (cell) => assistantStream.requestFocus(cell.key),
+    onKeep: (changeId, group) =>
+      assistantStream.keep(group.cells.map((c) => keptKey(c.key, changeId))),
+    onUndoGroup: (changeId, group) =>
+      undo.mutate(
+        {
+          id: changeId,
+          cells: group.cells.map((c) => ({ key: c.key, group: c.group })),
+        },
+        {
+          onSuccess: () => {
+            const first = group.cells[0]
+            const ctx = { t, i18n }
+            const before = first.before.foods[0]?.name
+            setAnnounce(
+              before
+                ? t("assistant.cell.undone_live", {
+                    cell: cellShortName(first, ctx),
+                    before,
+                  })
+                : t("assistant.cell.undone_live_empty", {
+                    cell: cellShortName(first, ctx),
+                  })
+            )
+          },
+        }
+      ),
+  }
   useEffect(() => {
     assistantStream.setReview(review)
   }, [review])
@@ -170,6 +221,25 @@ export function AssistantPanel({
     stream.sendError === null &&
     !chatStream.isStreaming
 
+  // A window that is over has nothing to change (the board's `readOnly`).
+  const readOnly = plan.window.end < plan.window.today
+  // Next requests once a reply is finished: the last turn is the
+  // assistant's, nothing is in flight and no unlock waits.
+  const showFollowUps =
+    enabled &&
+    !empty &&
+    transcript.turns.at(-1)?.message.role === "assistant" &&
+    transcript.turns.at(-1)?.text !== "" &&
+    transcript.rest.length === 0 &&
+    liveChanges.length === 0 &&
+    liveFailures.length === 0 &&
+    !showStreamText &&
+    pendingUser === null &&
+    stream.sendError === null &&
+    !chatStream.isStreaming &&
+    !chatStream.isError &&
+    unlockRequest === null
+
   // Follow new content (lines, the unlock card, the reply) while the user
   // is at the bottom; scrolling up pauses it.
   const followKey = useMemo(
@@ -183,6 +253,7 @@ export function AssistantPanel({
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
+      showFollowUps,
     ],
     [
       transcript,
@@ -194,6 +265,7 @@ export function AssistantPanel({
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
+      showFollowUps,
     ]
   )
   const onTranscriptScroll = useStickToBottom(
@@ -252,7 +324,7 @@ export function AssistantPanel({
       onClose={onClose}
       actions={
         enabled && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 md:flex-wrap md:gap-2">
             <ConversationHistory />
             {activeConversationId !== null && (
               <Button
@@ -261,9 +333,13 @@ export function AssistantPanel({
                 size="sm"
                 onClick={handleNewConversation}
                 data-testid="assistant-new-conversation"
+                aria-label={t("assistant.new_conversation")}
+                className="h-11 max-md:w-11 max-md:px-0 md:pointer-fine:h-7"
               >
-                <Plus className="mr-1.5 size-4" aria-hidden="true" />
-                {t("assistant.new_conversation")}
+                <Plus className="size-4 md:mr-1.5" aria-hidden="true" />
+                <span className="max-md:sr-only">
+                  {t("assistant.new_conversation")}
+                </span>
               </Button>
             )}
           </div>
@@ -299,6 +375,16 @@ export function AssistantPanel({
           onRetry={retry}
           lineState={lineState}
           onUndo={(id) => undo.mutate({ id })}
+          cells={cellsContext}
+          keepAll={{
+            changeIds: latestIds,
+            onKeepAll: () => {
+              assistantStream.keep(
+                [...review.values()].map((c) => keptKey(c.key, c.changeId))
+              )
+              setAnnounce(t("assistant.cell.kept_live"))
+            },
+          }}
         />
         {unlockRequest && (
           <UnlockCard
@@ -308,9 +394,15 @@ export function AssistantPanel({
             onConfirm={(text) => void handleSubmit(text)}
           />
         )}
-        {enabled && empty && <SuggestionChips plan={plan} onPick={pick} />}
+        {enabled && empty && <EmptyState readOnly={readOnly} />}
+        {enabled && empty && (
+          <SuggestionChips plan={plan} onPick={pick} readOnly={readOnly} />
+        )}
+        {showFollowUps && (
+          <FollowUpChips plan={plan} onPick={pick} readOnly={readOnly} />
+        )}
       </div>
-      <LiveRegion change={stream.changes.at(-1) ?? null} />
+      <LiveRegion change={stream.changes.at(-1) ?? null} announce={announce} />
       <StatusLine
         streaming={chatStream.isStreaming}
         status={stream.status}

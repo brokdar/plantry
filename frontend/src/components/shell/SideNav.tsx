@@ -21,6 +21,31 @@ function useIsLg() {
   return isLg
 }
 
+/** The docked assistant panel (380 px, from 1280 px) leaves the board too
+ *  narrow below 1600 px: the nav shrinks to its icon rail meanwhile. */
+function useDockedAssistantRail() {
+  const open = useLocation({
+    select: (l) =>
+      l.pathname === "/plan" &&
+      ((l.search as { assistant?: unknown }).assistant === 1 ||
+        (l.search as { assistant?: unknown }).assistant === "1"),
+  })
+  const [narrow, setNarrow] = useState(
+    () =>
+      window.matchMedia("(min-width: 1280px) and (max-width: 1599.98px)")
+        .matches
+  )
+  useEffect(() => {
+    const mq = window.matchMedia(
+      "(min-width: 1280px) and (max-width: 1599.98px)"
+    )
+    const handler = (e: MediaQueryListEvent) => setNarrow(e.matches)
+    mq.addEventListener("change", handler)
+    return () => mq.removeEventListener("change", handler)
+  }, [])
+  return open && narrow
+}
+
 type SideNavProps = {
   collapsed: boolean
   onToggle: () => void
@@ -29,7 +54,8 @@ type SideNavProps = {
 export function SideNav({ collapsed, onToggle }: SideNavProps) {
   const { t } = useTranslation()
   const isLg = useIsLg()
-  const isRail = !isLg || collapsed
+  const panelRail = useDockedAssistantRail()
+  const isRail = !isLg || collapsed || panelRail
   const items = usePrimaryNav()
   const settingsActive = useLocation({
     select: (l) => l.pathname.startsWith("/settings"),
@@ -117,7 +143,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
             />
           </div>
         )}
-        {isLg && (
+        {isLg && !panelRail && (
           <button
             type="button"
             onClick={() => {

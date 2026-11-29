@@ -25,20 +25,24 @@ test("opens as an aside beside the board and closes again", async ({
   const grid = page.getByRole("grid")
   await expect(grid).toBeVisible()
   const before = (await grid.boundingBox())!.width
+  const nav = page.getByTestId("sidenav")
+  const navBefore = (await nav.boundingBox())!.width
 
   const ask = page.getByRole("button", { name: "Ask assistant" })
   await ask.click()
   const panel = page.getByRole("complementary", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect(page).toHaveURL(/assistant=1/)
-  // F2-AC1: no dialog, the board gave up ~380 px, a cell still opens.
+  // F2-AC1: no dialog; the panel takes ~380 px from nav plus board (below
+  // 1600 px the nav gives up its labels meanwhile), a cell still opens.
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect
-    .poll(async () => before - (await grid.boundingBox())!.width)
-    .toBeGreaterThan(330)
-  await expect
-    .poll(async () => before - (await grid.boundingBox())!.width)
-    .toBeLessThan(430)
+  const taken = async () =>
+    before -
+    (await grid.boundingBox())!.width +
+    (navBefore - (await nav.boundingBox())!.width)
+  await expect.poll(taken).toBeGreaterThan(330)
+  await expect.poll(taken).toBeLessThan(430)
+  await expect(nav).toHaveAttribute("data-collapsed", "true")
   await expect(page.getByTestId("assistant-composer-input")).toBeFocused()
   // F4-AC10: a plain conversation, without a mode select.
   await expect(panel.getByRole("combobox")).toHaveCount(0)

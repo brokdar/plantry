@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
@@ -184,6 +184,119 @@ describe("AssistantPanel suggestion chips", () => {
     act(() => assistantStream.setConversation(1))
     renderPanel()
     expect(screen.queryByTestId("assistant-chips")).not.toBeInTheDocument()
+  })
+})
+
+describe("AssistantPanel empty state and follow-ups", () => {
+  test("an empty conversation lists what the assistant can do", () => {
+    stubQueries({})
+    renderPanel()
+    const list = screen.getByTestId("assistant-empty")
+    expect(list.querySelectorAll("li")).toHaveLength(5)
+    expect(list).toHaveTextContent("Move a cook day")
+    expect(screen.getByTestId("assistant-chips")).toBeInTheDocument()
+  })
+
+  test("a past week offers only the asking chip, no change chips", () => {
+    stubQueries({})
+    const past = {
+      ...mockPlan,
+      window: { ...mockPlan.window, today: "2099-01-01" },
+    }
+    renderPanel({ plan: past })
+    expect(screen.getByTestId("assistant-chips")).toHaveTextContent(
+      "What is planned this week?"
+    )
+    expect(
+      screen.queryByRole("button", { name: "Lighter dinners" })
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId("assistant-empty")).toHaveTextContent(
+      "This week is over"
+    )
+  })
+
+  test("follow-up chips show after a finished reply and fill the composer", async () => {
+    stubQueries({
+      messages: [
+        { id: 1, role: "user", text: "plan" },
+        { id: 2, role: "assistant", text: "Done." },
+      ],
+    })
+    act(() => assistantStream.setConversation(1))
+    const user = userEvent.setup()
+    renderPanel()
+    expect(screen.queryByTestId("assistant-chips")).not.toBeInTheDocument()
+    await user.click(
+      within(screen.getByTestId("assistant-followups")).getByRole("button", {
+        name: "Make the rest of the week lighter",
+      })
+    )
+    expect(screen.getByTestId("assistant-composer-input")).toHaveValue(
+      "Make the rest of the week lighter"
+    )
+  })
+
+  test("no follow-ups while streaming, after a user message or in a past week", () => {
+    stubQueries({
+      isStreaming: true,
+      messages: [
+        { id: 1, role: "user", text: "plan" },
+        { id: 2, role: "assistant", text: "Done." },
+      ],
+    })
+    act(() => assistantStream.setConversation(1))
+    const { unmount } = render(
+      <AssistantPanel
+        open
+        phone={false}
+        enabled
+        plan={mockPlan}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.queryByTestId("assistant-followups")).not.toBeInTheDocument()
+    unmount()
+    stubQueries({ messages: [{ id: 1, role: "user", text: "plan" }] })
+    renderPanel()
+    expect(screen.queryByTestId("assistant-followups")).not.toBeInTheDocument()
+  })
+
+  test("a past week's follow-ups only ask", () => {
+    stubQueries({
+      messages: [
+        { id: 1, role: "user", text: "what was planned" },
+        { id: 2, role: "assistant", text: "Pasta." },
+      ],
+    })
+    act(() => assistantStream.setConversation(1))
+    renderPanel({
+      plan: {
+        ...mockPlan,
+        window: { ...mockPlan.window, today: "2099-01-01" },
+      },
+    })
+    const list = screen.getByTestId("assistant-followups")
+    expect(list.querySelectorAll("button")).toHaveLength(1)
+    expect(list).toHaveTextContent("What is planned this week?")
+  })
+})
+
+describe("AssistantPanel styling", () => {
+  test("the user's message is a neutral bubble, not green; replies are unboxed", () => {
+    stubQueries({
+      messages: [
+        { id: 1, role: "user", text: "hi" },
+        { id: 2, role: "assistant", text: "**Hello** there" },
+      ],
+    })
+    act(() => assistantStream.setConversation(1))
+    renderPanel()
+    const user = screen.getByTestId("assistant-message-user").firstElementChild!
+    expect(user.className).toContain("bg-panel-sunken")
+    expect(user.className).not.toContain("bg-accent")
+    const reply = screen.getByTestId("assistant-message-assistant")
+    expect(reply.className).not.toContain("bg-")
+    expect(reply.querySelector("strong")).toHaveTextContent("Hello")
   })
 })
 

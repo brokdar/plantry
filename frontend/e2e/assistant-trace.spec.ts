@@ -101,6 +101,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
   const a = await recipe("Trace curry")
   const b = await recipe("Trace stew")
   const c = await recipe("Trace chili")
+  const d = await recipe("Trace dal")
   const { start, days } = await futureWindow()
   const tue = days.find((d) => dow(d) === 2)!
   const wed = days.find((d) => dow(d) === 3)!
@@ -136,6 +137,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
       pc: tuePlate.components[0].id,
       b: b.id,
       c: c.id,
+      d: d.id,
       lunch,
       dinner,
     })) {
@@ -252,7 +254,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
       if (plate) await ctx.delete(`/api/plates/${plate.id}`)
       await ctx.delete(`/api/availability/${d}/${s}`)
     }
-    for (const f of [a, b, c, leaf]) await cleanupFood(f.id)
+    for (const f of [a, b, c, d, leaf]) await cleanupFood(f.id)
     if (scriptPath) await rm(scriptPath, { force: true })
     await ctx.dispose()
   }
