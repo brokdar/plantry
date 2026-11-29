@@ -415,7 +415,11 @@ export function AssistantPanel({
           onUndo={(id) => undo.mutate({ id })}
           cells={cellsContext}
           keepAll={{
-            changeIds: latestIds,
+            changeIds: new Set(
+              [...review.values()]
+                .map((c) => c.changeId)
+                .filter((id) => latestIds.has(id))
+            ),
             onKeepAll: () => {
               assistantStream.keep(
                 [...review.values()].map((c) => keptKey(c.key, c.changeId))

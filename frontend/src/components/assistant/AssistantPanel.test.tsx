@@ -828,12 +828,33 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     )
   })
 
+  test("no Keep all when no cell of the turn is left to keep", () => {
+    stubQueries({})
+    act(() =>
+      assistantStream.addChange(
+        mockChange({ id: 5, cells: [mockChangeCell()] })
+      )
+    )
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.markConversation(1)
+    })
+    renderPanel()
+    expect(screen.getByTestId("assistant-turn-keep-all")).toBeInTheDocument()
+    act(() => assistantStream.setLineState(5, "undone"))
+    expect(screen.queryByTestId("assistant-turn-keep-all")).toBeNull()
+  })
+
   test("a Keep all announcement gives way to the next change", async () => {
     stubQueries({})
     const cell = mockChangeCell()
     const change = (id: number) =>
       mockChange({ id, cells: [{ ...cell, key: `k${id}` }] })
     act(() => assistantStream.addChange(change(5)))
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.markConversation(1)
+    })
     renderPanel()
     // Keep all announces, then a newer change is announced instead.
     await userEvent.click(screen.getByTestId("assistant-turn-keep-all"))

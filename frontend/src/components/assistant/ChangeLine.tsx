@@ -75,6 +75,18 @@ export function ChangeLine({
       const gs = cells.groupStates[groupKey(change.id, g.group)]
       return (gs ?? (g.state === "applied" ? null : g.state)) === null
     })
+  const rowStates = groups.map((g) => {
+    const gs = withRows ? cells.groupStates[groupKey(change.id, g.group)] : null
+    return gs ?? state ?? (g.state === "applied" ? null : g.state)
+  })
+  // Every group in the same closed state: the header says it once.
+  const uniform =
+    withRows &&
+    rowStates.length > 0 &&
+    rowStates[0] !== null &&
+    rowStates.every((x) => x === rowStates[0])
+      ? rowStates[0]
+      : null
   const outside =
     withRows && change.cells!.every((c) => !inWindow(c.date, cells.window))
       ? change.cells![0]
@@ -121,11 +133,36 @@ export function ChangeLine({
             )}
           </span>
         </span>
-        {state === "undone" && !hideUndoneLabel && (
-          <span className="shrink-0 text-caption text-ink-muted">
-            {t("assistant.undone")}
+        {uniform === "stale" && state !== "stale" && (
+          <span
+            data-testid="assistant-change-stale"
+            className="max-w-[45%] text-right text-caption text-ink"
+          >
+            {t("assistant.stale")}
           </span>
         )}
+        {uniform === "confirmed" && !blocked && (
+          <span
+            data-testid="assistant-change-blocked"
+            className="max-w-[45%] text-right text-caption text-ink-muted"
+          >
+            {t("assistant.change.blocked_confirmed")}
+          </span>
+        )}
+        {uniform === "nothing_to_undo" && state !== "nothing_to_undo" && (
+          <span
+            data-testid="assistant-change-nothing"
+            className="max-w-[45%] text-right text-caption text-ink-muted"
+          >
+            {t("assistant.nothing_to_undo")}
+          </span>
+        )}
+        {(state === "undone" || (uniform === "undone" && state === null)) &&
+          !hideUndoneLabel && (
+            <span className="shrink-0 text-caption text-ink-muted">
+              {t("assistant.undone")}
+            </span>
+          )}
         {blocked && (
           <span
             data-testid="assistant-change-blocked"
@@ -195,6 +232,7 @@ export function ChangeLine({
               window={cells.window}
               slotKeys={cells.slotKeys}
               state={cells.groupStates[groupKey(change.id, g.group)] ?? state}
+              hideState={uniform !== null}
               keepable={g.cells.some((c) => cells.keepable(change.id, c.key))}
               undoable={change.undoable && change.undo_blocked === null}
               onJump={cells.onJump}
