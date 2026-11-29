@@ -48,6 +48,7 @@ type Querier interface {
 	CreateAIChangeUndo(ctx context.Context, arg CreateAIChangeUndoParams) error
 	CreateAIRun(ctx context.Context, arg CreateAIRunParams) (int64, error)
 	CreateAIRunStep(ctx context.Context, arg CreateAIRunStepParams) error
+	CreateAIStepFact(ctx context.Context, arg CreateAIStepFactParams) error
 	CreateChefTip(ctx context.Context, arg CreateChefTipParams) (int64, error)
 	CreateConversation(ctx context.Context, title sql.NullString) (AiConversation, error)
 	CreateCookSession(ctx context.Context, arg CreateCookSessionParams) (CookSession, error)
@@ -195,6 +196,7 @@ type Querier interface {
 	// Runs newest first (by id), optionally filtered by kind, a started_at range
 	// [from_ts, to_ts) and a cursor (ids below before_id). lim -1 lists all.
 	ListAIRuns(ctx context.Context, arg ListAIRunsParams) ([]ListAIRunsRow, error)
+	ListAIStepFactsByConversation(ctx context.Context, conversationID sql.NullInt64) ([]AiStepFact, error)
 	ListActiveTimeSlots(ctx context.Context) ([]TimeSlot, error)
 	ListAvailabilityDefaults(ctx context.Context) ([]ListAvailabilityDefaultsRow, error)
 	ListAvailabilityOverridesByRange(ctx context.Context, arg ListAvailabilityOverridesByRangeParams) ([]ListAvailabilityOverridesByRangeRow, error)

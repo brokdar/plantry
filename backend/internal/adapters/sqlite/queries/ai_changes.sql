@@ -42,3 +42,16 @@ SELECT u.* FROM ai_change_undos u
 JOIN ai_changes c ON c.id = u.change_id
 WHERE c.first_event_id > ?
 ORDER BY u.id;
+
+-- name: CreateAIStepFact :exec
+INSERT INTO ai_step_facts (
+    run_id, seq, tool_use_id, tool, kind, text_key, params_json, status,
+    message_key, issues_json, change_id, duration_ms
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListAIStepFactsByConversation :many
+SELECT f.* FROM ai_step_facts f
+JOIN ai_runs r ON r.id = f.run_id
+WHERE r.conversation_id = ? AND r.kind = 'chat'
+ORDER BY f.run_id, f.seq;

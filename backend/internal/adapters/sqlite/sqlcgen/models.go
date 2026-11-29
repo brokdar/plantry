@@ -124,6 +124,23 @@ type AiRunStep struct {
 	CallerToolID      sql.NullString
 }
 
+type AiStepFact struct {
+	ID         int64
+	RunID      int64
+	Seq        int64
+	ToolUseID  string
+	Tool       string
+	Kind       string
+	TextKey    string
+	ParamsJson string
+	Status     string
+	MessageKey sql.NullString
+	IssuesJson sql.NullString
+	ChangeID   sql.NullInt64
+	DurationMs int64
+	CreatedAt  string
+}
+
 type AiToolSchema struct {
 	Hash string
 	Json string

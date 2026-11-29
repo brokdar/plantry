@@ -276,12 +276,17 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 				resultBlocks = append(resultBlocks, llm.ContentBlock{
 					Type: llm.ContentTypeToolResult, ToolResultID: call.ToolUseID, ToolResultContent: payload, ToolResultIsError: true,
 				})
-				seqs = append(seqs, airun.FromContext(ctx).ToolStep(llm.WithCaller(ctx, call.Caller), call.ToolUseName, call.ToolUseInput, payload, true, 0))
+				seq := airun.FromContext(ctx).ToolStep(llm.WithCaller(ctx, call.Caller), call.ToolUseName, call.ToolUseInput, payload, true, 0)
+				seqs = append(seqs, seq)
+				fact := describe(call.ToolUseName, call.ToolUseInput, nil, ErrCutOff)
+				fact.MessageKey = "error.ai.cut_off"
+				fact.RunID, fact.Seq, fact.ToolUseID = airun.FromContext(ctx).ID(), seq, call.ToolUseID
+				tools.saveStep(ctx, &fact)
 				send(ctx, out, llm.Event{Type: llm.EventToolExecStart, Payload: llm.ToolExecStartPayload{
 					ID: call.ToolUseID, Name: call.ToolUseName,
 				}})
 				send(ctx, out, llm.Event{Type: llm.EventToolExecEnd, Payload: llm.ToolExecEndPayload{
-					ID: call.ToolUseID, Name: call.ToolUseName, Status: llm.ToolExecStatusError,
+					ID: call.ToolUseID, Name: call.ToolUseName, Status: llm.ToolExecStatusError, Step: &fact,
 				}})
 				send(ctx, out, llm.Event{Type: llm.EventToolResult, Payload: llm.ToolResultPayload{
 					ID: call.ToolUseID, Name: call.ToolUseName, Output: payload, IsError: true,
@@ -322,8 +327,11 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 			if caller == nil {
 				caller = &llm.Caller{Type: llm.CallerDirect}
 			}
-			output, effect, change, err := tools.Execute(llm.WithCaller(ctx, caller), call.ToolUseName, call.ToolUseInput)
+			sctx, holder := withStepHolder(llm.WithCaller(ctx, caller))
+			output, effect, change, err := tools.Execute(sctx, call.ToolUseName, call.ToolUseInput)
 			dur := time.Since(start).Milliseconds()
+			step := holder.finish(ctx, call.ToolUseID, dur, change)
+			tools.saveStep(ctx, step)
 
 			turnReply.noteTool(call.ToolUseName, call.ToolUseInput, output, err)
 			if err != nil {
@@ -354,7 +362,7 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 				})
 				send(ctx, out, llm.Event{Type: llm.EventToolExecEnd, Payload: llm.ToolExecEndPayload{
 					ID: call.ToolUseID, Name: call.ToolUseName,
-					Status: llm.ToolExecStatusError, DurationMs: dur,
+					Status: llm.ToolExecStatusError, DurationMs: dur, Step: step,
 				}})
 				send(ctx, out, llm.Event{Type: llm.EventToolResult, Payload: llm.ToolResultPayload{
 					ID: call.ToolUseID, Name: call.ToolUseName,
@@ -393,7 +401,7 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 			})
 			send(ctx, out, llm.Event{Type: llm.EventToolExecEnd, Payload: llm.ToolExecEndPayload{
 				ID: call.ToolUseID, Name: call.ToolUseName,
-				Status: llm.ToolExecStatusOK, DurationMs: dur,
+				Status: llm.ToolExecStatusOK, DurationMs: dur, Step: step,
 			}})
 			send(ctx, out, llm.Event{Type: llm.EventToolResult, Payload: llm.ToolResultPayload{
 				ID: call.ToolUseID, Name: call.ToolUseName,

@@ -6,12 +6,7 @@ import de from "@/lib/i18n/de.json"
 import en from "@/lib/i18n/en.json"
 import { mockChange } from "@/test/fixtures"
 
-import {
-  CHANGE_TEXT_KEYS,
-  changeSentence,
-  hiddenOpCount,
-  statusKey,
-} from "./change-text"
+import { CHANGE_TEXT_KEYS, changeSentence, hiddenOpCount } from "./change-text"
 
 type Copy = Record<string, string>
 
@@ -216,11 +211,5 @@ describe("change text", () => {
     expect(
       changeSentence(t, i18next, mockChange({ text_key: "nope", params: {} }))
     ).toBe("Your plan changed")
-  })
-
-  it("status keys never carry a tool name", () => {
-    expect(statusKey("get_plan")).toBe("assistant.status.reading")
-    expect(statusKey("regenerate")).toBe("assistant.status.regenerating")
-    expect(statusKey("apply_changes")).toBe("assistant.status.updating")
   })
 })

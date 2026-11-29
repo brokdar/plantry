@@ -6,8 +6,13 @@
 
 import { useSyncExternalStore } from "react"
 
+import type { Step } from "../assistant/steps"
 import type { ToolFailure } from "../assistant/transcript"
-import type { Change, UnlockRequestPayload } from "../domain/assistantEvents"
+import type {
+  Change,
+  StepFact,
+  UnlockRequestPayload,
+} from "../domain/assistantEvents"
 
 /** State of one change line: `undoing` while the request runs, `undone` once
  *  reverted, `stale` when later edits make the revert unsafe, `confirmed` when
@@ -27,6 +32,13 @@ export interface AssistantStreamState {
   changes: Change[]
   /** Tool calls of the turn in flight that failed. */
   failures: ToolFailure[]
+  /** The tool calls of the turn in flight, in order. */
+  steps: Step[]
+  /** The AI run of the turn in flight, for the Insights link. */
+  runId: number | null
+  /** The turn ended with an `error` event: the stream itself ended
+   *  normally, so this is what keeps "Reply ready" from being announced. */
+  errored: boolean
   unlockRequest: UnlockRequestPayload | null
   lineStates: Record<number, ChangeLineState>
   conversationId: number | null
@@ -45,6 +57,9 @@ const initial: AssistantStreamState = {
   status: null,
   changes: [],
   failures: [],
+  steps: [],
+  runId: null,
+  errored: false,
   unlockRequest: null,
   lineStates: {},
   conversationId: null,
@@ -77,6 +92,9 @@ export const assistantStream = {
       status: null,
       changes: [],
       failures: [],
+      steps: [],
+      runId: null,
+      errored: false,
       unlockRequest: null,
       pendingUser: null,
       sendError: null,
@@ -107,6 +125,39 @@ export const assistantStream = {
   addFailure(failure: ToolFailure) {
     if (state.failures.some((f) => f.id === failure.id)) return
     set({ failures: [...state.failures, failure] })
+  },
+  setRunId(runId: number) {
+    set({ runId })
+  },
+  /** A tool call began: its step runs until `tool_exec_end`. */
+  startStep(id: string, tool: string) {
+    if (state.steps.some((x) => x.id === id && x.phase === "running")) return
+    set({ steps: [...state.steps, { id, tool, phase: "running" }] })
+  },
+  /** The tool call ended; its fact (when the server sent one) words it. */
+  endStep(id: string, failed: boolean, fact?: StepFact) {
+    let at = -1
+    state.steps.forEach((x, i) => {
+      if (x.id === id && x.phase === "running") at = i
+    })
+    if (at < 0) return
+    const next = [...state.steps]
+    const bad = failed || fact?.status === "error"
+    next[at] = { ...next[at], phase: bad ? "error" : "done", fact }
+    set({ steps: next })
+  },
+  /** The turn ended early (an `error` event, a Stop, a dropped stream): the
+   *  step still running shows "Stopped". */
+  stopRunning() {
+    if (!state.steps.some((x) => x.phase === "running")) return
+    set({
+      steps: state.steps.map((x) =>
+        x.phase === "running" ? { ...x, phase: "stopped" } : x
+      ),
+    })
+  },
+  setErrored(errored: boolean) {
+    set({ errored })
   },
   setUnlockRequest(req: UnlockRequestPayload | null) {
     set({ unlockRequest: req })

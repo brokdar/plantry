@@ -60,6 +60,7 @@ func buildChatService(t *testing.T, fc llm.Client, wrap func(call int, st planni
 		Foods:             food.NewService(foodRepo),
 		NutritionResolver: food.NewNutritionResolver(foodRepo),
 		Settings:          testsvc.Settings(db),
+		Steps:             sqlite.NewAIChangeRepo(db),
 	})
 	require.NoError(t, err)
 

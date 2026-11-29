@@ -193,6 +193,15 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 			status, errKey := chatOutcome(ctx, err)
 			run.Finish(ctx, status, errKey)
 		}()
+		// The run exists now: tell the client its id (the first event came
+		// before the run could start).
+		if !send(ctx, out, llm.Event{
+			Type:    llm.EventConversationReady,
+			Payload: llm.ConversationReadyPayload{ConversationID: conv.ID, RunID: run.ID()},
+		}) {
+			err = ctx.Err()
+			return err
+		}
 	}
 
 	if cut > 0 {
@@ -240,6 +249,14 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 		runReq.Tools = withoutCallers(runReq.Tools)
 	}
 	return Run(ctx, runReq, client, s.tools, s.repo, out)
+}
+
+// ConversationSteps lists the facts of a conversation's chat tool calls.
+func (s *Service) ConversationSteps(ctx context.Context, conversationID int64) ([]llm.StepFact, error) {
+	if s.tools.steps == nil {
+		return []llm.StepFact{}, nil
+	}
+	return s.tools.steps.ConversationSteps(ctx, conversationID)
 }
 
 // effort reads ai.reasoning_effort.chat; an unreadable setting means the

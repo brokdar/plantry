@@ -493,6 +493,11 @@ ai_run_steps
   id, run_id, seq, type (llm_call | tool_call)
   name, args_json, result_json (truncated > 8 KB), is_error, duration_ms
   input_tokens, output_tokens                -- for llm_call
+
+ai_step_facts      -- one small row per chat tool call, kept as long as its run (not pruned with ai_run_steps)
+  id, run_id, seq, tool_use_id, tool, kind (read | check | write | other)
+  text_key, params_json (display data only), status (ok | partial | error | preview)
+  message_key NULL, issues_json NULL (a write's plan-check delta), change_id NULL, duration_ms
 ```
 
 - Recording happens through a decorator around `llm.Client` (the metered client) plus a hook at `ToolSet.Execute`. No adapter changes are needed.
@@ -669,6 +674,9 @@ GET    /api/plan/runs/{id}                → status, progress, notes, violation
 GET    /api/plan/runs/{id}/events         (not built: the client polls GET /api/plan/runs/{id} every 500 ms; the
                                            run is re-attachable through `running_run_id` on GET /api/plan, D9)
 POST   /api/plan/regenerate               { scope: { kind, date | plate_id | component_id }, start, chooser?, instruction? } → { run_id }
+GET    /api/ai/conversations/{id}         → messages, changes[], steps[] (the facts of the tool calls, by run then seq)
+                                          SSE: tool_exec_end carries `step` (the fact); conversation_ready carries
+                                          `run_id` (sent again once the run exists)
 POST   /api/plan/accept                   { from, to }
 POST   /api/plan/discard                  { from, to }
 POST   /api/plates/{id}/confirm           POST /api/plates/{id}/unlock

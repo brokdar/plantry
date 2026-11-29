@@ -97,6 +97,47 @@ func (q *Queries) CreateAIChangeUndo(ctx context.Context, arg CreateAIChangeUndo
 	return err
 }
 
+const createAIStepFact = `-- name: CreateAIStepFact :exec
+INSERT INTO ai_step_facts (
+    run_id, seq, tool_use_id, tool, kind, text_key, params_json, status,
+    message_key, issues_json, change_id, duration_ms
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateAIStepFactParams struct {
+	RunID      int64
+	Seq        int64
+	ToolUseID  string
+	Tool       string
+	Kind       string
+	TextKey    string
+	ParamsJson string
+	Status     string
+	MessageKey sql.NullString
+	IssuesJson sql.NullString
+	ChangeID   sql.NullInt64
+	DurationMs int64
+}
+
+func (q *Queries) CreateAIStepFact(ctx context.Context, arg CreateAIStepFactParams) error {
+	_, err := q.db.ExecContext(ctx, createAIStepFact,
+		arg.RunID,
+		arg.Seq,
+		arg.ToolUseID,
+		arg.Tool,
+		arg.Kind,
+		arg.TextKey,
+		arg.ParamsJson,
+		arg.Status,
+		arg.MessageKey,
+		arg.IssuesJson,
+		arg.ChangeID,
+		arg.DurationMs,
+	)
+	return err
+}
+
 const getAIChange = `-- name: GetAIChange :one
 SELECT id, run_id, step_seq, tool, text_key, params_json, run_ids_json, dates_json, plate_ids_json, session_ids_json, first_event_id, last_event_id, availability_before_json, created_at, undone_at, light_before_json FROM ai_changes WHERE id = ?
 `
@@ -267,6 +308,51 @@ func (q *Queries) ListAIChangesByConversation(ctx context.Context, conversationI
 			&i.CreatedAt,
 			&i.UndoneAt,
 			&i.LightBeforeJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAIStepFactsByConversation = `-- name: ListAIStepFactsByConversation :many
+SELECT f.id, f.run_id, f.seq, f.tool_use_id, f.tool, f.kind, f.text_key, f.params_json, f.status, f.message_key, f.issues_json, f.change_id, f.duration_ms, f.created_at FROM ai_step_facts f
+JOIN ai_runs r ON r.id = f.run_id
+WHERE r.conversation_id = ? AND r.kind = 'chat'
+ORDER BY f.run_id, f.seq
+`
+
+func (q *Queries) ListAIStepFactsByConversation(ctx context.Context, conversationID sql.NullInt64) ([]AiStepFact, error) {
+	rows, err := q.db.QueryContext(ctx, listAIStepFactsByConversation, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiStepFact{}
+	for rows.Next() {
+		var i AiStepFact
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.Seq,
+			&i.ToolUseID,
+			&i.Tool,
+			&i.Kind,
+			&i.TextKey,
+			&i.ParamsJson,
+			&i.Status,
+			&i.MessageKey,
+			&i.IssuesJson,
+			&i.ChangeID,
+			&i.DurationMs,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
