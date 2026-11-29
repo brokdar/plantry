@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,33 +16,45 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
-	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/transport/http/handlers"
 )
 
-// racyTrees fails its first armed tree load the way a food deleted between the
-// list page and the nutrition read does.
-type racyTrees struct {
+// vanishingTrees deletes a food through another connection (outside the
+// request's transaction) just before its first tree load, the way a delete in
+// another tab or by the agent lands between the list page and the nutrition read.
+type vanishingTrees struct {
 	*sqlite.FoodRepo
-	armed atomic.Bool
+	other *sql.DB
+	id    atomic.Int64
 }
 
-func (r *racyTrees) LookupByIDs(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {
-	if r.armed.CompareAndSwap(true, false) {
-		return nil, fmt.Errorf("%w: food gone during nutrition resolve", domain.ErrNotFound)
+func (v *vanishingTrees) LookupByIDs(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {
+	if id := v.id.Swap(0); id != 0 {
+		if _, err := v.other.ExecContext(context.Background(), `DELETE FROM foods WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
 	}
-	return r.FoodRepo.LookupByIDs(ctx, ids)
+	return v.FoodRepo.LookupByIDs(ctx, ids)
 }
 
 // A concurrent delete must not turn the whole recipe list into a 404 (the
-// client keeps stale data on a 4xx): the list is read again.
-func TestFoodHandler_List_RetriesWhenAFoodVanishesMidRead(t *testing.T) {
+// client keeps stale data on a 4xx): the page and the nutrition trees are read
+// in one transaction, so both see the same snapshot.
+func TestFoodHandler_List_ReadsPageAndTreesFromOneSnapshot(t *testing.T) {
 	db := testhelper.NewTestDB(t)
+	var path string
+	require.NoError(t, db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path))
+	other, err := sql.Open("sqlite", testhelper.DSN(path))
+	require.NoError(t, err)
+	other.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = other.Close() })
+
 	repo := sqlite.NewFoodRepo(db)
-	trees := &racyTrees{FoodRepo: repo}
-	h := handlers.NewFoodHandler(food.NewService(repo), food.NewNutritionResolver(trees), nil)
+	trees := &vanishingTrees{FoodRepo: repo, other: other}
+	h := handlers.NewFoodHandler(food.NewService(repo), food.NewNutritionResolver(trees), nil).
+		WithTx(sqlite.NewTxRunner(db))
 	r := chi.NewRouter()
 	r.Post("/api/foods", h.Create)
 	r.Get("/api/foods", h.List)
@@ -55,9 +68,9 @@ func TestFoodHandler_List_RetriesWhenAFoodVanishesMidRead(t *testing.T) {
 		return int64(got["id"].(float64))
 	}
 	leaf := post(`{"name":"Reis","kind":"leaf"}`)
-	post(fmt.Sprintf(`{"name":"Reispfanne","kind":"composed","role":"main","reference_portions":2,`+
+	dish := post(fmt.Sprintf(`{"name":"Reispfanne","kind":"composed","role":"main","reference_portions":2,`+
 		`"children":[{"child_id":%d,"amount":100,"unit":"g"}]}`, leaf))
-	trees.armed.Store(true)
+	trees.id.Store(dish)
 
 	resp := httptest.NewRecorder()
 	r.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/foods?kind=composed", nil))
