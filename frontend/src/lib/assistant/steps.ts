@@ -146,6 +146,8 @@ export function collapse(steps: Step[]): StepRow[] {
 export interface CheckLine {
   kind: "new" | "resolved" | "clean"
   text: string
+  /** The rule's own text, for merging repeats. */
+  rule?: string
 }
 
 /** The rule in words, from the checker's own issue (the same texts the
@@ -185,10 +187,12 @@ export function checkLines(step: Step, f: Formatter): CheckLine[] {
     ...issues.new.map((i) => ({
       kind: "new" as const,
       text: f.t("assistant.check.new", { rule: issueText(i, f) }),
+      rule: issueText(i, f),
     })),
     ...issues.resolved.map((i) => ({
       kind: "resolved" as const,
       text: f.t("assistant.check.resolved", { rule: issueText(i, f) }),
+      rule: issueText(i, f),
     })),
   ]
   if (lines.length === 0) {
@@ -205,27 +209,44 @@ export interface DetailSections {
   failed: string[]
 }
 
-export function detailSections(steps: Step[], f: Formatter): DetailSections {
+export function detailSections(
+  steps: Step[],
+  f: Formatter,
+  /** Cells of each change by id: a linked change with cells reads like its
+   *  header ("Changed 3 meals"), else the op count wording stays. */
+  cellCounts?: ReadonlyMap<number, number>
+): DetailSections {
   const out: DetailSections = { read: [], checked: [], changed: [], failed: [] }
   for (const step of steps) {
-    const text = stepText(step, f)
     if (step.phase === "error") {
-      out.failed.push(text)
+      // The section title already says "Didn't work".
+      out.failed.push(failureReason(step, f.t))
       continue
     }
+    const text = stepText(step, f)
     if (step.phase !== "done") continue
     out.checked.push(...checkLines(step, f))
     if (isRead(step)) out.read.push(text)
     else if (step.fact?.kind === "check") out.read.push(text)
-    else out.changed.push({ text, changeId: step.fact?.change_id })
+    else {
+      const changeId = step.fact?.change_id
+      const cells = changeId ? cellCounts?.get(changeId) : undefined
+      out.changed.push({
+        text:
+          cells && stepKey(step) === "apply_changes"
+            ? f.t("assistant.change.apply_changes_cells", { count: cells })
+            : text,
+        changeId,
+      })
+    }
   }
-  out.checked = mergeRepeats(out.checked)
+  out.checked = mergeRepeats(out.checked, f)
   return out
 }
 
 /** The same check line several times (one rule broken on many days) reads
  *  once with its count. */
-function mergeRepeats(lines: CheckLine[]): CheckLine[] {
+function mergeRepeats(lines: CheckLine[], f: Formatter): CheckLine[] {
   const merged: { line: CheckLine; n: number }[] = []
   for (const line of lines) {
     const same = merged.find(
@@ -234,9 +255,27 @@ function mergeRepeats(lines: CheckLine[]): CheckLine[] {
     if (same) same.n++
     else merged.push({ line, n: 1 })
   }
-  return merged.map(({ line, n }) =>
-    n > 1 ? { ...line, text: `${line.text} ×${n}` } : line
-  )
+  return merged.map(({ line, n }) => {
+    if (n < 2 || line.rule === undefined) return line
+    const key = line.kind === "new" ? "new_many" : "resolved_many"
+    return {
+      ...line,
+      text: f.t(`assistant.check.${key}`, {
+        rule: line.rule.replace(/\.$/, ""),
+        count: n,
+      }),
+    }
+  })
+}
+
+/** "under 1 s", "14 s", "1 min 5 s". */
+export function durationText(seconds: number, t: TFunction): string {
+  if (seconds < 1) return t("assistant.steps.duration_under")
+  if (seconds < 60) return t("assistant.steps.duration_s", { s: seconds })
+  return t("assistant.steps.duration_min", {
+    m: Math.floor(seconds / 60),
+    s: seconds % 60,
+  })
 }
 
 /** Seconds the turn's calls took, from the facts; null for a turn without

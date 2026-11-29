@@ -413,4 +413,17 @@ describe("toolFailed", () => {
     ).toBe(false)
     expect(toolFailed(true, {})).toBe(true)
   })
+
+  it("a refused write (saved:false, not a dry run) failed; a dry run did not", () => {
+    expect(
+      toolFailed(false, {
+        status: "Nothing changed: refused, the plan is as before",
+        saved: false,
+      })
+    ).toBe(true)
+    expect(toolFailed(false, { saved: false, dry_run: true })).toBe(false)
+    expect(toolFailed(false, { saved: true, status: "Saved: done" })).toBe(
+      false
+    )
+  })
 })

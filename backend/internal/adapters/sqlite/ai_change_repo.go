@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -338,23 +339,25 @@ func (r *AIChangeRepo) ConversationSteps(ctx context.Context, conversationID int
 	if err != nil {
 		return nil, fmt.Errorf("list ai step facts: %w", err)
 	}
-	out := make([]llm.StepFact, len(rows))
-	for i, row := range rows {
+	out := make([]llm.StepFact, 0, len(rows))
+	for _, row := range rows {
 		f := llm.StepFact{
 			RunID: row.RunID, Seq: int(row.Seq), ToolUseID: row.ToolUseID, Tool: row.Tool,
 			Kind: llm.StepKind(row.Kind), TextKey: row.TextKey, Status: llm.StepStatus(row.Status),
 			MessageKey: row.MessageKey.String, DurationMs: row.DurationMs, ChangeID: row.ChangeID.Int64,
 		}
 		if err := json.Unmarshal([]byte(row.ParamsJson), &f.Params); err != nil {
-			return nil, fmt.Errorf("ai step fact %d params: %w", row.ID, err)
+			slog.ErrorContext(ctx, "ai step fact skipped: bad params", "id", row.ID, "error", err)
+			continue
 		}
 		if row.IssuesJson.Valid {
 			f.Issues = &llm.StepIssues{}
 			if err := json.Unmarshal([]byte(row.IssuesJson.String), f.Issues); err != nil {
-				return nil, fmt.Errorf("ai step fact %d issues: %w", row.ID, err)
+				slog.ErrorContext(ctx, "ai step fact skipped: bad issues", "id", row.ID, "error", err)
+				continue
 			}
 		}
-		out[i] = f
+		out = append(out, f)
 	}
 	return out, nil
 }

@@ -1669,8 +1669,8 @@
       "keep_all": "Keep all"
     },
     "steps": {
-      "details_one": "Details · {{count}} step · {{seconds}} s",
-      "details_other": "Details · {{count}} steps · {{seconds}} s",
+      "details_one": "Details · {{count}} step · {{duration}}",
+      "details_other": "Details · {{count}} steps · {{duration}}",
       "details_short_one": "Details · {{count}} step",
       "details_short_other": "Details · {{count}} steps",
       "title": "How I got here",
@@ -1684,7 +1684,10 @@
       "legacy": "Older reply: fewer details are kept.",
       "stopped": "Stopped",
       "see_above": "see above",
-      "list_label": "Steps"
+      "list_label": "Steps",
+      "duration_under": "under 1 s",
+      "duration_s": "{{s}} s",
+      "duration_min": "{{m}} min {{s}} s"
     },
     "step": {
       "read_plan": {
@@ -1782,7 +1785,9 @@
     "check": {
       "clean": "No new warnings",
       "new": "New: {{rule}}",
-      "resolved": "Fixed: {{rule}}"
+      "resolved": "Fixed: {{rule}}",
+      "new_many": "New: {{rule}} ({{count}} times)",
+      "resolved_many": "Fixed: {{rule}} ({{count}} times)"
     },
     "failure": {
       "reason": "Didn't work: {{reason}}",

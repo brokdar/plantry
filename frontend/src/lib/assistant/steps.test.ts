@@ -11,6 +11,7 @@ import {
   checkLines,
   collapse,
   detailSections,
+  durationText,
   type Step,
   stepKey,
   stepSeconds,
@@ -272,7 +273,33 @@ describe("detailSections / stepSeconds", () => {
       { text: "Made 2 changes to your plan", changeId: 7 },
     ])
     expect(s.failed).toHaveLength(1)
+    expect(s.failed[0]).not.toMatch(/^Didn't work/)
     expect(stepSeconds(steps)).toBe(4)
+  })
+
+  it("a linked change with cells reads like the change header", () => {
+    const step = done(
+      fact({
+        tool: "apply_changes",
+        kind: "write",
+        text_key: "apply_changes",
+        params: { count: 5 },
+        change_id: 7,
+      })
+    )
+    expect(
+      detailSections([step], i18next, new Map([[7, 3]])).changed[0].text
+    ).toBe("Changed 3 meals")
+    expect(
+      detailSections([step], i18next, new Map([[8, 3]])).changed[0].text
+    ).toBe("Made 5 changes to your plan")
+  })
+
+  it("words durations", () => {
+    const t = i18next.t.bind(i18next)
+    expect(durationText(0, t)).toBe("under 1 s")
+    expect(durationText(14, t)).toBe("14 s")
+    expect(durationText(65, t)).toBe("1 min 5 s")
   })
 
   it("merges a repeated check line into one with its count", () => {
@@ -286,7 +313,7 @@ describe("detailSections / stepSeconds", () => {
       })
     )
     expect(detailSections([step], i18next).checked.map((c) => c.text)).toEqual([
-      "New: This meal still needs a plate. ×3",
+      "New: This meal still needs a plate (3 times)",
     ])
   })
 

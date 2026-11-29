@@ -76,9 +76,9 @@ var describers = map[string]describer{
 	"confirm":                   fixed(llm.StepWrite, "confirm"),
 	"unlock":                    fixed(llm.StepWrite, "unlock"),
 	"record_preference":         fixed(llm.StepWrite, "record_preference"),
-	"create_variant":            fixed(llm.StepWrite, "recipe"),
-	"edit_recipe":               fixed(llm.StepWrite, "recipe"),
-	"set_recipe_attributes":     fixed(llm.StepWrite, "recipe"),
+	"create_variant":            descRecipeWrite,
+	"edit_recipe":               descRecipeWrite,
+	"set_recipe_attributes":     descRecipeWrite,
 	"create_preset_from_plates": fixed(llm.StepWrite, "preset"),
 	"update_preset":             fixed(llm.StepWrite, "preset"),
 	"delete_preset":             fixed(llm.StepWrite, "preset"),
@@ -119,6 +119,16 @@ func object(raw json.RawMessage) map[string]any {
 
 func fixed(kind llm.StepKind, key string) describer {
 	return func(_, _ map[string]any) stepDesc { return stepDesc{kind: kind, key: key, status: llm.StepOK} }
+}
+
+// descRecipeWrite: a recipe check can block the save without an error, the
+// result then says saved:false.
+func descRecipeWrite(_, out map[string]any) stepDesc {
+	d := stepDesc{kind: llm.StepWrite, key: "recipe", status: llm.StepOK}
+	if out["saved"] == false {
+		d.status, d.failKey = llm.StepError, "error.ai.refused"
+	}
+	return d
 }
 
 func countOf(key, field string) describer {
@@ -170,6 +180,9 @@ func descApply(in, out map[string]any) stepDesc {
 	switch {
 	case out["dry_run"] == true:
 		d.kind, d.key, d.status = llm.StepCheck, "apply_changes_preview", llm.StepPreview
+		if out["refused"] != nil {
+			d.status, d.failKey = llm.StepError, "error.ai.refused"
+		}
 	case out["saved"] == false:
 		d.status, d.failKey = llm.StepError, "error.ai.refused"
 	}

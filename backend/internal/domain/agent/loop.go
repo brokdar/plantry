@@ -279,7 +279,6 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 				seq := airun.FromContext(ctx).ToolStep(llm.WithCaller(ctx, call.Caller), call.ToolUseName, call.ToolUseInput, payload, true, 0)
 				seqs = append(seqs, seq)
 				fact := describe(call.ToolUseName, call.ToolUseInput, nil, ErrCutOff)
-				fact.MessageKey = "error.ai.cut_off"
 				fact.RunID, fact.Seq, fact.ToolUseID = airun.FromContext(ctx).ID(), seq, call.ToolUseID
 				tools.saveStep(ctx, &fact)
 				send(ctx, out, llm.Event{Type: llm.EventToolExecStart, Payload: llm.ToolExecStartPayload{
@@ -597,6 +596,9 @@ func emitAndPersistError(ctx context.Context, out chan<- llm.Event, repo Reposit
 func errorMessageKey(err error) string {
 	if errors.Is(err, ErrToolNotFound) {
 		return "error.ai.tool_not_found"
+	}
+	if errors.Is(err, ErrCutOff) {
+		return "error.ai.cut_off"
 	}
 	if key, ok := plate.MessageKey(err); ok {
 		return key

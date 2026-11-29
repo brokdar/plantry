@@ -205,6 +205,12 @@ export function MessageList({
     turnSteps
       .filter((ts) => ts.messageId >= messageId)
       .sort((a, b) => a.messageId - b.messageId)[0]?.steps ?? []
+  const cellCounts = new Map<number, number>()
+  for (const x of transcript.turns) {
+    for (const c of x.changes) {
+      if (c.cells?.length) cellCounts.set(c.id, c.cells.length)
+    }
+  }
   const detailsAt = new Map<number, TurnSteps>()
   if (!showLive || streaming) {
     for (const ts of turnSteps) {
@@ -293,6 +299,7 @@ export function MessageList({
                 steps={detailsAt.get(m.id)!.steps}
                 runId={detailsAt.get(m.id)!.runId}
                 legacy={detailsAt.get(m.id)!.legacy}
+                cellCounts={cellCounts}
               />
             )}
           </div>

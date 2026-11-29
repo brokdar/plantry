@@ -98,8 +98,11 @@ describe("TurnDetails", () => {
       "Made 3 changes to your plan"
     )
     expect(screen.getByTestId("assistant-details-failed")).toHaveTextContent(
-      "Didn't work:"
+      "The assistant declined this request"
     )
+    expect(
+      screen.getByTestId("assistant-details-failed")
+    ).not.toHaveTextContent("Didn't work:")
     expect(screen.getByTestId("assistant-details-insights")).toHaveAttribute(
       "href",
       "/settings/assistant/insights?run=31"

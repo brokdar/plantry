@@ -68,6 +68,14 @@ func TestChat_StepFactsStreamedStoredAndListed(t *testing.T) {
 	assert.Equal(t, "error.ai.tool_not_found", listed[1].MessageKey)
 	assert.Equal(t, map[string]any{"count": float64(0)}, listed[0].Params)
 
+	// One corrupt row is skipped, not a failure of the whole read.
+	_, err = db.Exec(`UPDATE ai_step_facts SET params_json = 'not json' WHERE tool_use_id = 'tu_find_foods'`)
+	require.NoError(t, err)
+	listed, err = sqlite.NewAIChangeRepo(db).ConversationSteps(context.Background(), ready[0].ConversationID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "tu_no_such_tool", listed[0].ToolUseID)
+
 	// The step rows are removed with their run.
 	_, err = db.Exec(`DELETE FROM ai_runs WHERE id = ?`, runID)
 	require.NoError(t, err)

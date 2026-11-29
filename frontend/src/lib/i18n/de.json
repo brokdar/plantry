@@ -1669,8 +1669,8 @@
       "keep_all": "Alle behalten"
     },
     "steps": {
-      "details_one": "Details · {{count}} Schritt · {{seconds}} s",
-      "details_other": "Details · {{count}} Schritte · {{seconds}} s",
+      "details_one": "Details · {{count}} Schritt · {{duration}}",
+      "details_other": "Details · {{count}} Schritte · {{duration}}",
       "details_short_one": "Details · {{count}} Schritt",
       "details_short_other": "Details · {{count}} Schritte",
       "title": "So bin ich vorgegangen",
@@ -1684,7 +1684,10 @@
       "legacy": "Ältere Antwort: hier sind weniger Details gespeichert.",
       "stopped": "Abgebrochen",
       "see_above": "siehe oben",
-      "list_label": "Schritte"
+      "list_label": "Schritte",
+      "duration_under": "unter 1 s",
+      "duration_s": "{{s}} s",
+      "duration_min": "{{m}} min {{s}} s"
     },
     "step": {
       "read_plan": {
@@ -1782,7 +1785,9 @@
     "check": {
       "clean": "Keine neuen Hinweise",
       "new": "Neu: {{rule}}",
-      "resolved": "Behoben: {{rule}}"
+      "resolved": "Behoben: {{rule}}",
+      "new_many": "Neu: {{rule}} ({{count}}-mal)",
+      "resolved_many": "Behoben: {{rule}} ({{count}}-mal)"
     },
     "failure": {
       "reason": "Hat nicht geklappt: {{reason}}",

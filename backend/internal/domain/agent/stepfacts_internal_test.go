@@ -124,6 +124,26 @@ func TestDescribe(t *testing.T) {
 		},
 		{name: "confirm", tool: "confirm", in: `{}`, out: `{}`, kind: llm.StepWrite, key: "confirm", status: llm.StepOK},
 		{name: "recipe", tool: "edit_recipe", in: `{}`, out: `{}`, kind: llm.StepWrite, key: "recipe", status: llm.StepOK},
+		{
+			name: "recipe save blocked", tool: "edit_recipe", in: `{}`, out: `{"saved":false}`,
+			kind: llm.StepWrite, key: "recipe", status: llm.StepError, messageKey: "error.ai.refused",
+		},
+		{
+			name: "recipe variant saved", tool: "create_variant", in: `{}`, out: `{"saved":true}`,
+			kind: llm.StepWrite, key: "recipe", status: llm.StepOK,
+		},
+		{
+			name: "attributes blocked", tool: "set_recipe_attributes", in: `{}`, out: `{"saved":false}`,
+			kind: llm.StepWrite, key: "recipe", status: llm.StepError, messageKey: "error.ai.refused",
+		},
+		{
+			name: "apply refused dry run", tool: "apply_changes", in: `{"ops":[{}],"dry_run":true}`, out: `{"dry_run":true,"saved":false,"refused":"x"}`,
+			kind: llm.StepCheck, key: "apply_changes_preview", status: llm.StepError, params: map[string]any{"count": 1}, messageKey: "error.ai.refused",
+		},
+		{
+			name: "cut off", tool: "edit_recipe", in: `{}`, err: ErrCutOff,
+			kind: llm.StepWrite, key: "recipe", status: llm.StepError, messageKey: "error.ai.cut_off",
+		},
 		{name: "unknown tool", tool: "brand_new_tool", in: `{}`, out: `{}`, kind: llm.StepOther, key: "other", status: llm.StepOK},
 		{
 			name: "unknown tool error", tool: "brand_new_tool", in: `{}`, err: ErrToolNotFound,
