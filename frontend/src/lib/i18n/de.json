@@ -1663,7 +1663,14 @@
       "moved": "{{after}} (von {{from}})",
       "portions": "{{food}}: {{before}} → {{after}} Portionen",
       "frozen": "{{count}} eingefroren",
-      "eaters": "{{before}} → {{after}} Personen"
+      "eaters": "{{before}} → {{after}} Personen",
+      "side_added": "{{main}}: + {{names}}",
+      "side_removed": "{{main}}: − {{names}}",
+      "side_both": "{{main}}: {{removed}} → {{added}}",
+      "cooks": "{{food}} wird hier gekocht",
+      "cooks_portions_one": "{{food}} wird hier gekocht, {{count}} Portion",
+      "cooks_portions_other": "{{food}} wird hier gekocht, {{count}} Portionen",
+      "cook_changed": "Kochen hier geändert"
     },
     "turn": {
       "keep_all": "Alle behalten"
@@ -2002,6 +2009,7 @@
       "changed_was_portions_one": "vorher {{count}} Portion",
       "changed_was_portions_other": "vorher {{count}} Portionen",
       "changed_new": "Neu",
+      "changed_added": "+ {{names}}",
       "changed_removed": "Entfernt: {{before}}",
       "changed_aria": "Vom Assistenten geändert, vorher {{before}}.",
       "changed_aria_new": "Vom Assistenten hinzugefügt."

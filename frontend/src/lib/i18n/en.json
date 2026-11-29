@@ -1663,7 +1663,14 @@
       "moved": "{{after}} (from {{from}})",
       "portions": "{{food}}: {{before}} → {{after}} portions",
       "frozen": "{{count}} frozen",
-      "eaters": "{{before}} → {{after}} people"
+      "eaters": "{{before}} → {{after}} people",
+      "side_added": "{{main}}: + {{names}}",
+      "side_removed": "{{main}}: − {{names}}",
+      "side_both": "{{main}}: {{removed}} → {{added}}",
+      "cooks": "Cooks {{food}} here",
+      "cooks_portions_one": "Cooks {{food}} here, {{count}} portion",
+      "cooks_portions_other": "Cooks {{food}} here, {{count}} portions",
+      "cook_changed": "Cooking changed here"
     },
     "turn": {
       "keep_all": "Keep all"
@@ -2002,6 +2009,7 @@
       "changed_was_portions_one": "was {{count}} portion",
       "changed_was_portions_other": "was {{count}} portions",
       "changed_new": "New",
+      "changed_added": "+ {{names}}",
       "changed_removed": "Removed: {{before}}",
       "changed_aria": "Changed by the assistant, was {{before}}.",
       "changed_aria_new": "Added by the assistant."

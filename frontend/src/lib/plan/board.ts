@@ -502,22 +502,28 @@ function changedMark(
   const parts =
     mark.kind === "new"
       ? { lead: f.t("plan.cell.changed_new"), old: "", trail: "" }
-      : mark.kind === "portions"
+      : mark.kind === "added"
         ? {
-            lead: f.t("plan.cell.changed_was_portions", {
-              count: Number(mark.before),
-            }),
+            lead: f.t("plan.cell.changed_added", { names: mark.before }),
             old: "",
             trail: "",
           }
-        : mark.kind === "removed"
-          ? split("plan.cell.changed_removed")
-          : split("plan.cell.changed_was")
+        : mark.kind === "portions"
+          ? {
+              lead: f.t("plan.cell.changed_was_portions", {
+                count: Number(mark.before),
+              }),
+              old: "",
+              trail: "",
+            }
+          : mark.kind === "removed"
+            ? split("plan.cell.changed_removed")
+            : split("plan.cell.changed_was")
   const caption = `${parts.lead}${parts.old}${parts.trail}`
   return {
     ...parts,
     caption,
-    before: mark.kind === "new" ? "" : mark.before,
+    before: mark.kind === "new" || mark.kind === "added" ? "" : mark.before,
     changeId: review.changeId,
     group: review.group,
   }
