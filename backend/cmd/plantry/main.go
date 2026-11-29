@@ -423,7 +423,7 @@ func run() error {
 	foodRestorers[foodevent.KindRecipeContent] = recipeChangeSvc
 	aiRepo := sqlite.NewAIRepo(conn)
 	changeRepo := sqlite.NewAIChangeRepo(conn)
-	changes := agent.NewChanges(changeRepo, plateSvc, availabilitySvc, planLight, txRunner, clock.Now)
+	changes := agent.NewChanges(changeRepo, plateSvc, availabilitySvc, planLight, txRunner, clock.Now).WithCellNames(foodRepo, slotSvc)
 	findRequester := &lazyFinds{}
 	tools, err := agent.NewToolSet(agent.Services{
 		Foods:             foodSvc,

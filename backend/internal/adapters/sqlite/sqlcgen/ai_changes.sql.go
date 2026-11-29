@@ -73,6 +73,30 @@ func (q *Queries) CreateAIChange(ctx context.Context, arg CreateAIChangeParams) 
 	return i, err
 }
 
+const createAIChangeUndo = `-- name: CreateAIChangeUndo :exec
+INSERT INTO ai_change_undos (change_id, cells_json, plate_ids_json, session_ids_json, undone_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type CreateAIChangeUndoParams struct {
+	ChangeID       int64
+	CellsJson      string
+	PlateIdsJson   string
+	SessionIdsJson string
+	UndoneAt       string
+}
+
+func (q *Queries) CreateAIChangeUndo(ctx context.Context, arg CreateAIChangeUndoParams) error {
+	_, err := q.db.ExecContext(ctx, createAIChangeUndo,
+		arg.ChangeID,
+		arg.CellsJson,
+		arg.PlateIdsJson,
+		arg.SessionIdsJson,
+		arg.UndoneAt,
+	)
+	return err
+}
+
 const getAIChange = `-- name: GetAIChange :one
 SELECT id, run_id, step_seq, tool, text_key, params_json, run_ids_json, dates_json, plate_ids_json, session_ids_json, first_event_id, last_event_id, availability_before_json, created_at, undone_at, light_before_json FROM ai_changes WHERE id = ?
 `
@@ -99,6 +123,115 @@ func (q *Queries) GetAIChange(ctx context.Context, id int64) (AiChange, error) {
 		&i.LightBeforeJson,
 	)
 	return i, err
+}
+
+const listAIChangeUndos = `-- name: ListAIChangeUndos :many
+SELECT id, change_id, cells_json, plate_ids_json, session_ids_json, undone_at FROM ai_change_undos WHERE change_id = ? ORDER BY id
+`
+
+func (q *Queries) ListAIChangeUndos(ctx context.Context, changeID int64) ([]AiChangeUndo, error) {
+	rows, err := q.db.QueryContext(ctx, listAIChangeUndos, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiChangeUndo{}
+	for rows.Next() {
+		var i AiChangeUndo
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChangeID,
+			&i.CellsJson,
+			&i.PlateIdsJson,
+			&i.SessionIdsJson,
+			&i.UndoneAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAIChangeUndosAfter = `-- name: ListAIChangeUndosAfter :many
+SELECT u.id, u.change_id, u.cells_json, u.plate_ids_json, u.session_ids_json, u.undone_at FROM ai_change_undos u
+JOIN ai_changes c ON c.id = u.change_id
+WHERE c.first_event_id > ?
+ORDER BY u.id
+`
+
+func (q *Queries) ListAIChangeUndosAfter(ctx context.Context, firstEventID sql.NullInt64) ([]AiChangeUndo, error) {
+	rows, err := q.db.QueryContext(ctx, listAIChangeUndosAfter, firstEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiChangeUndo{}
+	for rows.Next() {
+		var i AiChangeUndo
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChangeID,
+			&i.CellsJson,
+			&i.PlateIdsJson,
+			&i.SessionIdsJson,
+			&i.UndoneAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAIChangeUndosByConversation = `-- name: ListAIChangeUndosByConversation :many
+SELECT u.id, u.change_id, u.cells_json, u.plate_ids_json, u.session_ids_json, u.undone_at FROM ai_change_undos u
+JOIN ai_changes c ON c.id = u.change_id
+JOIN ai_runs r ON r.id = c.run_id
+WHERE r.conversation_id = ?
+ORDER BY u.id
+`
+
+func (q *Queries) ListAIChangeUndosByConversation(ctx context.Context, conversationID sql.NullInt64) ([]AiChangeUndo, error) {
+	rows, err := q.db.QueryContext(ctx, listAIChangeUndosByConversation, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiChangeUndo{}
+	for rows.Next() {
+		var i AiChangeUndo
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChangeID,
+			&i.CellsJson,
+			&i.PlateIdsJson,
+			&i.SessionIdsJson,
+			&i.UndoneAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAIChangesByConversation = `-- name: ListAIChangesByConversation :many

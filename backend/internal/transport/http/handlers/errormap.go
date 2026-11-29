@@ -39,6 +39,7 @@ var sentinelStatus = map[error]int{
 	domain.ErrAIChangeUndone:            http.StatusConflict,
 	domain.ErrAIChangeNotUndoable:       http.StatusConflict,
 	domain.ErrAIChangeConfirmed:         http.StatusConflict,
+	domain.ErrAIChangeCell:              http.StatusBadRequest,
 	domain.ErrInvalidFeedbackStatus:     http.StatusBadRequest,
 	domain.ErrImportBodyTooLarge:        http.StatusRequestEntityTooLarge,
 	domain.ErrImportNotHTML:             http.StatusUnsupportedMediaType,

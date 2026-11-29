@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
@@ -56,6 +57,9 @@ type Change struct {
 	// UndoBlocked is set by Changes.List: UndoBlockedConfirmed when a row of
 	// the change is confirmed now, else nil.
 	UndoBlocked *string
+	// CellViews are the cells the call touched, set when the change is made
+	// (all applied) and by Changes.List (with their states); not stored.
+	CellViews []llm.ChangeCell
 }
 
 // Undoable reports whether the change wrote anything undo can put back.
@@ -68,8 +72,15 @@ func (c Change) Payload() llm.ChangePayload {
 	return llm.ChangePayload{
 		ID: c.ID, RunID: c.RunID, Tool: c.Tool, TextKey: c.TextKey, Params: c.Params,
 		Dates: c.Dates, PlateIDs: c.PlateIDs, SessionIDs: c.SessionIDs, Undoable: c.Undoable(), UndoBlocked: c.UndoBlocked,
-		Recorded: !c.Unrecorded,
+		Recorded: !c.Unrecorded, Cells: cellsOrEmpty(c.CellViews),
 	}
+}
+
+func cellsOrEmpty(c []llm.ChangeCell) []llm.ChangeCell {
+	if c == nil {
+		return []llm.ChangeCell{}
+	}
+	return c
 }
 
 // CellBefore is a cell's availability override before an availability op;
@@ -118,6 +129,15 @@ type ChangeStore interface {
 	UndoneAfter(ctx context.Context, eventID int64) ([]Change, error)
 	// MarkUndone sets undone_at; false when it was set already.
 	MarkUndone(ctx context.Context, id int64, at time.Time) (bool, error)
+	// CreateUndo stores the undo of groups of cells of a change.
+	CreateUndo(ctx context.Context, u ChangeUndo) error
+	// Undos lists the group undos of one change.
+	Undos(ctx context.Context, changeID int64) ([]ChangeUndo, error)
+	// ConversationUndos lists the group undos of a conversation's changes.
+	ConversationUndos(ctx context.Context, conversationID int64) ([]ChangeUndo, error)
+	// UndosAfter lists the group undos of the changes whose first event id is
+	// above eventID.
+	UndosAfter(ctx context.Context, eventID int64) ([]ChangeUndo, error)
 }
 
 // changeNote is what a plan-writing tool tells Execute about its call: the
@@ -302,6 +322,12 @@ func (s *ToolSet) recordChange(ctx context.Context, runID int64, seq int, tool s
 		slog.ErrorContext(ctx, "ai.change.create failed", "run_id", runID, "tool", tool, "error", err)
 		return unrecordedChange(runID, seq, tool, n)
 	}
+	if s.undo != nil {
+		// The line stands without its cells when they cannot be derived.
+		if c.CellViews, err = s.undo.streamCells(ctx, c, events); err != nil {
+			slog.WarnContext(ctx, "ai.change.cells failed", "run_id", runID, "tool", tool, "error", err)
+		}
+	}
 	return c
 }
 
@@ -321,6 +347,8 @@ type Changes struct {
 	light  planning.LightStore
 	tx     domain.Transactor
 	now    func() time.Time
+	foods  FoodLookup
+	slots  SlotLister
 }
 
 // NewChanges wires the undo service.
@@ -328,30 +356,115 @@ func NewChanges(store ChangeStore, plates *plate.Service, cells CellRestorer, li
 	return &Changes{store: store, plates: plates, cells: cells, light: light, tx: tx, now: now}
 }
 
-// List returns the changes of a conversation, ascending by id.
-// A change whose rows are confirmed now carries UndoBlocked.
+// WithCellNames sets the lookups that name the foods and slots of a change's
+// cells; without them the cells carry food ids and no slot keys.
+func (c *Changes) WithCellNames(foods FoodLookup, slots SlotLister) *Changes {
+	c.foods, c.slots = foods, slots
+	return c
+}
+
+// List returns the changes of a conversation, ascending by id, each with its
+// cells and their states. A change whose remaining rows are confirmed now
+// carries UndoBlocked.
 func (c *Changes) List(ctx context.Context, conversationID int64) ([]Change, error) {
 	list, err := c.store.ConversationChanges(ctx, conversationID)
 	if err != nil {
 		return nil, err
 	}
-	var open []*Change
-	for i := range list {
-		if list[i].UndoneAt == nil && list[i].Undoable() && list[i].Tool != "confirm" {
-			open = append(open, &list[i])
-		}
-	}
-	rows, err := c.confirmedRows(ctx, open)
+	undos, err := c.store.ConversationUndos(ctx, conversationID)
 	if err != nil {
 		return nil, err
 	}
-	for _, ch := range open {
-		if rows.hit(ch) {
-			reason := UndoBlockedConfirmed
-			ch.UndoBlocked = &reason
+	plans := make([]*cellPlan, len(list))
+	var shown []*cellPlan
+	var open []*Change
+	for i := range list {
+		ch := &list[i]
+		if ch.Tool != "confirm" && !ch.Unrecorded {
+			events, err := c.eventsOf(ctx, ch)
+			if err != nil {
+				return nil, err
+			}
+			plans[i] = planOf(ch, events)
+			shown = append(shown, plans[i])
+		}
+		if ch.UndoneAt == nil && ch.Undoable() && ch.Tool != "confirm" {
+			open = append(open, ch)
+		}
+	}
+	set, err := c.confirmedRows(ctx, open)
+	if err != nil {
+		return nil, err
+	}
+	foods, slotKeys, err := c.lookups(ctx, shown)
+	if err != nil {
+		return nil, err
+	}
+	// Every group's staleness is judged against the same events: the log from
+	// the oldest open change on, and the undone events of that span, are read
+	// once (a superset for a newer change only adds events before it).
+	var minFirst int64
+	for i := range list {
+		if f := list[i].FirstEventID; plans[i] != nil && f != nil && list[i].UndoneAt == nil && (minFirst == 0 || *f < minFirst) {
+			minFirst = *f
+		}
+	}
+	later := sync.OnceValues(func() ([]plate.Event, error) { return c.plates.EventsFrom(ctx, minFirst) })
+	tolerated := sync.OnceValues(func() (map[int64]bool, error) { return c.undoneEvents(ctx, minFirst) })
+	for i := range list {
+		ch, p := &list[i], plans[i]
+		if p == nil {
+			continue
+		}
+		undone := undoneGroups(p, undos, ch.ID)
+		if ch.UndoneAt == nil && ch.Undoable() {
+			plateIDs, sessionIDs := ch.PlateIDs, ch.SessionIDs
+			if len(undone) > 0 {
+				plateIDs, sessionIDs = p.remainingRows(undone)
+			}
+			if set.hitRows(plateIDs, sessionIDs) {
+				reason := UndoBlockedConfirmed
+				ch.UndoBlocked = &reason
+			}
+		}
+		states, err := c.groupStates(ctx, ch, p, undone, set, later, tolerated)
+		if err != nil {
+			slog.WarnContext(ctx, "ai.change.cell_states failed", "change_id", ch.ID, "error", err)
+			continue
+		}
+		ch.CellViews = p.cells(foods, slotKeys)
+		for j := range ch.CellViews {
+			ch.CellViews[j].State = states[ch.CellViews[j].Group]
 		}
 	}
 	return list, nil
+}
+
+// undoneGroups returns the groups of p that the undos of change id undid.
+func undoneGroups(p *cellPlan, undos []ChangeUndo, id int64) map[int]bool {
+	out := map[int]bool{}
+	for _, u := range undos {
+		if u.ChangeID != id {
+			continue
+		}
+		for _, k := range u.Cells {
+			if g, ok := p.groupOf[k]; ok {
+				out[g] = true
+			}
+		}
+	}
+	return out
+}
+
+// remainingRows are the rows of the events no undone group wrote.
+func (p *cellPlan) remainingRows(undone map[int]bool) (plateIDs, sessionIDs []int64) {
+	events := slices.Clone(p.orphans)
+	for i, g := range p.groups {
+		if !undone[i] {
+			events = append(events, g.events...)
+		}
+	}
+	return plate.EventRows(events)
 }
 
 // confirmedSet holds the ids of the plates and sessions that are confirmed.
@@ -359,9 +472,9 @@ type confirmedSet struct {
 	plates, sessions map[int64]bool
 }
 
-func (s confirmedSet) hit(ch *Change) bool {
-	return slices.ContainsFunc(ch.PlateIDs, func(id int64) bool { return s.plates[id] }) ||
-		slices.ContainsFunc(ch.SessionIDs, func(id int64) bool { return s.sessions[id] })
+func (s confirmedSet) hitRows(plateIDs, sessionIDs []int64) bool {
+	return slices.ContainsFunc(plateIDs, func(id int64) bool { return s.plates[id] }) ||
+		slices.ContainsFunc(sessionIDs, func(id int64) bool { return s.sessions[id] })
 }
 
 // confirmedRows loads the plates and sessions of changes in two queries and
@@ -394,21 +507,10 @@ func (c *Changes) confirmedRows(ctx context.Context, changes []*Change) (confirm
 	return set, nil
 }
 
-// confirmed reports whether a plate or session of the change is confirmed
-// now. A confirm change is exempt: undoing it is what takes the rows back to
-// draft.
-func (c *Changes) confirmed(ctx context.Context, ch *Change) (bool, error) {
-	if ch.Tool == "confirm" {
-		return false, nil
-	}
-	rows, err := c.confirmedRows(ctx, []*Change{ch})
-	return rows.hit(ch), err
-}
-
 // Undo reverts one change as the actor in ctx (the user), in one unit of
 // work: its plates and sessions go back to their state before it
 // (plate.Service.Revert) and every cell of its availability ops gets its
-// override back.
+// override back. Groups an earlier UndoCells undid are left as they are.
 // It fails with domain.ErrAIChangeUndone when the change was undone and
 // domain.ErrAIChangeConfirmed when one of its plates or sessions is
 // confirmed now and domain.ErrAIChangeStale, writing nothing, when one of its
@@ -417,7 +519,20 @@ func (c *Changes) confirmed(ctx context.Context, ch *Change) (bool, error) {
 // domain.ErrAIChangeNotUndoable and stays as it is. It returns the rows it
 // wrote.
 func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
+	rows, _, err := c.UndoGroups(ctx, id, nil)
+	return rows, err
+}
+
+// UndoGroups is Undo of the groups the cells keys name (every cell of a
+// group goes with it); no keys: every group not undone yet. It returns the
+// rows it wrote and the keys of the cells it undid. A key the change has no
+// cell for is domain.ErrAIChangeCell, a group undone already
+// domain.ErrAIChangeUndone. The change is marked undone when that was its
+// last group and it saved no light requests (a whole-change undo always
+// marks it).
+func (c *Changes) UndoGroups(ctx context.Context, id int64, keys []string) (plate.RowSet, []string, error) {
 	var rows plate.RowSet
+	var undoneKeys []string
 	err := c.tx.InTx(ctx, func(ctx context.Context) error {
 		ch, err := c.store.GetChange(ctx, id)
 		if err != nil {
@@ -429,28 +544,76 @@ func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
 		if !ch.Undoable() {
 			return fmt.Errorf("%w: change %d wrote nothing to undo", domain.ErrAIChangeNotUndoable, id)
 		}
-		blocked, err := c.confirmed(ctx, ch)
+		events, err := c.eventsOf(ctx, ch)
 		if err != nil {
 			return err
 		}
-		if blocked {
-			return fmt.Errorf("%w: change %d", domain.ErrAIChangeConfirmed, id)
+		p := planOf(ch, events)
+		prior, err := c.store.Undos(ctx, id)
+		if err != nil {
+			return err
 		}
-		for _, cb := range ch.Cells {
-			if err := c.checkCell(ctx, id, cb); err != nil {
+		done := undoneGroups(p, prior, id)
+		whole := len(keys) == 0
+		var chosen []int
+		if whole {
+			for i := range p.groups {
+				if !done[i] {
+					chosen = append(chosen, i)
+				}
+			}
+			if len(chosen) == 0 && len(p.orphans) == 0 && ch.Light == nil {
+				return fmt.Errorf("%w: change %d", domain.ErrAIChangeUndone, id)
+			}
+		} else {
+			for _, k := range keys {
+				g, ok := p.groupOf[k]
+				if !ok {
+					return fmt.Errorf("%w: %s", domain.ErrAIChangeCell, k)
+				}
+				if done[g] {
+					return fmt.Errorf("%w: change %d cell %s", domain.ErrAIChangeUndone, id, k)
+				}
+				if !slices.Contains(chosen, g) {
+					chosen = append(chosen, g)
+				}
+			}
+		}
+		var subset []plate.Event
+		var cellKeys []string
+		for _, g := range chosen {
+			subset = append(subset, p.groups[g].events...)
+			cellKeys = append(cellKeys, p.groups[g].cells...)
+		}
+		if whole {
+			subset = append(subset, p.orphans...)
+		}
+		slices.SortFunc(subset, func(a, b plate.Event) int { return int(a.ID - b.ID) })
+		plateIDs, sessionIDs := plate.EventRows(subset)
+		if ch.Tool != "confirm" {
+			set, err := c.confirmedRows(ctx, []*Change{{PlateIDs: plateIDs, SessionIDs: sessionIDs}})
+			if err != nil {
+				return err
+			}
+			if set.hitRows(plateIDs, sessionIDs) {
+				return fmt.Errorf("%w: change %d", domain.ErrAIChangeConfirmed, id)
+			}
+		}
+		for _, k := range cellKeys {
+			if !p.availKnown[k] {
+				continue
+			}
+			date, slotID := splitKey(k)
+			if err := c.checkCell(ctx, id, CellBefore{Date: date, SlotID: slotID, After: p.availAfter[k]}); err != nil {
 				return err
 			}
 		}
-		if ch.Light != nil {
+		if whole && ch.Light != nil {
 			if err := c.checkLight(ctx, id, ch.Light); err != nil {
 				return err
 			}
 		}
-		if ch.FirstEventID != nil {
-			events, err := c.store.RunEvents(ctx, *ch.FirstEventID-1, *ch.LastEventID, ch.RunIDs)
-			if err != nil {
-				return err
-			}
+		if len(subset) > 0 {
 			// Every event on these rows since the change began must be one of
 			// the change's own or of a newer change that is undone now (with
 			// its undo): a user edit between its first and last event has no
@@ -459,7 +622,7 @@ func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
 			if err != nil {
 				return err
 			}
-			rows, err = c.plates.RevertCheckedTolerating(ctx, events, tolerated)
+			rows, err = c.plates.RevertCheckedTolerating(ctx, subset, tolerated)
 			if errors.Is(err, domain.ErrPlanChangeStale) {
 				return fmt.Errorf("%w: change %d", domain.ErrAIChangeStale, id)
 			}
@@ -467,12 +630,16 @@ func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
 				return err
 			}
 		}
-		for _, cb := range ch.Cells {
-			if err := c.restoreCell(ctx, cb); err != nil {
+		for _, k := range cellKeys {
+			if !p.availKnown[k] {
+				continue
+			}
+			date, slotID := splitKey(k)
+			if err := c.restoreCell(ctx, CellBefore{Date: date, SlotID: slotID, Override: p.availBefore[k]}); err != nil {
 				return err
 			}
 		}
-		if ch.Light != nil {
+		if whole && ch.Light != nil {
 			// Prune from the real today (the chat turn's, else the clock's):
 			// the change's earliest date as "today" would delete the
 			// untouched rows before it.
@@ -486,17 +653,27 @@ func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
 				return err
 			}
 		}
-		ok, err := c.store.MarkUndone(ctx, id, c.now())
-		if err != nil {
-			return err
+		if !whole {
+			if err := c.store.CreateUndo(ctx, ChangeUndo{
+				ChangeID: id, Cells: cellKeys, PlateIDs: plateIDs, SessionIDs: sessionIDs, UndoneAt: c.now(),
+			}); err != nil {
+				return err
+			}
 		}
-		if !ok {
-			return fmt.Errorf("%w: change %d", domain.ErrAIChangeUndone, id)
+		if whole || (ch.Light == nil && len(done)+len(chosen) == len(p.groups)) {
+			ok, err := c.store.MarkUndone(ctx, id, c.now())
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("%w: change %d", domain.ErrAIChangeUndone, id)
+			}
 		}
+		undoneKeys = cellKeys
 		return nil
 	})
 	if err != nil {
-		return plate.RowSet{}, err
+		return plate.RowSet{}, nil, err
 	}
 	if rows.PlateIDs == nil {
 		rows.PlateIDs = []int64{}
@@ -504,12 +681,16 @@ func (c *Changes) Undo(ctx context.Context, id int64) (plate.RowSet, error) {
 	if rows.SessionIDs == nil {
 		rows.SessionIDs = []int64{}
 	}
-	return rows, nil
+	if undoneKeys == nil {
+		undoneKeys = []string{}
+	}
+	return rows, undoneKeys, nil
 }
 
 // undoneEvents returns the ids of the events of the changes undone after
-// eventID: their rows were put back, so they do not make an older change
-// stale (undoing newest first).
+// eventID, and of the groups undone of changes not undone as a whole: their
+// rows were put back, so they do not make an older change stale (undoing
+// newest first).
 func (c *Changes) undoneEvents(ctx context.Context, eventID int64) (map[int64]bool, error) {
 	list, err := c.store.UndoneAfter(ctx, eventID)
 	if err != nil {
@@ -526,6 +707,32 @@ func (c *Changes) undoneEvents(ctx context.Context, eventID int64) (map[int64]bo
 		}
 		for _, e := range events {
 			ids[e.ID] = true
+		}
+	}
+	undos, err := c.store.UndosAfter(ctx, eventID)
+	if err != nil {
+		return nil, err
+	}
+	changes := map[int64]*Change{}
+	for _, u := range undos {
+		ch := changes[u.ChangeID]
+		if ch == nil {
+			if ch, err = c.store.GetChange(ctx, u.ChangeID); err != nil {
+				return nil, err
+			}
+			changes[u.ChangeID] = ch
+		}
+		if ch.FirstEventID == nil {
+			continue
+		}
+		events, err := c.store.RunEvents(ctx, *ch.FirstEventID-1, *ch.LastEventID, ch.RunIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range events {
+			if e.PlateID != nil && slices.Contains(u.PlateIDs, *e.PlateID) || e.PlateID == nil && e.CookSessionID != nil && slices.Contains(u.SessionIDs, *e.CookSessionID) {
+				ids[e.ID] = true
+			}
 		}
 	}
 	return ids, nil

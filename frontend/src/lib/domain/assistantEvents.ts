@@ -60,6 +60,32 @@ export interface ToolResultChange {
 }
 /** One applied agent write: a display line plus what undo needs (Phase 4 §3.1).
  *  `params` carry display names and dates, never ids only. */
+/** One food on a changed cell's plate. */
+export interface ChangeCellFood {
+  name: string
+  role: string
+}
+/** A cell's content before or after a change. `portions`/`frozen` are set
+ *  for a cook cell; `from` is the cell a moved plate came from. */
+export interface ChangeCellState {
+  kind: "plate" | "empty" | "no_plate"
+  foods: ChangeCellFood[]
+  eaters: number | null
+  portions: number | null
+  frozen: number | null
+  from?: string
+}
+/** A cell a change touched, with the state of its undo group. */
+export interface ChangeCell {
+  key: string
+  date: string
+  slot_id: number
+  slot_key: string
+  group: number
+  before: ChangeCellState
+  after: ChangeCellState
+  state: "applied" | "undone" | "stale" | "confirmed"
+}
 export interface Change {
   id: number
   run_id: number
@@ -78,6 +104,8 @@ export interface Change {
   undo_blocked: "confirmed" | null
   /** false: the change was made but not saved (`id` 0, not undoable). */
   recorded: boolean
+  /** The cells the change touched (absent on a payload from before). */
+  cells?: ChangeCell[]
 }
 export type ChangePayload = Change
 export interface UnlockRequestRow {

@@ -45,6 +45,7 @@ type Querier interface {
 	CountPresetsUsingFood(ctx context.Context, foodID int64) (int64, error)
 	CountSubstitutionSwap(ctx context.Context, arg CountSubstitutionSwapParams) (CountSubstitutionSwapRow, error)
 	CreateAIChange(ctx context.Context, arg CreateAIChangeParams) (AiChange, error)
+	CreateAIChangeUndo(ctx context.Context, arg CreateAIChangeUndoParams) error
 	CreateAIRun(ctx context.Context, arg CreateAIRunParams) (int64, error)
 	CreateAIRunStep(ctx context.Context, arg CreateAIRunStepParams) error
 	CreateChefTip(ctx context.Context, arg CreateChefTipParams) (int64, error)
@@ -182,6 +183,9 @@ type Querier interface {
 	// Which of the given leaves at least one active (not archived) composed
 	// food uses.
 	LeafIDsUsedInRecipes(ctx context.Context, ids []int64) ([]int64, error)
+	ListAIChangeUndos(ctx context.Context, changeID int64) ([]AiChangeUndo, error)
+	ListAIChangeUndosAfter(ctx context.Context, firstEventID sql.NullInt64) ([]AiChangeUndo, error)
+	ListAIChangeUndosByConversation(ctx context.Context, conversationID sql.NullInt64) ([]AiChangeUndo, error)
 	ListAIChangesByConversation(ctx context.Context, conversationID sql.NullInt64) ([]AiChange, error)
 	// A run's steps in seq order. A tool step's args and result are returned
 	// whole (AddStep already caps them at 256 KiB); an llm_call's request_json

@@ -108,19 +108,10 @@ func (s *Service) RevertCheckedTolerating(ctx context.Context, events []Event, t
 	}
 	var rows RowSet
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		plateIDs, sessionIDs := EventRows(events)
-		n, err := s.events.CountAfter(ctx, events[0].ID-1, plateIDs, sessionIDs)
-		if err != nil {
+		if err := s.checkUntouched(ctx, events, func() (map[int64]bool, error) { return tolerated, nil }); err != nil {
 			return err
 		}
-		if n != int64(len(events)) {
-			if n < int64(len(events)) || len(tolerated) == 0 {
-				return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
-			}
-			if err := s.checkTolerated(ctx, events, plateIDs, sessionIDs, tolerated); err != nil {
-				return err
-			}
-		}
+		var err error
 		rows, err = s.Revert(ctx, events)
 		if errors.Is(err, domain.ErrAIChangeStale) {
 			return fmt.Errorf("%w: %v", domain.ErrPlanChangeStale, err)
@@ -133,14 +124,71 @@ func (s *Service) RevertCheckedTolerating(ctx context.Context, events []Event, t
 	return rows, nil
 }
 
-// checkTolerated fails with domain.ErrPlanChangeStale when a row has an event
-// after events that is neither one of them, nor tolerated, nor an undo.
-func (s *Service) checkTolerated(ctx context.Context, events []Event, plateIDs, sessionIDs []int64, tolerated map[int64]bool) error {
-	last, err := s.events.LastID(ctx)
+func (s *Service) checkUntouched(ctx context.Context, events []Event, tolerated func() (map[int64]bool, error)) error {
+	if len(events) == 0 {
+		return nil
+	}
+	plateIDs, sessionIDs := EventRows(events)
+	n, err := s.events.CountAfter(ctx, events[0].ID-1, plateIDs, sessionIDs)
 	if err != nil {
 		return err
 	}
-	later, err := s.events.Range(ctx, events[0].ID, last)
+	return judgeUntouched(events, plateIDs, sessionIDs, n, tolerated, func() ([]Event, error) {
+		last, err := s.events.LastID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return s.events.Range(ctx, events[0].ID, last)
+	})
+}
+
+// EventsFrom returns every plate event with an id >= first, ascending: the
+// preloaded input of CheckUntouchedIn.
+func (s *Service) EventsFrom(ctx context.Context, first int64) ([]Event, error) {
+	last, err := s.events.LastID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.events.Range(ctx, first, last)
+}
+
+// CheckUntouchedIn is the staleness check of RevertCheckedTolerating without
+// the revert (domain.ErrPlanChangeStale when a row of events was written after
+// them by something that is neither one of them nor tolerated), against later, the events from at most
+// events[0].ID on (EventsFrom), so a caller checking many event groups reads
+// the log once. The rule is the one of the undo path.
+func CheckUntouchedIn(events, later []Event, tolerated func() (map[int64]bool, error)) error {
+	if len(events) == 0 {
+		return nil
+	}
+	plateIDs, sessionIDs := EventRows(events)
+	var n int64
+	for _, e := range later {
+		if e.ID >= events[0].ID && onRows(e, plateIDs, sessionIDs) {
+			n++
+		}
+	}
+	return judgeUntouched(events, plateIDs, sessionIDs, n, tolerated, func() ([]Event, error) { return later, nil })
+}
+
+// judgeUntouched decides staleness: n is the count of events on the rows
+// from events[0] on (own ones included), later loads them for the tolerance
+// check that runs only when something foreign could be among them.
+func judgeUntouched(events []Event, plateIDs, sessionIDs []int64, n int64, tolerated func() (map[int64]bool, error), later func() ([]Event, error)) error {
+	if n == int64(len(events)) {
+		return nil
+	}
+	if n < int64(len(events)) {
+		return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
+	}
+	tol, err := tolerated()
+	if err != nil {
+		return err
+	}
+	if len(tol) == 0 {
+		return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
+	}
+	all, err := later()
 	if err != nil {
 		return err
 	}
@@ -148,13 +196,16 @@ func (s *Service) checkTolerated(ctx context.Context, events []Event, plateIDs, 
 	for _, e := range events {
 		own[e.ID] = true
 	}
-	for _, e := range later {
-		onRows := e.PlateID != nil && slices.Contains(plateIDs, *e.PlateID) || e.CookSessionID != nil && slices.Contains(sessionIDs, *e.CookSessionID)
-		if onRows && !own[e.ID] && !tolerated[e.ID] && e.Action != ActionUndo {
+	for _, e := range all {
+		if e.ID >= events[0].ID && onRows(e, plateIDs, sessionIDs) && !own[e.ID] && !tol[e.ID] && e.Action != ActionUndo {
 			return fmt.Errorf("%w: a row was written after the change", domain.ErrPlanChangeStale)
 		}
 	}
 	return nil
+}
+
+func onRows(e Event, plateIDs, sessionIDs []int64) bool {
+	return e.PlateID != nil && slices.Contains(plateIDs, *e.PlateID) || e.CookSessionID != nil && slices.Contains(sessionIDs, *e.CookSessionID)
 }
 
 // EventRows returns the plates and the sessions events are about, each
