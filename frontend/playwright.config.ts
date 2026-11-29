@@ -113,17 +113,12 @@ export default defineConfig<object, { apiPort: number }>({
       workers: 1,
       use: { ...devices["Desktop Chrome"] },
     },
-    {
-      name: "chromium",
-      testIgnore: [
-        ...AI_SERIAL_SPECS,
-        ...GLOBAL_SETTINGS_SPECS,
-        SETUP_SPEC,
-        FRESH_SPEC,
-      ].map((s) => `**/${s}`),
-      dependencies: ["fresh-install"],
-      use: { ...devices["Desktop Chrome"] },
-    },
+    // Order matters: Playwright hands the shared workers out in project order,
+    // so the two serial chains (ai-serial, global-settings) come first and run
+    // beside chromium on one worker each. Listed after chromium they started
+    // only when chromium had finished (78 s of 154 s locally at 4 workers) and
+    // put ~100 s of serial tail after it; CI's variance (334-439 s) was that
+    // tail times the runner's speed.
     {
       name: "ai-serial",
       testMatch: AI_SERIAL_SPECS.map((s) => `**/${s}`),
@@ -159,6 +154,17 @@ export default defineConfig<object, { apiPort: number }>({
         baseURL: `http://localhost:${PORT_GLOBAL}`,
         apiPort: API_PORT_GLOBAL,
       },
+    },
+    {
+      name: "chromium",
+      testIgnore: [
+        ...AI_SERIAL_SPECS,
+        ...GLOBAL_SETTINGS_SPECS,
+        SETUP_SPEC,
+        FRESH_SPEC,
+      ].map((s) => `**/${s}`),
+      dependencies: ["fresh-install"],
+      use: { ...devices["Desktop Chrome"] },
     },
   ],
   webServer: [
