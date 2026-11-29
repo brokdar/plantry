@@ -1528,7 +1528,10 @@
       "lighter": "Leichtere Abendessen",
       "no_fish": "Diese Woche kein Fisch",
       "freeze": "{{name}} auf {{portions}} Portionen erhöhen, 2 einfrieren",
-      "side": "Andere Beilage am {{weekday}}"
+      "side": "Andere Beilage am {{weekday}}",
+      "summary": "Was ist diese Woche geplant?",
+      "lighter_week": "Den Rest der Woche leichter machen",
+      "move_cook": "{{name}} an einem anderen Tag kochen"
     },
     "history": {
       "title": "Frühere Unterhaltungen",
@@ -1624,6 +1627,18 @@
       "week": "Nur diese Woche",
       "done_always": "Dauerhaft gemerkt.",
       "done_window": "Für diese Woche gemerkt."
+    },
+    "error_label": "Fehler:",
+    "empty": {
+      "title": "Ich helfe dir bei deinem Plan",
+      "read_only": "Diese Woche ist vorbei. Ich kann dir sagen, was geplant war.",
+      "can": {
+        "plan_day": "Einen Tag planen oder leere Mahlzeiten füllen",
+        "swap_meal": "Eine Mahlzeit gegen etwas anderes tauschen",
+        "portions": "Portionen ändern oder wer mitisst",
+        "lighter": "Die Woche leichter machen",
+        "move_cook": "Einen Kochtag verschieben"
+      }
     }
   },
   "validation": {
@@ -1857,8 +1872,8 @@
     },
     "empty": {
       "title": "Für diese Woche ist noch nichts geplant",
-      "body": "Plane Mahlzeit für Mahlzeit, übernimm eine Woche, die gut lief, oder lass den Assistenten einen Entwurf machen.",
-      "body_no_assistant": "Plane Mahlzeit für Mahlzeit, übernimm eine Woche, die gut lief, oder lass dir einen Entwurf vorschlagen.",
+      "body": "Plane die ganze Woche in wenigen Schritten, kopiere eine gelungene Woche oder füge Mahlzeiten einzeln hinzu. Der Assistent passt das Ergebnis danach an.",
+      "body_no_assistant": "Plane die ganze Woche in wenigen Schritten, kopiere eine gelungene Woche oder füge Mahlzeiten einzeln hinzu.",
       "by_hand": "oder selbst planen",
       "copy": "Frühere Woche kopieren",
       "plan_week": "Diese Woche planen"

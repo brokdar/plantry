@@ -1,6 +1,4 @@
 import { TriangleAlert } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -10,6 +8,7 @@ import type { ChangeLineState } from "@/lib/stores/assistant-stream"
 import { cn } from "@/lib/utils"
 
 import { ChangeLine } from "./ChangeLine"
+import { Markdown } from "./Markdown"
 import { RecipeChangeLine } from "./RecipeChangeLine"
 import { StatementChips } from "./StatementChips"
 
@@ -19,34 +18,33 @@ interface MessageProps {
 }
 
 function Message({ role, text }: MessageProps) {
-  const isUser = role === "user"
-  return (
-    <div
-      data-testid={`assistant-message-${role}`}
-      className={cn("flex", isUser ? "justify-end" : "justify-start")}
-    >
-      <div
-        className={cn(
-          "max-w-[85%] rounded-lg px-3 py-2 text-sm",
-          isUser && "bg-primary text-primary-foreground",
-          role === "assistant" && "bg-muted",
-          role === "error" && "bg-destructive/15 text-destructive"
-        )}
-      >
-        {isUser ? (
-          <p className="break-words whitespace-pre-wrap">{text}</p>
-        ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none break-words">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              // react-markdown sanitizes by default; skipHtml prevents raw HTML.
-              skipHtml
-            >
-              {text || " "}
-            </ReactMarkdown>
-          </div>
-        )}
+  const { t } = useTranslation()
+  if (role === "assistant") {
+    return (
+      <div data-testid="assistant-message-assistant">
+        <Markdown text={text} />
       </div>
+    )
+  }
+  if (role === "error") {
+    return (
+      <div
+        data-testid="assistant-message-error"
+        className="flex items-start gap-2 rounded-cell border border-line bg-panel-sunken px-3 py-2 text-small text-danger"
+      >
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p className="min-w-0 break-words whitespace-pre-wrap">
+          <span className="font-semibold">{t("assistant.error_label")}</span>{" "}
+          {text}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div data-testid="assistant-message-user" className="flex justify-end">
+      <p className="max-w-[85%] rounded-cell bg-panel-sunken px-3 py-2 text-body break-words whitespace-pre-wrap text-ink">
+        {text}
+      </p>
     </div>
   )
 }

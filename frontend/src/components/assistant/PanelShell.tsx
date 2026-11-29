@@ -1,4 +1,4 @@
-import { Sparkles, X } from "lucide-react"
+import { MessageSquareText, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -54,18 +54,20 @@ export function PanelShell({
             aria-hidden="true"
             className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line"
           />
-          <SheetHeader className="gap-2 px-4 pt-2 pb-3">
-            <div className="flex items-center justify-between gap-2">
+          <SheetHeader className="px-4 pt-1 pb-2">
+            <div className="flex items-center gap-2">
               <SheetTitle className="flex items-center gap-2 font-heading text-h3">
-                <Sparkles className="size-4" aria-hidden="true" />
+                <MessageSquareText className="size-4" aria-hidden="true" />
                 {t("assistant.title")}
               </SheetTitle>
+              <div className="ml-auto flex items-center gap-1">{actions}</div>
               <CloseButton onClose={onClose} />
             </div>
-            <SheetDescription className="text-small text-ink-muted">
+            {/* Short on a phone so the transcript starts high: the note
+                shows in the empty conversation instead. */}
+            <SheetDescription className="sr-only">
               {t("assistant.description")}
             </SheetDescription>
-            {actions}
           </SheetHeader>
           {children}
         </SheetContent>
@@ -95,12 +97,12 @@ export function PanelShell({
       <header className="flex flex-col gap-2 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-heading text-h3">
-            <Sparkles className="size-4" aria-hidden="true" />
+            <MessageSquareText className="size-4" aria-hidden="true" />
             {t("assistant.title")}
           </h2>
           <CloseButton onClose={onClose} />
         </div>
-        <p className="text-small text-ink-muted">
+        <p className="text-small text-pretty text-ink-muted">
           {t("assistant.description")}
         </p>
         {actions}

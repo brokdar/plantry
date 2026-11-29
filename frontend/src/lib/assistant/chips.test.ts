@@ -9,7 +9,7 @@ import {
   mockSession,
 } from "@/test/fixtures"
 
-import { buildChips } from "./chips"
+import { buildChips, buildFollowUps } from "./chips"
 
 const on = { freezing: true, freezable: true }
 const texts = (plan: Plan, opts = on) =>
@@ -91,5 +91,35 @@ describe("buildChips", () => {
       "Leichtere Abendessen",
       "Diese Woche kein Fisch",
     ])
+  })
+})
+
+describe("read-only windows", () => {
+  it("offer only the chip that asks", () => {
+    expect(
+      buildChips(withDraftSide(mockPlan), { ...on, readOnly: true }, i18n)
+    ).toEqual([{ id: "summary", text: "What is planned this week?" }])
+    expect(
+      buildFollowUps(withDraftSide(mockPlan), { readOnly: true }, i18n).map(
+        (c) => c.id
+      )
+    ).toEqual(["summary"])
+  })
+})
+
+describe("buildFollowUps", () => {
+  it("offers a lighter week alone when nothing is drafted", () => {
+    const plan = { ...mockPlan, sessions: [], cells: [] }
+    expect(buildFollowUps(plan, {}, i18n).map((c) => c.id)).toEqual(["lighter"])
+  })
+
+  it("adds a different side and moving a cook day, three at most", () => {
+    const plan = withDraftSide({
+      ...mockPlan,
+      sessions: [draftSession],
+    })
+    const chips = buildFollowUps(plan, {}, i18n)
+    expect(chips.map((c) => c.id)).toEqual(["side", "lighter", "move_cook"])
+    expect(chips[2]!.text).toBe(`Cook ${draftSession.food_name} on another day`)
   })
 })

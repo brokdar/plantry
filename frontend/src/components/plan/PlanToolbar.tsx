@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Eraser,
   Keyboard,
-  MessageSquare,
+  MessageSquareText,
   MoreHorizontal,
   RefreshCw,
   ShoppingBasket,
@@ -102,7 +102,7 @@ function usePublishToolbarBottom(ref: React.RefObject<HTMLElement | null>) {
 /**
  * The board header (UX §5.5): the range and its stats ("Draft · …" with
  * drafts), the run's notes, window navigation (previous, "This week", next),
- * the generation progress, and the actions: Ask assistant, Shop, Accept and
+ * the generation progress, and the actions: Assistant, Shop, Accept and
  * shop (with drafts) and an overflow menu with Regenerate week and Discard
  * draft (with drafts), Re-plan from today (the current window), Copy a
  * previous week, Clear this week and the keyboard shortcuts. Past windows
@@ -248,8 +248,9 @@ export function PlanToolbar({
           <div className="md:hidden">
             <GeneratePlanButton variant="compact" />
           </div>
-          {/* Below 640 px Ask and Shop are icons (their names stay for
-              screen readers), so the row fits a phone in German too. */}
+          {/* Below 640 px Shop is an icon (its name stays for screen
+              readers); the assistant keeps its word, so the row still fits
+              a phone in German. */}
           <TooltipProvider delayDuration={200}>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -258,13 +259,12 @@ export function PlanToolbar({
                   onClick={assistantEnabled ? onToggleAssistant : undefined}
                   aria-disabled={!assistantEnabled || undefined}
                   aria-pressed={assistantEnabled ? assistantOpen : undefined}
+                  aria-label={t("plan.toolbar.ask")}
                   data-assistant-toggle=""
-                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 max-sm:w-11 max-sm:px-0 md:pointer-fine:h-9"
+                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 aria-pressed:border-ink-muted aria-pressed:bg-panel-sunken md:pointer-fine:h-9"
                 >
-                  <MessageSquare strokeWidth={1.5} aria-hidden="true" />
-                  <span className="max-sm:sr-only">
-                    {t("plan.toolbar.ask")}
-                  </span>
+                  <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
+                  <span>{t("assistant.title")}</span>
                 </Button>
               </TooltipTrigger>
               {!assistantEnabled && (

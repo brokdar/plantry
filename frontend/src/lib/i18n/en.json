@@ -1528,7 +1528,10 @@
       "lighter": "Lighter dinners",
       "no_fish": "No fish this week",
       "freeze": "Make the {{name}} {{portions}} portions, freeze 2",
-      "side": "Different side on {{weekday}}"
+      "side": "Different side on {{weekday}}",
+      "summary": "What is planned this week?",
+      "lighter_week": "Make the rest of the week lighter",
+      "move_cook": "Cook {{name}} on another day"
     },
     "history": {
       "title": "Past conversations",
@@ -1624,6 +1627,18 @@
       "week": "Just this week",
       "done_always": "Kept for good.",
       "done_window": "Kept for this week."
+    },
+    "error_label": "Error:",
+    "empty": {
+      "title": "I can help with your plan",
+      "read_only": "This week is over. I can tell you what was planned.",
+      "can": {
+        "plan_day": "Plan a day or fill the empty meals",
+        "swap_meal": "Swap a meal for something else",
+        "portions": "Change portions or who eats",
+        "lighter": "Make the week lighter",
+        "move_cook": "Move a cook day"
+      }
     }
   },
   "validation": {
@@ -1857,8 +1872,8 @@
     },
     "empty": {
       "title": "Nothing planned for this week yet",
-      "body": "Add meals one at a time, copy a week that worked, or let the assistant draft one.",
-      "body_no_assistant": "Add meals one at a time, copy a week that worked, or let the planner draft one.",
+      "body": "Plan the whole week in a few steps, copy a week that worked, or add meals one at a time. The assistant can adjust the result afterwards.",
+      "body_no_assistant": "Plan the whole week in a few steps, copy a week that worked, or add meals one at a time.",
       "by_hand": "or plan by hand",
       "copy": "Copy a previous week",
       "plan_week": "Plan this week"

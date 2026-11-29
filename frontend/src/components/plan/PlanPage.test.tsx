@@ -351,15 +351,23 @@ describe("PlanPage", () => {
       cipher_available: true,
     } as Awaited<ReturnType<typeof listSettings>>)
     const { unmount } = renderWithRouter(<PlanPage />)
-    expect(await screen.findByText(/let the assistant draft one/)).toBeVisible()
+    expect(
+      await screen.findByText(/The assistant can adjust the result/)
+    ).toBeVisible()
     unmount()
     vi.mocked(listSettings).mockResolvedValue({
       items: [],
       cipher_available: true,
     } as Awaited<ReturnType<typeof listSettings>>)
     renderWithRouter(<PlanPage />)
-    expect(await screen.findByText(/let the planner draft one/)).toBeVisible()
-    expect(screen.queryByText(/let the assistant draft one/)).toBeNull()
+    // Until the settings load the provider is unknown, not missing.
+    await screen.findByTestId("plan-empty")
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/The assistant can adjust the result/)
+      ).toBeNull()
+    )
+    expect(screen.getByText(/Plan the whole week in a few steps/)).toBeVisible()
   })
 
   it("the no-provider hint links to Settings → Assistant", async () => {

@@ -58,7 +58,7 @@ export function ChangeLine({
               data-testid="assistant-change-more"
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
-              className="ml-1.5 rounded-sm text-caption text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="ml-1 rounded-tag px-1.5 py-3 text-caption text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pointer-fine:py-0.5"
             >
               {expanded
                 ? t("assistant.change.show_less")
@@ -114,6 +114,7 @@ export function ChangeLine({
             disabled={state === "undoing"}
             onClick={() => onUndo(change.id)}
             data-testid="assistant-change-undo"
+            className="h-11 shrink-0 md:pointer-fine:h-7"
             aria-label={`${t("assistant.undo")}: ${sentence}`}
           >
             <Undo2 className="mr-1.5 size-3.5" aria-hidden="true" />

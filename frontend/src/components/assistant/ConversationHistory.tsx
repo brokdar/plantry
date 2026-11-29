@@ -108,16 +108,17 @@ export function ConversationHistory() {
           variant="outline"
           size="sm"
           data-testid="assistant-history-trigger"
+          className="h-11 max-md:min-w-11 max-md:px-2 md:pointer-fine:h-7"
           aria-label={
             items.length > 0
               ? t("assistant.history.open_count", { count: items.length })
               : t("assistant.history.open")
           }
         >
-          <History className="mr-1.5 h-4 w-4" />
-          {t("assistant.history.open")}
+          <History className="size-4 md:mr-1.5" aria-hidden="true" />
+          <span className="max-md:sr-only">{t("assistant.history.open")}</span>
           {items.length > 0 && (
-            <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">
+            <span className="ml-1 rounded-tag bg-panel-sunken px-1.5 text-caption">
               {items.length}
             </span>
           )}
@@ -126,7 +127,7 @@ export function ConversationHistory() {
       <PopoverContent align="start" className="w-80">
         <PopoverTitle>{t("assistant.history.title")}</PopoverTitle>
         {items.length === 0 ? (
-          <p className="text-muted-foreground">
+          <p className="text-small text-ink-muted">
             {t("assistant.history.empty")}
           </p>
         ) : (
@@ -161,13 +162,13 @@ export function ConversationHistory() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 shrink-0 text-muted-foreground"
+                    className="size-11 shrink-0 text-ink-muted md:pointer-fine:size-8"
                     aria-label={t("assistant.history.delete_named", {
                       title: label,
                     })}
                     onClick={() => handleDelete(c.id)}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden="true" />
                   </Button>
                 </li>
               )
