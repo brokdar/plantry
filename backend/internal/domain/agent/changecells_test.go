@@ -4,14 +4,18 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
 // Assistant traceability (PR C1): the cells a change touched, their undo
@@ -295,4 +299,88 @@ func TestUndoGroups_ChainToleratesUndoneGroupOfNewerChange(t *testing.T) {
 	_, _, err = e.changes.UndoGroups(context.Background(), first.ID, []string{key(a)})
 	require.NoError(t, err, "the newer change's a was undone")
 	assert.InDelta(t, a.Eaters, e.eaters(a.ID), 1e-9)
+}
+
+// countingEvents counts the reads of the plate event log.
+type countingEvents struct {
+	plate.EventLog
+	lastID, ranges, counts int
+}
+
+func (c *countingEvents) LastID(ctx context.Context) (int64, error) {
+	c.lastID++
+	return c.EventLog.LastID(ctx)
+}
+
+func (c *countingEvents) Range(ctx context.Context, first, last int64) ([]plate.Event, error) {
+	c.ranges++
+	return c.EventLog.Range(ctx, first, last)
+}
+
+func (c *countingEvents) CountAfter(ctx context.Context, after int64, plateIDs, sessionIDs []int64) (int64, error) {
+	c.counts++
+	return c.EventLog.CountAfter(ctx, after, plateIDs, sessionIDs)
+}
+
+// The conversation GET judges every group against one read of the event log,
+// however many changes and groups it holds, including later writes on older
+// changes' rows and a partly undone newer change.
+func TestChangeCells_ListReadsTheEventLogOnce(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	ctx, conv := e.chat()
+	a, b := e.twoDinners()
+
+	// An older change on a's row, then a two-group change on a and b whose
+	// group a is undone: its events (and the undo's) now stand after the older.
+	e.applyOps(ctx, fmt.Sprintf(`[{"op":"set_eaters","plate_id":%d,"eaters":%v}]`, a.ID, a.Eaters+2))
+	two := e.applyOps(ctx, fmt.Sprintf(`[{"op":"set_eaters","plate_id":%d,"eaters":%v},{"op":"set_eaters","plate_id":%d,"eaters":%v}]`, a.ID, a.Eaters+3, b.ID, b.Eaters+1))
+	_, _, err := e.changes.UndoGroups(context.Background(), two.ID, []string{key(a)})
+	require.NoError(t, err)
+
+	got := e.listed(conv)
+	assert.Equal(t, llm.CellStateApplied, stateOf(t, got[0].CellViews, key(a)), "the later writes on its row are an undone group and its undo")
+	assert.Equal(t, llm.CellStateUndone, stateOf(t, got[1].CellViews, key(a)))
+	assert.Equal(t, llm.CellStateApplied, stateOf(t, got[1].CellViews, key(b)))
+
+	// Twelve more changes on other plates; every third is edited by the user.
+	var edited []string
+	n := 0
+	for _, p := range e.week() {
+		if p.ID == a.ID || p.ID == b.ID || p.State != plate.StateDraft || n == 12 {
+			continue
+		}
+		e.applyOps(ctx, fmt.Sprintf(`[{"op":"set_eaters","plate_id":%d,"eaters":%v}]`, p.ID, p.Eaters+1))
+		if n%3 == 0 {
+			five := p.Eaters + 5
+			_, err := e.plates.Update(context.Background(), p.ID, plate.PlatePatch{Eaters: &five})
+			require.NoError(t, err)
+			edited = append(edited, key(p))
+		}
+		n++
+	}
+	require.Equal(t, 12, n)
+
+	counting := &countingEvents{EventLog: sqlite.NewPlateEventRepo(e.db)}
+	plates, avail := testsvc.PlanAt(e.db, counting, func() time.Time { return planToday })
+	changes := agent.NewChanges(sqlite.NewAIChangeRepo(e.db), plates, avail, sqlite.NewPlanLightRepo(e.db), sqlite.NewTxRunner(e.db), func() time.Time { return planToday }).
+		WithCellNames(sqlite.NewFoodRepo(e.db), slot.NewService(sqlite.NewSlotRepo(e.db)))
+	list, err := changes.List(context.Background(), conv)
+	require.NoError(t, err)
+
+	assert.Equal(t, 0, counting.counts, "no per-group count")
+	assert.LessOrEqual(t, counting.ranges, 1, "one range scan for every group")
+	assert.LessOrEqual(t, counting.lastID, 1)
+
+	stale := map[string]bool{}
+	for _, ch := range list {
+		for _, c := range ch.CellViews {
+			if c.State == llm.CellStateStale {
+				stale[c.Key] = true
+			}
+		}
+	}
+	for _, k := range edited {
+		assert.True(t, stale[k], "user edit of %s makes its change stale", k)
+	}
 }

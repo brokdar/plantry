@@ -310,16 +310,16 @@ type undoChangeResponse struct {
 }
 
 // undoChangeRequest is the optional body of an undo: the cells whose groups
-// to undo; absent or empty, the whole change.
+// to undo; absent or null, the whole change; an empty list is a 400.
 type undoChangeRequest struct {
-	Cells []string `json:"cells"`
+	Cells *[]string `json:"cells"`
 }
 
 // UndoChange handles POST /api/ai/changes/{id}/undo (D13): 200 with the rows
 // written back; 409 error.ai.change_stale when a row of the change was
 // written afterwards, error.ai.change_undone when undone already; 404 for an
 // unknown id. A body {"cells": [...]} undoes only the groups of those cells
-// (400 error.ai.cell_not_in_change for a key the change has no cell for,
+// (400 error.ai.cells_empty for an empty list, 400 error.ai.cell_not_in_change for a key the change has no cell for,
 // 409 error.ai.change_undone for a group undone already). It needs no
 // provider.
 func (h *AIHandler) UndoChange(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +335,15 @@ func (h *AIHandler) UndoChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, cells, err := h.changes.UndoGroups(r.Context(), id, body.Cells)
+	var keys []string
+	if body.Cells != nil {
+		if len(*body.Cells) == 0 {
+			writeError(w, http.StatusBadRequest, "error.ai.cells_empty")
+			return
+		}
+		keys = *body.Cells
+	}
+	rows, cells, err := h.changes.UndoGroups(r.Context(), id, keys)
 	if err != nil {
 		status, key := toHTTPWithResource(err, "ai")
 		writeError(w, status, key)

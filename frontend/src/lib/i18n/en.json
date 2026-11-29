@@ -1387,6 +1387,7 @@
       "change_stale": "This change was edited afterwards, so it can no longer be undone.",
       "change_confirmed": "This change's rows are confirmed now, so it can no longer be undone.",
       "cell_not_in_change": "That meal is not part of this change.",
+      "cells_empty": "Choose at least one meal to undo.",
       "change_undone": "This change was already undone.",
       "change_not_undoable": "This change did not alter anything, so there is nothing to undo.",
       "iterations_exceeded": "The AI ran too many tool steps — try a simpler request.",

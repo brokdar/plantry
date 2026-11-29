@@ -400,6 +400,17 @@ func (c *Changes) List(ctx context.Context, conversationID int64) ([]Change, err
 	if err != nil {
 		return nil, err
 	}
+	// Every group's staleness is judged against the same events: the log from
+	// the oldest open change on, and the undone events of that span, are read
+	// once (a superset for a newer change only adds events before it).
+	var minFirst int64
+	for i := range list {
+		if f := list[i].FirstEventID; plans[i] != nil && f != nil && list[i].UndoneAt == nil && (minFirst == 0 || *f < minFirst) {
+			minFirst = *f
+		}
+	}
+	later := sync.OnceValues(func() ([]plate.Event, error) { return c.plates.EventsFrom(ctx, minFirst) })
+	tolerated := sync.OnceValues(func() (map[int64]bool, error) { return c.undoneEvents(ctx, minFirst) })
 	for i := range list {
 		ch, p := &list[i], plans[i]
 		if p == nil {
@@ -416,10 +427,10 @@ func (c *Changes) List(ctx context.Context, conversationID int64) ([]Change, err
 				ch.UndoBlocked = &reason
 			}
 		}
-		tolerated := sync.OnceValues(func() (map[int64]bool, error) { return c.undoneEvents(ctx, *ch.FirstEventID) })
-		states, err := c.groupStates(ctx, ch, p, undone, set, tolerated)
+		states, err := c.groupStates(ctx, ch, p, undone, set, later, tolerated)
 		if err != nil {
-			return nil, err
+			slog.WarnContext(ctx, "ai.change.cell_states failed", "change_id", ch.ID, "error", err)
+			continue
 		}
 		ch.CellViews = p.cells(foods, slotKeys)
 		for j := range ch.CellViews {

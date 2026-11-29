@@ -395,7 +395,7 @@ func (c *Changes) streamCells(ctx context.Context, ch *Change, events []plate.Ev
 
 // groupStates says, per group of ch, its state: undone, confirmed, stale or
 // applied. tolerated is read lazily (undo chain).
-func (c *Changes) groupStates(ctx context.Context, ch *Change, p *cellPlan, undone map[int]bool, set confirmedSet, tolerated func() (map[int64]bool, error)) ([]string, error) {
+func (c *Changes) groupStates(ctx context.Context, ch *Change, p *cellPlan, undone map[int]bool, set confirmedSet, later func() ([]plate.Event, error), tolerated func() (map[int64]bool, error)) ([]string, error) {
 	states := make([]string, len(p.groups))
 	for i, g := range p.groups {
 		switch {
@@ -407,7 +407,11 @@ func (c *Changes) groupStates(ctx context.Context, ch *Change, p *cellPlan, undo
 			continue
 		}
 		stale := false
-		if err := c.plates.CheckUntouched(ctx, g.events, tolerated); err != nil {
+		ev, err := later()
+		if err != nil {
+			return nil, err
+		}
+		if err := plate.CheckUntouchedIn(g.events, ev, tolerated); err != nil {
 			if !isStale(err) {
 				return nil, err
 			}

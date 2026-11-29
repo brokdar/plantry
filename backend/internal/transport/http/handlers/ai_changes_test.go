@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
@@ -182,29 +181,15 @@ func TestAIChanges_UndoCellsBody(t *testing.T) {
 	assert.Equal(t, "applied", states()["2:2026-11-08|1"])
 }
 
-// The conversation GET derives every change's cells; with 30 changes it must
-// stay fast (the cost is one events query and a few counts per change).
-func TestAIChanges_ConversationReadWith30Changes(t *testing.T) {
+// An undo body with an empty cells list is a 400, not a whole-change undo.
+func TestAIChanges_UndoEmptyCellsIs400(t *testing.T) {
 	db := testhelper.NewTestDB(t)
-	h, _ := newAIHandlerWithPlan(t, db, agent.PlanContext{
-		Build: testsvc.PlanningDeps(db).Builder.Build, Summary: planning.RenderPlanSummary,
-	})
-	_, err := db.Exec(`INSERT INTO ai_conversations (id, title) VALUES (5, 'Long')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO ai_runs (id, kind, started_at, conversation_id) VALUES (9, 'chat', '2026-11-01 10:00:00', 5)`)
-	require.NoError(t, err)
-	for i := 1; i <= 30; i++ {
-		_, err = db.Exec(`INSERT INTO ai_changes (id, run_id, step_seq, tool, text_key, params_json, run_ids_json, dates_json, plate_ids_json, session_ids_json, availability_before_json)
-			VALUES (?, 9, ?, 'set_availability', 'apply_changes', '{}', '[9]', '[]', '[]', '[]', '[{"date":"2026-11-07","slot_id":1,"override":null,"after":null}]')`, i, i)
-		require.NoError(t, err)
-	}
+	h, _ := newAIHandlerWithPlan(t, db, agent.PlanContext{})
 	r := chi.NewRouter()
-	r.Get("/api/ai/conversations/{id}", h.GetConversation)
-	start := time.Now()
+	r.Post("/api/ai/changes/{id}/undo", h.UndoChange)
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ai/conversations/5", nil))
-	took := time.Since(start)
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	t.Logf("GET conversation with 30 changes: %s", took)
-	assert.Less(t, took, time.Second)
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/changes/1/undo", strings.NewReader(`{"cells":[]}`))
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Equal(t, "error.ai.cells_empty", messageKey(t, w))
 }
