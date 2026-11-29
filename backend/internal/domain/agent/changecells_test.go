@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -125,6 +126,22 @@ func TestChangeCells_AddSide(t *testing.T) {
 	assert.Len(t, c.After.Foods, len(c.Before.Foods)+1)
 	assert.Equal(t, "side", c.After.Foods[len(c.After.Foods)-1].Role)
 	assert.NotNil(t, c.After.Eaters)
+}
+
+// Every food still in the library has a role; a deleted food is named "#<id>"
+// with an empty role, and this test never touches one.
+func TestChangeCells_EveryFoodHasARole(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	ctx, _ := e.chat()
+	p, _ := e.twoDinners()
+	ch := e.applyOps(ctx, fmt.Sprintf(`[{"op":"add","plate_id":%d,"food_id":%d,"portions":1,"position":"side"}]`, p.ID, e.sides[0]))
+	require.NotEmpty(t, plateCells(ch.CellViews))
+	for _, c := range plateCells(ch.CellViews) {
+		for _, f := range append(slices.Clone(c.Before.Foods), c.After.Foods...) {
+			assert.NotEmpty(t, f.Role, "food %s", f.Name)
+		}
+	}
 }
 
 func TestChangeCells_BatchPortions(t *testing.T) {

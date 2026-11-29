@@ -120,7 +120,12 @@ export function AssistantPanel({
   )
   // Each stored user turn's steps, for its Details.
   const turnSteps = useMemo(
-    () => stepsForTurns(conversation?.messages ?? [], conversation?.steps),
+    () =>
+      stepsForTurns(
+        conversation?.messages ?? [],
+        conversation?.steps,
+        conversation?.changes
+      ),
     [conversation]
   )
   // The live step list shows while the turn runs, and after one that died

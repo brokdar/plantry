@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -182,7 +183,9 @@ func planOf(ch *Change, events []plate.Event) *cellPlan {
 			}
 		}
 	}
-	for _, s := range sessions {
+	// By session id: two batches cooked on one cell show the lower id's food.
+	for _, id := range slices.Sorted(maps.Keys(sessions)) {
+		s := sessions[id]
 		if before := decodeSession(s.first); before != nil {
 			k := cellKey(before.CookDate, before.CookSlotID)
 			if p.beforeSession[k] == nil {
@@ -267,6 +270,11 @@ func compareKeys(a, b string) int {
 // foodIDs are the foods the plan's snapshots name.
 func (p *cellPlan) foodIDs() []int64 {
 	var ids []int64
+	for _, m := range []map[string]*plate.SnapshotSession{p.beforeSession, p.afterSession} {
+		for _, ss := range m {
+			ids = append(ids, ss.FoodID)
+		}
+	}
 	for _, m := range []map[string]*plate.SnapshotPlate{p.beforePlate, p.afterPlate} {
 		for _, sp := range m {
 			for _, c := range sp.Components {
@@ -278,7 +286,7 @@ func (p *cellPlan) foodIDs() []int64 {
 }
 
 // cells renders the plan's cells, each in state applied.
-func (p *cellPlan) cells(foods map[int64]string, slotKeys map[int64]string) []llm.ChangeCell {
+func (p *cellPlan) cells(foods map[int64]*food.Food, slotKeys map[int64]string) []llm.ChangeCell {
 	out := make([]llm.ChangeCell, 0, len(p.keys))
 	for _, k := range p.keys {
 		date, slotID := splitKey(k)
@@ -290,7 +298,7 @@ func (p *cellPlan) cells(foods map[int64]string, slotKeys map[int64]string) []ll
 	return out
 }
 
-func (p *cellPlan) side(k string, before bool, foods map[int64]string) llm.ChangeCellState {
+func (p *cellPlan) side(k string, before bool, foods map[int64]*food.Food) llm.ChangeCellState {
 	pl, sess, avail := p.afterPlate[k], p.afterSession[k], p.availAfter[k]
 	if before {
 		pl, sess, avail = p.beforePlate[k], p.beforeSession[k], p.availBefore[k]
@@ -301,12 +309,17 @@ func (p *cellPlan) side(k string, before bool, foods map[int64]string) llm.Chang
 		st.Kind = llm.CellKindPlate
 		eaters := pl.Eaters
 		st.Eaters = &eaters
+		hasMain := false
 		for _, c := range pl.Components {
-			name, ok := foods[c.FoodID]
-			if !ok {
-				name = fmt.Sprintf("#%d", c.FoodID)
+			pos := c.Position
+			if pos == "" {
+				// A snapshot that predates positions: derive it like a write would.
+				if f := foods[c.FoodID]; f != nil {
+					pos = plate.DerivePosition(f, nil, hasMain)
+				}
 			}
-			st.Foods = append(st.Foods, llm.ChangeCellFood{Name: name, Role: string(c.Position)})
+			hasMain = hasMain || pos == plate.PositionMain
+			st.Foods = append(st.Foods, llm.ChangeCellFood{Name: cellFoodName(foods, c.FoodID), Role: string(pos)})
 		}
 		if !before {
 			st.From = p.from[k]
@@ -315,10 +328,21 @@ func (p *cellPlan) side(k string, before bool, foods map[int64]string) llm.Chang
 		st.Kind = llm.CellKindNoPlate
 	}
 	if sess != nil {
+		if pl == nil {
+			// A cook-only cell: the batch's food is what the cell shows.
+			st.Foods = append(st.Foods, llm.ChangeCellFood{Name: cellFoodName(foods, sess.FoodID), Role: llm.CellFoodRoleBatch})
+		}
 		portions, frozen := sess.Portions, sess.FrozenPortions
 		st.Portions, st.Frozen = &portions, &frozen
 	}
 	return st
+}
+
+func cellFoodName(foods map[int64]*food.Food, id int64) string {
+	if f := foods[id]; f != nil {
+		return f.Name
+	}
+	return fmt.Sprintf("#%d", id)
 }
 
 // unionFind is a string-keyed disjoint set.
@@ -351,8 +375,8 @@ func (c *Changes) eventsOf(ctx context.Context, ch *Change) ([]plate.Event, erro
 }
 
 // lookups loads the food names of plans in one query and the slot keys.
-func (c *Changes) lookups(ctx context.Context, plans []*cellPlan) (foods map[int64]string, slotKeys map[int64]string, err error) {
-	foods, slotKeys = map[int64]string{}, map[int64]string{}
+func (c *Changes) lookups(ctx context.Context, plans []*cellPlan) (foods map[int64]*food.Food, slotKeys map[int64]string, err error) {
+	foods, slotKeys = map[int64]*food.Food{}, map[int64]string{}
 	var ids []int64
 	for _, p := range plans {
 		ids = append(ids, p.foodIDs()...)
@@ -365,7 +389,7 @@ func (c *Changes) lookups(ctx context.Context, plans []*cellPlan) (foods map[int
 			return nil, nil, fmt.Errorf("change cells foods: %w", err)
 		}
 		for id, f := range found {
-			foods[id] = f.Name
+			foods[id] = f
 		}
 	}
 	if c.slots != nil && len(plans) > 0 {

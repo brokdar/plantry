@@ -99,15 +99,43 @@ export function cellLongName(cell: ChangeCell, { t, i18n }: CellText): string {
   return `${fmt(cell.date, lang, { weekday: "long", day: "numeric", month: "long" })}, ${slotInSentence(slotName(cell, t), lang)}`
 }
 
-function main(s: ChangeCellState): string {
-  return (s.foods.find((f) => f.role === "main") ?? s.foods[0])?.name ?? ""
+const BATCH = "batch"
+
+/** The plate's foods: a cook-only cell's batch is not on a plate. */
+function plateFoods(s: ChangeCellState): ChangeCellState["foods"] {
+  return s.foods.filter((f) => f.role !== BATCH)
 }
 
-function sides(s: ChangeCellState): string {
-  return s.foods
-    .filter((f) => f.role !== "main")
-    .map((f) => f.name)
-    .join(", ")
+function main(s: ChangeCellState): string {
+  const foods = plateFoods(s)
+  return (foods.find((f) => f.role === "main") ?? foods[0])?.name ?? ""
+}
+
+/** The foods beside the main: the main is the one with role main, else the
+ *  first food. */
+function sideNames(s: ChangeCellState): string[] {
+  const foods = plateFoods(s)
+  const at = Math.max(
+    0,
+    foods.findIndex((f) => f.role === "main")
+  )
+  return foods.filter((_, i) => i !== at).map((f) => f.name)
+}
+
+/** The food a cook-only cell cooks, or "". */
+function cookFood(s: ChangeCellState): string {
+  return s.foods.find((f) => f.role === BATCH)?.name ?? ""
+}
+
+/** `a` without the names of `b`, each name of `b` removing one of `a`. */
+function without(a: string[], b: string[]): string[] {
+  const rest = [...b]
+  return a.filter((n) => {
+    const i = rest.indexOf(n)
+    if (i < 0) return true
+    rest.splice(i, 1)
+    return false
+  })
 }
 
 function fromText(from: string, ctx: CellText): string {
@@ -121,8 +149,29 @@ function fromText(from: string, ctx: CellText): string {
 }
 
 /** One line: what the change did to the cell (names are the user's data and
- *  stay as they are). */
+ *  stay as they are); never empty. */
 export function diffText(cell: ChangeCell, ctx: CellText): string {
+  return diffLine(cell, ctx) || ctx.t("assistant.diff.cook_changed")
+}
+
+function portionsLine(
+  food: string,
+  before: ChangeCellState,
+  after: ChangeCellState,
+  t: TFunction
+): string {
+  let line = t("assistant.diff.portions", {
+    food,
+    before: before.portions,
+    after: after.portions,
+  })
+  if (after.frozen) {
+    line += `, ${t("assistant.diff.frozen", { count: after.frozen })}`
+  }
+  return line
+}
+
+function diffLine(cell: ChangeCell, ctx: CellText): string {
   const { t } = ctx
   const { before, after } = cell
   const was = main(before)
@@ -132,10 +181,26 @@ export function diffText(cell: ChangeCell, ctx: CellText): string {
       ? t("assistant.diff.no_plate", { before: was })
       : t("plan.cell.no_plate")
   }
-  if (after.kind === "empty" || after.foods.length === 0) {
-    return was ? t("assistant.diff.removed", { before: was }) : ""
+  if (after.kind === "empty" || plateFoods(after).length === 0) {
+    if (was) return t("assistant.diff.removed", { before: was })
+    const cook = cookFood(after)
+    if (!cook) return ""
+    if (
+      cookFood(before) &&
+      before.portions !== null &&
+      after.portions !== null &&
+      (before.portions !== after.portions || before.frozen !== after.frozen)
+    ) {
+      return portionsLine(cook, before, after, t)
+    }
+    return after.portions !== null
+      ? t("assistant.diff.cooks_portions", {
+          food: cook,
+          count: after.portions,
+        })
+      : t("assistant.diff.cooks", { food: cook })
   }
-  if (before.kind !== "plate" || before.foods.length === 0) {
+  if (before.kind !== "plate" || plateFoods(before).length === 0) {
     return after.from
       ? t("assistant.diff.moved", {
           after: now,
@@ -146,23 +211,36 @@ export function diffText(cell: ChangeCell, ctx: CellText): string {
   const facts: string[] = []
   if (was !== now) {
     facts.push(t("assistant.diff.replaced", { before: was, after: now }))
-  } else if (sides(before) !== sides(after)) {
-    facts.push(`${now}: ${sides(before) || "-"} → ${sides(after) || "-"}`)
+  } else {
+    const added = without(sideNames(after), sideNames(before))
+    const removed = without(sideNames(before), sideNames(after))
+    if (added.length > 0 && removed.length > 0) {
+      facts.push(
+        t("assistant.diff.side_both", {
+          main: now,
+          removed: removed.join(", "),
+          added: added.join(", "),
+        })
+      )
+    } else if (added.length > 0) {
+      facts.push(
+        t("assistant.diff.side_added", { main: now, names: added.join(", ") })
+      )
+    } else if (removed.length > 0) {
+      facts.push(
+        t("assistant.diff.side_removed", {
+          main: now,
+          names: removed.join(", "),
+        })
+      )
+    }
   }
   if (
     before.portions !== null &&
     after.portions !== null &&
     (before.portions !== after.portions || before.frozen !== after.frozen)
   ) {
-    let line = t("assistant.diff.portions", {
-      food: now,
-      before: before.portions,
-      after: after.portions,
-    })
-    if (after.frozen) {
-      line += `, ${t("assistant.diff.frozen", { count: after.frozen })}`
-    }
-    facts.push(line)
+    facts.push(portionsLine(now, before, after, t))
   }
   if (
     before.eaters !== null &&
@@ -177,23 +255,33 @@ export function diffText(cell: ChangeCell, ctx: CellText): string {
 }
 
 /** The short "was ..." text of the board: what the cell held before, or
- *  null when it did not hold a plate. */
+ *  the food a cook-only cell cooks (kind "cook"). */
 export interface CellMark {
-  kind: "was" | "portions" | "new" | "removed"
+  kind: "was" | "portions" | "new" | "removed" | "added" | "cook"
   before: string
 }
 
-export function cellMark(cell: ChangeCell): CellMark {
+export function cellMark(cell: ChangeCell): CellMark | null {
   const was = main(cell.before)
-  if (cell.after.kind === "plate" && cell.after.foods.length > 0) {
+  if (cell.after.kind === "plate" && plateFoods(cell.after).length > 0) {
     if (cell.before.kind !== "plate" || !was) return { kind: "new", before: "" }
     if (was === main(cell.after)) {
       const b = cell.before
       if (b.portions !== null && cell.after.portions !== b.portions)
         return { kind: "portions", before: String(b.portions) }
+      // The same dish: name only the side that went, or what came on.
+      const added = without(sideNames(cell.after), sideNames(b))
+      const removed = without(sideNames(b), sideNames(cell.after))
+      if (removed.length > 0) return { kind: "was", before: removed.join(", ") }
+      if (added.length > 0) return { kind: "added", before: added.join(", ") }
       return { kind: "was", before: was }
     }
     return { kind: "was", before: was }
+  }
+  if (!was) {
+    // A cook-only cell: the food is cooked here, nothing was removed.
+    const cook = cookFood(cell.after)
+    return cook ? { kind: "cook", before: cook } : null
   }
   return { kind: "removed", before: was }
 }

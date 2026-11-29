@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next"
 
 import type {
+  Change,
   ConversationMessage,
   StepFact,
   StepIssue,
@@ -16,6 +17,8 @@ export interface Step {
   tool: string
   phase: "running" | "done" | "error" | "stopped"
   fact?: StepFact
+  /** A legacy failed step's `error.*` key, read from its stored result. */
+  messageKey?: string
 }
 
 /** The tool names the client can word without a fact (a running step, a
@@ -66,8 +69,11 @@ function isRead(step: Step): boolean {
 }
 
 /** The reason a failed step gives: its `error.*` key's text. */
-export function failureReason(step: Pick<Step, "fact">, t: TFunction): string {
-  return t(step.fact?.message_key ?? "error.server", {
+export function failureReason(
+  step: Pick<Step, "fact" | "messageKey">,
+  t: TFunction
+): string {
+  return t(step.fact?.message_key ?? step.messageKey ?? "error.server", {
     defaultValue: t("error.server"),
   })
 }
@@ -241,7 +247,40 @@ export function detailSections(
     }
   }
   out.checked = mergeRepeats(out.checked, f)
+  out.read = mergeTexts(out.read, f)
+  out.failed = mergeTexts(out.failed, f)
+  out.changed = mergeChanged(out.changed, f)
   return out
+}
+
+/** One line per distinct text, with its count when it came more than once. */
+function counted(text: string, n: number, f: Formatter): string {
+  return n < 2 ? text : f.t("assistant.steps.times", { text, count: n })
+}
+
+function mergeTexts(texts: string[], f: Formatter): string[] {
+  const n = new Map<string, number>()
+  for (const t of texts) n.set(t, (n.get(t) ?? 0) + 1)
+  return [...n].map(([text, count]) => counted(text, count, f))
+}
+
+/** Identical lines of one change (or of none) read once with their count. */
+function mergeChanged(
+  lines: DetailSections["changed"],
+  f: Formatter
+): DetailSections["changed"] {
+  const merged: { line: DetailSections["changed"][number]; n: number }[] = []
+  for (const line of lines) {
+    const same = merged.find(
+      (m) => m.line.text === line.text && m.line.changeId === line.changeId
+    )
+    if (same) same.n++
+    else merged.push({ line, n: 1 })
+  }
+  return merged.map(({ line, n }) => ({
+    ...line,
+    text: counted(line.text, n, f),
+  }))
 }
 
 /** The same check line several times (one rule broken on many days) reads
@@ -305,6 +344,25 @@ interface Block {
   tool_use_name?: string
   tool_result_id?: string
   tool_result_is_error?: boolean
+  tool_result_content?: unknown
+}
+
+/** What a stored tool result says: its error key and the change it made. */
+function resultInfo(content: unknown): { key?: string; changeId?: number } {
+  let v = content
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      return {}
+    }
+  }
+  if (!v || typeof v !== "object") return {}
+  const r = v as Record<string, unknown>
+  return {
+    key: typeof r.message_key === "string" ? r.message_key : undefined,
+    changeId: typeof r.change_id === "number" ? r.change_id : undefined,
+  }
 }
 
 function blocksOf(m: ConversationMessage): Block[] {
@@ -323,7 +381,10 @@ function blocksOf(m: ConversationMessage): Block[] {
  */
 export function stepsForTurns(
   messages: ConversationMessage[],
-  facts: StepFact[] = []
+  facts: StepFact[] = [],
+  /** The conversation's changes: a legacy turn's run comes from the change
+   *  its results name. */
+  changes: Pick<Change, "id" | "run_id">[] = []
 ): TurnSteps[] {
   const queues = new Map<string, StepFact[]>()
   for (const f of facts) {
@@ -331,11 +392,14 @@ export function stepsForTurns(
     if (q) q.push(f)
     else queues.set(f.tool_use_id, [f])
   }
+  const runOf = new Map(changes.map((c) => [c.id, c.run_id]))
   const resultFailed = new Map<string, boolean>()
+  const resultOf = new Map<string, ReturnType<typeof resultInfo>>()
   for (const m of messages) {
     for (const b of blocksOf(m)) {
       if (b.type === "tool_result" && b.tool_result_id) {
         resultFailed.set(b.tool_result_id, !!b.tool_result_is_error)
+        resultOf.set(b.tool_result_id, resultInfo(b.tool_result_content))
       }
     }
   }
@@ -365,11 +429,16 @@ export function stepsForTurns(
       const failed = fact
         ? fact.status === "error"
         : (resultFailed.get(id) ?? false)
+      const info = resultOf.get(id)
+      if (!fact && info?.changeId !== undefined) {
+        current.runId ??= runOf.get(info.changeId) ?? null
+      }
       current.steps.push({
         id,
         tool,
         phase: failed ? "error" : "done",
         fact,
+        messageKey: fact ? undefined : info?.key,
       })
     }
   }

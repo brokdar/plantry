@@ -183,11 +183,9 @@ describe("buildTranscript", () => {
       ],
       [change(9, "regenerate")]
     )
-    expect(turns.map((t) => [t.message.id, t.changes.length])).toEqual([
-      [2, 0],
-      [4, 1],
-    ])
+    expect(turns.map((t) => [t.message.id, t.changes.length])).toEqual([[4, 1]])
     expect(turns[0].failures.map((f) => f.id)).toEqual(["r1"])
+    expect(turns[0].partial).toBe(true)
     expect(rest).toEqual([])
   })
 
@@ -383,6 +381,76 @@ describe("buildTranscript", () => {
       const { turns } = buildTranscript(preview, [])
       expect(turns.every((t) => t.failures.length === 0)).toBe(true)
     })
+  })
+})
+
+describe("failures of a user turn", () => {
+  // The shape of a stored conversation: a lookup, a failing dry run, a retry
+  // that works, then the text; the failure sits in an earlier assistant
+  // message than the change.
+  const call = (id: string, name: string) => ({
+    type: "tool_use",
+    tool_use_id: id,
+    tool_use_name: name,
+  })
+  const result = (id: string, content: unknown, isError = false) => ({
+    type: "tool_result",
+    tool_result_id: id,
+    tool_result_is_error: isError,
+    tool_result_content: JSON.stringify(content),
+  })
+  const conversation = (withChange: boolean) => [
+    msg(3, "user", [{ type: "text", text: "Lighten Tuesday" }]),
+    msg(4, "assistant", [call("a", "find_foods"), call("b", "get_plan")]),
+    msg(5, "tool", [result("a", { items: [] }), result("b", { cells: [] })]),
+    msg(6, "assistant", [call("c", "apply_changes")]),
+    msg(7, "tool", [
+      result("c", { error: "op 2 of 12 (remove): not found" }, true),
+    ]),
+    msg(8, "assistant", [call("d", "apply_changes")]),
+    msg(9, "tool", [
+      result("d", withChange ? { applied: 10, change_id: 1 } : { applied: 0 }),
+    ]),
+    msg(10, "assistant", [{ type: "text", text: "Done." }]),
+  ]
+
+  it("renders after the change block and reads as partial", () => {
+    const { turns } = buildTranscript(conversation(true), [
+      change(1, "apply_changes"),
+    ])
+    const holder = turns.find((t) => t.changes.length > 0)!
+    expect(holder.message.id).toBe(8)
+    expect(holder.failures).toEqual([{ id: "c", tool: "apply_changes" }])
+    expect(holder.partial).toBe(true)
+    expect(turns.filter((t) => t.failures.length > 0)).toHaveLength(1)
+    expect(
+      turns.findIndex((t) => t.failures.length > 0)
+    ).toBeGreaterThanOrEqual(turns.findIndex((t) => t.changes.length > 0))
+  })
+
+  it("sits at the end of the user turn when nothing changed, not partial", () => {
+    const { turns } = buildTranscript(conversation(false), [])
+    const held = turns.filter((t) => t.failures.length > 0)
+    expect(held).toHaveLength(1)
+    expect(held[0].message.id).toBe(10)
+    expect(held[0].partial).toBe(false)
+  })
+
+  it("keeps each user turn's failures apart", () => {
+    const next = [
+      msg(11, "user", [{ type: "text", text: "Again" }]),
+      msg(12, "assistant", [call("e", "apply_changes")]),
+      msg(13, "tool", [result("e", { error: "boom" }, true)]),
+    ]
+    const { turns } = buildTranscript(
+      [...conversation(true), ...next],
+      [change(1, "apply_changes")]
+    )
+    const held = turns.filter((t) => t.failures.length > 0)
+    expect(held.map((t) => [t.message.id, t.partial])).toEqual([
+      [8, true],
+      [12, false],
+    ])
   })
 })
 

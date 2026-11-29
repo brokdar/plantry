@@ -27,8 +27,12 @@ export interface TranscriptTurn {
   text: string
   /** Changes made by the tool calls of this turn. */
   changes: ConversationChange[]
-  /** Tool calls of this turn that failed (one failure line each). */
+  /** Failed tool calls of the whole user turn (every assistant message up
+   *  to the next user message), one failure line each; held by the message
+   *  of the turn's last change, or its last message when it made none. */
   failures: ToolFailure[]
+  /** The user turn also applied a change, so its failures read muted. */
+  partial: boolean
   /** Recipe changes the tool calls of this turn saved, each with its Undo
    *  token (create_variant, edit_recipe, set_recipe_attributes). */
   recipeChanges: RecipeChange[]
@@ -202,7 +206,11 @@ export function buildTranscript(
     .sort((a, b) => a.id - b.id)
   const placed = new Set<number>()
   const turns: TranscriptTurn[] = []
+  // The user turn (count of user messages so far) of each shown turn.
+  const userTurnOf: number[] = []
+  let userTurn = 0
   for (const m of messages) {
+    if (m.role === "user") userTurn++
     if (m.role === "tool") continue
     const blocks = blocksOf(m)
     const text = blocks
@@ -259,16 +267,51 @@ export function buildTranscript(
       text,
       changes: own,
       failures,
+      partial: false,
       recipeChanges,
       statements,
     })
+    userTurnOf.push(userTurn)
   }
+  groupFailures(turns, userTurnOf)
+  // A message whose only content was a failure that moved on shows nothing.
+  const shown = turns.filter(
+    (t) =>
+      t.text !== "" ||
+      t.changes.length > 0 ||
+      t.failures.length > 0 ||
+      t.recipeChanges.length > 0 ||
+      t.statements.length > 0
+  )
   // Named by a result whose call is not in the conversation: shown last.
   for (const c of changes) {
     if (claimed.has(c.id) && !placed.has(c.id)) queue.push(c)
   }
   queue.sort((a, b) => a.id - b.id)
-  return { turns, rest: queue, pendingUnlock }
+  return { turns: shown, rest: queue, pendingUnlock }
+}
+
+/** Moves each user turn's failures to one message of that turn: the last
+ *  with a change, else the last; and sets `partial` on it. A failure and the
+ *  change that fixed it sit in different assistant messages, and the failure
+ *  line must not come first. */
+function groupFailures(turns: TranscriptTurn[], userTurnOf: number[]) {
+  const byUserTurn = new Map<number, TranscriptTurn[]>()
+  turns.forEach((turn, i) => {
+    const list = byUserTurn.get(userTurnOf[i]) ?? []
+    list.push(turn)
+    byUserTurn.set(userTurnOf[i], list)
+  })
+  for (const list of byUserTurn.values()) {
+    const failures = list.flatMap((t) => t.failures)
+    if (failures.length === 0) continue
+    const made = (t: TranscriptTurn) =>
+      t.changes.length + t.recipeChanges.length > 0
+    const holder = [...list].reverse().find(made) ?? list[list.length - 1]
+    for (const t of list) t.failures = []
+    holder.failures = failures
+    holder.partial = list.some(made)
+  }
 }
 
 const TITLE_MAX = 48

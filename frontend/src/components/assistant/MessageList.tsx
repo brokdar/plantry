@@ -255,6 +255,7 @@ export function MessageList({
           text,
           changes,
           failures: fails,
+          partial,
           recipeChanges,
           statements,
         }) => (
@@ -288,12 +289,7 @@ export function MessageList({
             {statements.map((s) => (
               <StatementChips key={s.id} statement={s.statement} />
             ))}
-            {failures(
-              fails,
-              changes.length + recipeChanges.length > 0,
-              false,
-              stepsOf(m.id)
-            )}
+            {failures(fails, partial, false, stepsOf(m.id))}
             {detailsAt.has(m.id) && (
               <TurnDetails
                 steps={detailsAt.get(m.id)!.steps}

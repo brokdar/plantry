@@ -241,7 +241,12 @@ type ChangeCellState struct {
 	From     string           `json:"from,omitempty"`
 }
 
-// ChangeCellFood is one food on a plate with its position (main, side, extra).
+// CellFoodRoleBatch is the role of the food of a cook-only cell: a batch
+// cooked there, with no plate on the cell.
+const CellFoodRoleBatch = "batch"
+
+// ChangeCellFood is one food on a plate with its position (main, side, extra),
+// or the batch of a cook-only cell (role batch).
 type ChangeCellFood struct {
 	Name string `json:"name"`
 	Role string `json:"role"`

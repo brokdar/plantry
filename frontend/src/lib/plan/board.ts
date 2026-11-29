@@ -19,7 +19,7 @@ import {
   type BatchBadgeContent,
   type Formatter,
 } from "@/lib/plan/format"
-import { cellMark, type ReviewCell } from "@/lib/assistant/cells"
+import { cellMark, type CellMark, type ReviewCell } from "@/lib/assistant/cells"
 import { lightLabel } from "@/lib/plan/ledger"
 import { slotLabel } from "@/lib/slot-label"
 
@@ -53,8 +53,9 @@ export interface ChangedMark {
   trail: string
   /** The caption as one string. */
   caption: string
-  /** What the cell held before ("4" for a portions-only change); empty for
-   *  a new plate. */
+  kind: CellMark["kind"]
+  /** What the cell held before ("4" for a portions-only change; the food of
+   *  a "cook" mark); empty for a new plate. */
   before: string
   changeId: number
   group: number
@@ -495,6 +496,7 @@ function changedMark(
 ): ChangedMark | null {
   if (!review) return null
   const mark = cellMark(review)
+  if (!mark) return null
   const split = (key: string) => {
     const [lead, trail = ""] = f.t(key, { before: NAME_AT }).split(NAME_AT)
     return { lead, old: mark.before, trail }
@@ -502,22 +504,31 @@ function changedMark(
   const parts =
     mark.kind === "new"
       ? { lead: f.t("plan.cell.changed_new"), old: "", trail: "" }
-      : mark.kind === "portions"
-        ? {
-            lead: f.t("plan.cell.changed_was_portions", {
-              count: Number(mark.before),
-            }),
-            old: "",
-            trail: "",
-          }
-        : mark.kind === "removed"
-          ? split("plan.cell.changed_removed")
-          : split("plan.cell.changed_was")
+      : mark.kind === "cook"
+        ? { lead: f.t("plan.cell.changed_cook"), old: "", trail: "" }
+        : mark.kind === "added"
+          ? {
+              lead: f.t("plan.cell.changed_added", { names: mark.before }),
+              old: "",
+              trail: "",
+            }
+          : mark.kind === "portions"
+            ? {
+                lead: f.t("plan.cell.changed_was_portions", {
+                  count: Number(mark.before),
+                }),
+                old: "",
+                trail: "",
+              }
+            : mark.kind === "removed"
+              ? split("plan.cell.changed_removed")
+              : split("plan.cell.changed_was")
   const caption = `${parts.lead}${parts.old}${parts.trail}`
   return {
     ...parts,
     caption,
-    before: mark.kind === "new" ? "" : mark.before,
+    kind: mark.kind,
+    before: mark.kind === "new" || mark.kind === "added" ? "" : mark.before,
     changeId: review.changeId,
     group: review.group,
   }
@@ -548,9 +559,11 @@ function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
   if (cell.attention) parts.push(f.t("plan.cell.needs_attention"))
   if (cell.changed) {
     parts.push(
-      cell.changed.before
-        ? f.t("plan.cell.changed_aria", { before: cell.changed.before })
-        : f.t("plan.cell.changed_aria_new")
+      cell.changed.kind === "cook"
+        ? f.t("plan.cell.changed_aria_cook", { food: cell.changed.before })
+        : cell.changed.before
+          ? f.t("plan.cell.changed_aria", { before: cell.changed.before })
+          : f.t("plan.cell.changed_aria_new")
     )
   }
   return parts.join(", ")

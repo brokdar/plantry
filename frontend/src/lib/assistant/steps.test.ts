@@ -11,6 +11,7 @@ import {
   checkLines,
   collapse,
   detailSections,
+  failureReason,
   durationText,
   type Step,
   stepKey,
@@ -336,6 +337,26 @@ const use = (id: string, name: string) => ({
   tool_use_name: name,
 })
 
+describe("repeated lines", () => {
+  it("identical lines read once with their count, in en and de", async () => {
+    const call = (n: number): Step[] =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `c${i}`,
+        tool: "apply_changes",
+        phase: "done" as const,
+      }))
+    const one = detailSections(call(1), i18next).changed
+    expect(one).toHaveLength(1)
+    const three = detailSections(call(3), i18next).changed
+    expect(three).toHaveLength(1)
+    expect(three[0].text).toBe(`${one[0].text} (3 times)`)
+    await i18next.changeLanguage("de")
+    expect(detailSections(call(3), i18next).changed[0].text).toMatch(
+      /\(3-mal\)$/
+    )
+  })
+})
+
 describe("stepsForTurns", () => {
   it("matches facts to tool calls by id, one list per user turn", () => {
     const turns = stepsForTurns(
@@ -418,6 +439,50 @@ describe("stepsForTurns", () => {
       ["get_plan", "done"],
       ["apply_changes", "error"],
     ])
+  })
+
+  const legacyCalls = [use("a", "apply_changes"), use("b", "apply_changes")]
+  const legacyTurn = () => [
+    msg(1, "user", [{ type: "text", text: "plan" }]),
+    msg(2, "assistant", legacyCalls),
+    msg(3, "tool", [
+      {
+        type: "tool_result",
+        tool_result_id: "a",
+        tool_result_is_error: true,
+        tool_result_content: JSON.stringify({
+          error: "op 2 of 12 (remove): not found: plate_component 34",
+          message_key: "error.not_found",
+        }),
+      },
+      {
+        type: "tool_result",
+        tool_result_id: "b",
+        tool_result_content: { applied: 3, change_id: 7 },
+      },
+    ]),
+  ]
+
+  it("a legacy failure keeps its stored error key", async () => {
+    const [turn] = stepsForTurns(legacyTurn())
+    const failed = turn.steps.find((s) => s.phase === "error")!
+    expect(failed.messageKey).toBe("error.not_found")
+    expect(failureReason(failed, i18next.t.bind(i18next))).toBe(
+      i18next.t("error.not_found")
+    )
+    expect(failureReason(failed, i18next.t.bind(i18next))).not.toBe(
+      i18next.t("error.server")
+    )
+    // Without a stored key the generic reason stays.
+    expect(
+      failureReason({ messageKey: undefined }, i18next.t.bind(i18next))
+    ).toBe(i18next.t("error.server"))
+  })
+
+  it("a legacy turn takes its run from the change its result names", () => {
+    const [turn] = stepsForTurns(legacyTurn(), [], [{ id: 7, run_id: 3 }])
+    expect(turn.runId).toBe(3)
+    expect(stepsForTurns(legacyTurn())[0].runId).toBeNull()
   })
 
   it("a turn without tool calls has no steps", () => {

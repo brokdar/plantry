@@ -74,6 +74,111 @@ describe("diffText", () => {
     })
     expect(diffText(c, ctx())).toBe("Chili: rice → potatoes")
   })
+  it("same dish, side added reads as a plus", () => {
+    const c = cell({
+      before: mockCellState("Chili sin carne", "Steamed rice"),
+      after: mockCellState("Chili sin carne", "Steamed rice", "Green salad"),
+    })
+    expect(diffText(c, ctx())).toBe("Chili sin carne: + Green salad")
+    const two = cell({
+      before: mockCellState("Chili sin carne"),
+      after: mockCellState("Chili sin carne", "Green salad", "Tofu (firm)"),
+    })
+    expect(diffText(two, ctx())).toBe(
+      "Chili sin carne: + Green salad, Tofu (firm)"
+    )
+  })
+  it("same dish, side removed reads as a minus", () => {
+    const c = cell({
+      before: mockCellState("Lasagne", "Hasselback potatoes"),
+      after: mockCellState("Lasagne"),
+    })
+    expect(diffText(c, ctx())).toBe("Lasagne: − Hasselback potatoes")
+  })
+  it("same dish, side swapped names both", () => {
+    const c = cell({
+      before: mockCellState("Lasagne", "Hasselback potatoes"),
+      after: mockCellState("Lasagne", "Green salad", "Tofu (firm)"),
+    })
+    expect(diffText(c, ctx())).toBe(
+      "Lasagne: Hasselback potatoes → Green salad, Tofu (firm)"
+    )
+  })
+  it("picks the main by role, not by order, and by first food without roles", () => {
+    const c = cell({
+      before: {
+        ...mockCellState("Rice", "Chili"),
+        foods: [
+          { name: "Rice", role: "side" },
+          { name: "Chili", role: "main" },
+        ],
+      },
+      after: {
+        ...mockCellState("Rice", "Chili"),
+        foods: [
+          { name: "Rice", role: "side" },
+          { name: "Chili", role: "main" },
+          { name: "Salad", role: "side" },
+        ],
+      },
+    })
+    expect(diffText(c, ctx())).toBe("Chili: + Salad")
+    const bare = (...n: string[]) => ({
+      ...mockCellState(),
+      kind: "plate" as const,
+      foods: n.map((name) => ({ name, role: "" })),
+    })
+    expect(
+      diffText(
+        cell({
+          before: bare("Chili", "Rice"),
+          after: bare("Chili", "Rice", "Salad"),
+        }),
+        ctx()
+      )
+    ).toBe("Chili: + Salad")
+  })
+  it("a cook-only cell says what is cooked, with portions when known", () => {
+    const cook = (portions: number | null, frozen: number | null = 0) => ({
+      ...mockCellState(),
+      foods: [{ name: "Chili", role: "batch" }],
+      portions,
+      frozen,
+    })
+    expect(
+      diffText(cell({ before: mockCellState(), after: cook(4) }), ctx())
+    ).toBe("Cooks Chili here, 4 portions")
+    expect(
+      diffText(
+        cell({ before: mockCellState(), after: cook(null, null) }),
+        ctx()
+      )
+    ).toBe("Cooks Chili here")
+    expect(diffText(cell({ before: cook(4), after: cook(6, 2) }), ctx())).toBe(
+      "Chili: 4 → 6 portions, 2 frozen"
+    )
+  })
+  it("never renders an empty line", () => {
+    const gone = {
+      ...mockCellState(),
+      foods: [{ name: "Chili", role: "batch" }],
+    }
+    expect(
+      diffText(cell({ before: gone, after: mockCellState() }), ctx())
+    ).toBe("Cooking changed here")
+  })
+  it("German cook line", async () => {
+    await i18n.changeLanguage("de")
+    const after = {
+      ...mockCellState(),
+      foods: [{ name: "Chili", role: "batch" }],
+      portions: 1,
+      frozen: 0,
+    }
+    expect(diffText(cell({ before: mockCellState(), after }), ctx())).toBe(
+      "Chili wird hier gekocht, 1 Portion"
+    )
+  })
   it("no plate", () => {
     const c = cell({ after: { ...mockCellState(), kind: "no_plate" } })
     expect(diffText(c, ctx())).toBe("No plate (was Lentil curry)")
@@ -107,7 +212,7 @@ describe("cellMark", () => {
       kind: "was",
       before: "Lentil curry",
     })
-    expect(cellMark(mockChangeCell({ before: mockCellState() })).kind).toBe(
+    expect(cellMark(mockChangeCell({ before: mockCellState() }))?.kind).toBe(
       "new"
     )
     expect(cellMark(mockChangeCell({ after: mockCellState() }))).toEqual({
@@ -121,6 +226,38 @@ describe("cellMark", () => {
       })
     )
     expect(p).toEqual({ kind: "portions", before: "4" })
+  })
+  it("marks a cook-only cell as cooking, never as removed with no name", () => {
+    const cookOnly = {
+      ...mockCellState(),
+      foods: [{ name: "Chili", role: "batch" }],
+    }
+    expect(
+      cellMark(mockChangeCell({ before: mockCellState(), after: cookOnly }))
+    ).toEqual({ kind: "cook", before: "Chili" })
+    expect(
+      cellMark(
+        mockChangeCell({ before: mockCellState(), after: mockCellState() })
+      )
+    ).toBeNull()
+  })
+  it("names only the side that changed on the same dish", () => {
+    expect(
+      cellMark(
+        mockChangeCell({
+          before: mockCellState("Chili", "Rice"),
+          after: mockCellState("Chili", "Rice", "Green salad"),
+        })
+      )
+    ).toEqual({ kind: "added", before: "Green salad" })
+    expect(
+      cellMark(
+        mockChangeCell({
+          before: mockCellState("Chili", "Potatoes"),
+          after: mockCellState("Chili", "Green salad"),
+        })
+      )
+    ).toEqual({ kind: "was", before: "Potatoes" })
   })
 })
 
@@ -155,6 +292,7 @@ describe("reviewSet", () => {
       text: "",
       changes,
       failures: [],
+      partial: false,
       recipeChanges: [],
       statements: [],
     })),
