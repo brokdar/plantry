@@ -153,4 +153,62 @@ describe("ChangeLine with cells", () => {
     )
     expect(screen.queryByTestId("assistant-change-undo")).toBeNull()
   })
+
+  it("says a shared closed state once in the header, with no per-row caption and no Undo all", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          cells: [
+            mockChangeCell({ group: 1, key: "a" }),
+            mockChangeCell({ group: 2, key: "b" }),
+          ],
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        cells={cells({ groupStates: { "5:1": "stale", "5:2": "stale" } })}
+      />
+    )
+    expect(screen.getAllByTestId("assistant-change-stale")).toHaveLength(1)
+    expect(screen.getByTestId("assistant-change-stale")).toHaveTextContent(
+      "Changed since, so undo is no longer possible."
+    )
+    expect(screen.queryByTestId("assistant-cell-stale")).toBeNull()
+    expect(screen.queryByTestId("assistant-change-undo")).toBeNull()
+  })
+
+  it("keeps the per-row Undone caption in a turn when every group was undone one by one", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          cells: [
+            mockChangeCell({ group: 1, key: "a" }),
+            mockChangeCell({ group: 2, key: "b" }),
+          ],
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        hideUndoneLabel
+        cells={cells({ groupStates: { "5:1": "undone", "5:2": "undone" } })}
+      />
+    )
+    expect(screen.getAllByText("Undone")).toHaveLength(2)
+  })
+
+  it("keeps per-row captions when the groups differ", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          cells: [
+            mockChangeCell({ group: 1, key: "a" }),
+            mockChangeCell({ group: 2, key: "b" }),
+          ],
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        cells={cells({ groupStates: { "5:1": "stale" } })}
+      />
+    )
+    expect(screen.queryByTestId("assistant-change-stale")).toBeNull()
+    expect(screen.getAllByTestId("assistant-cell-stale")).toHaveLength(1)
+  })
 })

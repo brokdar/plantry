@@ -116,6 +116,24 @@ describe("CellRow", () => {
     expect(screen.queryByTestId("assistant-cell-undo")).toBeNull()
   })
 
+  it("puts the short state caption beside the chip and the diff on its own row", () => {
+    row(undefined, { state: "stale" })
+    expect(screen.getByTestId("assistant-cell-stale")).toHaveTextContent(
+      /^Changed since$/
+    )
+    const chip = screen.getByTestId("assistant-cell-chip")
+    const diff = screen.getByTestId("assistant-cell-diff")
+    expect(chip.parentElement).toContainElement(
+      screen.getByTestId("assistant-cell-stale")
+    )
+    expect(chip.parentElement).not.toContainElement(diff)
+  })
+
+  it("shows no caption when the header says the state", () => {
+    row(undefined, { state: "stale", hideState: true })
+    expect(screen.queryByTestId("assistant-cell-stale")).toBeNull()
+  })
+
   it("takes a confirmed group from the server without a line state", () => {
     row([mockChangeCell({ state: "confirmed" })])
     expect(screen.getByTestId("assistant-cell-blocked")).toBeInTheDocument()
