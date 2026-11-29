@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -11,6 +11,7 @@ import {
   mockSessionWithWarnings,
   mockUndo,
 } from "@/test/fixtures"
+import { assistantStream } from "@/lib/stores/assistant-stream"
 import { renderWithRouter } from "@/test/render"
 
 vi.mock("@/lib/api/plan", () => ({
@@ -438,6 +439,20 @@ describe("PlanPage", () => {
       } finally {
         vi.unstubAllGlobals()
       }
+    })
+
+    it("drops a focus request whose cell is not on the rendered board", async () => {
+      withProvider("fake")
+      renderWithRouter(<PlanPage />)
+      await screen.findAllByTestId("plan-cell")
+      const date = (await screen.findAllByTestId("plan-cell"))[0]
+        .closest("[data-cell-key]")!
+        .getAttribute("data-cell-key")!
+      // A day inside the shown week, but with no cell of that slot.
+      const missing = `${date.split("|")[0]}|99999`
+      act(() => assistantStream.requestFocus(missing))
+      await waitFor(() => expect(assistantStream.get().focusRequest).toBeNull())
+      expect(assistantStream.get().pulse).toBeNull()
     })
 
     it("A toggles it, except in inputs and dialogs", async () => {

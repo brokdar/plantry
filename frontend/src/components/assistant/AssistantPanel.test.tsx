@@ -28,7 +28,7 @@ import {
 } from "@/lib/queries/ai"
 import { assistantStream } from "@/lib/stores/assistant-stream"
 import type { ConversationChange } from "@/lib/domain/assistantEvents"
-import { mockChange, mockPlan } from "@/test/fixtures"
+import { mockChange, mockChangeCell, mockPlan } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
 import { AssistantPanel } from "./AssistantPanel"
@@ -725,7 +725,7 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     act(() => assistantStream.setConversation(1))
     renderPanel()
     await user.click(screen.getByTestId("assistant-change-undo"))
-    expect(undo).toHaveBeenCalledWith(5)
+    expect(undo).toHaveBeenCalledWith({ id: 5 })
   })
 
   test("a persisted undone change is marked undone without a button", () => {
@@ -824,6 +824,29 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     expect(screen.getByTestId("assistant-change-text")).toHaveTextContent(
       "Chili: 6 portions, 2 frozen"
     )
+  })
+
+  test("a Keep all announcement gives way to the next change", async () => {
+    stubQueries({})
+    const cell = mockChangeCell()
+    const change = (id: number) =>
+      mockChange({ id, cells: [{ ...cell, key: `k${id}` }] })
+    act(() => assistantStream.addChange(change(5)))
+    renderPanel()
+    // Keep all announces, then a newer change is announced instead.
+    await userEvent.click(screen.getByTestId("assistant-turn-keep-all"))
+    const live = screen.getByTestId("assistant-live")
+    expect(live).toHaveTextContent("Kept")
+    act(() =>
+      assistantStream.addChange(
+        mockChange({
+          id: 6,
+          text_key: "set_session_portions",
+          params: { name: "Chili", portions: 6, frozen: 2 },
+        })
+      )
+    )
+    expect(live).toHaveTextContent("Chili: 6 portions, 2 frozen")
   })
 
   test("no element shows a raw tool name", () => {

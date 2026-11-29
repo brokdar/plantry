@@ -5,7 +5,14 @@ import type { Change } from "@/lib/domain/assistantEvents"
 
 /** Announces each applied change politely to screen readers (UX §8): the
  *  newest change's sentence, visually hidden. */
-export function LiveRegion({ change }: { change: Change | null }) {
+export function LiveRegion({
+  change,
+  announce,
+}: {
+  change: Change | null
+  /** A one-off message (Kept, an undone cell) that wins over the change. */
+  announce?: { text: string; seq: number } | null
+}) {
   const { t, i18n } = useTranslation()
   return (
     <div
@@ -15,7 +22,9 @@ export function LiveRegion({ change }: { change: Change | null }) {
       data-testid="assistant-live"
       className="sr-only"
     >
-      {change ? changeSentence(t, i18n, change) : ""}
+      <span key={announce?.seq ?? `c${change?.id ?? ""}`}>
+        {announce?.text ?? (change ? changeSentence(t, i18n, change) : "")}
+      </span>
     </div>
   )
 }

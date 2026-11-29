@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { BatchBadge } from "@/components/batch/BatchBadge"
+import { ChangedBanner } from "./ChangedBanner"
 import {
   QuantityUnitInput,
   type QuantityUnitValue,
@@ -160,6 +161,7 @@ export function PlateSheet({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+      <ChangedBanner cell={cell} />
       {cell.badge && (
         <div>
           <BatchBadge {...cell.badge} />

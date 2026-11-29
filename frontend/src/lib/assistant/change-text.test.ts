@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import "@/lib/i18n"
 import de from "@/lib/i18n/de.json"
 import en from "@/lib/i18n/en.json"
-import { mockChange } from "@/test/fixtures"
+import { mockChange, mockChangeCell } from "@/test/fixtures"
 
 import {
   CHANGE_TEXT_KEYS,
@@ -209,6 +209,43 @@ describe("change text", () => {
         })
       )
     ).toBe("Tuesday dinner: new side Roast potatoes")
+  })
+
+  it("short: an apply_changes change with cells reads as a count of meals", () => {
+    const t = i18next.t.bind(i18next)
+    const cell = mockChangeCell()
+    const change = mockChange({
+      text_key: "apply_changes",
+      params: {
+        count: 2,
+        ops: [{ op: "add", food: "Reis", date: "2026-11-03" }],
+      },
+      cells: [cell, { ...cell, key: "b" }, { ...cell, key: "c" }],
+    })
+    expect(changeSentence(t, i18next, change, { short: true })).toBe(
+      "Changed 3 meals"
+    )
+    // A specific sentence and a change without cells keep their text.
+    expect(
+      changeSentence(
+        t,
+        i18next,
+        {
+          ...change,
+          text_key: "regenerate_day",
+          params: { date: "2026-11-03" },
+        },
+        { short: true }
+      )
+    ).toBe("Tuesday planned again")
+    expect(
+      changeSentence(
+        t,
+        i18next,
+        { ...change, cells: undefined },
+        { short: true }
+      )
+    ).toMatch(/^2 changes: /)
   })
 
   it("falls back to a plain line for an unknown key", () => {

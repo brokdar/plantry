@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from "react"
 
+import type { ReviewCell } from "../assistant/cells"
 import type { ToolFailure } from "../assistant/transcript"
 import type { Change, UnlockRequestPayload } from "../domain/assistantEvents"
 
@@ -19,6 +20,37 @@ export type ChangeLineState =
   | "stale"
   | "confirmed"
   | "nothing_to_undo"
+
+/** A request to show a changed cell on the board; `seq` makes the same cell
+ *  repeatable. */
+export interface CellRequest {
+  key: string
+  seq: number
+}
+
+const KEPT_STORAGE = "plantry.assistant.kept"
+
+function loadKept(): Set<string> {
+  try {
+    const raw = sessionStorage.getItem(KEPT_STORAGE)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return new Set(
+      Array.isArray(parsed)
+        ? parsed.filter((v): v is string => typeof v === "string")
+        : []
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+function saveKept(kept: ReadonlySet<string>) {
+  try {
+    sessionStorage.setItem(KEPT_STORAGE, JSON.stringify([...kept]))
+  } catch {
+    // Private mode or blocked storage: the marks come back on a reload.
+  }
+}
 
 export interface AssistantStreamState {
   text: string
@@ -38,6 +70,20 @@ export interface AssistantStreamState {
   /** The send failed before streaming began: the text and the error's
    *  message key, shown as an error bubble with Retry. */
   sendError: { text: string; messageKey: string } | null
+  /** `cellKey@changeId` of every changed cell the user kept (client-only,
+   *  mirrored to sessionStorage). */
+  kept: ReadonlySet<string>
+  /** State of one undo group, `changeId:group`, while or after its Undo. */
+  groupStates: Record<string, ChangeLineState>
+  /** The chip asked to show this cell: PlanPage navigates and focuses. */
+  focusRequest: CellRequest | null
+  /** The cell to replay the pulse on (a chip was activated). */
+  pulse: CellRequest | null
+  /** The conversation whose changed cells the board marks; null for none
+   *  (a conversation opened from the history shows no marks). */
+  markedConversation: number | null
+  /** The board's changed cells, published by the panel. */
+  review: ReadonlyMap<string, ReviewCell>
 }
 
 const initial: AssistantStreamState = {
@@ -51,8 +97,15 @@ const initial: AssistantStreamState = {
   draft: "",
   pendingUser: null,
   sendError: null,
+  kept: loadKept(),
+  groupStates: {},
+  focusRequest: null,
+  pulse: null,
+  markedConversation: null,
+  review: new Map(),
 }
 
+let seq = 0
 let state: AssistantStreamState = initial
 const listeners = new Set<() => void>()
 
@@ -117,6 +170,38 @@ export const assistantStream = {
     else next[id] = line
     set({ lineStates: next })
   },
+  /** Keep these cells: their marks leave the board (no write). */
+  keep(keys: string[]) {
+    const kept = new Set(state.kept)
+    for (const k of keys) kept.add(k)
+    saveKept(kept)
+    set({ kept })
+  },
+  setGroupState(changeId: number, group: number, line: ChangeLineState | null) {
+    const next = { ...state.groupStates }
+    const k = `${changeId}:${group}`
+    if (line === null) delete next[k]
+    else next[k] = line
+    set({ groupStates: next })
+  },
+  requestFocus(key: string) {
+    set({ focusRequest: { key, seq: ++seq } })
+  },
+  clearFocusRequest() {
+    set({ focusRequest: null })
+  },
+  pulseCell(key: string) {
+    set({ pulse: { key, seq: ++seq } })
+  },
+  clearPulse(seqToClear: number) {
+    if (state.pulse?.seq === seqToClear) set({ pulse: null })
+  },
+  markConversation(id: number | null) {
+    set({ markedConversation: id })
+  },
+  setReview(review: ReadonlyMap<string, ReviewCell>) {
+    set({ review })
+  },
   setConversation(id: number | null) {
     set({ conversationId: id })
   },
@@ -125,7 +210,7 @@ export const assistantStream = {
   },
   /** Back to the empty assistant (tests, new conversation). */
   clear() {
-    state = initial
+    state = { ...initial, kept: new Set(), review: new Map() }
     for (const l of listeners) l()
   },
 }
@@ -141,4 +226,24 @@ export function useLastChange(): Change | null {
   return useSyncExternalStore(assistantStream.subscribe, () => {
     return state.changes.at(-1) ?? noChange
   })
+}
+
+/** The request to replay the pulse on this cell, or null. */
+export function usePulseSeq(key: string): number | null {
+  return useSyncExternalStore(assistantStream.subscribe, () =>
+    state.pulse?.key === key ? state.pulse.seq : null
+  )
+}
+
+/** The board's changed cells (published by the assistant panel). */
+export function useReview(): ReadonlyMap<string, ReviewCell> {
+  return useSyncExternalStore(assistantStream.subscribe, () => state.review)
+}
+
+/** The pending request to show a changed cell, or null. */
+export function useFocusRequest(): CellRequest | null {
+  return useSyncExternalStore(
+    assistantStream.subscribe,
+    () => state.focusRequest
+  )
 }

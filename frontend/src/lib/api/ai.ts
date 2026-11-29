@@ -81,9 +81,11 @@ export function getConversation(id: number) {
   return apiFetch<ConversationDetail>(`/ai/conversations/${id}`)
 }
 
-export function undoChange(id: number) {
+/** Undoes a change; with `cells` only the groups of those cell keys. */
+export function undoChange(id: number, cells?: string[]) {
   return apiFetch<UndoChangeResult>(`/ai/changes/${id}/undo`, {
     method: "POST",
+    ...(cells ? { body: JSON.stringify({ cells }) } : {}),
   })
 }
 

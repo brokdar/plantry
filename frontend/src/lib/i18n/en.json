@@ -1551,6 +1551,8 @@
       "fallback": "Your plan changed",
       "apply_changes_one": "{{summary}}",
       "apply_changes_other": "{{count}} changes: {{summary}}",
+      "apply_changes_cells_one": "Changed {{count}} meal",
+      "apply_changes_cells_other": "Changed {{count}} meals",
       "op_add": "add {{food}} ({{day}})",
       "op_swap": "{{food}} to {{to}} ({{day}})",
       "op_set_quantity": "{{food}} quantity ({{day}})",
@@ -1597,7 +1599,9 @@
       "swap_food": "{{day}}: {{from}} swapped for {{name}}",
       "update_component": "{{day}}: {{name}} changed",
       "remove_component": "{{day}}: {{name}} removed",
-      "delete_plate": "{{day}} {{slot}}: {{name}} removed"
+      "delete_plate": "{{day}} {{slot}}: {{name}} removed",
+      "week_of": "Week of {{date}}",
+      "undo_all": "Undo all"
     },
     "live_label": "Plan changes",
     "undo": "Undo",
@@ -1641,6 +1645,30 @@
         "lighter": "Make the week lighter",
         "move_cook": "Move a cook day"
       }
+    },
+    "cell": {
+      "chip": "{{day}} · {{slot}}",
+      "chip_name": "Show {{cell}} on the board",
+      "keep": "Keep",
+      "keep_name": "Keep {{cell}}",
+      "undo_name": "Undo {{cell}}: {{diff}}",
+      "undo_group": "Undo, also {{cells}}",
+      "kept_live": "Kept",
+      "undone_live": "{{cell}} set back to {{before}}.",
+      "undone_live_empty": "{{cell}} cleared again."
+    },
+    "diff": {
+      "replaced": "{{before}} → {{after}}",
+      "added": "New: {{after}}",
+      "removed": "Removed {{before}}",
+      "no_plate": "No plate (was {{before}})",
+      "moved": "{{after}} (from {{from}})",
+      "portions": "{{food}}: {{before}} → {{after}} portions",
+      "frozen": "{{count}} frozen",
+      "eaters": "{{before}} → {{after}} people"
+    },
+    "turn": {
+      "keep_all": "Keep all"
     }
   },
   "validation": {
@@ -1846,7 +1874,14 @@
       "subline_leftover": "leftover",
       "subline_routine": "routine",
       "state_draft": "draft",
-      "state_confirmed": "confirmed"
+      "state_confirmed": "confirmed",
+      "changed_was": "was {{before}}",
+      "changed_was_portions_one": "was {{count}} portion",
+      "changed_was_portions_other": "was {{count}} portions",
+      "changed_new": "New",
+      "changed_removed": "Removed: {{before}}",
+      "changed_aria": "Changed by the assistant, was {{before}}.",
+      "changed_aria_new": "Added by the assistant."
     },
     "row": {
       "collapsed": "{{slot}}: {{routine}} every day"
@@ -1921,7 +1956,9 @@
       "save_routine": "Save as routine",
       "routine_name": "Routine name",
       "routine_saved": "Saved as routine “{{name}}”",
-      "delete": "Delete plate"
+      "delete": "Delete plate",
+      "changed_banner": "The assistant changed this plate. Before: {{before}}.",
+      "changed_banner_new": "The assistant added this plate."
     },
     "feedback": {
       "loved": "Loved",

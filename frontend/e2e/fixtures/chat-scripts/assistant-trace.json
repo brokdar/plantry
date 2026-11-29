@@ -1,0 +1,98 @@
+{
+  "_comment": [
+    "Chat script for assistant-trace.spec.ts (PR C2). A template: fill the placeholders, write the result to a unique path and PUT it as ai.fake_script.",
+    "\"{{pc}}\" (plate component id), \"{{b}}\", \"{{c}}\", \"{{d}}\" (food ids), \"{{lunch}}\" and \"{{dinner}}\" (slot ids) are replaced with their quotes, so they become numbers; {{wed}} and {{next_mon}} are replaced inside the date strings.",
+    "Turn \"plan\": one apply_changes with a swap on Tuesday dinner, an add on Wednesday lunch and an add on next week's Monday dinner."
+  ],
+  "turns": [
+    {
+      "match_user": "plan",
+      "events": [
+        {
+          "delay_ms": 10,
+          "type": "message_start",
+          "payload": {
+            "model": "fake-e2e"
+          }
+        },
+        {
+          "delay_ms": 10,
+          "type": "tool_call_start",
+          "payload": {
+            "id": "tu_t1",
+            "name": "apply_changes"
+          }
+        }
+      ],
+      "stop_reason": "tool_use",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "tool_use_id": "tu_t1",
+            "tool_name": "apply_changes",
+            "tool_input": {
+              "ops": [
+                {
+                  "op": "swap",
+                  "plate_component_id": "{{pc}}",
+                  "food_id": "{{b}}"
+                },
+                {
+                  "op": "add",
+                  "food_id": "{{c}}",
+                  "date": "{{wed}}",
+                  "slot_id": "{{lunch}}",
+                  "portions": 1
+                },
+                {
+                  "op": "add",
+                  "food_id": "{{d}}",
+                  "date": "{{next_mon}}",
+                  "slot_id": "{{dinner}}",
+                  "portions": 1
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 60
+      }
+    },
+    {
+      "match_user": "plan",
+      "events": [
+        {
+          "delay_ms": 10,
+          "type": "message_start",
+          "payload": {
+            "model": "fake-e2e"
+          }
+        },
+        {
+          "delay_ms": 10,
+          "type": "assistant_delta",
+          "payload": {
+            "text": "Three meals are changed."
+          }
+        }
+      ],
+      "stop_reason": "end_turn",
+      "message": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Three meals are changed."
+          }
+        ]
+      },
+      "usage": {
+        "input_tokens": 1000,
+        "output_tokens": 20
+      }
+    }
+  ]
+}

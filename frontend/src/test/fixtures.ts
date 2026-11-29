@@ -1,5 +1,10 @@
 import type { AlsoChanged, Undo } from "@/lib/api/meal"
-import type { Change, ConversationDetail } from "@/lib/domain/assistantEvents"
+import type {
+  Change,
+  ChangeCell,
+  ChangeCellState,
+  ConversationDetail,
+} from "@/lib/domain/assistantEvents"
 import type { AvailabilityDefault } from "@/lib/api/availability"
 import type { ComposedFood, LeafFood, ScaledRecipe } from "@/lib/api/foods"
 import type { PlanRun, PlanRunStatus, RunStage } from "@/lib/api/generation"
@@ -1260,6 +1265,33 @@ export function mockChange(overrides: Partial<Change> = {}): Change {
     undoable: true,
     undo_blocked: null,
     recorded: true,
+    ...overrides,
+  }
+}
+
+/** A cell of a change: a plate of `foods` (main first), role main. */
+export function mockCellState(...names: string[]): ChangeCellState {
+  return {
+    kind: names.length > 0 ? "plate" : "empty",
+    foods: names.map((name, i) => ({ name, role: i === 0 ? "main" : "side" })),
+    eaters: null,
+    portions: null,
+    frozen: null,
+  }
+}
+
+export function mockChangeCell(
+  overrides: Partial<ChangeCell> = {}
+): ChangeCell {
+  return {
+    key: "2026-11-02|3",
+    date: "2026-11-02",
+    slot_id: 3,
+    slot_key: "slot.dinner",
+    group: 1,
+    before: mockCellState("Lentil curry"),
+    after: mockCellState("Chili sin carne"),
+    state: "applied",
     ...overrides,
   }
 }

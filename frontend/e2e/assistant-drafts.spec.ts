@@ -321,9 +321,10 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     const sentence = `${chili.name}: 6 portions (${mondayName})`
     const line = panel.getByTestId("assistant-change")
     await expect(line).toHaveCount(1)
-    await expect(line).toContainText(sentence)
+    await expect(line).toContainText("Changed 1 meal")
+    await expect(line).toContainText(`${chili.name}: 4 → 6 portions`)
     await expect(page.getByTestId("assistant-live")).toHaveText(sentence)
-    await expect(panel.getByRole("button", { name: /^Undo/ })).toBeVisible()
+    await expect(panel.getByTestId("assistant-change-undo")).toBeVisible()
     await expect(panel).not.toContainText(
       /get_plan|apply_changes|regenerate|submit_plan|tool_use/
     )
@@ -382,7 +383,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     expect(found, "the chat run's conversation").toBe(true)
 
     // Undo restores 4 / 0 and marks the line.
-    await panel.getByRole("button", { name: /^Undo/ }).click()
+    await panel.getByTestId("assistant-change-undo").click()
     await expect(line).toHaveAttribute("data-state", "undone")
     await expect(panel.getByTestId("assistant-change-undo")).toHaveCount(0)
     expect(await session()).toMatchObject({ portions: 4, frozen_portions: 0 })
@@ -390,7 +391,9 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     // Once more, to keep it for the accepted runs below.
     await send(page, "Make the chili 6 portions and freeze 2")
     await expect(
-      panel.getByTestId("assistant-change").filter({ hasText: sentence })
+      panel
+        .getByTestId("assistant-change")
+        .filter({ hasText: `${chili.name}: 4 → 6 portions` })
     ).toHaveCount(2)
     expect(await session()).toMatchObject({ portions: 6, frozen_portions: 2 })
 
@@ -448,7 +451,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     expect(regenStep.result).toContain(`"run_id":${regen.id}`)
 
     // Undo brings the old side back; the new request swaps it again.
-    await sideLine.getByRole("button", { name: /^Undo/ }).click()
+    await sideLine.getByTestId("assistant-change-undo").click()
     await expect(sideLine).toHaveAttribute("data-state", "undone")
     expect(tue(await plan()).components.map((c) => c.food_id)).toEqual([
       stew.id,
@@ -597,9 +600,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       panel3.getByTestId("assistant-change").filter({ hasText: "unlocked" })
     ).toHaveCount(1, { timeout: 60_000 })
     await expect(
-      panel3
-        .getByTestId("assistant-change")
-        .filter({ hasText: `remove ${rice.name} (${mondayName})` })
+      panel3.getByTestId("assistant-change").filter({ hasText: rice.name })
     ).toHaveCount(1)
     await expect(panel3.getByTestId("assistant-unlock-card")).toHaveCount(0)
     // The transcript followed the new lines to the bottom.

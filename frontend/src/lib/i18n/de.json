@@ -1551,6 +1551,8 @@
       "fallback": "Dein Plan hat sich geändert",
       "apply_changes_one": "{{summary}}",
       "apply_changes_other": "{{count}} Änderungen: {{summary}}",
+      "apply_changes_cells_one": "{{count}} Mahlzeit geändert",
+      "apply_changes_cells_other": "{{count}} Mahlzeiten geändert",
       "op_add": "{{food}} hinzufügen ({{day}})",
       "op_swap": "{{food}} zu {{to}} ({{day}})",
       "op_set_quantity": "{{food}}, Menge ({{day}})",
@@ -1597,7 +1599,9 @@
       "swap_food": "{{day}}: {{from}} gegen {{name}} getauscht",
       "update_component": "{{day}}: {{name}} geändert",
       "remove_component": "{{day}}: {{name}} entfernt",
-      "delete_plate": "{{day}} {{slot}}: {{name}} entfernt"
+      "delete_plate": "{{day}} {{slot}}: {{name}} entfernt",
+      "week_of": "Woche ab {{date}}",
+      "undo_all": "Alle rückgängig"
     },
     "live_label": "Änderungen am Plan",
     "undo": "Rückgängig",
@@ -1641,6 +1645,30 @@
         "lighter": "Die Woche leichter machen",
         "move_cook": "Einen Kochtag verschieben"
       }
+    },
+    "cell": {
+      "chip": "{{day}} · {{slot}}",
+      "chip_name": "{{cell}} im Plan zeigen",
+      "keep": "Behalten",
+      "keep_name": "{{cell}} behalten",
+      "undo_name": "{{cell}} rückgängig: {{diff}}",
+      "undo_group": "Rückgängig, auch {{cells}}",
+      "kept_live": "Behalten",
+      "undone_live": "{{cell}} wieder auf {{before}} gesetzt.",
+      "undone_live_empty": "{{cell}} wieder geleert."
+    },
+    "diff": {
+      "replaced": "{{before}} → {{after}}",
+      "added": "Neu: {{after}}",
+      "removed": "{{before}} entfernt",
+      "no_plate": "Kein Essen (vorher {{before}})",
+      "moved": "{{after}} (von {{from}})",
+      "portions": "{{food}}: {{before}} → {{after}} Portionen",
+      "frozen": "{{count}} eingefroren",
+      "eaters": "{{before}} → {{after}} Personen"
+    },
+    "turn": {
+      "keep_all": "Alle behalten"
     }
   },
   "validation": {
@@ -1846,7 +1874,14 @@
       "subline_leftover": "Rest",
       "subline_routine": "Routine",
       "state_draft": "Entwurf",
-      "state_confirmed": "bestätigt"
+      "state_confirmed": "bestätigt",
+      "changed_was": "vorher {{before}}",
+      "changed_was_portions_one": "vorher {{count}} Portion",
+      "changed_was_portions_other": "vorher {{count}} Portionen",
+      "changed_new": "Neu",
+      "changed_removed": "Entfernt: {{before}}",
+      "changed_aria": "Vom Assistenten geändert, vorher {{before}}.",
+      "changed_aria_new": "Vom Assistenten hinzugefügt."
     },
     "row": {
       "collapsed": "{{slot}}: jeden Tag {{routine}}"
@@ -1921,7 +1956,9 @@
       "save_routine": "Als Routine speichern",
       "routine_name": "Name der Routine",
       "routine_saved": "Als Routine „{{name}}“ gespeichert",
-      "delete": "Mahlzeit löschen"
+      "delete": "Mahlzeit löschen",
+      "changed_banner": "Der Assistent hat diesen Teller geändert. Vorher: {{before}}.",
+      "changed_banner_new": "Der Assistent hat diesen Teller hinzugefügt."
     },
     "feedback": {
       "loved": "Lecker",

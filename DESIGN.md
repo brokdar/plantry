@@ -284,6 +284,7 @@ Muted ink at rest; hover moves to `panel-sunken` with ink text; active is accent
 - **Surfaces:** plain or leftover plate: panel, hairline, card whisper. **Cook cell:** batch tint background, hairline. **Draft:** dashed border (`ink-muted` at 50 %) in place of the hairline and no whisper. **Attention:** 1.5 px dashed warning border with a warning triangle top right. **Confirmed:** solid hairline and a 12 px padlock top right. **No plate:** transparent with a dashed hairline and muted "No plate". **Empty:** a muted plus and "Add"; hover moves to `panel-sunken`. **Drop target:** accent border over a 10% accent wash.
 - **Hover quick actions** (fine pointers, drafts only): Replace and Different side, 28 px icon buttons at the bottom right, out of the tab order (keyboard has R and S).
 - **Assistant pulse:** a cell the assistant just changed flashes a 2px accent outline once (200 ms); off under reduced motion.
+- **Assistant changed mark:** a cell in the review set swaps its caption for a muted `History` icon (12 px) + "was Lentil curry" with the old name struck through (`text-ink-muted`); no colour, no extra shadow, no actions inside the cell button (Keep/Undo live in the panel row and the plate sheet banner).
 
 ### Batch pills (`BatchBadge`)
 

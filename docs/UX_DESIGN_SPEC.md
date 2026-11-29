@@ -325,7 +325,7 @@ Three short steps. It opens as a full page on phone and as a centred panel over 
 - **Top:** "Changes go into your draft. Confirmed plates are kept unless you agree."
 - **Suggestion chips** relevant to the window, such as "No fish this week", "Make the chili 6 portions, freeze 2", "Lighter dinners".
 - **Tool activity** is shown as human sentences ("Replaced Tuesday's side with roast potatoes") with an *Undo* per change, not as raw tool names or JSON. The raw detail moves to Assistant insights.
-- Changed cells pulse their outline once (200 ms).
+- Change lines list each changed cell as a chip (jumps to the cell, switching the week when needed, and pulses it) with `before → after`, Keep and Undo per cell (one Undo per linked group, naming the others) and Undo all. The board marks changed cells "was X" (History icon, struck old name, no new colour) until the user keeps them (row, Keep all or the plate sheet banner), undoes them, a newer turn supersedes them, they are confirmed or edited by hand, or the conversation changes. Cells also pulse their outline once (200 ms).
 
 ### 5.7 Shopping (`/shop`)
 
