@@ -141,6 +141,15 @@ export function useAssistantStream() {
             assistantStream.setDraft(params.message)
           }
         }
+        // A Stop before the first event: the server may never have stored
+        // the message, so give the text back to the composer.
+        if (
+          !started &&
+          ac.signal.aborted &&
+          assistantStream.get().draft === ""
+        ) {
+          assistantStream.setDraft(params.message)
+        }
         throw err
       } finally {
         assistantStream.setStatus(null)

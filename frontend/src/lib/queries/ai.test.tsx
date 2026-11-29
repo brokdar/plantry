@@ -153,6 +153,8 @@ describe("useAssistantStream", () => {
       await p
     })
     expect(assistantStream.get().sendError).toBeNull()
+    // The text goes back to the composer: the server may never have stored it.
+    expect(assistantStream.get().draft).toBe("hi")
   })
 
   it("routes deltas into assistantStream, not query cache", async () => {
