@@ -1533,8 +1533,11 @@
     "history": {
       "title": "Past conversations",
       "open": "Open history",
+      "open_count_one": "Open history, {{count}} conversation",
+      "open_count_other": "Open history, {{count}} conversations",
       "empty": "No conversations yet.",
-      "delete": "Delete conversation",
+      "delete_named": "Delete conversation: {{title}}",
+      "deleted": "Conversation deleted",
       "select": "Open conversation",
       "untitled": "Conversation"
     },
@@ -1599,6 +1602,9 @@
     "nothing_to_undo": "Nothing to undo.",
     "not_recorded": "Couldn't be saved, undo not possible.",
     "failed": "That did not work. Nothing was changed.",
+    "failed_partial": "One step didn't work; the other changes were applied.",
+    "reply_ready": "Reply ready",
+    "retry": "Retry",
     "unlock": {
       "title": "These plates are confirmed",
       "body": "The assistant needs your yes before it changes them.",
@@ -2179,6 +2185,7 @@
     "soft": {
       "week_meat_above_dge": "Meat: {{meat}} g this week, over the {{max}} g DGE limit.",
       "week_fish_below_dge": "No fish meal this week; the DGE suggests one or two a week.",
+      "week_fish_above_dge": "More than {{max_meals}} fish meals this week ({{fish}}); the DGE suggests one or two a week.",
       "week_legumes_below_dge": "No legume meal this week; the DGE suggests at least one.",
       "kcal_below_band": "{{day}}: {{kcal}} kcal, below the {{low}}–{{high}} kcal range.",
       "kcal_above_band": "{{day}}: {{kcal}} kcal, above the {{low}}–{{high}} kcal range.",

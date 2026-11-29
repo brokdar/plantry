@@ -89,6 +89,8 @@ export interface AssistantStreamParams {
   /** Start of the window the board shows. */
   start: string
   message: string
+  /** User messages the loaded conversation holds now (optimistic bubble). */
+  userCount?: number
 }
 
 export function useAssistantStream() {
@@ -107,6 +109,11 @@ export function useAssistantStream() {
       controllerRef.current = ac
 
       assistantStream.reset()
+      assistantStream.setPendingUser({
+        text: params.message,
+        userCount: params.userCount ?? 0,
+      })
+      let started = false
 
       const req: ChatRequest = {
         conversation_id: params.conversationId,
@@ -117,8 +124,24 @@ export function useAssistantStream() {
 
       try {
         for await (const evt of postChatStream(req, ac.signal)) {
+          started = true
           handleEvent(evt, qc)
         }
+      } catch (err) {
+        // Failed before anything streamed (network, 4xx, 5xx): keep the
+        // message. A Stop is not an error.
+        if (!started && !ac.signal.aborted) {
+          assistantStream.setPendingUser(null)
+          assistantStream.setSendError({
+            text: params.message,
+            messageKey:
+              err instanceof ApiError ? err.messageKey : "error.network",
+          })
+          if (assistantStream.get().draft === "") {
+            assistantStream.setDraft(params.message)
+          }
+        }
+        throw err
       } finally {
         assistantStream.setStatus(null)
         if (controllerRef.current === ac) controllerRef.current = null
@@ -136,6 +159,8 @@ export function useAssistantStream() {
     onSettled: async () => {
       await qc.cancelQueries({ queryKey: aiKeys.all })
       await qc.invalidateQueries({ queryKey: aiKeys.all })
+      // The refetched transcript holds the message now.
+      assistantStream.setPendingUser(null)
     },
   })
 

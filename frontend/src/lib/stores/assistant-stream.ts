@@ -31,6 +31,13 @@ export interface AssistantStreamState {
   lineStates: Record<number, ChangeLineState>
   conversationId: number | null
   draft: string
+  /** The message just sent, shown at once; `userCount` is how many user
+   *  messages the loaded conversation held at send time. Dropped once the
+   *  refetched conversation holds one more. */
+  pendingUser: { text: string; userCount: number } | null
+  /** The send failed before streaming began: the text and the error's
+   *  message key, shown as an error bubble with Retry. */
+  sendError: { text: string; messageKey: string } | null
 }
 
 const initial: AssistantStreamState = {
@@ -42,6 +49,8 @@ const initial: AssistantStreamState = {
   lineStates: {},
   conversationId: null,
   draft: "",
+  pendingUser: null,
+  sendError: null,
 }
 
 let state: AssistantStreamState = initial
@@ -69,7 +78,15 @@ export const assistantStream = {
       changes: [],
       failures: [],
       unlockRequest: null,
+      pendingUser: null,
+      sendError: null,
     })
+  },
+  setPendingUser(pending: { text: string; userCount: number } | null) {
+    set({ pendingUser: pending })
+  },
+  setSendError(err: { text: string; messageKey: string } | null) {
+    set({ sendError: err })
   },
   /** Clears the in-flight text only (each message_start) so earlier
    *  changes of the same run stay visible. */

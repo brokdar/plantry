@@ -104,6 +104,14 @@ export function AssistantPanel({
       ),
     [conversation]
   )
+  const userCount = (conversation?.messages ?? []).filter(
+    (m) => m.role === "user"
+  ).length
+  // The just-sent message shows until the refetched conversation holds it.
+  const pendingUser =
+    stream.pendingUser && userCount <= stream.pendingUser.userCount
+      ? stream.pendingUser.text
+      : null
   // Changes of the turn in flight until the refetched conversation holds them.
   const liveChanges = useMemo(() => {
     const held = new Set((conversation?.changes ?? []).map((c) => c.id))
@@ -127,6 +135,8 @@ export function AssistantPanel({
     liveChanges.length === 0 &&
     liveFailures.length === 0 &&
     !showStreamText &&
+    pendingUser === null &&
+    stream.sendError === null &&
     !chatStream.isStreaming
 
   // Follow new content (lines, the unlock card, the reply) while the user
@@ -140,6 +150,8 @@ export function AssistantPanel({
       stream.text,
       stream.status,
       chatStream.isStreaming,
+      pendingUser,
+      stream.sendError,
     ],
     [
       transcript,
@@ -149,6 +161,8 @@ export function AssistantPanel({
       stream.text,
       stream.status,
       chatStream.isStreaming,
+      pendingUser,
+      stream.sendError,
     ]
   )
   const onTranscriptScroll = useStickToBottom(
@@ -170,10 +184,21 @@ export function AssistantPanel({
         conversationId: activeConversationId ?? undefined,
         start: plan.window.start,
         message: text,
+        userCount,
       })
     } catch {
-      // `error` events are already in the transcript; keep the panel usable.
+      // `error` events are already in the transcript; a failure before
+      // streaming is in the store (`sendError`) with a Retry. Keep the panel
+      // usable.
     }
+  }
+
+  function retry() {
+    const failed = stream.sendError
+    if (!failed) return
+    if (assistantStream.get().draft === failed.text)
+      assistantStream.setDraft("")
+    void handleSubmit(failed.text)
   }
 
   function handleNewConversation() {
@@ -238,6 +263,9 @@ export function AssistantPanel({
           liveFailures={liveFailures}
           streamText={showStreamText ? stream.text : ""}
           streaming={chatStream.isStreaming}
+          pendingUser={pendingUser}
+          sendError={stream.sendError?.messageKey ?? null}
+          onRetry={retry}
           lineState={lineState}
           onUndo={(id) => undo.mutate(id)}
         />
@@ -252,7 +280,11 @@ export function AssistantPanel({
         {enabled && empty && <SuggestionChips plan={plan} onPick={pick} />}
       </div>
       <LiveRegion change={stream.changes.at(-1) ?? null} />
-      <StatusLine streaming={chatStream.isStreaming} status={stream.status} />
+      <StatusLine
+        streaming={chatStream.isStreaming}
+        status={stream.status}
+        failed={chatStream.isError}
+      />
       <Composer
         streaming={chatStream.isStreaming}
         onSubmit={handleSubmit}

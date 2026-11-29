@@ -78,6 +78,83 @@ describe("useAssistantStream", () => {
     }
   })
 
+  it("shows the sent message at once and keeps it when the send fails before streaming", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message_key: "error.server" }), {
+          status: 500,
+        })
+      )
+    )
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    await act(async () => {
+      await result.current
+        .mutateAsync({ message: "plan my dinner", start: testStart })
+        .catch(() => {})
+    })
+    const st = assistantStream.get()
+    expect(st.pendingUser).toBeNull()
+    expect(st.sendError).toEqual({
+      text: "plan my dinner",
+      messageKey: "error.server",
+    })
+    expect(st.draft).toBe("plan my dinner")
+  })
+
+  it("a network failure reads as a connection error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fail")))
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    await act(async () => {
+      await result.current
+        .mutateAsync({ message: "hi", start: testStart })
+        .catch(() => {})
+    })
+    expect(assistantStream.get().sendError?.messageKey).toBe("error.network")
+  })
+
+  it("a Stop before streaming is not a send error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_res, rej) => {
+            init.signal?.addEventListener("abort", () =>
+              rej(new DOMException("aborted", "AbortError"))
+            )
+          })
+      )
+    )
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    let p: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      p = result.current
+        .mutateAsync({ message: "hi", start: testStart })
+        .catch(() => {})
+    })
+    expect(assistantStream.get().pendingUser?.text).toBe("hi")
+    await act(async () => {
+      result.current.abort()
+      await p
+    })
+    expect(assistantStream.get().sendError).toBeNull()
+  })
+
   it("routes deltas into assistantStream, not query cache", async () => {
     const sse =
       `event: message_start\ndata: {"model":"test"}\n\n` +

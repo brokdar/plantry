@@ -14,6 +14,13 @@ describe("Composer", () => {
     })
   })
 
+  it("labels Stop with text while streaming", () => {
+    render(<Composer streaming onSubmit={vi.fn()} onAbort={vi.fn()} />)
+    expect(screen.getByTestId("assistant-composer-abort")).toHaveTextContent(
+      "Stop"
+    )
+  })
+
   it("submits on click when there's text", async () => {
     const onSubmit = vi.fn()
     const user = userEvent.setup()

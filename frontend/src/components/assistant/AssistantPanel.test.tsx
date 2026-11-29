@@ -293,8 +293,72 @@ describe("AssistantPanel composer", () => {
         conversationId: undefined,
         start: mockPlan.window.start,
         message: "plan my dinner",
+        userCount: 0,
       })
     })
+  })
+})
+
+describe("AssistantPanel optimistic message and send errors", () => {
+  test("the sent message shows at once in a new conversation", () => {
+    stubQueries({})
+    act(() => {
+      assistantStream.setPendingUser({ text: "plan my dinner", userCount: 0 })
+    })
+    renderPanel()
+    expect(screen.getByTestId("assistant-message-user")).toHaveTextContent(
+      "plan my dinner"
+    )
+    expect(screen.queryByTestId("assistant-chips")).not.toBeInTheDocument()
+  })
+
+  test("in an existing conversation it shows until the transcript holds it, with no duplicate", () => {
+    stubQueries({
+      messages: [
+        { id: 1, role: "user", text: "first" },
+        { id: 2, role: "assistant", text: "ok" },
+      ],
+    })
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.setPendingUser({ text: "second", userCount: 1 })
+    })
+    renderPanel()
+    expect(screen.getAllByTestId("assistant-message-user")).toHaveLength(2)
+    expect(screen.getByText("second")).toBeInTheDocument()
+  })
+
+  test("is hidden once the refetched transcript holds the message", () => {
+    stubQueries({
+      messages: [
+        { id: 1, role: "user", text: "first" },
+        { id: 2, role: "user", text: "second" },
+      ],
+    })
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.setPendingUser({ text: "second", userCount: 1 })
+    })
+    renderPanel()
+    expect(screen.getAllByText("second")).toHaveLength(1)
+  })
+
+  test("a failed send shows the error with Retry, and Retry sends the text again", async () => {
+    const { mutateAsync } = stubQueries({})
+    act(() => {
+      assistantStream.setSendError({
+        text: "plan my dinner",
+        messageKey: "error.server",
+      })
+    })
+    renderPanel()
+    expect(screen.getByTestId("assistant-send-error")).toHaveTextContent(
+      "Something went wrong."
+    )
+    await userEvent.click(screen.getByTestId("assistant-send-retry"))
+    expect(mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "plan my dinner" })
+    )
   })
 })
 
@@ -395,6 +459,102 @@ describe("AssistantPanel changes (F3-AC4)", () => {
       "Nothing was changed"
     )
     expect(screen.queryByTestId("assistant-change")).not.toBeInTheDocument()
+  })
+
+  test("past failures are not live regions; a failure of the streaming turn is", () => {
+    stubQueries({
+      isStreaming: true,
+      raw: [
+        {
+          id: 2,
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              tool_use_id: "r1",
+              tool_use_name: "regenerate",
+            },
+          ],
+          created_at: "2025-06-10T12:00:00Z",
+        },
+        {
+          id: 3,
+          role: "tool",
+          content: [
+            {
+              type: "tool_result",
+              tool_result_id: "r1",
+              tool_result_is_error: true,
+            },
+          ],
+          created_at: "2025-06-10T12:00:00Z",
+        },
+      ],
+    })
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.addFailure({ id: "live1", tool: "regenerate" })
+    })
+    renderPanel()
+    const [past, live] = screen.getAllByTestId("assistant-failure")
+    expect(past).not.toHaveAttribute("role")
+    expect(live).toHaveAttribute("role", "status")
+  })
+
+  test("a failure after applied changes reads as partial and sits after the change lines", () => {
+    stubQueries({})
+    act(() => {
+      assistantStream.addChange({ ...mockChange(), id: 7 })
+      assistantStream.addFailure({ id: "f1", tool: "regenerate" })
+    })
+    renderPanel()
+    const failure = screen.getByTestId("assistant-failure")
+    expect(failure).toHaveTextContent("the other changes were applied")
+    expect(failure).not.toHaveClass("text-danger")
+    const change = screen.getByTestId("assistant-change")
+    expect(
+      change.compareDocumentPosition(failure) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  test("a failure alone keeps the alarm wording", () => {
+    stubQueries({})
+    act(() => {
+      assistantStream.addFailure({ id: "f1", tool: "regenerate" })
+    })
+    renderPanel()
+    expect(screen.getByTestId("assistant-failure")).toHaveTextContent(
+      "Nothing was changed"
+    )
+  })
+
+  test("the status line is a polite live region and announces a finished reply", () => {
+    stubQueries({ isStreaming: true })
+    const { rerender } = render(
+      <AssistantPanel
+        open
+        phone={false}
+        enabled
+        plan={mockPlan}
+        onClose={vi.fn()}
+      />
+    )
+    const status = screen.getByTestId("assistant-status")
+    expect(status).toHaveAttribute("role", "status")
+    expect(status).toHaveAttribute("aria-live", "polite")
+    stubQueries({ isStreaming: false })
+    rerender(
+      <AssistantPanel
+        open
+        phone={false}
+        enabled
+        plan={mockPlan}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId("assistant-status")).toHaveTextContent(
+      "Reply ready"
+    )
   })
 
   test("a stale undo shows 'Changed since' and no button", () => {
