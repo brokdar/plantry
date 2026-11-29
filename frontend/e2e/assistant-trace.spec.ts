@@ -287,7 +287,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
     await expect(reloadedToggle).toContainText("Details · 4 steps")
     await reloadedToggle.click()
     await expect(page.getByTestId("assistant-details-failed")).toContainText(
-      "Didn't work:"
+      "Plan it first"
     )
     const again = page.getByTestId("assistant-cell-row")
     await expect(again).toHaveCount(3)
