@@ -27,7 +27,7 @@ import {
   useUndoChange,
 } from "@/lib/queries/ai"
 import { assistantStream } from "@/lib/stores/assistant-stream"
-import type { ConversationChange } from "@/lib/domain/assistantEvents"
+import type { ConversationChange, StepFact } from "@/lib/domain/assistantEvents"
 import { mockChange, mockChangeCell, mockPlan } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -43,6 +43,7 @@ function stubQueries(opts: {
     toolUse?: { id: string; name: string }
   }[]
   changes?: ConversationChange[]
+  steps?: StepFact[]
   /** Stored messages as the API returns them, instead of `messages`. */
   raw?: unknown[]
   conversations?: { id: number; created_at: string; updated_at: string }[]
@@ -80,6 +81,7 @@ function stubQueries(opts: {
           created_at: "2025-06-10T12:00:00Z",
         })),
       changes: opts.changes ?? [],
+      steps: opts.steps,
     },
   } as unknown as ReturnType<typeof useConversation>)
   vi.mocked(useConversations).mockReturnValue({
@@ -876,5 +878,145 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({ message: "Yes, unlock" })
     )
+  })
+})
+
+describe("AssistantPanel steps and Details (PR D)", () => {
+  const turn = [
+    { id: 1, role: "user" as const, text: "plan my dinner" },
+    {
+      id: 2,
+      role: "assistant" as const,
+      text: "Dinner is planned.",
+      toolUse: { id: "tu_1", name: "apply_changes" },
+    },
+  ]
+  const fact = (over: Partial<StepFact> = {}): StepFact => ({
+    run_id: 31,
+    seq: 2,
+    tool_use_id: "tu_1",
+    tool: "apply_changes",
+    kind: "write",
+    text_key: "apply_changes",
+    params: { count: 2 },
+    status: "ok",
+    duration_ms: 2000,
+    ...over,
+  })
+
+  test("lists the live steps while the turn runs, with no tool names", async () => {
+    stubQueries({
+      isStreaming: true,
+      messages: [{ id: 1, role: "user", text: "plan my dinner" }],
+    })
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.startStep("a", "get_plan")
+      assistantStream.endStep("a", false)
+      assistantStream.startStep("b", "apply_changes")
+    })
+    renderPanel()
+    const list = await screen.findByTestId("assistant-steps")
+    expect(within(list).getAllByTestId("assistant-step")).toHaveLength(2)
+    expect(list).toHaveTextContent("Updating your plan…")
+    expect(list.textContent).not.toMatch(/get_plan|apply_changes/)
+  })
+
+  test("a finished turn folds into Details under its reply", async () => {
+    const user = userEvent.setup()
+    stubQueries({ messages: turn, steps: [fact()] })
+    act(() => assistantStream.setConversation(1))
+    renderPanel()
+    expect(screen.queryByTestId("assistant-steps")).toBeNull()
+    const toggle = await screen.findByTestId("assistant-details-toggle")
+    expect(toggle).toHaveTextContent("Details · 1 step · 2 s")
+    await user.click(toggle)
+    expect(screen.getByTestId("assistant-details-changed")).toHaveTextContent(
+      "Made 2 changes to your plan"
+    )
+    expect(screen.getByTestId("assistant-details-insights")).toHaveAttribute(
+      "href",
+      "/settings/assistant/insights?run=31"
+    )
+  })
+
+  test("a failure line explains itself behind Why?", async () => {
+    const user = userEvent.setup()
+    stubQueries({
+      raw: [
+        {
+          id: 1,
+          role: "user",
+          content: [{ type: "text", text: "x" }],
+          created_at: "2025-06-10T12:00:00Z",
+        },
+        {
+          id: 2,
+          role: "assistant",
+          content: [
+            { type: "text", text: "Sorry." },
+            {
+              type: "tool_use",
+              tool_use_id: "tu_1",
+              tool_use_name: "apply_changes",
+            },
+          ],
+          created_at: "2025-06-10T12:00:00Z",
+        },
+        {
+          id: 3,
+          role: "tool",
+          content: [
+            {
+              type: "tool_result",
+              tool_result_id: "tu_1",
+              tool_result_is_error: true,
+              tool_result_content: "{}",
+            },
+          ],
+          created_at: "2025-06-10T12:00:00Z",
+        },
+      ],
+      steps: [fact({ status: "error", message_key: "error.ai.refused" })],
+    })
+    act(() => assistantStream.setConversation(1))
+    renderPanel()
+    const why = await screen.findByTestId("assistant-failure-why")
+    expect(why).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByTestId("assistant-failure-reason")).toBeNull()
+    await user.click(why)
+    expect(screen.getByTestId("assistant-failure-reason")).toHaveTextContent(
+      "The assistant declined this request"
+    )
+  })
+
+  test("a turn that died shows Stopped and never announces Reply ready", async () => {
+    stubQueries({
+      isError: false,
+      messages: [{ id: 1, role: "user", text: "x" }],
+    })
+    act(() => {
+      assistantStream.setConversation(1)
+      assistantStream.startStep("a", "apply_changes")
+      assistantStream.setErrored(true)
+      assistantStream.stopRunning()
+    })
+    renderPanel()
+    expect(await screen.findByTestId("assistant-steps")).toHaveTextContent(
+      "Stopped"
+    )
+    expect(screen.getByTestId("assistant-status")).not.toHaveTextContent(
+      "Reply ready"
+    )
+  })
+
+  test("a reply from before facts lists its calls and says fewer details are kept", async () => {
+    const user = userEvent.setup()
+    stubQueries({ messages: turn })
+    act(() => assistantStream.setConversation(1))
+    renderPanel()
+    await user.click(await screen.findByTestId("assistant-details-toggle"))
+    expect(screen.getByTestId("assistant-details-legacy")).toBeInTheDocument()
+    expect(screen.queryByTestId("assistant-details-insights")).toBeNull()
   })
 })

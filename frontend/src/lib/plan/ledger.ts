@@ -146,7 +146,7 @@ export function buildLedger(
   return { items, dge, dayHints }
 }
 
-function dayHint(s: SoftIssue, f: Formatter): string {
+export function dayHint(s: SoftIssue, f: Formatter): string {
   const day = formatDate(s.date!, f, { weekday: "short", day: "numeric" })
   const p = s.params
   const n = (v: string | number) => formatNumber(num(v), f)

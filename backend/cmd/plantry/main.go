@@ -438,6 +438,7 @@ func run() error {
 		Planner:           planningSvc,
 		Cells:             availabilitySvc,
 		Changes:           changeRepo,
+		Steps:             changeRepo,
 		State: func(ctx context.Context, w window.Window, today time.Time) (planning.State, error) {
 			return planBuilder.Build(ctx, w, today, w.Start, w.End)
 		},

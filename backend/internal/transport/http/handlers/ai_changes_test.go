@@ -193,3 +193,56 @@ func TestAIChanges_UndoEmptyCellsIs400(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Equal(t, "error.ai.cells_empty", messageKey(t, w))
 }
+
+// PR D: the conversation carries the facts of its tool calls as steps, by run
+// then seq, in the shape the client reads; a conversation without any lists [].
+func TestAIConversation_Steps(t *testing.T) {
+	db := testhelper.NewTestDB(t)
+	h, _ := newAIHandlerWithPlan(t, db, agent.PlanContext{
+		Build: testsvc.PlanningDeps(db).Builder.Build, Summary: planning.RenderPlanSummary,
+	})
+	mustExecDB := func(q string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(q, args...)
+		require.NoError(t, err, q)
+	}
+	mustExecDB(`INSERT INTO ai_conversations (id, title) VALUES (5, 'Steps'), (6, 'Empty')`)
+	mustExecDB(`INSERT INTO ai_runs (id, kind, started_at, conversation_id) VALUES (9, 'chat', '2026-11-01 10:00:00', 5), (10, 'chat', '2026-11-01 11:00:00', 5), (11, 'chat', '2026-11-01 12:00:00', 6)`)
+	mustExecDB(`INSERT INTO ai_step_facts (run_id, seq, tool_use_id, tool, kind, text_key, params_json, status, message_key, issues_json, change_id, duration_ms)
+		VALUES (10, 3, 'tu_b', 'apply_changes', 'write', 'apply_changes', '{"count":2}', 'error', 'error.ai.refused', NULL, NULL, 40),
+		       (9, 4, 'tu_a2', 'apply_changes', 'write', 'apply_changes', '{"count":1}', 'ok', NULL, '{"new":[{"rule":"S2","code":"day_energy"}],"resolved":[]}', 7, 120),
+		       (9, 2, 'tu_a1', 'get_plan', 'read', 'read_plan', '{"from":"2026-11-02","to":"2026-11-08"}', 'ok', NULL, NULL, NULL, 15)`)
+
+	r := chi.NewRouter()
+	r.Get("/api/ai/conversations/{id}", h.GetConversation)
+	get := func(id int) []map[string]any {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/ai/conversations/%d", id), nil))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var conv struct {
+			Steps []map[string]any `json:"steps"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &conv))
+		require.NotNil(t, conv.Steps, "steps is [] not null")
+		return conv.Steps
+	}
+
+	steps := get(5)
+	require.Len(t, steps, 3)
+	var order []any
+	for _, s := range steps {
+		order = append(order, s["tool_use_id"])
+	}
+	assert.Equal(t, []any{"tu_a1", "tu_a2", "tu_b"}, order, "by run, then seq")
+	assert.Equal(t, map[string]any{
+		"run_id": 9.0, "seq": 2.0, "tool_use_id": "tu_a1", "tool": "get_plan", "kind": "read", "text_key": "read_plan",
+		"params": map[string]any{"from": "2026-11-02", "to": "2026-11-08"}, "status": "ok", "duration_ms": 15.0,
+	}, steps[0])
+	assert.Equal(t, 7.0, steps[1]["change_id"])
+	assert.Equal(t, map[string]any{
+		"new":      []any{map[string]any{"rule": "S2", "code": "day_energy"}},
+		"resolved": []any{},
+	}, steps[1]["issues"])
+	assert.Equal(t, "error.ai.refused", steps[2]["message_key"])
+	assert.Empty(t, get(6), "another conversation's steps are not listed")
+}

@@ -287,6 +287,78 @@ describe("useAssistantStream", () => {
     expect(assistantStream.get().status).toBeNull()
   })
 
+  it("builds the live step list from the stream and keeps the run id", async () => {
+    const fact = {
+      run_id: 77,
+      seq: 3,
+      tool_use_id: "tu_1",
+      tool: "get_plan",
+      kind: "read",
+      text_key: "read_plan",
+      params: { from: "2026-04-13", to: "2026-04-19" },
+      status: "ok",
+      duration_ms: 12,
+    }
+    const sse =
+      `event: conversation_ready\ndata: {"conversation_id":4}\n\n` +
+      `event: run_started\ndata: {"run_id":77}\n\n` +
+      `event: tool_exec_start\ndata: {"id":"tu_1","name":"get_plan"}\n\n` +
+      `event: tool_exec_end\ndata: ${JSON.stringify({ id: "tu_1", name: "get_plan", status: "ok", duration_ms: 12, step: fact })}\n\n` +
+      `event: tool_exec_start\ndata: {"id":"tu_2","name":"apply_changes"}\n\n` +
+      `event: tool_exec_end\ndata: {"id":"tu_2","name":"apply_changes","status":"error","duration_ms":3}\n\n` +
+      `event: tool_exec_start\ndata: {"id":"tu_3","name":"find_foods"}\n\n`
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(mockResponse(stringToReadable(sse)))
+    )
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    await act(async () => {
+      await result.current.mutateAsync({ message: "x", start: testStart })
+    })
+    const { steps, runId, errored } = assistantStream.get()
+    expect(runId).toBe(77)
+    expect(errored).toBe(false)
+    expect(steps.map((s) => [s.id, s.tool, s.phase])).toEqual([
+      ["tu_1", "get_plan", "done"],
+      ["tu_2", "apply_changes", "error"],
+      // The stream ended with this one running: it reads as stopped.
+      ["tu_3", "find_foods", "stopped"],
+    ])
+    expect(steps[0].fact?.text_key).toBe("read_plan")
+    expect(steps[1].fact).toBeUndefined()
+  })
+
+  it("an error event marks the turn failed and stops the running step", async () => {
+    const sse =
+      `event: tool_exec_start\ndata: {"id":"tu_1","name":"apply_changes"}\n\n` +
+      `event: error\ndata: {"message_key":"error.ai.stream_interrupted","message":"x"}\n\n`
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(mockResponse(stringToReadable(sse)))
+    )
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    await act(async () => {
+      await result.current.mutateAsync({ message: "x", start: testStart })
+    })
+    expect(assistantStream.get().errored).toBe(true)
+    expect(assistantStream.get().steps[0].phase).toBe("stopped")
+
+    // The next turn starts clean.
+    assistantStream.reset()
+    expect(assistantStream.get().errored).toBe(false)
+    expect(assistantStream.get().steps).toEqual([])
+  })
+
   it("invalidates the conversation when the turn fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")))
     const qc = new QueryClient({

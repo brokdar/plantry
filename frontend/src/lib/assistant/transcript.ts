@@ -92,9 +92,15 @@ const NOT_RECORDED = "change_not_recorded"
  *  ended in neither ok nor partial. An unlock preview is neither. */
 export function toolFailed(isError: boolean, content: unknown): boolean {
   if (isError) return true
-  const status = parsedResult(content)?.status
+  const result = parsedResult(content)
+  // A refused write (not a dry run) reports saved:false.
+  if (result?.saved === false && result.dry_run !== true) return true
+  const status = result?.status
+  // A run status is one word (`error`, `timeout`); apply_changes' `status`
+  // is a sentence ("Saved: the change is in the plan"), not a verdict.
   return (
     typeof status === "string" &&
+    /^[a-z_]+$/.test(status) &&
     status !== PREVIEW &&
     status !== "ok" &&
     status !== "partial"

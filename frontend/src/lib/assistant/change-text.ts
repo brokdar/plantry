@@ -192,21 +192,3 @@ export function changeSentence(
     defaultValue: t("assistant.change.fallback"),
   })
 }
-
-/** Tools that only read: the status line says "Reading your plan…". */
-const READ_TOOLS = new Set([
-  "get_plan",
-  "get_profile",
-  "get_preset",
-  "find_foods",
-  "list_presets",
-  "list_slots",
-  "find_alternatives",
-])
-
-/** The status line's key for the tool running (never the tool's own name). */
-export function statusKey(tool: string): string {
-  if (READ_TOOLS.has(tool)) return "assistant.status.reading"
-  if (tool === "regenerate") return "assistant.status.regenerating"
-  return "assistant.status.updating"
-}

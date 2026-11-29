@@ -11,6 +11,7 @@ import {
   latestTurnChanges,
   reviewSet,
 } from "@/lib/assistant/cells"
+import { type Step, stepsForTurns } from "@/lib/assistant/steps"
 import { buildTranscript } from "@/lib/assistant/transcript"
 import type { Change, ConversationChange } from "@/lib/domain/assistantEvents"
 import {
@@ -56,6 +57,8 @@ interface AssistantPanelProps {
  * chips for an empty conversation and the composer. Each turn sends the
  * window the board shows; conversations are not bound to windows (D19).
  */
+const NO_STEPS: Step[] = []
+
 export function AssistantPanel({
   open,
   phone,
@@ -115,6 +118,15 @@ export function AssistantPanel({
       ),
     [conversation]
   )
+  // Each stored user turn's steps, for its Details.
+  const turnSteps = useMemo(
+    () => stepsForTurns(conversation?.messages ?? [], conversation?.steps),
+    [conversation]
+  )
+  // The live step list shows while the turn runs, and after one that died
+  // (its running step reads "Stopped"); a finished turn shows Details.
+  const liveSteps =
+    chatStream.isStreaming || stream.errored ? stream.steps : NO_STEPS
   const userCount = (conversation?.messages ?? []).filter(
     (m) => m.role === "user"
   ).length
@@ -267,6 +279,7 @@ export function AssistantPanel({
       unlockRequest,
       stream.text,
       stream.status,
+      stream.steps,
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
@@ -279,6 +292,7 @@ export function AssistantPanel({
       unlockRequest,
       stream.text,
       stream.status,
+      stream.steps,
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
@@ -385,6 +399,8 @@ export function AssistantPanel({
           transcript={transcript}
           liveChanges={liveChanges}
           liveFailures={liveFailures}
+          liveSteps={liveSteps}
+          turnSteps={turnSteps}
           streamText={showStreamText ? stream.text : ""}
           streaming={chatStream.isStreaming}
           pendingUser={pendingUser}
@@ -423,7 +439,7 @@ export function AssistantPanel({
       <StatusLine
         streaming={chatStream.isStreaming}
         status={stream.status}
-        failed={chatStream.isError}
+        failed={chatStream.isError || stream.errored}
       />
       <Composer
         streaming={chatStream.isStreaming}

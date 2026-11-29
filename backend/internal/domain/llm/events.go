@@ -13,6 +13,10 @@ const (
 	// subsequent turns.
 	EventConversationReady EventType = "conversation_ready"
 
+	// Emitted once the turn's AI run exists (after the prompt is built), with
+	// its id. Separate from conversation_ready, which the client reads once.
+	EventRunStarted EventType = "run_started"
+
 	// Emitted once at the start of a new assistant turn.
 	EventMessageStart EventType = "message_start"
 
@@ -62,6 +66,11 @@ type ConversationReadyPayload struct {
 	ConversationID int64 `json:"conversation_id"`
 }
 
+// RunStartedPayload accompanies EventRunStarted.
+type RunStartedPayload struct {
+	RunID int64 `json:"run_id"`
+}
+
 // MessageStartPayload accompanies EventMessageStart.
 type MessageStartPayload struct {
 	Model string `json:"model"`
@@ -104,6 +113,58 @@ type ToolExecEndPayload struct {
 	Name       string         `json:"name"`
 	Status     ToolExecStatus `json:"status"`
 	DurationMs int64          `json:"duration_ms"`
+	// Step is what the call did in plain, translatable parts; nil when the
+	// turn is not recorded.
+	Step *StepFact `json:"step,omitempty"`
+}
+
+// StepKind says what a tool call did.
+type StepKind string
+
+const (
+	StepRead  StepKind = "read"
+	StepCheck StepKind = "check"
+	StepWrite StepKind = "write"
+	StepOther StepKind = "other"
+)
+
+// StepStatus is how a tool call ended.
+type StepStatus string
+
+const (
+	StepOK      StepStatus = "ok"
+	StepPartial StepStatus = "partial"
+	StepError   StepStatus = "error"
+	// StepPreview: a dry run, nothing was saved.
+	StepPreview StepStatus = "preview"
+)
+
+// StepFact is one tool call told in parts the client translates: the
+// assistant.step.<text_key> text with Params (display data only: dates,
+// counts, the user's own query), the plan checks a write ran (Issues) and,
+// for a call that failed, the error.* key of the reason. Facts are for
+// people only; they never reach the model.
+type StepFact struct {
+	RunID      int64          `json:"run_id"`
+	Seq        int            `json:"seq"`
+	ToolUseID  string         `json:"tool_use_id"`
+	Tool       string         `json:"tool"`
+	Kind       StepKind       `json:"kind"`
+	TextKey    string         `json:"text_key"`
+	Params     map[string]any `json:"params"`
+	Status     StepStatus     `json:"status"`
+	MessageKey string         `json:"message_key,omitempty"`
+	Issues     *StepIssues    `json:"issues,omitempty"`
+	ChangeID   int64          `json:"change_id,omitempty"`
+	DurationMs int64          `json:"duration_ms"`
+}
+
+// StepIssues is the plan-check result of a write: the checker issues the
+// write caused and the ones it closed, as the checker states them (rule,
+// code, severity, date, params; no fix options).
+type StepIssues struct {
+	New      []json.RawMessage `json:"new"`
+	Resolved []json.RawMessage `json:"resolved"`
 }
 
 // ToolResultPayload accompanies EventToolResult.

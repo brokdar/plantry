@@ -1521,9 +1521,7 @@
     "new_conversation": "New conversation",
     "status": {
       "thinking": "Thinking…",
-      "reading": "Reading your plan…",
-      "updating": "Updating your plan…",
-      "regenerating": "Choosing again…"
+      "elapsed": "{{seconds}} s"
     },
     "chips": {
       "label": "Suggestions",
@@ -1669,6 +1667,131 @@
     },
     "turn": {
       "keep_all": "Keep all"
+    },
+    "steps": {
+      "details_one": "Details · {{count}} step · {{duration}}",
+      "details_other": "Details · {{count}} steps · {{duration}}",
+      "details_short_one": "Details · {{count}} step",
+      "details_short_other": "Details · {{count}} steps",
+      "title": "How I got here",
+      "read": "Read",
+      "checked": "Checked",
+      "changed": "Changed",
+      "failed": "Didn't work",
+      "more_one": "{{count}} more step",
+      "more_other": "{{count}} more steps",
+      "insights": "Open this run in Insights",
+      "legacy": "Older reply: fewer details are kept.",
+      "stopped": "Stopped",
+      "see_above": "see above",
+      "list_label": "Steps",
+      "duration_under": "under 1 s",
+      "duration_s": "{{s}} s",
+      "duration_min": "{{m}} min {{s}} s"
+    },
+    "step": {
+      "read_plan": {
+        "doing": "Reading your plan…",
+        "plain": "Read your plan",
+        "done": "Read your plan for {{from}} – {{to}}"
+      },
+      "find_foods": {
+        "doing": "Looking through your recipes…",
+        "plain": "Searched your recipes",
+        "done": "Searched your recipes for “{{query}}”: {{count}} found",
+        "done_any": "Looked through your recipes: {{count}} found"
+      },
+      "find_recipe": {
+        "doing": "Looking for a recipe…",
+        "plain": "Looked for a recipe",
+        "done": "Started a search for “{{query}}”"
+      },
+      "find_alternatives": {
+        "doing": "Looking for other meals…",
+        "plain": "Looked for other meals",
+        "done": "Looked for other meals: {{count}} options"
+      },
+      "find_ways": {
+        "doing": "Working out ways to adjust the day…",
+        "plain": "Worked out ways to adjust the day",
+        "done": "Worked out ways to adjust the day: {{count}} options"
+      },
+      "read_settings": {
+        "doing": "Reading your settings…",
+        "plain": "Read your settings",
+        "done": "Read your settings and targets"
+      },
+      "apply_changes": {
+        "doing": "Updating your plan…",
+        "plain": "Updated your plan",
+        "done_one": "Made {{count}} change to your plan",
+        "done_other": "Made {{count}} changes to your plan"
+      },
+      "regenerate": {
+        "doing": "Planning new meals…",
+        "plain": "Planned new meals",
+        "done": "Planned new meals for {{scope}}"
+      },
+      "record_preference": {
+        "doing": "Noting a preference…",
+        "plain": "Noted a preference",
+        "done": "Noted a preference"
+      },
+      "recipe": {
+        "doing": "Changing a recipe…",
+        "plain": "Saved a recipe change",
+        "done": "Saved a recipe change"
+      },
+      "preset": {
+        "doing": "Changing a preset…",
+        "plain": "Saved a preset change",
+        "done": "Saved a preset change"
+      },
+      "confirm": {
+        "doing": "Accepting plates…",
+        "plain": "Accepted plates",
+        "done": "Accepted plates"
+      },
+      "unlock": {
+        "doing": "Unlocking plates…",
+        "plain": "Unlocked plates",
+        "done": "Unlocked plates"
+      },
+      "set_week_theme": {
+        "doing": "Setting the week's theme…",
+        "plain": "Set the week's theme",
+        "done": "Set the week's theme"
+      },
+      "undo_last_change": {
+        "doing": "Undoing a change…",
+        "plain": "Undid the last change",
+        "done": "Undid the last change"
+      },
+      "other": {
+        "doing": "Working…",
+        "plain": "Did a planning step",
+        "done": "Did a planning step"
+      },
+      "apply_changes_preview": {
+        "done": "Checked a change without saving it"
+      },
+      "scope": {
+        "window": "the week",
+        "day": "the day",
+        "plate": "one meal",
+        "side": "one side"
+      }
+    },
+    "check": {
+      "clean": "No new warnings",
+      "new": "New: {{rule}}",
+      "resolved": "Fixed: {{rule}}",
+      "new_many": "New: {{rule}} ({{count}} times)",
+      "resolved_many": "Fixed: {{rule}} ({{count}} times)"
+    },
+    "failure": {
+      "reason": "Didn't work: {{reason}}",
+      "why": "Why?"
     }
   },
   "validation": {

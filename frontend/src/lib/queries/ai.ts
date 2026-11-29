@@ -156,6 +156,7 @@ export function useAssistantStream() {
         throw err
       } finally {
         assistantStream.setStatus(null)
+        assistantStream.stopRunning()
         if (controllerRef.current === ac) controllerRef.current = null
       }
       // The buffer is not reset here: the last turn's tool calls and change
@@ -259,6 +260,9 @@ function handleEvent(evt: ChatEvent, qc: ReturnType<typeof useQueryClient>) {
       assistantStream.setConversation(evt.data.conversation_id)
       assistantStream.markConversation(evt.data.conversation_id)
       return
+    case "run_started":
+      assistantStream.setRunId(evt.data.run_id)
+      return
     case "message_start":
       assistantStream.resetText()
       return
@@ -270,9 +274,15 @@ function handleEvent(evt: ChatEvent, qc: ReturnType<typeof useQueryClient>) {
       return
     case "tool_exec_start":
       assistantStream.setStatus(evt.data.name)
+      assistantStream.startStep(evt.data.id, evt.data.name)
       return
     case "tool_exec_end":
       assistantStream.setStatus(null)
+      assistantStream.endStep(
+        evt.data.id,
+        evt.data.status === "error",
+        evt.data.step
+      )
       return
     case "tool_result":
       if (toolFailed(evt.data.is_error, evt.data.output)) {
@@ -287,8 +297,12 @@ function handleEvent(evt: ChatEvent, qc: ReturnType<typeof useQueryClient>) {
       assistantStream.setUnlockRequest(evt.data)
       return
     case "done":
+      assistantStream.setStatus(null)
+      return
     case "error":
       assistantStream.setStatus(null)
+      assistantStream.setErrored(true)
+      assistantStream.stopRunning()
       return
   }
 }

@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import type { APIRequestContext, Page } from "@playwright/test"
+import type { APIRequestContext } from "@playwright/test"
 
 import {
   addDays,
@@ -42,15 +42,6 @@ interface PlanView {
 const dow = (iso: string) => new Date(`${iso}T12:00:00`).getDay()
 const long = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en", o)
-
-async function send(page: Page, text: string, reply: string) {
-  await page.getByTestId("assistant-composer-input").fill(text)
-  await page.getByTestId("assistant-composer-submit").click()
-  await expect(
-    page.getByTestId("assistant-panel").getByText(reply).first()
-  ).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByTestId("assistant-composer-abort")).toHaveCount(0)
-}
 
 async function createDraft(
   ctx: APIRequestContext,
@@ -106,6 +97,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
   const tue = days.find((d) => dow(d) === 2)!
   const wed = days.find((d) => dow(d) === 3)!
   const nextMon = addDays(days.find((d) => dow(d) === 1)!, 7)
+  const thu = days.find((d) => dow(d) === 4)!
   const nextStart = addDays(start, 7)
   const plan = async (s = start) =>
     (await (await ctx.get(`/api/plan?start=${s}`)).json()) as PlanView
@@ -131,6 +123,12 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
       })
       expect(res.ok(), await res.text()).toBeTruthy()
     }
+    // Thursday dinner is a No plate cell: the script's second call adds there
+    // and is refused.
+    const none = await ctx.put(`/api/availability/${thu}/${dinner}`, {
+      data: { mode: "none" },
+    })
+    expect(none.ok(), await none.text()).toBeTruthy()
     const tuePlate = await createDraft(ctx, tue, dinner, a.id)
     let script = await readFile(TEMPLATE, "utf8")
     for (const [key, value] of Object.entries({
@@ -145,6 +143,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
     }
     script = script
       .replaceAll("{{wed}}", wed)
+      .replaceAll("{{thu}}", thu)
       .replaceAll("{{next_mon}}", nextMon)
     scriptPath = join(tmpdir(), `plantry-assistant-trace-${tag}.json`)
     await writeFile(scriptPath, script)
@@ -159,7 +158,57 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
     await page.getByRole("button", { name: "Ask assistant" }).click()
     const panel = page.getByTestId("assistant-panel")
     await expect(panel).toBeVisible()
-    await send(page, "plan the week", "Three meals are changed.")
+    const toolNames = /get_plan|find_foods|apply_changes|tool_use/
+    await panel.getByTestId("assistant-composer-input").fill("plan the week")
+    await panel.getByTestId("assistant-composer-submit").click()
+    // The live list shows the finished steps in plain words while the turn
+    // still runs (each scripted turn waits 300 ms), never a tool name.
+    const live = panel.getByTestId("assistant-steps")
+    await expect(live).toContainText("Read your plan for")
+    await expect(panel.getByTestId("assistant-composer-abort")).toBeVisible()
+    await expect(live).toContainText("Searched your recipes for “Trace”")
+    expect(await panel.innerText()).not.toMatch(toolNames)
+    await expect(
+      panel.getByText("Three meals are changed.").first()
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(panel.getByTestId("assistant-composer-abort")).toHaveCount(0)
+    expect(await panel.innerText()).not.toMatch(toolNames)
+
+    // Done: the list folds into Details, collapsed.
+    await expect(panel.getByTestId("assistant-steps")).toHaveCount(0)
+    const toggle = panel.getByTestId("assistant-details-toggle")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(toggle).toContainText("Details · 4 steps")
+    await expect(panel.getByTestId("assistant-details-panel")).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    const details = panel.getByTestId("assistant-details-panel")
+    await expect(details.getByTestId("assistant-details-read")).toContainText(
+      "Read your plan for"
+    )
+    await expect(details.getByTestId("assistant-details-read")).toContainText(
+      "Searched your recipes for “Trace”"
+    )
+    await expect(details.getByTestId("assistant-details-checked")).toBeVisible()
+    await expect(
+      details.getByTestId("assistant-details-changed")
+    ).toContainText("Changed 3 meals")
+    await expect(details.getByTestId("assistant-details-failed")).toContainText(
+      "Plan it first"
+    )
+    expect(await panel.innerText()).not.toMatch(toolNames)
+
+    // The failure line explains itself with the same reason.
+    const why = panel.getByTestId("assistant-failure-why")
+    await why.click()
+    await expect(panel.getByTestId("assistant-failure-reason")).not.toBeEmpty()
+
+    // The link opens the run in Insights.
+    await details.getByTestId("assistant-details-insights").click()
+    await expect(page).toHaveURL(/\/settings\/assistant\/insights\?run=\d+/)
+    await expect(page.getByTestId("run-detail-sheet")).toBeVisible()
+    await page.goBack()
+    await expect(page.getByTestId("assistant-panel")).toBeVisible()
 
     // One row per cell, each with a chip and its diff.
     const rows = panel.getByTestId("assistant-cell-row")
@@ -232,6 +281,14 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
 
     // A reload keeps the undone and the stale state (from the server).
     await page.reload()
+    const reloadedToggle = page
+      .getByTestId("assistant-panel")
+      .getByTestId("assistant-details-toggle")
+    await expect(reloadedToggle).toContainText("Details · 4 steps")
+    await reloadedToggle.click()
+    await expect(page.getByTestId("assistant-details-failed")).toContainText(
+      "Plan it first"
+    )
     const again = page.getByTestId("assistant-cell-row")
     await expect(again).toHaveCount(3)
     await expect(again.filter({ hasText: a.name }).first()).toHaveAttribute(
@@ -249,6 +306,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
     ).toBeVisible()
   } finally {
     await ctx.delete("/api/settings/ai.fake_script")
+    await ctx.delete(`/api/availability/${thu}/${dinner}`)
     for (const [d, s] of cells) {
       const plate = await plateAt(d, s)
       if (plate) await ctx.delete(`/api/plates/${plate.id}`)

@@ -198,6 +198,8 @@ type conversationResponse struct {
 type conversationDetailResponse struct {
 	conversationResponse
 	Changes []changeResponse `json:"changes"`
+	// Steps are the facts of the conversation's tool calls, by run then seq.
+	Steps []llm.StepFact `json:"steps"`
 }
 
 type changeResponse struct {
@@ -225,8 +227,11 @@ func toConversationSummary(c *agent.Conversation) conversationResponse {
 	}
 }
 
-func toConversationDetail(c *agent.Conversation, changes []agent.Change) conversationDetailResponse {
-	out := conversationDetailResponse{conversationResponse: toConversationSummary(c), Changes: make([]changeResponse, len(changes))}
+func toConversationDetail(c *agent.Conversation, changes []agent.Change, steps []llm.StepFact) conversationDetailResponse {
+	out := conversationDetailResponse{conversationResponse: toConversationSummary(c), Changes: make([]changeResponse, len(changes)), Steps: steps}
+	if out.Steps == nil {
+		out.Steps = []llm.StepFact{}
+	}
 	out.Messages = make([]messageResponse, len(c.Messages))
 	for i, m := range c.Messages {
 		out.Messages[i] = messageResponse{
@@ -299,7 +304,12 @@ func (h *AIHandler) GetConversation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "error.server")
 		return
 	}
-	writeJSON(w, http.StatusOK, toConversationDetail(conv, changes))
+	steps, err := h.svc.ConversationSteps(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error.server")
+		return
+	}
+	writeJSON(w, http.StatusOK, toConversationDetail(conv, changes, steps))
 }
 
 type undoChangeResponse struct {

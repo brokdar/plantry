@@ -4,6 +4,7 @@
 
 export type ChatEventType =
   | "conversation_ready"
+  | "run_started"
   | "message_start"
   | "assistant_delta"
   | "tool_call_start"
@@ -18,6 +19,10 @@ export type ChatEventType =
 
 export interface ConversationReadyPayload {
   conversation_id: number
+}
+/** Sent once the turn's AI run exists. */
+export interface RunStartedPayload {
+  run_id: number
 }
 export interface MessageStartPayload {
   model: string
@@ -41,6 +46,35 @@ export interface ToolExecEndPayload {
   id: string
   name: string
   status: "ok" | "error"
+  duration_ms: number
+  /** What the call did, in parts to translate (absent from older servers). */
+  step?: StepFact
+}
+export type StepKind = "read" | "check" | "write" | "other"
+export type StepStatus = "ok" | "partial" | "error" | "preview"
+/** A checker issue as a write's step carries it (no fix options). */
+export interface StepIssue {
+  rule: string
+  code: string
+  severity: string
+  date?: string
+  slot_id?: number
+  params?: Record<string, string | number>
+}
+/** One tool call told in parts: `assistant.step.<text_key>` with `params`,
+ *  the plan checks a write ran, and the `error.*` key of a failure. */
+export interface StepFact {
+  run_id: number
+  seq: number
+  tool_use_id: string
+  tool: string
+  kind: StepKind
+  text_key: string
+  params: Record<string, string | number>
+  status: StepStatus
+  message_key?: string
+  issues?: { new: StepIssue[]; resolved: StepIssue[] }
+  change_id?: number
   duration_ms: number
 }
 export interface ToolResultPayload {
@@ -132,6 +166,7 @@ export interface StreamErrorPayload {
 
 export type ChatEvent =
   | { type: "conversation_ready"; data: ConversationReadyPayload }
+  | { type: "run_started"; data: RunStartedPayload }
   | { type: "message_start"; data: MessageStartPayload }
   | { type: "assistant_delta"; data: AssistantDeltaPayload }
   | { type: "tool_call_start"; data: ToolCallStartPayload }
@@ -175,6 +210,9 @@ export interface ConversationChange extends Change {
 export interface ConversationDetail extends ConversationSummary {
   messages: ConversationMessage[]
   changes: ConversationChange[]
+  /** The facts of the tool calls, by run then seq (absent on an older
+   *  server). */
+  steps?: StepFact[]
 }
 
 export interface UndoChangeResult {

@@ -50,7 +50,7 @@ func newAIHandlerWithPlan(t *testing.T, db *sql.DB, plan agent.PlanContext) (*ha
 		Message:    fake.ScriptedMessage{Content: []fake.ScriptedBlock{{Type: "text", Text: "Done."}}},
 	}}})
 	resolver := llm.StaticResolver(client, "fake-model")
-	tools, err := agent.NewToolSet(agent.Services{Foods: food.NewService(foodRepo)})
+	tools, err := agent.NewToolSet(agent.Services{Foods: food.NewService(foodRepo), Steps: sqlite.NewAIChangeRepo(db)})
 	require.NoError(t, err)
 	svc := agent.NewService(sqlite.NewAIRepo(db), resolver, tools,
 		profile.NewService(sqlite.NewProfileRepo(db)), testsvc.Settings(db), plan,

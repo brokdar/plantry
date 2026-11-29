@@ -90,6 +90,7 @@ export function ChangeLine({
   return (
     <div
       data-testid="assistant-change"
+      data-change-id={change.recorded ? change.id : undefined}
       data-state={state ?? "applied"}
       className="rounded-cell border border-line bg-panel px-3 py-2 text-small text-ink"
     >

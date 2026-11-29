@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite/sqlcgen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -300,4 +302,62 @@ func decodeCells(raw string) ([]agent.CellBefore, error) {
 	var cells []agent.CellBefore
 	err := json.Unmarshal([]byte(raw), &cells)
 	return cells, err
+}
+
+var _ agent.StepFactStore = (*AIChangeRepo)(nil)
+
+// CreateStepFact inserts one ai_step_facts row.
+func (r *AIChangeRepo) CreateStepFact(ctx context.Context, f llm.StepFact) error {
+	params, err := marshalString(f.Params)
+	if err != nil {
+		return err
+	}
+	p := sqlcgen.CreateAIStepFactParams{
+		RunID: f.RunID, Seq: int64(f.Seq), ToolUseID: f.ToolUseID, Tool: f.Tool, Kind: string(f.Kind),
+		TextKey: f.TextKey, ParamsJson: params, Status: string(f.Status),
+		MessageKey: toNullStringEmpty(f.MessageKey), DurationMs: f.DurationMs,
+	}
+	if f.Issues != nil {
+		s, err := marshalString(f.Issues)
+		if err != nil {
+			return err
+		}
+		p.IssuesJson = sql.NullString{String: s, Valid: true}
+	}
+	if f.ChangeID != 0 {
+		p.ChangeID = sql.NullInt64{Int64: f.ChangeID, Valid: true}
+	}
+	if err := r.queriesFor(ctx).CreateAIStepFact(ctx, p); err != nil {
+		return fmt.Errorf("create ai step fact: %w", err)
+	}
+	return nil
+}
+
+// ConversationSteps lists the facts of a conversation's chat runs by run, seq.
+func (r *AIChangeRepo) ConversationSteps(ctx context.Context, conversationID int64) ([]llm.StepFact, error) {
+	rows, err := r.queriesFor(ctx).ListAIStepFactsByConversation(ctx, sql.NullInt64{Int64: conversationID, Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("list ai step facts: %w", err)
+	}
+	out := make([]llm.StepFact, 0, len(rows))
+	for _, row := range rows {
+		f := llm.StepFact{
+			RunID: row.RunID, Seq: int(row.Seq), ToolUseID: row.ToolUseID, Tool: row.Tool,
+			Kind: llm.StepKind(row.Kind), TextKey: row.TextKey, Status: llm.StepStatus(row.Status),
+			MessageKey: row.MessageKey.String, DurationMs: row.DurationMs, ChangeID: row.ChangeID.Int64,
+		}
+		if err := json.Unmarshal([]byte(row.ParamsJson), &f.Params); err != nil {
+			slog.ErrorContext(ctx, "ai step fact skipped: bad params", "id", row.ID, "error", err)
+			continue
+		}
+		if row.IssuesJson.Valid {
+			f.Issues = &llm.StepIssues{}
+			if err := json.Unmarshal([]byte(row.IssuesJson.String), f.Issues); err != nil {
+				slog.ErrorContext(ctx, "ai step fact skipped: bad issues", "id", row.ID, "error", err)
+				continue
+			}
+		}
+		out = append(out, f)
+	}
+	return out, nil
 }

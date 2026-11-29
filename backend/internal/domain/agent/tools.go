@@ -77,6 +77,7 @@ type ToolSet struct {
 	changes ChangeStore // nil: changes are not recorded
 	undo    *Changes    // nil: a change carries no cells
 	offered *offeredMemo
+	steps   StepFactStore // nil: step facts are not kept
 }
 
 // Services aggregates the domain services the default tool set depends on.
@@ -106,6 +107,8 @@ type Services struct {
 	Cells CellWriter
 	// Changes may be nil: plan writes are then not recorded as changes.
 	Changes ChangeStore
+	// Steps may be nil: the facts of the tool calls are then not kept.
+	Steps StepFactStore
 	// State reads the planning state of a window (planning.Builder.Build over
 	// the window) and Tx is the unit of work: apply_changes evaluates the
 	// plan with them and rolls a dry run back.
@@ -166,6 +169,7 @@ func NewToolSet(svc Services) (*ToolSet, error) {
 		changes: svc.Changes,
 		undo:    svc.Undo,
 		offered: svc.Offered,
+		steps:   svc.Steps,
 	}
 	for _, t := range defaultTools(svc) {
 		if err := ts.register(t); err != nil {
@@ -242,6 +246,13 @@ func (s *ToolSet) Execute(ctx context.Context, name string, input json.RawMessag
 		result = mustMarshal(map[string]string{"error": err.Error()})
 	}
 	seq := run.ToolStep(ctx, name, input, result, err != nil, time.Since(start))
+	if h := stepHolderFrom(ctx); h != nil {
+		h.seq = seq
+		if h.fact == nil {
+			// Refused before the handler ran (unknown tool, bad input).
+			openStep(ctx, name, input, nil, err)
+		}
+	}
 	if !note.set {
 		return output, effect, nil, err
 	}
@@ -313,6 +324,7 @@ func (s *ToolSet) execute(ctx context.Context, name string, input json.RawMessag
 	}
 	input = fillingToHearty(input)
 	out, effect, err := t.Handler(ctx, input)
+	openStep(ctx, name, input, out, err) // before plainRules: rule codes survive
 	if err != nil {
 		err = plainError{err}
 	}

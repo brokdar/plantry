@@ -1521,9 +1521,7 @@
     "new_conversation": "Neue Unterhaltung",
     "status": {
       "thinking": "Denkt nach…",
-      "reading": "Liest deinen Plan…",
-      "updating": "Ändert deinen Plan…",
-      "regenerating": "Wählt neu aus…"
+      "elapsed": "{{seconds}} s"
     },
     "chips": {
       "label": "Vorschläge",
@@ -1669,6 +1667,131 @@
     },
     "turn": {
       "keep_all": "Alle behalten"
+    },
+    "steps": {
+      "details_one": "Details · {{count}} Schritt · {{duration}}",
+      "details_other": "Details · {{count}} Schritte · {{duration}}",
+      "details_short_one": "Details · {{count}} Schritt",
+      "details_short_other": "Details · {{count}} Schritte",
+      "title": "So bin ich vorgegangen",
+      "read": "Gelesen",
+      "checked": "Geprüft",
+      "changed": "Geändert",
+      "failed": "Hat nicht geklappt",
+      "more_one": "{{count}} weiterer Schritt",
+      "more_other": "{{count}} weitere Schritte",
+      "insights": "Diesen Lauf in der Auswertung öffnen",
+      "legacy": "Ältere Antwort: hier sind weniger Details gespeichert.",
+      "stopped": "Abgebrochen",
+      "see_above": "siehe oben",
+      "list_label": "Schritte",
+      "duration_under": "unter 1 s",
+      "duration_s": "{{s}} s",
+      "duration_min": "{{m}} min {{s}} s"
+    },
+    "step": {
+      "read_plan": {
+        "doing": "Liest deinen Plan…",
+        "plain": "Plan gelesen",
+        "done": "Plan für {{from}} – {{to}} gelesen"
+      },
+      "find_foods": {
+        "doing": "Durchsucht deine Rezepte…",
+        "plain": "Rezepte durchsucht",
+        "done": "Rezepte nach „{{query}}“ durchsucht: {{count}} gefunden",
+        "done_any": "Rezepte durchsucht: {{count}} gefunden"
+      },
+      "find_recipe": {
+        "doing": "Sucht ein Rezept…",
+        "plain": "Rezept gesucht",
+        "done": "Suche nach „{{query}}“ gestartet"
+      },
+      "find_alternatives": {
+        "doing": "Sucht andere Gerichte…",
+        "plain": "Andere Gerichte gesucht",
+        "done": "Andere Gerichte gesucht: {{count}} Möglichkeiten"
+      },
+      "find_ways": {
+        "doing": "Sucht Wege für den Tag…",
+        "plain": "Wege für den Tag gesucht",
+        "done": "Wege für den Tag gesucht: {{count}} Möglichkeiten"
+      },
+      "read_settings": {
+        "doing": "Liest deine Einstellungen…",
+        "plain": "Einstellungen gelesen",
+        "done": "Einstellungen und Ziele gelesen"
+      },
+      "apply_changes": {
+        "doing": "Ändert deinen Plan…",
+        "plain": "Plan geändert",
+        "done_one": "{{count}} Änderung am Plan vorgenommen",
+        "done_other": "{{count}} Änderungen am Plan vorgenommen"
+      },
+      "regenerate": {
+        "doing": "Plant neue Gerichte…",
+        "plain": "Neue Gerichte geplant",
+        "done": "Neue Gerichte für {{scope}} geplant"
+      },
+      "record_preference": {
+        "doing": "Notiert eine Vorliebe…",
+        "plain": "Vorliebe notiert",
+        "done": "Vorliebe notiert"
+      },
+      "recipe": {
+        "doing": "Ändert ein Rezept…",
+        "plain": "Rezeptänderung gespeichert",
+        "done": "Rezeptänderung gespeichert"
+      },
+      "preset": {
+        "doing": "Ändert eine Vorlage…",
+        "plain": "Vorlagenänderung gespeichert",
+        "done": "Vorlagenänderung gespeichert"
+      },
+      "confirm": {
+        "doing": "Übernimmt Teller…",
+        "plain": "Teller übernommen",
+        "done": "Teller übernommen"
+      },
+      "unlock": {
+        "doing": "Entsperrt Teller…",
+        "plain": "Teller entsperrt",
+        "done": "Teller entsperrt"
+      },
+      "set_week_theme": {
+        "doing": "Legt das Wochenmotto fest…",
+        "plain": "Wochenmotto festgelegt",
+        "done": "Wochenmotto festgelegt"
+      },
+      "undo_last_change": {
+        "doing": "Macht eine Änderung rückgängig…",
+        "plain": "Letzte Änderung rückgängig gemacht",
+        "done": "Letzte Änderung rückgängig gemacht"
+      },
+      "other": {
+        "doing": "Arbeitet…",
+        "plain": "Planungsschritt ausgeführt",
+        "done": "Planungsschritt ausgeführt"
+      },
+      "apply_changes_preview": {
+        "done": "Eine Änderung geprüft, ohne sie zu speichern"
+      },
+      "scope": {
+        "window": "die Woche",
+        "day": "den Tag",
+        "plate": "ein Gericht",
+        "side": "eine Beilage"
+      }
+    },
+    "check": {
+      "clean": "Keine neuen Hinweise",
+      "new": "Neu: {{rule}}",
+      "resolved": "Behoben: {{rule}}",
+      "new_many": "Neu: {{rule}} ({{count}}-mal)",
+      "resolved_many": "Behoben: {{rule}} ({{count}}-mal)"
+    },
+    "failure": {
+      "reason": "Hat nicht geklappt: {{reason}}",
+      "why": "Warum?"
     }
   },
   "validation": {
