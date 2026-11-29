@@ -744,10 +744,10 @@ func (h *FoodHandler) List(w http.ResponseWriter, r *http.Request) {
 			q.Offset = n
 		}
 	}
-	// The page and the nutrition trees are separate queries: on separate pool
-	// connections a food deleted in between made the tree load report "not
-	// found" for a list that never asked for it. One transaction gives both
-	// reads the same snapshot.
+	// The page and the nutrition trees are separate statements: a delete from
+	// another request could run between them, and the tree load then reported
+	// "not found" for a list that never asked for it. One transaction gives
+	// both reads the same snapshot.
 	var (
 		result *food.ListResult
 		items  []foodResponse
