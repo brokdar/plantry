@@ -307,7 +307,7 @@ function groupFailures(turns: TranscriptTurn[], userTurnOf: number[]) {
     if (failures.length === 0) continue
     const made = (t: TranscriptTurn) =>
       t.changes.length + t.recipeChanges.length > 0
-    const holder = list.findLast(made) ?? list[list.length - 1]
+    const holder = [...list].reverse().find(made) ?? list[list.length - 1]
     for (const t of list) t.failures = []
     holder.failures = failures
     holder.partial = list.some(made)
