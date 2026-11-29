@@ -49,6 +49,7 @@ const AI_SERIAL_SPECS = [
 // seeds a slot, so assert on your own cells, never a whole day or week.
 const GLOBAL_SETTINGS_SPECS = [
   "assistant-drafts.spec.ts",
+  "assistant-trace.spec.ts",
   "chef-find.spec.ts",
   "chef-sites-library.spec.ts",
   "chef-ready-finds.spec.ts",

@@ -143,6 +143,13 @@ test("a move onto a taken dinner swaps both meals in one change, and Undo restor
     await expect(line).toHaveCount(1)
     await expect(line).toContainText(a.name)
     await expect(line).toContainText(b.name)
+    // The swap is one undo group: two chips, one Undo naming the other cell.
+    const swapRow = line.getByTestId("assistant-cell-row")
+    await expect(swapRow).toHaveCount(1)
+    await expect(swapRow.getByTestId("assistant-cell-chip")).toHaveCount(2)
+    await expect(swapRow.getByTestId("assistant-cell-undo")).toContainText(
+      "Undo, also"
+    )
     expect(await foodAt(mon)).toBe(b.id)
     expect(await foodAt(tue)).toBe(a.id)
 
