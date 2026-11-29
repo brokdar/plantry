@@ -11,7 +11,7 @@ export function LiveRegion({
 }: {
   change: Change | null
   /** A one-off message (Kept, an undone cell) that wins over the change. */
-  announce?: string | null
+  announce?: { text: string; seq: number } | null
 }) {
   const { t, i18n } = useTranslation()
   return (
@@ -22,7 +22,9 @@ export function LiveRegion({
       data-testid="assistant-live"
       className="sr-only"
     >
-      {announce ?? (change ? changeSentence(t, i18n, change) : "")}
+      <span key={announce?.seq ?? `c${change?.id ?? ""}`}>
+        {announce?.text ?? (change ? changeSentence(t, i18n, change) : "")}
+      </span>
     </div>
   )
 }

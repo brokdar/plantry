@@ -1551,6 +1551,8 @@
       "fallback": "Dein Plan hat sich geändert",
       "apply_changes_one": "{{summary}}",
       "apply_changes_other": "{{count}} Änderungen: {{summary}}",
+      "apply_changes_cells_one": "{{count}} Mahlzeit geändert",
+      "apply_changes_cells_other": "{{count}} Mahlzeiten geändert",
       "op_add": "{{food}} hinzufügen ({{day}})",
       "op_swap": "{{food}} zu {{to}} ({{day}})",
       "op_set_quantity": "{{food}}, Menge ({{day}})",

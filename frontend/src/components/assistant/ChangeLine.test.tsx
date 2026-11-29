@@ -87,7 +87,45 @@ describe("ChangeLine with cells", () => {
     expect(screen.getByTestId("assistant-change-undo")).toHaveTextContent(
       "Undo all"
     )
+    // Only one row is outside the shown week: no label (the chip adds the month).
+    expect(screen.queryByText("Week of Nov 30")).toBeNull()
+    expect(screen.getByTestId("assistant-change-text")).toHaveTextContent(
+      "Changed 2 meals"
+    )
+  })
+
+  it("labels the week only when every cell is outside the shown window", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          cells: [
+            mockChangeCell({ key: "a", date: "2026-12-01", group: 1 }),
+            mockChangeCell({ key: "b", date: "2026-12-02", group: 2 }),
+          ],
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        cells={cells()}
+      />
+    )
     expect(screen.getByText("Week of Nov 30")).toBeInTheDocument()
+  })
+
+  it("keeps the op chain for a change without cells", () => {
+    render(
+      <ChangeLine
+        change={mockChange({
+          text_key: "apply_changes",
+          params: { count: 2, ops: ops.slice(0, 2) },
+        })}
+        state={null}
+        onUndo={vi.fn()}
+        cells={cells()}
+      />
+    )
+    expect(screen.getByTestId("assistant-change-text")).toHaveTextContent(
+      "2 changes: add Gurke (Tuesday); add Reis (Tuesday)"
+    )
   })
 
   it("hides Undo all once every group is settled, and undoes per group", async () => {

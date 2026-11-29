@@ -137,10 +137,10 @@ test("a move onto a taken dinner swaps both meals in one change, and Undo restor
 
     await useScript(plateA)
     await send(page, "swap them", "Swapped the two dinners.")
-    const line = panel
-      .getByTestId("assistant-change")
-      .filter({ hasText: "swapped" })
-    await expect(line).toHaveCount(1)
+    // The turn's change is the second block (after the planning one).
+    const line = panel.getByTestId("assistant-change").last()
+    await expect(panel.getByTestId("assistant-change")).toHaveCount(2)
+    await expect(line).toContainText("Changed 2 meals")
     await expect(line).toContainText(a.name)
     await expect(line).toContainText(b.name)
     // The swap is one undo group: two chips, one Undo naming the other cell.

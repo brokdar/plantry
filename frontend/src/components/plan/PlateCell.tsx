@@ -21,7 +21,11 @@ import { imageURL } from "@/lib/image-url"
 import { cellInChange } from "@/lib/assistant/pulse"
 import type { BoardCell, ChangedMark } from "@/lib/plan/board"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
-import { useLastChange, usePulseSeq } from "@/lib/stores/assistant-stream"
+import {
+  assistantStream,
+  useLastChange,
+  usePulseSeq,
+} from "@/lib/stores/assistant-stream"
 import { cn } from "@/lib/utils"
 
 export type PlateCellLayout = "grid" | "list"
@@ -93,7 +97,7 @@ export function PlateCell({
     if (cell.badge) highlight(cell.badge.sessionId, cell.badge.colour)
   }
   // The cell the assistant's last change touched pulses once (D17).
-  const latestPulse = cellInChange(cell, useLastChange())
+  const pulse = cellInChange(cell, useLastChange())
   // A chip in the panel replays the pulse on its cell: the attribute is
   // reset by hand, since the animation only restarts on a new attribute.
   const chipSeq = usePulseSeq(cell.key)
@@ -104,8 +108,9 @@ export function PlateCell({
     el.removeAttribute("data-pulse")
     void el.offsetWidth
     el.setAttribute("data-pulse", "")
+    // Played: a remount (week change, layout switch) must not replay it.
+    assistantStream.clearPulse(chipSeq)
   }, [chipSeq])
-  const pulse = latestPulse
   const editable = dnd && !readOnly
   const { setNodeRef: setDropNode, isOver } = useDroppable({
     id: `cell:${cell.key}`,

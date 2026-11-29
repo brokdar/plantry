@@ -193,6 +193,9 @@ export const assistantStream = {
   pulseCell(key: string) {
     set({ pulse: { key, seq: ++seq } })
   },
+  clearPulse(seqToClear: number) {
+    if (state.pulse?.seq === seqToClear) set({ pulse: null })
+  },
   markConversation(id: number | null) {
     set({ markedConversation: id })
   },

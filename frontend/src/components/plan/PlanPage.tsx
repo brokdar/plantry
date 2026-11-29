@@ -329,12 +329,27 @@ function PlanView({
   // week when it is outside this one, then focus it and replay the pulse. On
   // a phone the panel closes first (one overlay at a time).
   const focusRequest = useFocusRequest()
+  // The week a pending request navigated to: another week on a later run
+  // means the user paged by hand, so the request is dropped.
+  const focusTarget = useRef<{ seq: number; start: string } | null>(null)
   useEffect(() => {
-    if (!focusRequest) return
+    if (!focusRequest) {
+      focusTarget.current = null
+      return
+    }
     const { key } = focusRequest
     const date = key.split("|")[0]
     const outside = !inWindow(date, win)
+    const target = focusTarget.current
+    if (target?.seq === focusRequest.seq && target.start !== win.start) {
+      assistantStream.clearFocusRequest()
+      return
+    }
     if (outside || (phone && assistantShown)) {
+      focusTarget.current = {
+        seq: focusRequest.seq,
+        start: outside ? windowStartFor(date, win) : win.start,
+      }
       void navigate({
         to: "/plan",
         search: (prev) => ({
@@ -349,7 +364,13 @@ function PlanView({
     const el = boardRef.current?.querySelector<HTMLElement>(
       `[data-cell-key="${key}"] [data-cell-focus]`
     )
-    if (!el) return
+    if (!el) {
+      // The week rendered without the cell: nothing to focus, drop it.
+      if (boardRef.current?.querySelector("[data-cell-key]")) {
+        assistantStream.clearFocusRequest()
+      }
+      return
+    }
     el.scrollIntoView({ block: "nearest", inline: "nearest" })
     el.focus()
     assistantStream.pulseCell(key)

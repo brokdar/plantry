@@ -141,15 +141,27 @@ export interface ChangeSentenceOptions {
   allOps?: boolean
   /** Leave out the "+N more" tail (the change line shows a toggle). */
   omitMore?: boolean
+  /** An apply_changes change with cells reads "Changed 3 meals" (the rows
+   *  below say the rest). */
+  short?: boolean
 }
 
 export function changeSentence(
   t: TFunction,
   i18n: Pick<I18n, "language">,
-  change: Pick<Change, "text_key" | "params">,
+  change: Pick<Change, "text_key" | "params"> & Pick<Partial<Change>, "cells">,
   opts: ChangeSentenceOptions = {}
 ): string {
   const p = change.params
+  if (
+    opts.short &&
+    change.text_key === "apply_changes" &&
+    change.cells?.length
+  ) {
+    return t("assistant.change.apply_changes_cells", {
+      count: change.cells.length,
+    })
+  }
   let key = change.text_key
   const values: Record<string, string | number> = {
     name: text(p.name),

@@ -160,7 +160,24 @@ export function AssistantPanel({
     () => new Map(plan.slots.map((s) => [s.id, s.name_key])),
     [plan.slots]
   )
-  const [announce, setAnnounce] = useState<string | null>(null)
+  const latestChangeId = stream.changes.at(-1)?.id ?? null
+  // A one-off message is tied to the change that was newest when it was set,
+  // so the next applied change is announced again; `seq` re-reads a repeat.
+  const [announceState, setAnnounceState] = useState<{
+    text: string
+    changeId: number | null
+    seq: number
+  } | null>(null)
+  const announce =
+    announceState && announceState.changeId === latestChangeId
+      ? announceState
+      : null
+  const setAnnounce = (text: string) =>
+    setAnnounceState((prev) => ({
+      text,
+      changeId: latestChangeId,
+      seq: (prev?.seq ?? 0) + 1,
+    }))
   const cellsContext: CellsContext = {
     window: plan.window,
     slotKeys,

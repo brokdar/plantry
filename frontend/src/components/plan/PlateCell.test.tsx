@@ -235,5 +235,7 @@ describe("PlateCell changed mark", () => {
     await waitFor(() =>
       expect(button.parentElement).toHaveAttribute("data-pulse")
     )
+    // Played once: the store forgets it, so a remount does not replay.
+    expect(assistantStream.get().pulse).toBeNull()
   })
 })

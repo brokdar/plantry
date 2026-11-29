@@ -57,8 +57,10 @@ export function ChangeLine({
   const [expanded, setExpanded] = useState(false)
   const hidden = hiddenOpCount(change)
   const sentence = changeSentence(t, i18n, change, { allOps: true })
-  const shown =
-    hidden > 0
+  const useShort = cells !== undefined && (change.cells?.length ?? 0) > 0
+  const shown = useShort
+    ? changeSentence(t, i18n, change, { short: true })
+    : hidden > 0
       ? changeSentence(t, i18n, change, { allOps: expanded, omitMore: true })
       : sentence
   const blocked =
@@ -73,9 +75,10 @@ export function ChangeLine({
       const gs = cells.groupStates[groupKey(change.id, g.group)]
       return (gs ?? (g.state === "applied" ? null : g.state)) === null
     })
-  const outside = withRows
-    ? change.cells!.find((c) => !inWindow(c.date, cells.window))
-    : undefined
+  const outside =
+    withRows && change.cells!.every((c) => !inWindow(c.date, cells.window))
+      ? change.cells![0]
+      : undefined
   const weekOf = outside
     ? new Intl.DateTimeFormat(i18n.language, {
         day: "numeric",
@@ -102,7 +105,7 @@ export function ChangeLine({
             >
               {shown}
             </span>
-            {hidden > 0 && (
+            {hidden > 0 && !useShort && (
               <button
                 type="button"
                 data-testid="assistant-change-more"
