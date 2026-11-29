@@ -192,7 +192,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
     await expect(details.getByTestId("assistant-details-checked")).toBeVisible()
     await expect(
       details.getByTestId("assistant-details-changed")
-    ).toContainText("Made 3 changes to your plan")
+    ).toContainText("Changed 3 meals")
     await expect(details.getByTestId("assistant-details-failed")).toContainText(
       "Didn't work:"
     )
