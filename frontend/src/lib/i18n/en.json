@@ -1689,6 +1689,7 @@
       "more_other": "{{count}} more steps",
       "insights": "Open this run in Insights",
       "legacy": "Older reply: fewer details are kept.",
+      "times": "{{text}} ({{count}} times)",
       "stopped": "Stopped",
       "see_above": "see above",
       "list_label": "Steps",

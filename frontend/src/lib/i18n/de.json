@@ -1689,6 +1689,7 @@
       "more_other": "{{count}} weitere Schritte",
       "insights": "Diesen Lauf in der Auswertung öffnen",
       "legacy": "Ältere Antwort: hier sind weniger Details gespeichert.",
+      "times": "{{text}} ({{count}}-mal)",
       "stopped": "Abgebrochen",
       "see_above": "siehe oben",
       "list_label": "Schritte",
