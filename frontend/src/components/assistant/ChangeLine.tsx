@@ -58,7 +58,7 @@ export function ChangeLine({
               data-testid="assistant-change-more"
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
-              className="ml-1 rounded-tag px-1.5 py-3 text-caption text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pointer-fine:py-0.5"
+              className="ml-1 rounded-tag px-1.5 py-3.5 text-caption text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pointer-fine:py-0.5"
             >
               {expanded
                 ? t("assistant.change.show_less")
