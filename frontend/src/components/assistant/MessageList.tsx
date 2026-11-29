@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { useTranslation } from "react-i18next"
 
+import { Button } from "@/components/ui/button"
 import type { ToolFailure, Transcript } from "@/lib/assistant/transcript"
 import type { Change } from "@/lib/domain/assistantEvents"
 import type { ChangeLineState } from "@/lib/stores/assistant-stream"
@@ -50,17 +51,53 @@ function Message({ role, text }: MessageProps) {
   )
 }
 
-/** One line for a tool call that failed: nothing changed. */
-function FailureLine() {
+/** One line for a tool call that failed. `partial`: the turn also applied
+ *  changes, so it reads muted instead of as an alarm. `live`: the turn is
+ *  streaming now, so screen readers hear it (past failures are silent). */
+function FailureLine({ partial, live }: { partial: boolean; live: boolean }) {
   const { t } = useTranslation()
   return (
     <div
       data-testid="assistant-failure"
-      role="status"
-      className="flex items-center gap-2 rounded-cell border border-line bg-panel px-3 py-2 text-small text-danger"
+      data-partial={partial || undefined}
+      role={live ? "status" : undefined}
+      className={cn(
+        "flex items-center gap-2 rounded-cell border border-line bg-panel px-3 py-2 text-small",
+        partial ? "text-ink-muted" : "text-danger"
+      )}
     >
       <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-      {t("assistant.failed")}
+      {partial ? t("assistant.failed_partial") : t("assistant.failed")}
+    </div>
+  )
+}
+
+/** The message could not be sent: its text is back in the composer. */
+function SendError({
+  messageKey,
+  onRetry,
+}: {
+  messageKey: string
+  onRetry: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div
+      data-testid="assistant-send-error"
+      role="alert"
+      className="flex flex-wrap items-center gap-2 rounded-cell border border-line bg-panel px-3 py-2 text-small text-danger"
+    >
+      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{t(messageKey)}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={onRetry}
+        data-testid="assistant-send-retry"
+      >
+        {t("assistant.retry")}
+      </Button>
     </div>
   )
 }
@@ -75,6 +112,11 @@ interface MessageListProps {
   /** The reply being streamed, shown until it is persisted. */
   streamText: string
   streaming: boolean
+  /** The message just sent, until the transcript holds it. */
+  pendingUser?: string | null
+  /** Message key of a send that failed before streaming. */
+  sendError?: string | null
+  onRetry?: () => void
   lineState: (change: Change) => ChangeLineState | null
   onUndo: (id: number) => void
 }
@@ -87,12 +129,15 @@ export function MessageList({
   liveFailures,
   streamText,
   streaming,
+  pendingUser = null,
+  sendError = null,
+  onRetry,
   lineState,
   onUndo,
 }: MessageListProps) {
   const { t } = useTranslation()
-  const failures = (list: ToolFailure[]) =>
-    list.map((f) => <FailureLine key={f.id} />)
+  const failures = (list: ToolFailure[], partial: boolean, live = false) =>
+    list.map((f) => <FailureLine key={f.id} partial={partial} live={live} />)
   const lines = (changes: Change[], hideUndoneLabel = false) =>
     changes.map((c, i) => (
       <ChangeLine
@@ -143,12 +188,16 @@ export function MessageList({
             {statements.map((s) => (
               <StatementChips key={s.id} statement={s.statement} />
             ))}
-            {failures(fails)}
+            {failures(fails, changes.length + recipeChanges.length > 0)}
           </div>
         )
       )}
       {transcript.rest.length > 0 && (
         <div className="space-y-2">{lines(transcript.rest)}</div>
+      )}
+      {pendingUser !== null && <Message role="user" text={pendingUser} />}
+      {sendError !== null && onRetry && (
+        <SendError messageKey={sendError} onRetry={onRetry} />
       )}
       {(streaming ||
         streamText !== "" ||
@@ -156,7 +205,7 @@ export function MessageList({
         liveFailures.length > 0) && (
         <div data-testid="assistant-streaming" className="space-y-2">
           {lines(liveChanges)}
-          {failures(liveFailures)}
+          {failures(liveFailures, liveChanges.length > 0, true)}
           {streamText !== "" && <Message role="assistant" text={streamText} />}
         </div>
       )}

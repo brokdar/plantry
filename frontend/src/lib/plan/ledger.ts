@@ -134,6 +134,8 @@ export function buildLedger(
       f.t(`plan.soft.${s.code}`, {
         meat: n(num(s.params.meat_g)),
         max: n(num(s.params.max_g)),
+        fish: n(num(s.params.fish_meals)),
+        max_meals: n(num(s.params.max_meals)),
       })
     )
 

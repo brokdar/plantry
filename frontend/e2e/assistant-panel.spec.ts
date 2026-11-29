@@ -232,3 +232,32 @@ test("on a phone the sheet is tall even when empty", async ({ page }) => {
     .poll(async () => (await panel.boundingBox())!.height)
     .toBeGreaterThan(PHONE.height * 0.9)
 })
+
+test("a send that fails before streaming keeps the message and offers Retry", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP)
+  await page.route("**/api/ai/chat", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ message_key: "error.server" }),
+    })
+  )
+  await page.goto("/plan?assistant=1")
+  const input = page.getByTestId("assistant-composer-input")
+  await input.fill("plan my wednesday dinner")
+  await input.press("Enter")
+
+  const error = page.getByTestId("assistant-send-error")
+  await expect(error).toContainText("Something went wrong.")
+  await expect(input).toHaveValue("plan my wednesday dinner")
+
+  // Retry sends the same text again (still failing here).
+  const retry = page.waitForRequest(
+    (r) => r.url().includes("/api/ai/chat") && r.method() === "POST"
+  )
+  await page.getByTestId("assistant-send-retry").click()
+  expect((await retry).postDataJSON().message).toBe("plan my wednesday dinner")
+  await expect(error).toBeVisible()
+})

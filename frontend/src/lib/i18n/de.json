@@ -1533,8 +1533,11 @@
     "history": {
       "title": "Frühere Unterhaltungen",
       "open": "Verlauf öffnen",
+      "open_count_one": "Verlauf öffnen, {{count}} Unterhaltung",
+      "open_count_other": "Verlauf öffnen, {{count}} Unterhaltungen",
       "empty": "Noch keine Unterhaltungen.",
-      "delete": "Unterhaltung löschen",
+      "delete_named": "Unterhaltung löschen: {{title}}",
+      "deleted": "Unterhaltung gelöscht",
       "select": "Unterhaltung öffnen",
       "untitled": "Unterhaltung"
     },
@@ -1599,6 +1602,9 @@
     "nothing_to_undo": "Nichts rückgängig zu machen.",
     "not_recorded": "Konnte nicht gespeichert werden, Rückgängig ist nicht möglich.",
     "failed": "Das hat nicht geklappt. Es wurde nichts geändert.",
+    "failed_partial": "Ein Schritt hat nicht geklappt; die übrigen Änderungen wurden übernommen.",
+    "reply_ready": "Antwort fertig",
+    "retry": "Nochmal versuchen",
     "unlock": {
       "title": "Diese Teller sind bestätigt",
       "body": "Der Assistent braucht dein Ja, bevor er sie ändert.",
@@ -2179,6 +2185,7 @@
     "soft": {
       "week_meat_above_dge": "Fleisch: {{meat}} g diese Woche, über der DGE-Grenze von {{max}} g.",
       "week_fish_below_dge": "Diese Woche keine Fischmahlzeit; die DGE empfiehlt ein bis zwei pro Woche.",
+      "week_fish_above_dge": "Mehr als {{max_meals}} Fischmahlzeiten diese Woche ({{fish}}); die DGE empfiehlt ein bis zwei pro Woche.",
       "week_legumes_below_dge": "Diese Woche keine Hülsenfrüchte; die DGE empfiehlt mindestens eine Mahlzeit.",
       "kcal_below_band": "{{day}}: {{kcal}} kcal, unter dem Bereich von {{low}}–{{high}} kcal.",
       "kcal_above_band": "{{day}}: {{kcal}} kcal, über dem Bereich von {{low}}–{{high}} kcal.",

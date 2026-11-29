@@ -1,9 +1,14 @@
-import { screen } from "@testing-library/react"
+import { act, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 import { renderWithRouter } from "@/test/render"
 
+const offer = vi.fn()
+vi.mock("@/lib/queries/plan", () => ({
+  UNDO_MS: 6000,
+  useUndoToast: () => offer,
+}))
 vi.mock("@/lib/queries/ai", () => ({
   useConversationTitles: vi.fn(() => new Map()),
   useConversations: vi.fn(),
@@ -89,19 +94,87 @@ describe("ConversationHistory", () => {
     expect(assistantStream.get().conversationId).toBe(7)
   })
 
-  test("delete button triggers mutation", async () => {
+  async function openAndDelete(setup: ReturnType<typeof userEvent.setup>) {
+    await setup.click(
+      await screen.findByRole("button", { name: /Open history/ })
+    )
+    await setup.click(
+      await screen.findByRole("button", {
+        name: "Delete conversation: old chat",
+      })
+    )
+  }
+
+  test("delete hides the row, offers Undo and deletes after the toast runs out", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { mutate } = stubConversations([
+        { id: 9, title: "old chat", created_at: "2024-01-01T12:00:00Z" },
+      ])
+      renderWithRouter(<ConversationHistory />)
+      await openAndDelete(
+        userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      )
+      expect(screen.queryByTestId("assistant-history-item-9")).toBeNull()
+      expect(offer).toHaveBeenCalledWith(
+        "Conversation deleted",
+        expect.any(Function)
+      )
+      expect(mutate).not.toHaveBeenCalled()
+      act(() => {
+        vi.advanceTimersByTime(6000)
+      })
+      expect(mutate).toHaveBeenCalledWith(9, expect.any(Object))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("Undo brings the row back and never deletes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { mutate } = stubConversations([
+        { id: 9, title: "old chat", created_at: "2024-01-01T12:00:00Z" },
+      ])
+      renderWithRouter(<ConversationHistory />)
+      await openAndDelete(
+        userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      )
+      act(() => {
+        offer.mock.calls[0][1]()
+      })
+      expect(screen.getByTestId("assistant-history-item-9")).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(7000)
+      })
+      expect(mutate).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("closing the panel commits a pending delete", async () => {
     const { mutate } = stubConversations([
       { id: 9, title: "old chat", created_at: "2024-01-01T12:00:00Z" },
     ])
-    renderWithRouter(<ConversationHistory />)
-
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Open history/ })
-    )
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Delete conversation" })
-    )
+    const { unmount } = renderWithRouter(<ConversationHistory />)
+    await openAndDelete(userEvent.setup())
+    expect(mutate).not.toHaveBeenCalled()
+    unmount()
     expect(mutate).toHaveBeenCalledWith(9, expect.any(Object))
+  })
+
+  test("the trigger names the count in words", async () => {
+    stubConversations([
+      { id: 1, title: "a", created_at: "2024-01-01T12:00:00Z" },
+      { id: 2, title: "b", created_at: "2024-01-02T12:00:00Z" },
+    ])
+    renderWithRouter(<ConversationHistory />)
+    expect(
+      await screen.findByRole("button", {
+        name: "Open history, 2 conversations",
+      })
+    ).toBeInTheDocument()
   })
 
   test("falls back to date when no title", async () => {

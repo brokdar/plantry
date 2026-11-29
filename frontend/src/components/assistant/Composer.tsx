@@ -67,12 +67,11 @@ export function Composer({
           <Button
             type="button"
             variant="outline"
-            size="icon"
             onClick={onAbort}
-            aria-label={t("assistant.composer.abort")}
             data-testid="assistant-composer-abort"
           >
-            <StopCircle className="h-4 w-4" />
+            <StopCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            {t("assistant.composer.abort")}
           </Button>
         ) : (
           <Button
