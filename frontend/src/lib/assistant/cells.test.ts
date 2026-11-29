@@ -212,7 +212,7 @@ describe("cellMark", () => {
       kind: "was",
       before: "Lentil curry",
     })
-    expect(cellMark(mockChangeCell({ before: mockCellState() })).kind).toBe(
+    expect(cellMark(mockChangeCell({ before: mockCellState() }))?.kind).toBe(
       "new"
     )
     expect(cellMark(mockChangeCell({ after: mockCellState() }))).toEqual({
