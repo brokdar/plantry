@@ -1,10 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
+import { assistantStream } from "@/lib/stores/assistant-stream"
 import {
+  mockCellState,
+  mockChangeCell,
   mockDraftPlan,
   mockPlan,
   mockSessionWithWarnings,
@@ -183,5 +186,56 @@ describe("PlateCell", () => {
     }
     renderCell(cell("2026-11-02|2", plan))
     expect(screen.getByTestId("cell-warning")).toBeInTheDocument()
+  })
+})
+
+describe("PlateCell changed mark", () => {
+  function marked(patch: Parameters<typeof mockChangeCell>[0]): BoardCell {
+    const rc = {
+      ...mockChangeCell({ key: "2026-11-01|3", date: "2026-11-01", ...patch }),
+      changeId: 5,
+    }
+    return buildBoard(mockPlan, i18n, new Map([[rc.key, rc]]))
+      .days.flatMap((d) => d.cells)
+      .find((c) => c.key === rc.key)!
+  }
+
+  it("shows History + was X with the old name struck, and no new colour", () => {
+    const button = renderCell(marked({}))
+    const mark = screen.getByTestId("cell-changed")
+    expect(mark).toHaveTextContent("was Lentil curry")
+    expect(mark.querySelector("svg")).not.toBeNull()
+    expect(screen.getByText("Lentil curry")).toHaveClass("line-through")
+    expect(mark).toHaveClass("text-ink-muted")
+    expect(button.className).not.toMatch(/accent|success/)
+    // The cell still holds no button inside the button.
+    expect(button.querySelectorAll("button")).toHaveLength(0)
+  })
+
+  it("says New on a plate that was not there", () => {
+    renderCell(marked({ before: mockCellState() }))
+    expect(screen.getByTestId("cell-changed")).toHaveTextContent("New")
+  })
+
+  it("keeps the label of an unchanged cell and adds the change to the accessible name", () => {
+    expect(
+      renderCell(cell("2026-11-01|3")).getAttribute("aria-label")
+    ).not.toMatch(/assistant/)
+    cleanup()
+    expect(renderCell(marked({})).getAttribute("aria-label")).toMatch(
+      /Changed by the assistant, was Lentil curry\.$/
+    )
+  })
+
+  it("replays the pulse when a chip asks for it", async () => {
+    const c = marked({})
+    const button = renderCell(c)
+    expect(button.parentElement).not.toHaveAttribute("data-pulse")
+    act(() => assistantStream.pulseCell(c.key))
+    await waitFor(() =>
+      expect(button.parentElement).toHaveAttribute("data-pulse")
+    )
+    // Played once: the store forgets it, so a remount does not replay.
+    expect(assistantStream.get().pulse).toBeNull()
   })
 })

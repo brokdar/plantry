@@ -275,6 +275,21 @@ describe("detailSections / stepSeconds", () => {
     expect(stepSeconds(steps)).toBe(4)
   })
 
+  it("merges a repeated check line into one with its count", () => {
+    const hard = { rule: "H1", code: "missing_plate", severity: "violation" }
+    const step = done(
+      fact({
+        tool: "apply_changes",
+        kind: "write",
+        text_key: "apply_changes",
+        issues: { new: [hard, hard, hard], resolved: [] },
+      })
+    )
+    expect(detailSections([step], i18next).checked.map((c) => c.text)).toEqual([
+      "New: This meal still needs a plate. ×3",
+    ])
+  })
+
   it("no seconds for steps without facts", () => {
     expect(
       stepSeconds([{ id: "a", tool: "get_plan", phase: "done" }])

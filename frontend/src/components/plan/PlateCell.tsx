@@ -1,6 +1,14 @@
 import { TipMark } from "@/components/tips/Tips"
 import { useDraggable, useDroppable } from "@dnd-kit/core"
-import { Lock, Plus, RefreshCw, Shuffle, TriangleAlert } from "lucide-react"
+import {
+  History,
+  Lock,
+  Plus,
+  RefreshCw,
+  Shuffle,
+  TriangleAlert,
+} from "lucide-react"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
@@ -11,9 +19,13 @@ import {
 } from "@/components/batch/batch-highlight"
 import { imageURL } from "@/lib/image-url"
 import { cellInChange } from "@/lib/assistant/pulse"
-import type { BoardCell } from "@/lib/plan/board"
+import type { BoardCell, ChangedMark } from "@/lib/plan/board"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
-import { useLastChange } from "@/lib/stores/assistant-stream"
+import {
+  assistantStream,
+  useLastChange,
+  usePulseSeq,
+} from "@/lib/stores/assistant-stream"
 import { cn } from "@/lib/utils"
 
 export type PlateCellLayout = "grid" | "list"
@@ -86,6 +98,19 @@ export function PlateCell({
   }
   // The cell the assistant's last change touched pulses once (D17).
   const pulse = cellInChange(cell, useLastChange())
+  // A chip in the panel replays the pulse on its cell: the attribute is
+  // reset by hand, since the animation only restarts on a new attribute.
+  const chipSeq = usePulseSeq(cell.key)
+  const root = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = root.current
+    if (chipSeq === null || !el) return
+    el.removeAttribute("data-pulse")
+    void el.offsetWidth
+    el.setAttribute("data-pulse", "")
+    // Played: a remount (week change, layout switch) must not replay it.
+    assistantStream.clearPulse(chipSeq)
+  }, [chipSeq])
   const editable = dnd && !readOnly
   const { setNodeRef: setDropNode, isOver } = useDroppable({
     id: `cell:${cell.key}`,
@@ -115,6 +140,7 @@ export function PlateCell({
     <div
       role={grid ? "gridcell" : undefined}
       ref={(el) => {
+        root.current = el
         setDropNode(el)
         return batch.ref(el)
       }}
@@ -284,7 +310,9 @@ function CellContent({
             prepAhead={cell.prepAhead}
             className="min-w-0 truncate text-caption text-ink-muted"
           />
-          {cell.sideText ? (
+          {cell.changed ? (
+            <ChangedCaption mark={cell.changed} />
+          ) : cell.sideText ? (
             <span className="min-w-0 truncate text-caption text-ink-muted">
               {cell.sideText}
             </span>
@@ -331,12 +359,38 @@ function CellContent({
     )
   }
 
+  if (cell.changed) {
+    return (
+      <span className="m-auto min-w-0">
+        <ChangedCaption mark={cell.changed} />
+      </span>
+    )
+  }
+
   if (readOnly) return null
 
   return (
     <span className="m-auto flex items-center gap-1 text-small text-ink-muted">
       <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
       {t("plan.cell.add")}
+    </span>
+  )
+}
+
+/** The "was X" mark of a cell the assistant changed (UX §5.6): History icon
+ *  and muted text, the old name struck through; no colour of its own. */
+function ChangedCaption({ mark }: { mark: ChangedMark }) {
+  return (
+    <span
+      data-testid="cell-changed"
+      className="flex min-w-0 items-center gap-1 text-caption text-ink-muted"
+    >
+      <History className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span className="min-w-0 truncate">
+        {mark.lead}
+        {mark.old && <span className="line-through">{mark.old}</span>}
+        {mark.trail}
+      </span>
     </span>
   )
 }

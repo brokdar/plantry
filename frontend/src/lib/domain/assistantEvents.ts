@@ -218,4 +218,6 @@ export interface ConversationDetail extends ConversationSummary {
 export interface UndoChangeResult {
   plate_ids: number[]
   session_ids: number[]
+  /** Keys of the cells the call undid. */
+  cells?: string[]
 }

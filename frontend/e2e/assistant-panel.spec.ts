@@ -177,6 +177,16 @@ test("streams text without tool names, keeps history and starts new conversation
       "find_foods"
     )
     await convRefetch
+    // The step list and Details speak plain words too: the finished turn has
+    // its Details (the find_foods step), still with no tool name.
+    await expect(page.getByTestId("assistant-details-toggle")).toBeVisible()
+    await page.getByTestId("assistant-details-toggle").click()
+    await expect(page.getByTestId("assistant-details-panel")).toContainText(
+      "Looked through your recipes"
+    )
+    await expect(page.getByTestId("assistant-panel")).not.toContainText(
+      "find_foods"
+    )
     // Chips are for an empty conversation only.
     await expect(page.getByTestId("assistant-chips")).toHaveCount(0)
 

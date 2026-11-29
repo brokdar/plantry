@@ -219,7 +219,24 @@ export function detailSections(steps: Step[], f: Formatter): DetailSections {
     else if (step.fact?.kind === "check") out.read.push(text)
     else out.changed.push({ text, changeId: step.fact?.change_id })
   }
+  out.checked = mergeRepeats(out.checked)
   return out
+}
+
+/** The same check line several times (one rule broken on many days) reads
+ *  once with its count. */
+function mergeRepeats(lines: CheckLine[]): CheckLine[] {
+  const merged: { line: CheckLine; n: number }[] = []
+  for (const line of lines) {
+    const same = merged.find(
+      (m) => m.line.kind === line.kind && m.line.text === line.text
+    )
+    if (same) same.n++
+    else merged.push({ line, n: 1 })
+  }
+  return merged.map(({ line, n }) =>
+    n > 1 ? { ...line, text: `${line.text} ×${n}` } : line
+  )
 }
 
 /** Seconds the turn's calls took, from the facts; null for a turn without

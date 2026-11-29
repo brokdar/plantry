@@ -17,7 +17,10 @@ import {
 import { ApiError } from "../api/client"
 import { firstUserText, toolFailed } from "../assistant/transcript"
 import type { ChatEvent, ChatRequest } from "../domain/assistantEvents"
-import { assistantStream } from "../stores/assistant-stream"
+import {
+  assistantStream,
+  type ChangeLineState,
+} from "../stores/assistant-stream"
 
 import { todayISO } from "@/lib/dates"
 import { toastError } from "@/lib/toast"
@@ -185,44 +188,63 @@ export function useAssistantStream() {
  *  `change_confirmed` -> `confirmed`,
  *  409 `change_undone` -> `undone`, 409 `change_not_undoable` ->
  *  `nothing_to_undo`; other errors toast. */
+export interface UndoInput {
+  id: number
+  /** The groups to undo, as one cell key each and the group they are in;
+   *  absent: the whole change. */
+  cells?: { key: string; group: number }[]
+}
+
 export function useUndoChange() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  // The line the call acts on: the change's, or the groups' for a cell undo.
+  const mark = (input: UndoInput, state: ChangeLineState | null) => {
+    if (!input.cells) {
+      assistantStream.setLineState(input.id, state)
+      return
+    }
+    for (const g of new Set(input.cells.map((c) => c.group)))
+      assistantStream.setGroupState(input.id, g, state)
+  }
   return useMutation({
-    mutationFn: async (id: number) => {
-      assistantStream.setLineState(id, "undoing")
+    mutationFn: async (input: UndoInput) => {
+      mark(input, "undoing")
       try {
-        return await undoChange(id)
+        return await undoChange(
+          input.id,
+          input.cells?.map((c) => c.key)
+        )
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           if (err.messageKey === "error.ai.change_stale") {
-            assistantStream.setLineState(id, "stale")
+            mark(input, "stale")
             return null
           }
           if (err.messageKey === "error.ai.change_confirmed") {
-            assistantStream.setLineState(id, "confirmed")
+            mark(input, "confirmed")
             void qc.invalidateQueries({ queryKey: aiKeys.all })
             return null
           }
           if (err.messageKey === "error.ai.change_not_undoable") {
-            assistantStream.setLineState(id, "nothing_to_undo")
+            mark(input, "nothing_to_undo")
             return null
           }
           if (err.messageKey === "error.ai.change_undone") {
             // Undone elsewhere: the plan and the conversation moved on.
-            assistantStream.setLineState(id, "undone")
+            mark(input, "undone")
             void invalidatePlanViews(qc)
             void qc.invalidateQueries({ queryKey: aiKeys.all })
             return null
           }
         }
-        assistantStream.setLineState(id, null)
+        mark(input, null)
         throw err
       }
     },
-    onSuccess: async (res, id) => {
+    onSuccess: async (res, input) => {
       if (!res) return
-      assistantStream.setLineState(id, "undone")
+      mark(input, "undone")
       await Promise.all([
         invalidatePlanViews(qc),
         qc.invalidateQueries({ queryKey: aiKeys.all }),
@@ -236,6 +258,7 @@ function handleEvent(evt: ChatEvent, qc: ReturnType<typeof useQueryClient>) {
   switch (evt.type) {
     case "conversation_ready":
       assistantStream.setConversation(evt.data.conversation_id)
+      assistantStream.markConversation(evt.data.conversation_id)
       return
     case "run_started":
       assistantStream.setRunId(evt.data.run_id)

@@ -1,10 +1,17 @@
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import type { Plan } from "@/lib/api/plan"
+import {
+  cellShortName,
+  keptKey,
+  latestTurnChanges,
+  reviewSet,
+} from "@/lib/assistant/cells"
+import { type Step, stepsForTurns } from "@/lib/assistant/steps"
 import { buildTranscript } from "@/lib/assistant/transcript"
 import type { Change, ConversationChange } from "@/lib/domain/assistantEvents"
 import {
@@ -19,6 +26,7 @@ import {
 } from "@/lib/stores/assistant-stream"
 
 import { Composer } from "./Composer"
+import type { CellsContext } from "./ChangeLine"
 import { ConversationHistory } from "./ConversationHistory"
 import { EmptyState } from "./EmptyState"
 import { LiveRegion } from "./LiveRegion"
@@ -49,6 +57,8 @@ interface AssistantPanelProps {
  * chips for an empty conversation and the composer. Each turn sends the
  * window the board shows; conversations are not bound to windows (D19).
  */
+const NO_STEPS: Step[] = []
+
 export function AssistantPanel({
   open,
   phone,
@@ -58,7 +68,7 @@ export function AssistantPanel({
   plan,
   onClose,
 }: AssistantPanelProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const chatStream = useAssistantStream()
   const stream = useAssistantStreamState()
   const activeConversationId = stream.conversationId
@@ -83,7 +93,10 @@ export function AssistantPanel({
     const latest = [...conversations.items].sort((a, b) =>
       b.updated_at.localeCompare(a.updated_at)
     )[0]
-    if (latest) assistantStream.setConversation(latest.id)
+    if (latest) {
+      assistantStream.setConversation(latest.id)
+      assistantStream.markConversation(latest.id)
+    }
   }, [conversations])
 
   // The aside has no focus trap to move focus in: put it in the composer.
@@ -105,6 +118,15 @@ export function AssistantPanel({
       ),
     [conversation]
   )
+  // Each stored user turn's steps, for its Details.
+  const turnSteps = useMemo(
+    () => stepsForTurns(conversation?.messages ?? [], conversation?.steps),
+    [conversation]
+  )
+  // The live step list shows while the turn runs, and after one that died
+  // (its running step reads "Stopped"); a finished turn shows Details.
+  const liveSteps =
+    chatStream.isStreaming || stream.errored ? stream.steps : NO_STEPS
   const userCount = (conversation?.messages ?? []).filter(
     (m) => m.role === "user"
   ).length
@@ -118,6 +140,94 @@ export function AssistantPanel({
     const held = new Set((conversation?.changes ?? []).map((c) => c.id))
     return stream.changes.filter((c) => !held.has(c.id))
   }, [conversation, stream.changes])
+  // The board marks the cells of the latest plan-changing turn until they
+  // are kept or undone; only for the conversation that made them (a
+  // conversation opened from the history shows no marks).
+  const marked =
+    activeConversationId !== null &&
+    stream.markedConversation === activeConversationId
+  const review = useMemo(
+    () =>
+      marked
+        ? reviewSet(transcript, liveChanges, stream.kept, {
+            lines: stream.lineStates,
+            groups: stream.groupStates,
+          })
+        : new Map(),
+    [
+      marked,
+      transcript,
+      liveChanges,
+      stream.kept,
+      stream.lineStates,
+      stream.groupStates,
+    ]
+  )
+  // The latest plan-changing turn's changes: only they offer Keep.
+  const latestIds = useMemo(
+    () => new Set(latestTurnChanges(transcript, liveChanges).map((c) => c.id)),
+    [transcript, liveChanges]
+  )
+  const slotKeys = useMemo(
+    () => new Map(plan.slots.map((s) => [s.id, s.name_key])),
+    [plan.slots]
+  )
+  const latestChangeId = stream.changes.at(-1)?.id ?? null
+  // A one-off message is tied to the change that was newest when it was set,
+  // so the next applied change is announced again; `seq` re-reads a repeat.
+  const [announceState, setAnnounceState] = useState<{
+    text: string
+    changeId: number | null
+    seq: number
+  } | null>(null)
+  const announce =
+    announceState && announceState.changeId === latestChangeId
+      ? announceState
+      : null
+  const setAnnounce = (text: string) =>
+    setAnnounceState((prev) => ({
+      text,
+      changeId: latestChangeId,
+      seq: (prev?.seq ?? 0) + 1,
+    }))
+  const cellsContext: CellsContext = {
+    window: plan.window,
+    slotKeys,
+    groupStates: stream.groupStates,
+    keepable: (changeId, key) =>
+      latestIds.has(changeId) && review.get(key)?.changeId === changeId,
+    onJump: (cell) => assistantStream.requestFocus(cell.key),
+    onKeep: (changeId, group) =>
+      assistantStream.keep(group.cells.map((c) => keptKey(c.key, changeId))),
+    onUndoGroup: (changeId, group) =>
+      undo.mutate(
+        {
+          id: changeId,
+          cells: group.cells.map((c) => ({ key: c.key, group: c.group })),
+        },
+        {
+          onSuccess: () => {
+            const first = group.cells[0]
+            const ctx = { t, i18n }
+            const before = first.before.foods[0]?.name
+            setAnnounce(
+              before
+                ? t("assistant.cell.undone_live", {
+                    cell: cellShortName(first, ctx),
+                    before,
+                  })
+                : t("assistant.cell.undone_live_empty", {
+                    cell: cellShortName(first, ctx),
+                  })
+            )
+          },
+        }
+      ),
+  }
+  useEffect(() => {
+    assistantStream.setReview(review)
+  }, [review])
+  useEffect(() => () => assistantStream.setReview(new Map()), [])
   // Failed calls of the turn in flight, until the conversation holds them.
   const liveFailures = useMemo(() => {
     const held = new Set(
@@ -169,6 +279,7 @@ export function AssistantPanel({
       unlockRequest,
       stream.text,
       stream.status,
+      stream.steps,
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
@@ -181,6 +292,7 @@ export function AssistantPanel({
       unlockRequest,
       stream.text,
       stream.status,
+      stream.steps,
       chatStream.isStreaming,
       pendingUser,
       stream.sendError,
@@ -287,13 +399,25 @@ export function AssistantPanel({
           transcript={transcript}
           liveChanges={liveChanges}
           liveFailures={liveFailures}
+          liveSteps={liveSteps}
+          turnSteps={turnSteps}
           streamText={showStreamText ? stream.text : ""}
           streaming={chatStream.isStreaming}
           pendingUser={pendingUser}
           sendError={stream.sendError?.messageKey ?? null}
           onRetry={retry}
           lineState={lineState}
-          onUndo={(id) => undo.mutate(id)}
+          onUndo={(id) => undo.mutate({ id })}
+          cells={cellsContext}
+          keepAll={{
+            changeIds: latestIds,
+            onKeepAll: () => {
+              assistantStream.keep(
+                [...review.values()].map((c) => keptKey(c.key, c.changeId))
+              )
+              setAnnounce(t("assistant.cell.kept_live"))
+            },
+          }}
         />
         {unlockRequest && (
           <UnlockCard
@@ -311,11 +435,11 @@ export function AssistantPanel({
           <FollowUpChips plan={plan} onPick={pick} readOnly={readOnly} />
         )}
       </div>
-      <LiveRegion change={stream.changes.at(-1) ?? null} />
+      <LiveRegion change={stream.changes.at(-1) ?? null} announce={announce} />
       <StatusLine
         streaming={chatStream.isStreaming}
         status={stream.status}
-        failed={chatStream.isError}
+        failed={chatStream.isError || stream.errored}
       />
       <Composer
         streaming={chatStream.isStreaming}

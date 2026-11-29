@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ConversationMessage } from "@/lib/domain/assistantEvents"
 import { mockChange } from "@/test/fixtures"
 
-import { buildTranscript, firstUserText } from "./transcript"
+import { buildTranscript, firstUserText, toolFailed } from "./transcript"
 
 const at = "2026-11-01T09:00:00Z"
 const msg = (
@@ -399,5 +399,18 @@ describe("firstUserText", () => {
     expect(
       firstUserText([msg(1, "user", [{ type: "text", text: " hi " }])])
     ).toBe("hi")
+  })
+})
+
+describe("toolFailed", () => {
+  it("reads a one-word run status, not apply_changes' status sentence", () => {
+    expect(toolFailed(false, { status: "error" })).toBe(true)
+    expect(toolFailed(false, { status: "ok" })).toBe(false)
+    expect(
+      toolFailed(false, {
+        status: "Saved: the change is in the plan (the user can undo it).",
+      })
+    ).toBe(false)
+    expect(toolFailed(true, {})).toBe(true)
   })
 })

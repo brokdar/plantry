@@ -93,8 +93,11 @@ const NOT_RECORDED = "change_not_recorded"
 export function toolFailed(isError: boolean, content: unknown): boolean {
   if (isError) return true
   const status = parsedResult(content)?.status
+  // A run status is one word (`error`, `timeout`); apply_changes' `status`
+  // is a sentence ("Saved: the change is in the plan"), not a verdict.
   return (
     typeof status === "string" &&
+    /^[a-z_]+$/.test(status) &&
     status !== PREVIEW &&
     status !== "ok" &&
     status !== "partial"

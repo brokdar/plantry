@@ -478,3 +478,64 @@ describe("copySnapshot", () => {
     })
   })
 })
+
+describe("buildBoard changed marks", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en")
+  })
+
+  const review = (patch: object) =>
+    new Map([
+      [
+        "2026-11-01|3",
+        {
+          key: "2026-11-01|3",
+          date: "2026-11-01",
+          slot_id: 3,
+          slot_key: "slot.dinner",
+          group: 1,
+          state: "applied" as const,
+          before: {
+            kind: "plate" as const,
+            foods: [{ name: "Lentil curry", role: "main" }],
+            eaters: null,
+            portions: null,
+            frozen: null,
+          },
+          after: {
+            kind: "plate" as const,
+            foods: [{ name: "Chili", role: "main" }],
+            eaters: null,
+            portions: null,
+            frozen: null,
+          },
+          changeId: 5,
+          ...patch,
+        },
+      ],
+    ])
+
+  it("marks a reviewed cell with the old name and appends it to the aria label", () => {
+    const board = buildBoard(mockPlan, i18n, review({}))
+    const cell = cellAt(board, "2026-11-01", 3)
+    expect(cell.changed).toMatchObject({
+      lead: "was ",
+      old: "Lentil curry",
+      caption: "was Lentil curry",
+      changeId: 5,
+    })
+    expect(cell.ariaLabel).toMatch(
+      /Changed by the assistant, was Lentil curry\.$/
+    )
+    expect(cellAt(board, "2026-11-02", 3).changed).toBeNull()
+  })
+
+  it("is German too", async () => {
+    await i18n.changeLanguage("de")
+    const cell = cellAt(buildBoard(mockPlan, i18n, review({})), "2026-11-01", 3)
+    expect(cell.changed?.caption).toBe("vorher Lentil curry")
+    expect(cell.ariaLabel).toMatch(
+      /Vom Assistenten geändert, vorher Lentil curry\.$/
+    )
+  })
+})
