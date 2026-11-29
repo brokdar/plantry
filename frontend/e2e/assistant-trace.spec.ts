@@ -194,7 +194,7 @@ test("cell rows jump to the board, mark cells 'was X', undo per cell, go stale a
       details.getByTestId("assistant-details-changed")
     ).toContainText("Changed 3 meals")
     await expect(details.getByTestId("assistant-details-failed")).toContainText(
-      "Didn't work:"
+      "Plan it first"
     )
     expect(await panel.innerText()).not.toMatch(toolNames)
 
