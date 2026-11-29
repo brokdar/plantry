@@ -743,23 +743,42 @@ func (h *FoodHandler) List(w http.ResponseWriter, r *http.Request) {
 			q.Offset = n
 		}
 	}
-	result, err := h.svc.List(r.Context(), q)
-	if err != nil {
-		status, key := foodHTTPError(err)
-		writeError(w, status, key)
-		return
+	// The page and the nutrition trees are read in separate queries: a food
+	// deleted in between (another tab, an agent) makes the tree load report
+	// "not found" for a list that never asked for it. Read again; the second
+	// pass sees the food gone.
+	var (
+		result *food.ListResult
+		items  []foodResponse
+		err    error
+	)
+	for attempt := 0; attempt < listReadAttempts; attempt++ {
+		result, items, err = h.listOnce(r.Context(), q, today)
+		if !errors.Is(err, domain.ErrNotFound) {
+			break
+		}
 	}
-	foods := make([]*food.Food, len(result.Items))
-	for i := range result.Items {
-		foods[i] = &result.Items[i]
-	}
-	items, err := h.respond(r.Context(), today, foods...)
 	if err != nil {
 		status, key := foodHTTPError(err)
 		writeError(w, status, key)
 		return
 	}
 	writeJSON(w, http.StatusOK, foodListResponse{Items: items, Total: result.Total})
+}
+
+const listReadAttempts = 3
+
+func (h *FoodHandler) listOnce(ctx context.Context, q food.ListQuery, today time.Time) (*food.ListResult, []foodResponse, error) {
+	result, err := h.svc.List(ctx, q)
+	if err != nil {
+		return result, nil, err
+	}
+	foods := make([]*food.Food, len(result.Items))
+	for i := range result.Items {
+		foods[i] = &result.Items[i]
+	}
+	items, err := h.respond(ctx, today, foods...)
+	return result, items, err
 }
 
 func (h *FoodHandler) Nutrition(w http.ResponseWriter, r *http.Request) {
