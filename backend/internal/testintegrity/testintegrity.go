@@ -1,0 +1,220 @@
+// Package testintegrity finds tests a change weakened (docs/factory/CORRECTNESS.md
+// "The verifier is protected"): a deleted test, fewer assertions, an exact
+// assertion swapped for a weaker one, an added skip, a wider tolerance, a
+// changed golden file. Each finding must be explained by a commit trailer
+// `Test-change: <test or path> — <reason>`, which the reviewer judges.
+//
+// It also lists the tests a change added or edited (table rows included), which
+// the fails-before check runs on the merge-base (cmd/test-integrity).
+package testintegrity
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/printer"
+	"go/token"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Test is what a Go test function checks.
+type Test struct {
+	Name    string
+	Dir     string // repo-relative directory, so equal names in two packages differ
+	File    string
+	Asserts int       // assert.*, require.*, t.Error*, t.Fatal*, t.Fail*
+	Exact   int       // the exact ones among them (Equal, Len, ErrorIs, ...)
+	Skips   int       // t.Skip*
+	Deltas  []float64 // literal tolerances of InDelta / InEpsilon, in order
+	Hash    string    // of the printed body: an edited test (a new table row) changes it
+}
+
+// Key identifies a test across files of one package.
+func (t Test) Key() string { return t.Dir + "." + t.Name }
+
+// Finding is one weakened check.
+type Finding struct {
+	Key  string // Dir.Name of a Go test, else the file path
+	Name string // the test name or the file path, as a trailer names it
+	What string
+}
+
+func (f Finding) String() string { return f.Key + ": " + f.What }
+
+var exact = map[string]bool{
+	"Equal": true, "Equalf": true, "EqualValues": true, "EqualValuesf": true, "Exactly": true,
+	"JSONEq": true, "YAMLEq": true, "ElementsMatch": true, "ElementsMatchf": true, "Len": true, "Lenf": true,
+	"ErrorIs": true, "ErrorIsf": true, "ErrorAs": true, "EqualError": true, "Same": true, "InDelta": true,
+	"InDeltaf": true, "InEpsilon": true, "Nil": true, "Empty": true, "False": true, "Zero": true,
+}
+
+// ParseGo returns the top-level tests of one _test.go file.
+func ParseGo(file string, src []byte) ([]Test, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, 0)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", file, err)
+	}
+	var out []Test
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") || !takesT(fn) {
+			continue
+		}
+		t := Test{Name: fn.Name.Name, Dir: path.Dir(file), File: file}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, _ := sel.X.(*ast.Ident)
+			name := sel.Sel.Name
+			switch {
+			case pkg != nil && (pkg.Name == "assert" || pkg.Name == "require"):
+				t.Asserts++
+				if exact[name] {
+					t.Exact++
+				}
+				if (name == "InDelta" || name == "InEpsilon") && len(call.Args) >= 4 {
+					t.Deltas = append(t.Deltas, literal(call.Args[3]))
+				}
+			case strings.HasPrefix(name, "Skip") && pkg != nil:
+				t.Skips++
+			case pkg != nil && (strings.HasPrefix(name, "Error") || strings.HasPrefix(name, "Fatal") || strings.HasPrefix(name, "Fail")):
+				t.Asserts++
+				t.Exact++ // a hand-written comparison: count it as exact
+			}
+			return true
+		})
+		var b strings.Builder
+		if err := printer.Fprint(&b, fset, fn.Body); err != nil {
+			return nil, fmt.Errorf("print %s.%s: %w", file, t.Name, err)
+		}
+		sum := sha256.Sum256([]byte(b.String()))
+		t.Hash = hex.EncodeToString(sum[:8])
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+func takesT(fn *ast.FuncDecl) bool {
+	p := fn.Type.Params.List
+	if len(p) != 1 {
+		return false
+	}
+	star, ok := p[0].Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "T"
+}
+
+// literal is a numeric literal's value, else -1 (an expression: not compared).
+func literal(e ast.Expr) float64 {
+	if b, ok := e.(*ast.BasicLit); ok {
+		if v, err := strconv.ParseFloat(b.Value, 64); err == nil {
+			return v
+		}
+	}
+	return -1
+}
+
+// CompareGo reports what got weaker from the old tests to the new ones.
+func CompareGo(old, cur []Test) []Finding {
+	byKey := map[string]Test{}
+	for _, t := range cur {
+		byKey[t.Key()] = t
+	}
+	var out []Finding
+	for _, o := range old {
+		n, ok := byKey[o.Key()]
+		f := func(what string) { out = append(out, Finding{Key: o.Key(), Name: o.Name, What: what}) }
+		if !ok {
+			f("test deleted")
+			continue
+		}
+		if n.Asserts < o.Asserts {
+			f(fmt.Sprintf("assertions %d -> %d", o.Asserts, n.Asserts))
+		} else if n.Exact < o.Exact {
+			f(fmt.Sprintf("exact assertions %d -> %d (an Equal or Len became a weaker check)", o.Exact, n.Exact))
+		}
+		if n.Skips > o.Skips {
+			f("skip added")
+		}
+		for i := range min(len(o.Deltas), len(n.Deltas)) {
+			if o.Deltas[i] >= 0 && n.Deltas[i] > o.Deltas[i] {
+				f(fmt.Sprintf("tolerance %g -> %g", o.Deltas[i], n.Deltas[i]))
+			}
+		}
+	}
+	return out
+}
+
+// ChangedGo lists the new tests that were added or whose body changed.
+func ChangedGo(old, cur []Test) []Test {
+	hash := map[string]string{}
+	for _, t := range old {
+		hash[t.Key()] = t.Hash
+	}
+	var out []Test
+	for _, t := range cur {
+		if h, ok := hash[t.Key()]; !ok || h != t.Hash {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+var (
+	tsSkip  = regexp.MustCompile(`\b(test|it|describe)\.(skip|only|fixme)\b|\btest\.fixme\(`)
+	tsExpec = regexp.MustCompile(`\bexpect(\.soft)?\(`)
+	tsExact = regexp.MustCompile(`\.(toEqual|toStrictEqual|toBe|toHaveLength|toHaveText|toHaveValue|toHaveCount|toHaveURL)\(`)
+)
+
+// CompareTS reports what got weaker in one vitest or Playwright file.
+func CompareTS(file, old, cur string) []Finding {
+	var out []Finding
+	f := func(what string) { out = append(out, Finding{Key: file, Name: file, What: what}) }
+	if a, b := len(tsSkip.FindAllString(old, -1)), len(tsSkip.FindAllString(cur, -1)); b > a {
+		f(fmt.Sprintf("skip/only/fixme %d -> %d", a, b))
+	}
+	if a, b := len(tsExpec.FindAllString(old, -1)), len(tsExpec.FindAllString(cur, -1)); b < a {
+		f(fmt.Sprintf("expects %d -> %d", a, b))
+	} else if a, b := len(tsExact.FindAllString(old, -1)), len(tsExact.FindAllString(cur, -1)); b < a {
+		f(fmt.Sprintf("exact matchers %d -> %d (a toEqual or toHaveText became a weaker check)", a, b))
+	}
+	return out
+}
+
+// IsGolden reports whether a path is a golden or snapshot file.
+func IsGolden(p string) bool {
+	return strings.Contains(p, "/__snapshots__/") || (strings.Contains(p, "/testdata/") && strings.Contains(path.Base(p), "golden"))
+}
+
+var trailer = regexp.MustCompile(`(?m)^Test-change:\s*(\S+)\s*(?:—|-|:)\s*(.{10,})$`)
+
+// Unexplained drops the findings a commit message explains: a line
+// `Test-change: <name or path> — <reason of at least 10 characters>`.
+func Unexplained(fs []Finding, messages string) []Finding {
+	ok := map[string]bool{}
+	for _, m := range trailer.FindAllStringSubmatch(messages, -1) {
+		ok[m[1]] = true
+	}
+	var out []Finding
+	for _, f := range fs {
+		if !ok[f.Name] && !ok[f.Key] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
