@@ -107,3 +107,10 @@ func TestStore_RefusesTIFFAndBMP(t *testing.T) {
 		assert.ErrorIs(t, err, imagestore.ErrNotImage, "SaveUpload %s", name)
 	}
 }
+
+func TestSaveUpload_RefusesHugeDimensions(t *testing.T) {
+	store, err := imagestore.New(t.TempDir(), nil)
+	require.NoError(t, err)
+	_, err = store.SaveUpload(context.Background(), bytes.NewReader(pngHeader(20000, 20000)), "foods", 1)
+	require.ErrorIs(t, err, imagestore.ErrImageTooLarge)
+}

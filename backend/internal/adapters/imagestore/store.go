@@ -128,6 +128,14 @@ func (s *Store) processAndSave(r io.Reader, category string, id int64) (string, 
 	if !supportedFormat(data) {
 		return "", fmt.Errorf("decode image: %w: unsupported format", ErrNotImage)
 	}
+	// Refuse huge declared dimensions before decoding the pixels.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("decode image: %w: %w", ErrNotImage, err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxReencodePixels {
+		return "", fmt.Errorf("decode image: %w: %dx%d", ErrImageTooLarge, cfg.Width, cfg.Height)
+	}
 	img, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
 	if err != nil {
 		return "", fmt.Errorf("decode image: %w", err)
