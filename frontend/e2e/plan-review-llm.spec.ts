@@ -10,6 +10,7 @@ import {
   expect,
   futureWindow,
   openCellSheet,
+  planCell,
   seedComposedFood,
   seedLeafFood,
   setSetting,
@@ -58,7 +59,8 @@ async function fillScript(day: string): Promise<string> {
   const script = JSON.parse(text) as {
     turns: { events: { delay_ms?: number }[] }[]
   }
-  script.turns[0].events[0].delay_ms = 3000
+  // Long enough that a reload under a loaded machine still sees the run.
+  script.turns[0].events[0].delay_ms = 6000
   return JSON.stringify(script)
 }
 
@@ -126,6 +128,12 @@ test.describe("generated week on the LLM", () => {
           overrides.push(`${d}/${id}`)
         }
       }
+      // Warm the board first (Vite compiles its modules on the first visit,
+      // seconds under load): the run below only lasts the script's delay, so
+      // the reload that attaches to it must be fast.
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`/plan?start=${start}`)
+      await expect(planCell(page, days[0], slots[0])).toBeVisible()
       await writeFile(scriptPath, await fillScript(days[2]))
       await setSetting("ai.fake_script", scriptPath)
 
@@ -140,8 +148,7 @@ test.describe("generated week on the LLM", () => {
       const { run_id } = (await res.json()) as { run_id: number }
 
       // The board re-attaches to the running run and shows the bar.
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await page.goto(`/plan?start=${start}`)
+      await page.reload()
       const progress = page.getByTestId("generation-progress")
       await expect(progress).toBeVisible()
       await expect(progress).toBeHidden({ timeout: 20_000 })
