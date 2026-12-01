@@ -1,3 +1,5 @@
 # Frontend advisories (bun audit) that cannot be fixed yet, one per line:
 #   GHSA-xxxx-xxxx-xxxx  YYYY-MM-DD  why it cannot be fixed now, and whether it ships to the browser
 # The date is an expiry: scripts/check-audit.sh fails after it.
+GHSA-mrhx-c7xc-m3w5  2027-01-15  zod 3 copy pinned by @tanstack/router-generator, router-plugin, eslint-plugin-react-hooks, knip and shadcn (build and dev tools); the shipped zod is 4.6.7 and not affected; fixed when they move to zod 4
+GHSA-mwp4-54f8-5fhr  2027-01-15  ip-address 10.1.0 via shadcn CLI > @modelcontextprotocol/sdk > express-rate-limit; dev-only CLI, never shipped or served; fixed by a shadcn or express-rate-limit release
