@@ -115,6 +115,14 @@ test("a chat turn shows up in Insights with its steps and an unknown cost", asyn
   try {
     // AC-4.2: the chat run adds a plate, so its row counts one edit.
     const { days } = await futureWindow()
+    // The band is this worker's, but earlier specs of its band (also other
+    // projects') may have left plates on these days. A day that the new plate
+    // completes is judged by the agent's guard (a new hard problem refuses the
+    // write, the run still ends ok with no edit), so the window starts empty.
+    const clear = await request.delete(
+      `${API}/api/plan?from=${days[0]}&to=${days[6]}`
+    )
+    expect(clear.ok(), await clear.text()).toBeTruthy()
     await writeFile(scriptPath, createPlateScript(days[0], slot.id))
     await setSetting("ai.fake_script", scriptPath)
     const runId = await chatOnce(page, request)

@@ -30,7 +30,7 @@ This document is the technical contract for the Plantry redesign. It defines the
 
 | Concern           | Choice                                           | Rationale                                              |
 | ----------------- | ------------------------------------------------ | ------------------------------------------------------ |
-| Language          | Go 1.25                                          | Pure-Go ecosystem, cross-compile, tiny binary          |
+| Language          | Go 1.26                                          | Pure-Go ecosystem, cross-compile, tiny binary          |
 | Router            | chi v5                                           | Minimal, middleware-friendly, well-tested              |
 | Database          | SQLite via `modernc.org/sqlite`                  | Pure Go, no CGO, single file, WAL, FTS5                |
 | Migrations        | `pressly/goose` v3                               | Pure Go, embeddable, versioned                         |

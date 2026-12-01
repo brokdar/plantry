@@ -10,11 +10,18 @@
 #                                   then -race -short), vitest + build, e2e
 #   GATE_SKIP_BACKEND=1 / GATE_SKIP_FRONTEND=1 / GATE_SKIP_E2E=1 skip a part
 #
+# T2 runs in CI (the same checks, required before merge). Locally it needs
+# GATE_FULL_REASON="<why>" (chasing a flake or a data race, CI down): a local
+# T2 next to CI's adds time and no quality.
+#
 # Cheap checks run first, so a lint or deadcode slip fails in seconds, not
 # after the tests. Every step prints its time. Budgets (test-budget.json) are
 # checked on the measured CPU and wall time: tests may get slower only in
-# proportion to the tests added, or with a written reason. A T2 pass is
-# remembered per tree: a rerun on the same clean tree exits at once.
+# proportion to the tests added, or with a written reason. A pass is
+# remembered per content (tracked and untracked files, mode, specs, skips): a
+# rerun on the same content exits at once. Every run, cached or not, is
+# logged to ~/.local/share/plantry-dev/gate-times.csv (scripts/gate-stats.py
+# reads it: runs, failures, flakes and repeats per PR).
 #
 # Set E2E_LANE (1-9) when several worktrees run e2e at once (see
 # frontend/playwright.config.ts). Logs land in a fresh directory per run.
@@ -35,18 +42,44 @@ CALIB_BIN="$LOG/calibrate" # built by tests_backend, read by cpu-exec.py
 export CALIB_BIN
 BUDGET="$ROOT/scripts/test-budget.py"
 
+if [ "$MODE" = full ] && [ -z "${GATE_FULL_REASON:-}" ]; then
+  echo "T2 runs in CI (required before merge); locally run: scripts/gate.sh --fast [specs you touched]." >&2
+  echo "A local T2 needs GATE_FULL_REASON=\"<why>\" (chasing a flake or data race, CI down)." >&2
+  exit 2
+fi
+
 "$ROOT/scripts/disk-guard.sh" || exit 1
 
-# T2 pass cache: the same clean tree, mode and specs passed before.
+SKIPS="${GATE_SKIP_BACKEND:+b}${GATE_SKIP_FRONTEND:+f}${GATE_SKIP_E2E:+e}"
+CSV="$HOME/.local/share/plantry-dev/gate-times.csv"
+mkdir -p "$(dirname "$CSV")"
+# log SECONDS STATUS CACHED: one CSV row per run (scripts/gate-stats.py).
+log_run() {
+  printf '%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" \
+    "$1" "$2" "${KEY:0:12}" "$3" "${SKIPS:--}" >>"$CSV"
+}
+
+# Pass cache, keyed on content: HEAD's tree, the uncommitted diff and every
+# untracked, non-ignored file (Go compiles an untracked .go file, so it must
+# count), plus mode, specs and skips, the branch (fix/* runs fails-before) and
+# the merge-base (test-integrity and the secret scan read base..HEAD). A rerun
+# on the same content is free.
 PASS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/plantry-gate"
 mkdir -p "$PASS_DIR"
-KEY=""
-if [ -z "$(git -C "$ROOT" status --porcelain)" ]; then
-  KEY="$(git -C "$ROOT" rev-parse 'HEAD^{tree}')-$MODE-$(printf '%s' "${SPECS[*]:-}" | md5sum | cut -c1-8)"
-  if [ -f "$PASS_DIR/$KEY" ]; then
-    echo "already green: this tree passed the $MODE gate ($(cat "$PASS_DIR/$KEY"))"
-    exit 0
-  fi
+content_key() {
+  {
+    git -C "$ROOT" rev-parse 'HEAD^{tree}'
+    git -C "$ROOT" diff HEAD --binary
+    (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
+    printf '%s|%s|%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS" "$(git -C "$ROOT" branch --show-current)" \
+      "$(git -C "$ROOT" merge-base origin/main HEAD 2>/dev/null)"
+  } | sha256sum | cut -c1-40
+}
+KEY="$(content_key)"
+if [ -f "$PASS_DIR/$KEY" ]; then
+  echo "already green: this content passed the $MODE gate ($(cat "$PASS_DIR/$KEY")); nothing to rerun"
+  log_run 0 0 1
+  exit 0
 fi
 
 # One T2 gate at a time on the machine: parallel race runs fight for cores.
@@ -65,6 +98,7 @@ step() { # step NAME CMD... : run, time, log
     echo "PASS $name ($((SECONDS - s))s)"
   else
     echo "FAIL $name ($((SECONDS - s))s, log: $LOG/$name.log)"
+    echo "$name" >>"$LOG/failed-steps"
     return 1
   fi
 }
@@ -79,7 +113,18 @@ checks_backend() {
     step sqlc-usage bash scripts/check-sqlc-usage.sh &&
     step deadcode deadcode &&
     step test-patterns bash "$ROOT/scripts/check-test-patterns.sh" &&
-    step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p test_test_budget.py
+    step spec-backlog bash "$ROOT/scripts/check-spec-backlog.sh" &&
+    step test-integrity go run ./cmd/test-integrity &&
+    fails_before &&
+    step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p "test_*.py"
+}
+# A fix branch proves its fix: a new or edited test fails on the merge-base
+# and passes on HEAD (the closure rule in docs/factory/CORRECTNESS.md).
+fails_before() {
+  case "$(git -C "$ROOT" branch --show-current)" in
+    fix/*) step fails-before go run ./cmd/test-integrity -fails-before ;;
+    *) return 0 ;;
+  esac
 }
 deadcode() {
   local out
@@ -104,6 +149,8 @@ checks_secrets() {
     step secret-scan bash scripts/secret-guard.sh range origin/main HEAD &&
     step secret-dbs python3 -I scripts/check-db-secrets.py --tracked &&
     step secret-hook-tests node --test .claude/hooks/block-hook-bypass.test.js &&
+    step hygiene-hook-tests node --test .claude/hooks/test-hygiene.test.js &&
+    step pr-body-hook-tests node --test .claude/hooks/pr-body.test.js &&
     step secret-selftest bash scripts/secret-guard-selftest.sh
 }
 
@@ -189,11 +236,32 @@ if [ $status -eq 0 ]; then
   [ ${#parts[@]} -gt 0 ] && { run_parts "${parts[@]}" || status=1; }
 fi
 
-echo "--- gate $MODE: $([ $status -eq 0 ] && echo PASS || echo FAIL) in $((SECONDS - start))s"
-grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
-if [ $status -eq 0 ] && [ -n "$KEY" ] && [ -z "${GATE_SKIP_BACKEND:-}${GATE_SKIP_FRONTEND:-}${GATE_SKIP_E2E:-}" ]; then
-  date -Is >"$PASS_DIR/$KEY"
+# Flaky tests are caught, never re-run to green (CLAUDE.md "Flaky tests"): a
+# failure is remembered for its content, and when the same content later
+# passes, the earlier failure was a flake. The gate then fails and names it;
+# only a change of content (the root-cause fix) passes again. Results count
+# only for content that did not change while the gate ran.
+FAIL_DIR="$PASS_DIR/failed"
+mkdir -p "$FAIL_DIR"
+logged=$status
+if [ "$(content_key)" = "$KEY" ]; then
+  if [ $status -ne 0 ]; then
+    { date -Is; cat "$LOG/failed-steps" 2>/dev/null; } >>"$FAIL_DIR/$KEY"
+  elif [ -f "$FAIL_DIR/$KEY" ]; then
+    echo "FLAKY: this exact content failed before and passes now. Failed earlier:" >&2
+    grep -v '^[0-9]\{4\}-' "$FAIL_DIR/$KEY" | sort -u | sed 's/^/  - /' >&2
+    echo "Fix the root cause now, in a fix/ branch: never re-run, retry, skip or raise a timeout, and never defer it." >&2
+    echo "Reproduce with go test -run <Test> -count=50 or bun run e2e -- <spec> --repeat-each=30 (CLAUDE.md \"Flaky tests\")." >&2
+    status=1
+    logged=3
+  else
+    date -Is >"$PASS_DIR/$KEY"
+  fi
 fi
-mkdir -p "$HOME/.local/share/plantry-dev"
-printf '%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" "$((SECONDS - start))" "$status" >>"$HOME/.local/share/plantry-dev/gate-times.csv"
+verdict=PASS
+[ $status -ne 0 ] && verdict=FAIL
+[ "$logged" = 3 ] && verdict="FAIL (flaky)"
+echo "--- gate $MODE: $verdict in $((SECONDS - start))s"
+grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
+log_run "$((SECONDS - start))" "$logged" 0
 exit $status

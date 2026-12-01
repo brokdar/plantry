@@ -12,7 +12,7 @@ All commands run from `backend/`:
 
 ```bash
 go build ./...                        # compile
-go test ./...                         # all tests
+go test ./...                         # all packages: CI and the gate run it; the test-hygiene hook blocks it by hand
 go test -run TestName ./path/...      # single test
 go vet ./...                          # vet
 golangci-lint run                     # lint

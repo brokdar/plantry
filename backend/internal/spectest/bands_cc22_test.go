@@ -1,10 +1,9 @@
-//go:build spectest && cc22
+//go:build spectest
 
 package spectest
 
-// CC22 contract tests (spec v1.1 SB1). They need the band API, so they build
-// only with `-tags spectest,cc22`; the product worker enables the tag when the
-// API exists. The contract these tests expect:
+// CC22 contract tests (spec v1.1 SB1). The band API exists, so they run with
+// the rest of the spec tests. The contract they pin:
 //
 //	DB:     time_slots.band_min_pct REAL NULL, time_slots.band_max_pct REAL NULL
 //	        (both NULL = the default band of SB1; both set otherwise)

@@ -50,8 +50,7 @@ func TestSeedFreshInstall(t *testing.T) {
 
 func TestSeedFreshInstall_UpgradeKeepsDefaultOff(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "plantry.db")
-	_, _ = freshInstallSvc(t, path) // schema exists, no key stored
+	path := freshReportDB(t) // schema exists (a copy of the once-migrated DB), no key stored
 
 	svc, fresh := freshInstallSvc(t, path)
 	require.False(t, fresh)

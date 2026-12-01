@@ -1,0 +1,28 @@
+name: PR
+
+# Every PR follows .github/pull_request_template.md (Why, What changed,
+# optional Notes; short; nothing private, the repo is public). The same rules
+# as the pr-body Claude Code hook (scripts/check-pr-body.py), here for every
+# PR, also one written outside Claude Code. Title and body arrive through env,
+# never interpolated into the script.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  body:
+    name: PR text follows the template
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - name: Check title and body
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 -I scripts/check-pr-body.py --env
