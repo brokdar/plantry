@@ -2,7 +2,8 @@ import type { FoodEventUndo } from "./foods"
 import { apiFetch } from "./client"
 
 export type TasteLevel = "hero" | "cuisine" | "flavour" | "technique" | "format"
-export type TastePolarity = "love" | "rather_not"
+/** "try" is a cuisine the household wants to try (Taste → Cuisines). */
+export type TastePolarity = "love" | "rather_not" | "try"
 export type TasteSource = "learned" | "statement" | "user"
 
 export interface TasteItem {
@@ -49,6 +50,18 @@ export function setItemPolarity(
   return apiFetch(`/taste/items/${id}`, {
     method: "PUT",
     body: JSON.stringify({ polarity }),
+  })
+}
+
+/** Sets a cuisine's one state (love, rather not or try), adding it when new.
+ *  At most 10 cuisines to try. */
+export function setCuisine(
+  name: string,
+  polarity: TastePolarity
+): Promise<{ undo: FoodEventUndo }> {
+  return apiFetch(`/taste/cuisines`, {
+    method: "POST",
+    body: JSON.stringify({ name, polarity }),
   })
 }
 

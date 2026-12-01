@@ -21,7 +21,6 @@ export interface Profile {
   fat_pct: number | null
   carbs_pct: number | null
   dietary_restrictions: string[]
-  preferences: Record<string, unknown>
   system_prompt: string | null
   locale: string
   diet_type: DietType
@@ -47,7 +46,6 @@ export interface ProfileInput {
   fat_pct?: number | null
   carbs_pct?: number | null
   dietary_restrictions?: string[]
-  preferences?: Record<string, unknown>
   system_prompt?: string | null
   locale?: string
   diet_type?: DietType
@@ -71,7 +69,6 @@ export function profileToInput(profile: Profile): ProfileInput {
     fat_pct: profile.fat_pct,
     carbs_pct: profile.carbs_pct,
     dietary_restrictions: profile.dietary_restrictions ?? [],
-    preferences: profile.preferences,
     system_prompt: profile.system_prompt,
     locale: profile.locale,
     diet_type: profile.diet_type,

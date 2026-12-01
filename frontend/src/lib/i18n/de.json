@@ -432,12 +432,6 @@
       "prices_incomplete": "Wird gespeichert, sobald Modell-ID sowie Eingabe- und Ausgabepreis (0 oder mehr) eingetragen sind.",
       "prices_duplicate": "Für dieses Modell gibt es schon eine Zeile. Pro Modell-ID wird nur ein Preis gespeichert.",
       "prices_error": "Der Preis für dieses Modell konnte nicht geladen werden.",
-      "cuisines_label": "Küchen zum Ausprobieren",
-      "cuisines_effect": "Die Idee des Tages wechselt reihum durch diese Küchen. Ohne Auswahl nimmt Plantry eine, die du noch nicht gekocht hast.",
-      "cuisines_placeholder": "Zum Beispiel: persisch",
-      "cuisines_add": "Hinzufügen",
-      "cuisines_remove": "{{name}} entfernen",
-      "cuisines_full": "Höchstens {{count}} Küchen.",
       "chef_label": "Chef",
       "chef_effect_on": "Der Assistent beschriftet deine Rezepte, prüft Importe und sucht neue Gerichte für deine Pläne, im Rahmen des Monatslimits.",
       "chef_effect_off": "Schalte ihn ein, damit der Assistent von sich aus Rezepte beschriftet, Importe prüft und neue Gerichte sucht.",
@@ -757,8 +751,18 @@
       },
       "cuisines": {
         "title": "Küchen",
-        "effect": "Welche Küchen ihr mögt oder eher meidet.",
-        "empty": "Noch keine Küche sticht heraus."
+        "effect": "Welche Küchen ihr liebt, lieber nicht mögt oder ausprobieren wollt. Die Idee des Tages wechselt reihum durch die zum Ausprobieren.",
+        "empty": "Noch keine Küche sticht heraus. Fügt eine zum Ausprobieren hinzu.",
+        "state": {
+          "love": "Liebt ihr",
+          "rather_not": "Lieber nicht",
+          "try": "Ausprobieren"
+        },
+        "state_label": "Wie ihr zu {{name}} steht",
+        "add_label": "Küche zum Ausprobieren hinzufügen",
+        "add_placeholder": "Zum Beispiel: persisch",
+        "add": "Zum Ausprobieren",
+        "full": "Höchstens {{count}} Küchen zum Ausprobieren. Stellt eine auf „liebt ihr“ oder „lieber nicht“, um Platz zu machen."
       },
       "kitchen": {
         "title": "Küche",
@@ -774,7 +778,8 @@
         "love": "Ihr liebt {{name}}.",
         "rather_not": "Ihr mögt {{name}} lieber nicht.",
         "leans_love": "Ihr mögt {{name}} offenbar.",
-        "leans_rather_not": "Ihr mögt {{name}} offenbar weniger."
+        "leans_rather_not": "Ihr mögt {{name}} offenbar weniger.",
+        "try": "Ihr wollt {{name}} ausprobieren."
       },
       "source": {
         "learned": "Aus euren Mahlzeiten bemerkt",

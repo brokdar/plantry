@@ -139,3 +139,28 @@ test("the Taste page is there without a key and says so when empty", async ({
   ).toBeVisible()
   await expect(page.getByRole("link", { name: "Open Kitchen" })).toBeVisible()
 })
+
+test("a cuisine is in one state: added to try, then set to rather not", async ({
+  page,
+}) => {
+  const name = `zuisine ${letters(uid())}`
+  let id = 0
+  try {
+    await page.goto("/settings/taste")
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/api/taste/cuisines") && r.ok()
+    )
+    await page.getByLabel("Add a cuisine to try").fill(name)
+    await page.getByRole("button", { name: "Add to try" }).click()
+    id = ((await (await saved).json()) as { item: { id: number } }).item.id
+    const row = page.getByTestId("taste-cuisine").filter({ hasText: name })
+    await expect(row).toContainText(`You want to try ${name}.`)
+    await expect(row.getByRole("radio", { name: "Try" })).toBeChecked()
+
+    await row.getByRole("radio", { name: "Rather not" }).click()
+    await expect(row).toContainText("You'd rather not have")
+    await expect(row.getByRole("radio", { name: "Try" })).not.toBeChecked()
+  } finally {
+    if (id) await fetch(`${API}/api/taste/items/${id}`, { method: "DELETE" })
+  }
+})
