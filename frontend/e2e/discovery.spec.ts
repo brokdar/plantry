@@ -31,6 +31,7 @@ test.beforeAll(async () => {
   explorer = await seedExplorer()
   const res = await fetch(`${API}/api/taste/cuisines`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "persian", polarity: "try" }),
   })
   persianID = ((await res.json()) as { item: { id: number } }).item.id
