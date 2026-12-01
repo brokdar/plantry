@@ -68,7 +68,6 @@ beforeEach(async () => {
     skill: null,
     equipment: ["oven"],
     heat: null,
-    leanings: [],
     basics: [],
   })
 })
