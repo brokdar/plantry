@@ -4,6 +4,11 @@
 // changed golden file. Each finding must be explained by a commit trailer
 // `Test-change: <test or path> — <reason>`, which the reviewer judges.
 //
+// Tests and helpers (any top-level function taking a *testing.T) are compared
+// alike; only Test* functions count for the fails-before check. Assertions are
+// assert.* and require.* calls and t.Error*/Fatal*/Fail* on the *testing.T
+// parameter; table rows are the elements of slice, array and map literals.
+//
 // It also lists the tests a change added or edited (table rows included), which
 // the fails-before check runs on the merge-base (cmd/test-integrity).
 package testintegrity
@@ -27,7 +32,9 @@ type Test struct {
 	Name    string
 	Dir     string // repo-relative directory, so equal names in two packages differ
 	File    string
-	Asserts int       // assert.*, require.*, t.Error*, t.Fatal*, t.Fail*
+	IsTest  bool      // a Test* function (else a helper taking a *testing.T)
+	Asserts int       // assert.*, require.*, and t.Error*, t.Fatal*, t.Fail* on the *testing.T parameter
+	Rows    int       // elements of the slice, array and map literals in the body (table rows)
 	Exact   int       // the exact ones among them (Equal, Len, ErrorIs, ...)
 	Skips   int       // t.Skip*
 	Deltas  []float64 // literal tolerances of InDelta / InEpsilon, in order
@@ -54,7 +61,9 @@ var exact = map[string]bool{
 	"InDeltaf": true, "InEpsilon": true, "Nil": true, "Empty": true, "False": true, "Zero": true,
 }
 
-// ParseGo returns the top-level tests of one _test.go file.
+// ParseGo returns the top-level functions of one _test.go file that take a
+// *testing.T: tests and helpers alike (a weakened helper weakens every test
+// that calls it).
 func ParseGo(file string, src []byte) ([]Test, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, 0)
@@ -64,11 +73,25 @@ func ParseGo(file string, src []byte) ([]Test, error) {
 	var out []Test
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") || !takesT(fn) {
+		if !ok || fn.Recv != nil || fn.Body == nil {
 			continue
 		}
-		t := Test{Name: fn.Name.Name, Dir: path.Dir(file), File: file, Tags: buildTags(src)}
+		names, ok := tParams(fn)
+		if !ok {
+			continue
+		}
+		t := Test{
+			Name: fn.Name.Name, Dir: path.Dir(file), File: file, Tags: buildTags(src),
+			IsTest: strings.HasPrefix(fn.Name.Name, "Test") && fn.Type.Params.NumFields() == 1,
+		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.CompositeLit); ok {
+				switch lit.Type.(type) {
+				case *ast.ArrayType, *ast.MapType:
+					t.Rows += len(lit.Elts)
+				}
+				return true
+			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
@@ -77,10 +100,13 @@ func ParseGo(file string, src []byte) ([]Test, error) {
 			if !ok {
 				return true
 			}
-			pkg, _ := sel.X.(*ast.Ident)
+			recv, _ := sel.X.(*ast.Ident)
+			if recv == nil {
+				return true
+			}
 			name := sel.Sel.Name
 			switch {
-			case pkg != nil && (pkg.Name == "assert" || pkg.Name == "require"):
+			case recv.Name == "assert" || recv.Name == "require":
 				t.Asserts++
 				if exact[name] {
 					t.Exact++
@@ -88,9 +114,10 @@ func ParseGo(file string, src []byte) ([]Test, error) {
 				if (name == "InDelta" || name == "InEpsilon") && len(call.Args) >= 4 {
 					t.Deltas = append(t.Deltas, literal(call.Args[3]))
 				}
-			case strings.HasPrefix(name, "Skip") && pkg != nil:
+			case !names[recv.Name]:
+			case strings.HasPrefix(name, "Skip"):
 				t.Skips++
-			case pkg != nil && (strings.HasPrefix(name, "Error") || strings.HasPrefix(name, "Fatal") || strings.HasPrefix(name, "Fail")):
+			case name != "Failed" && (strings.HasPrefix(name, "Error") || strings.HasPrefix(name, "Fatal") || strings.HasPrefix(name, "Fail")):
 				t.Asserts++
 				t.Exact++ // a hand-written comparison: count it as exact
 			}
@@ -124,17 +151,47 @@ func buildTags(src []byte) []string {
 	return tags
 }
 
-func takesT(fn *ast.FuncDecl) bool {
-	p := fn.Type.Params.List
-	if len(p) != 1 {
-		return false
-	}
-	star, ok := p[0].Type.(*ast.StarExpr)
+func isTPtr(e ast.Expr) bool {
+	star, ok := e.(*ast.StarExpr)
 	if !ok {
 		return false
 	}
 	sel, ok := star.X.(*ast.SelectorExpr)
-	return ok && sel.Sel.Name == "T"
+	if !ok || sel.Sel.Name != "T" {
+		return false
+	}
+	pkg, _ := sel.X.(*ast.Ident)
+	return pkg != nil && pkg.Name == "testing"
+}
+
+// tParams names the *testing.T parameters of fn and of the function literals in
+// its body (a subtest's own t), and reports whether fn takes one at all. Only a
+// call on one of those names is a t.Error, t.Fatal or t.Skip.
+func tParams(fn *ast.FuncDecl) (map[string]bool, bool) {
+	names := map[string]bool{}
+	has := false
+	add := func(ft *ast.FuncType) {
+		for _, p := range ft.Params.List {
+			if !isTPtr(p.Type) {
+				continue
+			}
+			has = true
+			for _, n := range p.Names {
+				names[n.Name] = true
+			}
+		}
+	}
+	add(fn.Type)
+	if !has {
+		return nil, false
+	}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok {
+			add(lit.Type)
+		}
+		return true
+	})
+	return names, true
 }
 
 // literal is a numeric literal's value, else -1 (an expression: not compared).
@@ -166,6 +223,9 @@ func CompareGo(old, cur []Test) []Finding {
 		} else if n.Exact < o.Exact {
 			f(fmt.Sprintf("exact assertions %d -> %d (an Equal or Len became a weaker check)", o.Exact, n.Exact))
 		}
+		if n.Rows < o.Rows {
+			f(fmt.Sprintf("table rows %d -> %d", o.Rows, n.Rows))
+		}
 		if n.Skips > o.Skips {
 			f("skip added")
 		}
@@ -178,7 +238,7 @@ func CompareGo(old, cur []Test) []Finding {
 	return out
 }
 
-// ChangedGo lists the new tests that were added, whose body changed, or whose
+// ChangedGo lists the new Test* functions (helpers do not count) that were added, whose body changed, or whose
 // build tags changed (a backlog_ tag dropped: the rule now runs).
 func ChangedGo(old, cur []Test) []Test {
 	hash := map[string]string{}
@@ -187,6 +247,9 @@ func ChangedGo(old, cur []Test) []Test {
 	}
 	var out []Test
 	for _, t := range cur {
+		if !t.IsTest {
+			continue
+		}
 		if h, ok := hash[t.Key()]; !ok || h != t.Hash+strings.Join(t.Tags, ",") {
 			out = append(out, t)
 		}
@@ -223,7 +286,9 @@ func IsGolden(p string) bool {
 var trailer = regexp.MustCompile(`(?m)^Test-change:\s*(\S+)\s*(?:—|-|:)\s*(.{10,})$`)
 
 // Unexplained drops the findings a commit message explains: a line
-// `Test-change: <name or path> — <reason of at least 10 characters>`.
+// `Test-change: <name or path> — <reason of at least 10 characters>`. A bare
+// test name explains a finding only when no other finding (another package) has
+// that name; otherwise the trailer names the Dir.Name key.
 func Unexplained(fs []Finding, messages string) []Finding {
 	ok := map[string]bool{}
 	for _, m := range trailer.FindAllStringSubmatch(messages, -1) {
@@ -231,9 +296,28 @@ func Unexplained(fs []Finding, messages string) []Finding {
 	}
 	var out []Finding
 	for _, f := range fs {
-		if !ok[f.Name] && !ok[f.Key] {
+		if !ok[f.Key] && (!ok[f.Name] || ambiguous(fs, f)) {
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// ambiguous reports whether another finding has the same name under a different key.
+func ambiguous(fs []Finding, f Finding) bool {
+	for _, g := range fs {
+		if g.Name == f.Name && g.Key != f.Key {
+			return true
+		}
+	}
+	return false
+}
+
+// TrailerName is what a Test-change trailer should name for f: the bare name,
+// or the Dir.Name key when another finding shares the name.
+func TrailerName(fs []Finding, f Finding) string {
+	if ambiguous(fs, f) {
+		return f.Key
+	}
+	return f.Name
 }

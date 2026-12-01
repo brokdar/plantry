@@ -21,8 +21,7 @@
 # remembered per content (tracked and untracked files, mode, specs, skips): a
 # rerun on the same content exits at once. Every run, cached or not, is
 # logged to ~/.local/share/plantry-dev/gate-times.csv (scripts/gate-stats.py
-# reads it); set GATE_CALLER (implementer, orchestrator, fixer, ...) so the
-# stats can tell who ran what.
+# reads it: runs, failures, flakes and repeats per PR).
 #
 # Set E2E_LANE (1-9) when several worktrees run e2e at once (see
 # frontend/playwright.config.ts). Logs land in a fresh directory per run.
@@ -56,8 +55,8 @@ CSV="$HOME/.local/share/plantry-dev/gate-times.csv"
 mkdir -p "$(dirname "$CSV")"
 # log SECONDS STATUS CACHED: one CSV row per run (scripts/gate-stats.py).
 log_run() {
-  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" \
-    "$1" "$2" "${KEY:0:12}" "$3" "${SKIPS:--}" "${GATE_CALLER:-unknown}" >>"$CSV"
+  printf '%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" \
+    "$1" "$2" "${KEY:0:12}" "$3" "${SKIPS:--}" >>"$CSV"
 }
 
 # Pass cache, keyed on content: HEAD's tree, the uncommitted diff and every
@@ -67,13 +66,16 @@ log_run() {
 # on the same content is free.
 PASS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/plantry-gate"
 mkdir -p "$PASS_DIR"
-KEY="$( {
-  git -C "$ROOT" rev-parse 'HEAD^{tree}'
-  git -C "$ROOT" diff HEAD --binary
-  (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
-  printf '%s|%s|%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS" "$(git -C "$ROOT" branch --show-current)" \
-    "$(git -C "$ROOT" merge-base origin/main HEAD 2>/dev/null)"
-} | sha256sum | cut -c1-40)"
+content_key() {
+  {
+    git -C "$ROOT" rev-parse 'HEAD^{tree}'
+    git -C "$ROOT" diff HEAD --binary
+    (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
+    printf '%s|%s|%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS" "$(git -C "$ROOT" branch --show-current)" \
+      "$(git -C "$ROOT" merge-base origin/main HEAD 2>/dev/null)"
+  } | sha256sum | cut -c1-40
+}
+KEY="$(content_key)"
 if [ -f "$PASS_DIR/$KEY" ]; then
   echo "already green: this content passed the $MODE gate ($(cat "$PASS_DIR/$KEY")); nothing to rerun"
   log_run 0 0 1
@@ -235,7 +237,8 @@ fi
 
 echo "--- gate $MODE: $([ $status -eq 0 ] && echo PASS || echo FAIL) in $((SECONDS - start))s"
 grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
-if [ $status -eq 0 ]; then
+# Remember the pass only for content that did not change while the gate ran.
+if [ $status -eq 0 ] && [ "$(content_key)" = "$KEY" ]; then
   date -Is >"$PASS_DIR/$KEY"
 fi
 log_run "$((SECONDS - start))" "$status" 0

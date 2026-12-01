@@ -26,11 +26,21 @@ function block(msg) {
 
 // value after a flag: a single- or double-quoted string, a heredoc
 // substitution, or a bare word. Returns {value, resolved}.
+// blank replaces quoted text and heredoc bodies with '_' of the same length, so
+// a flag is only found where the shell sees one, never inside the body text,
+// and indexes still point into the original command.
+function blank(cmd) {
+  return cmd
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, s => s.replace(/[^\n]/g, '_'))
+    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, s => '_'.repeat(s.length));
+}
+
 function valueAfter(cmd, flags) {
+  const scan = blank(cmd);
   for (const flag of flags) {
     const re = new RegExp(`(?:^|\\s)${flag}(?:=|\\s+)`, 'g');
     let m;
-    while ((m = re.exec(cmd))) {
+    while ((m = re.exec(scan))) {
       const rest = cmd.slice(m.index + m[0].length);
       const here = rest.match(/^"\$\(cat\s+<<-?\s*['"]?(\w+)['"]?\s*\n([\s\S]*?)\n\s*\1\s*\n?\s*\)"/);
       if (here) return { value: here[2], resolved: true };
@@ -91,7 +101,7 @@ function main(input) {
     block('Blocked: open PRs as the agents\' GitHub App so the owner can approve them: ' +
       '`GH_TOKEN=$(agent-token) gh pr create --title "<title>" --body-file <file>`.');
   }
-  if (verb === 'create' && /\s--fill(-first|-verbose)?\b/.test(cmd)) {
+  if (verb === 'create' && /\s--fill(-first|-verbose)?\b/.test(blank(cmd))) {
     block('Blocked: --fill skips the PR template. Write the body (Why, What changed, optional Notes) to a file and pass --body-file.');
   }
   const t = valueAfter(cmd, ['--title', '-t']);

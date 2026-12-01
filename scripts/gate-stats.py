@@ -3,8 +3,8 @@
 
     python3 -I scripts/gate-stats.py [--since YYYY-MM-DD] [--csv FILE] [--prs N]
 
-Rows: time,mode,sha,seconds,status[,key,cached,skips,caller]. The first five
-columns are the old format; key, cached, skips and caller came with the
+Rows: time,mode,sha,seconds,status[,key,cached,skips]. The first five
+columns are the old format; key, cached and skips came with the
 content-keyed pass cache. Old rows have no key, so their repeats and flakes are
 counted per commit sha (a dirty tree on the same sha looks like a repeat).
 
@@ -21,7 +21,6 @@ import json
 import os
 import subprocess
 import sys
-from collections import Counter
 
 
 def parse(path, since):
@@ -35,7 +34,7 @@ def parse(path, since):
                 "ts": r[0], "mode": r[1], "sha": r[2], "secs": int(r[3] or 0),
                 "status": int(r[4] or 0), "key": key or "sha:" + r[2],
                 "keyed": bool(key), "cached": len(r) > 6 and r[6] == "1",
-                "skips": r[7] if len(r) > 7 else "", "caller": r[8] if len(r) > 8 else "unknown",
+                "skips": r[7] if len(r) > 7 else "",
             })
     return rows
 
@@ -71,7 +70,6 @@ def stats(rows):
             "failed_h": round(sum(r["secs"] for r in fails) / 3600, 2),
             "total_h": round(sum(r["secs"] for r in work) / 3600, 2),
             "p50_s": pct(ok, 50), "p95_s": pct(ok, 95), "repeats": repeats, "flakes": flakes,
-            "by_caller": dict(Counter(r["caller"] for r in work)),
         }
     return out
 
@@ -102,8 +100,7 @@ def main(argv=None):
         per_pr = f", {m['runs'] - m['cache_hits']} / {prs} = {(m['runs'] - m['cache_hits']) / prs:.1f} runs per PR" if prs else ""
         print(f"  {mode}: {m['runs']} runs ({m['cache_hits']} cached){per_pr}; {m['total_h']} h of work, "
               f"p50 {m['p50_s']} s, p95 {m['p95_s']} s")
-        print(f"        failed {m['failed']} ({m['failed_h']} h), repeats {m['repeats']}, flakes {m['flakes']}, "
-              f"by caller {m['by_caller']}")
+        print(f"        failed {m['failed']} ({m['failed_h']} h), repeats {m['repeats']}, flakes {m['flakes']}")
     return 0
 
 

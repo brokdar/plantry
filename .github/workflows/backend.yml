@@ -6,6 +6,9 @@ name: Backend
 on:
   pull_request:
     branches: [main]
+  # runs on main warm the per-job caches that PRs restore
+  push:
+    branches: [main]
 
 concurrency:
   group: backend-${{ github.ref }}
@@ -23,14 +26,31 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           fetch-depth: 0 # budget diff against origin/main
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-          cache: true
-          cache-dependency-path: backend/go.sum
+          cache: false
+      # One Go cache per job, saved by runs on main and restored by PRs, so jobs
+      # never race for one key and every PR starts warm.
+      - if: github.event_name == 'push'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       - name: go vet
         run: go vet ./...
       - name: golangci-lint
@@ -78,12 +98,29 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-          cache: true
-          cache-dependency-path: backend/go.sum
+          cache: false
+      # One Go cache per job, saved by runs on main and restored by PRs, so jobs
+      # never race for one key and every PR starts warm.
+      - if: github.event_name == 'push'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       - name: go test
         run: GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test.json
       - name: Failures
@@ -121,12 +158,29 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-          cache: true
-          cache-dependency-path: backend/go.sum
+          cache: false
+      # One Go cache per job, saved by runs on main and restored by PRs, so jobs
+      # never race for one key and every PR starts warm.
+      - if: github.event_name == 'push'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       # The SQLite engine (C translated to Go) is not race-instrumented: it
       # was 60% of the race CPU, and our own code stays instrumented.
       - name: go test -race -short
@@ -171,12 +225,29 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-          cache: true
-          cache-dependency-path: backend/go.sum
+          cache: false
+      # One Go cache per job, saved by runs on main and restored by PRs, so jobs
+      # never race for one key and every PR starts warm.
+      - if: github.event_name == 'push'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       # The spec-derived tests (docs/factory/CORRECTNESS.md). A rule the code
       # does not meet yet sits under its own backlog_<rule> tag with an open
       # issue: such a test that passes, or a closed issue, fails here, so a
@@ -205,12 +276,29 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-          cache: true
-          cache-dependency-path: backend/go.sum
+          cache: false
+      # One Go cache per job, saved by runs on main and restored by PRs, so jobs
+      # never race for one key and every PR starts warm.
+      - if: github.event_name == 'push'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       # Fails when a Go vulnerability (vuln.go.dev) is reachable from our code.
       # Fix by upgrading the module; a finding without a fix is handled in code
       # (refuse the input) and recorded in docs/factory/known-issues.

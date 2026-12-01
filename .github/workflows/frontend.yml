@@ -22,18 +22,18 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
+          bun-version: "1.4.3" # mise.toml
       - name: Install deps
         run: bun install --frozen-lockfile
       - name: Lint
-        run: bun run lint
+        run: bunx eslint .
       - name: Typecheck
-        run: bun run typecheck
+        run: bunx tsc -b --noEmit
       - name: Knip and legacy patterns
-        run: bun run knip && bun run check:legacy
+        run: bunx knip && bash scripts/check-legacy.sh
       - name: No high or critical dependency advisories (bun audit)
         run: bash ../scripts/check-audit.sh
 
@@ -45,15 +45,15 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
+          bun-version: "1.4.3" # mise.toml
       - name: Install deps
         run: bun install --frozen-lockfile
       - name: Vitest
         run: bunx vitest run --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json
-      - uses: actions/setup-go@v5 # scripts/calibrate.go: the budget is scaled by the runner's speed
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5; scripts/calibrate.go: the budget is scaled by the runner's speed
         with:
           go-version: "1.26"
           cache: false

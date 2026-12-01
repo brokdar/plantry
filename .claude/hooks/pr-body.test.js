@@ -31,6 +31,7 @@ const cases = [
   [0, `cd backend && ${T}gh pr create -t 'plate: undo' -F ${good}`],
   [0, `${T}gh pr create --title "x: y" --body "$(cat <<'EOF'\n## Why\nA reason.\n\n## What changed\n- A change.\nEOF\n)"`],
   [0, 'gh pr edit 5 --body-file ' + good],
+  [0, `${T}gh pr create --title "scripts: grep -F" --body "$(cat <<'EOF'\n## Why\nThe script now calls grep -F instead of grep -E, and --fill is not used.\n\n## What changed\n- One flag.\nEOF\n)"`],
   [0, 'gh pr edit 5 --add-label bug'],
   [0, 'gh pr edit 5 --title "plate: clearer title"'],
   [2, `gh pr create --title "x: y" --body-file ${good}`], // not as the App

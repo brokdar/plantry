@@ -32,6 +32,10 @@ const blocked = [
   'go test ./internal/...',
   'go test ./cmd/... ./internal/...',
   'echo GATE_FULL_REASON=x; go test ./...',
+  'cd frontend && bun run test 2>&1 | tail -20',
+  'bunx vitest run > /tmp/v.log',
+  'E2E_LANE=2 bun run e2e 2>&1 | tail -30',
+  'go test ./... 2>&1 | tail -5',
 ];
 
 const allowed = [
@@ -48,6 +52,8 @@ const allowed = [
   'GATE_FULL_REASON="chasing flake in plan-wizard" bun run e2e',
   'E2E_LANE=2 GATE_FULL_REASON="CI down" bun run e2e',
   'go test ./internal/domain/plate/...',
+  'bunx vitest run src/lib/units.test.ts 2>&1 | tail -5',
+  'E2E_LANE=2 bun run e2e -- plan-board.spec.ts > /tmp/e.log 2>&1',
   'scripts/gate.sh --fast plan-board.spec.ts',
   'echo "go test ./..." > notes.txt',
 ];

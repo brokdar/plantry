@@ -19,9 +19,18 @@
 /.claude/hooks/                             @brokdar
 /.claude/agents/pr-reviewer.md              @brokdar
 /REVIEW.md                                  @brokdar
-/docs/factory/                              @brokdar
+/docs/factory/CORRECTNESS.md                @brokdar
 /backend/cmd/test-integrity/                @brokdar
 /backend/internal/testintegrity/            @brokdar
+
+# What CI's checks read (CI calls the tools directly, not package.json scripts)
+/backend/.golangci.yml                      @brokdar
+/frontend/eslint.config.js                  @brokdar
+/frontend/knip.json                         @brokdar
+/frontend/tsconfig*.json                    @brokdar
+/frontend/playwright.config.ts              @brokdar
+/frontend/vite.config.ts                    @brokdar
+/frontend/scripts/                          @brokdar
 
 # Secrets
 /.gitleaks.toml                             @brokdar

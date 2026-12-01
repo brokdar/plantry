@@ -8,4 +8,4 @@
 
 ## Notes
 
-<!-- Optional, delete if empty: what does not fit above (a deliberate trade-off, a Test-change reason, a test budget change, a follow-up, an owner action). -->
+<!-- Optional, delete if empty: what does not fit above (a deliberate trade-off, a test budget change, a follow-up, an owner action). A weakened test or a fix without a test needs a `Test-change:` or `Regression-test: none` trailer in the commit message; Notes may repeat it. -->

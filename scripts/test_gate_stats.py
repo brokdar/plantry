@@ -37,7 +37,6 @@ class GateStatsTest(unittest.TestCase):
         self.assertEqual((full["runs"], full["failed"], full["flakes"], full["repeats"]), (3, 1, 1, 1))
         # new rows: the cached run is no repeat and no work; k2 failed then passed
         self.assertEqual((fast["runs"], fast["cache_hits"], fast["repeats"], fast["flakes"]), (4, 1, 0, 1))
-        self.assertEqual(fast["by_caller"], {"implementer": 3})
         self.assertEqual(fast["p95_s"], 55)
 
 

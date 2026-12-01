@@ -7,6 +7,12 @@
  *     costs 4-8x; the edit loop runs targeted tests without it.
  *   - `go test -count=1` without -run: it switches off the test cache, which
  *     is what runs only the affected packages.
+ *   - a whole suite by hand: `go test ./...` (or ./internal/..., ./cmd/...)
+ *     without -run, `vitest run` / `bun run test` / `bun run check` without
+ *     files, e2e (`bun run e2e`, `playwright test`) without a spec or grep. A
+ *     pipe or redirection does not narrow a run. CI runs the full suite;
+ *     `GATE_FULL_REASON="<why>"` before the command allows one (a flake chase,
+ *     CI down).
  * Edit/Write/MultiEdit:
  *   - raising a timeout in CI workflows, the gate, Playwright or Vitest config,
  *     or a budget in test-budget.json. A timeout is a symptom: profile the slow
@@ -93,7 +99,14 @@ function filtered(words, i) {
 }
 
 function checkFullRun(part) {
-  const words = part.trim().split(/\s+/);
+  // Only the command itself: a pipe (| tail) or a redirection (2>&1, > log)
+  // does not narrow what runs.
+  const words = [];
+  for (const w of part.split('|')[0].trim().split(/\s+/)) {
+    if (/^[0-9]*>>?$|^<$|^&>>?$/.test(w)) break; // a redirection target follows: the command ended
+    if (/^[0-9]*>|^&>|^</.test(w)) continue;      // 2>&1, >file, &>file
+    words.push(w);
+  }
   // ./... and the top-level trees (./internal/..., ./cmd/...) are the whole suite.
   const whole = words.some(w => /^\.\/((internal|cmd)\/)?\.\.\.$/.test(w));
   if (/\bgo\s+test\b/.test(part) && whole && !/\s-run[ =]/.test(part)) {

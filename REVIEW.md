@@ -61,7 +61,7 @@ Report at most five Nits. When more exist, keep the five that change what a futu
 
 ## Do not report
 
-- Anything the gate already enforces: `go vet`, `golangci-lint`, `deadcode`, `check-sqlc-usage.sh`, `check-test-patterns.sh`, the budget and timeout checks, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting.
+- Anything the gate already enforces: `go vet`, `golangci-lint`, `deadcode`, `check-sqlc-usage.sh`, `check-test-patterns.sh`, the budget and timeout checks, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting, `check-spec-backlog.sh`, the PR text format (`check-pr-body.py`), `bun audit`, `govulncheck`, and whether a weakened test has a `Test-change:` trailer (`test-integrity`; the reviewer judges only whether the reason holds).
 - Generated or vendored files: `internal/adapters/sqlite/sqlcgen/`, `routeTree.gen.ts`, `components/ui/**`, lockfiles.
 - Missing auth, HTTPS, CSRF or multi-tenant scoping: Plantry is single-user and LAN-only on purpose.
 - Style the author could reasonably choose either way: function length, nesting, "interface pollution", table-driven vs. not.

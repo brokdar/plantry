@@ -10,7 +10,9 @@
 // `Test-change: <TestName or path> — <reason>`; the reviewer judges the reason.
 // -fails-before is the closure rule for a bug: at least one new or edited test
 // reproduces it on the merge-base (a test failure, not a build failure) and
-// every one passes on HEAD.
+// every one passes on HEAD. HEAD is a second detached worktree, so uncommitted
+// edits count for neither side; the base gets the changed test files and every
+// _test.go file the range added next to them (a helper in a new file).
 // A fix without a test needs `Regression-test: none — <reason>`.
 package main
 
@@ -20,10 +22,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/jaltszeimer/plantry/backend/internal/testintegrity"
 )
@@ -65,7 +72,7 @@ func run(base string, failsBefore bool) error {
 		return err
 	}
 	if failsBefore {
-		return runFailsBefore(top, base, testintegrity.ChangedGo(old, cur), msgs)
+		return runFailsBefore(top, base, testintegrity.ChangedGo(old, cur), addedTestFiles(changes), msgs)
 	}
 	bad := testintegrity.Unexplained(findings, msgs)
 	for _, f := range findings {
@@ -78,7 +85,7 @@ func run(base string, failsBefore bool) error {
 	b.WriteString("weakened tests without a reason; fix the code instead, or add a commit trailer per item\n")
 	b.WriteString("(`Test-change: <name> — <why the old check was wrong>`), which the reviewer judges:\n")
 	for _, f := range bad {
-		fmt.Fprintf(&b, "  Test-change: %s — ?   (%s)\n", f.Name, f.What)
+		fmt.Fprintf(&b, "  Test-change: %s — ?   (%s)\n", testintegrity.TrailerName(findings, f), f.What)
 	}
 	return fmt.Errorf("%s", b.String())
 }
@@ -158,7 +165,53 @@ func parseAt(top, rev, path string) ([]testintegrity.Test, error) {
 
 var noTest = regexp.MustCompile(`(?m)^Regression-test:\s*none\s*(?:—|-|:)\s*.{10,}$`)
 
-func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string) error {
+// addedTestFiles lists the _test.go files the range added.
+func addedTestFiles(cs []change) []string {
+	var out []string
+	for _, c := range cs {
+		if c.status == "A" && strings.HasSuffix(c.cur, "_test.go") {
+			out = append(out, c.cur)
+		}
+	}
+	return out
+}
+
+// processAlive reports whether a process with this pid exists (signal 0 checks
+// without sending anything; EPERM means it exists under another user).
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}
+
+// staleRun matches the temp dir of a run, fails-before-<pid>-<random>.
+var staleRun = regexp.MustCompile(`/fails-before-(\d+)-[^/]*/`)
+
+// removeStaleWorktrees drops the worktrees a killed run left behind. Several
+// agents may run -fails-before at once in worktrees of one repository, so only
+// a run whose process is gone counts as stale.
+func removeStaleWorktrees(top string) {
+	out, err := git(top, "worktree", "list", "--porcelain")
+	if err != nil {
+		return
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		p, ok := strings.CutPrefix(line, "worktree ")
+		m := staleRun.FindStringSubmatch(p + "/")
+		if !ok || m == nil {
+			continue
+		}
+		if pid, err := strconv.Atoi(m[1]); err == nil && processAlive(pid) {
+			continue
+		}
+		_, _ = git(top, "worktree", "remove", "--force", p)
+		if dir := filepath.Dir(p); strings.HasPrefix(filepath.Base(dir), "fails-before-") {
+			_ = os.RemoveAll(dir) // best effort: a stale temp dir
+		}
+	}
+	_, _ = git(top, "worktree", "prune")
+}
+
+func runFailsBefore(top, base string, changed []testintegrity.Test, added []string, msgs string) error {
 	if len(changed) == 0 {
 		if noTest.MatchString(msgs) {
 			fmt.Println("fails-before: no regression test (Regression-test: none, reason given)")
@@ -167,6 +220,7 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 		return fmt.Errorf("a fix needs a Go regression test that fails on the merge-base and passes on HEAD, " +
 			"or a commit trailer `Regression-test: none — <why no test can reproduce it>`")
 	}
+	removeStaleWorktrees(top)
 	byDir := map[string][]string{}
 	tags := map[string]map[string]bool{}
 	files := map[string]bool{}
@@ -180,16 +234,43 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 			tags[t.Dir][tag] = true
 		}
 	}
-	tmp, err := os.MkdirTemp("", "fails-before-")
+	for _, f := range added {
+		if _, ok := byDir[pathpkg.Dir(f)]; ok {
+			files[f] = true
+		}
+	}
+	tmp, err := os.MkdirTemp("", fmt.Sprintf("fails-before-%d-", os.Getpid()))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(tmp) }() // best effort: a temp dir
+	var once sync.Once
+	cleanup := func() {
+		once.Do(func() {
+			for _, n := range []string{"base", "head"} {
+				_, _ = git(top, "worktree", "remove", "--force", filepath.Join(tmp, n))
+			}
+			_ = os.RemoveAll(tmp) // best effort: a temp dir
+			_, _ = git(top, "worktree", "prune")
+		})
+	}
+	defer cleanup()
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sig)
+	go func() {
+		if _, ok := <-sig; ok {
+			cleanup()
+			os.Exit(130)
+		}
+	}()
 	wt := filepath.Join(tmp, "base")
 	if _, err := git(top, "worktree", "add", "--detach", "--quiet", wt, base); err != nil {
 		return err
 	}
-	defer func() { _, _ = git(top, "worktree", "remove", "--force", wt) }()
+	headWt := filepath.Join(tmp, "head")
+	if _, err := git(top, "worktree", "add", "--detach", "--quiet", headWt, "HEAD"); err != nil {
+		return err
+	}
 	for f := range files {
 		src, err := git(top, "show", "HEAD:"+f)
 		if err != nil {
@@ -220,7 +301,7 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 		}
 		sort.Strings(ts)
 		before, _ := goTest(wt, d, names, ts)
-		after, afterErr := goTest(top, d, names, ts)
+		after, afterErr := goTest(headWt, d, names, ts)
 		buildFail := strings.Contains(before, "[build failed]") || strings.Contains(before, "[setup failed]")
 		for _, n := range names {
 			switch {
