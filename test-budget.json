@@ -382,7 +382,7 @@
     }
   },
   "reasons": {
-    "timeouts:frontend/playwright.config.ts": "The global-settings project got its own backend and Vite server (start-up tripwires of 60 s each, like the first pair) so its specs run beside the rest instead of after it."
+    "timeouts:frontend/playwright.config.ts": "The global-settings project got its own backend and Vite server (start-up tripwires of 60 s each, like the first pair) so its specs run beside the rest instead of after it. The two Vite servers became one built-SPA server (e2e/serve-spa.ts, a vite build of ~8 s, then both ports), so one 60 s tripwire is gone; none was raised."
   },
   "single_test_max_s": {
     "ci": 30,
@@ -394,33 +394,13 @@
     "internal/domain/agent.TestReplayE048c": "replays the E048c offer over the stored week and dry-runs every way of the day; one goroutine, so it runs in the no-race pass only"
   },
   "timeouts": {
-    ".github/workflows/backend.yml": [
-      "5",
-      "6",
-      "8",
-      "5m"
-    ],
-    ".github/workflows/docker.yml": [
-      "10"
-    ],
-    ".github/workflows/e2e.yml": [
-      "10"
-    ],
-    ".github/workflows/frontend.yml": [
-      "5",
-      "5"
-    ],
-    "frontend/playwright.config.ts": [
-      "60_000",
-      "60_000",
-      "60_000",
-      "60_000",
-      "30_000"
-    ],
+    ".github/workflows/backend.yml": ["5", "6", "8", "5m"],
+    ".github/workflows/docker.yml": ["10"],
+    ".github/workflows/e2e.yml": ["10"],
+    ".github/workflows/frontend.yml": ["5", "5"],
+    "frontend/playwright.config.ts": ["60_000", "60_000", "60_000", "30_000"],
     "frontend/vite.config.ts": [],
-    "scripts/gate.sh": [
-      "5m"
-    ]
+    "scripts/gate.sh": ["5m"]
   },
   "tolerance": {
     "cpu": 0.25,

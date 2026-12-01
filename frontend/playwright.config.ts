@@ -194,7 +194,7 @@ export default defineConfig<object, { apiPort: number }>({
       url: `http://localhost:${PORT_GLOBAL}`,
       // Never reuse: a server on this port may belong to another worktree.
       reuseExistingServer: false,
-      timeout: 120_000,
+      timeout: 60_000,
     },
     {
       command: `rm -f ${DB_PATH_GLOBAL} ${DB_PATH_GLOBAL}-wal ${DB_PATH_GLOBAL}-shm && cd ../backend && PLANTRY_PORT=${API_PORT_GLOBAL} PLANTRY_DB_PATH=${DB_PATH_GLOBAL} PLANTRY_IMAGE_PATH=${IMAGE_PATH_GLOBAL} PLANTRY_LOG_LEVEL=error PLANTRY_DEV_MODE=1 PLANTRY_OFF_DISABLED=1 PLANTRY_SECRET_KEY=0123456789abcdef0123456789abcdef PLANTRY_AI_PROVIDER=fake PLANTRY_AI_MODEL=fake-e2e PLANTRY_AI_RATE_LIMIT_PER_MIN=1000 PLANTRY_AI_FAKE_SCRIPT=../frontend/e2e/fixtures/chat-scripts/plan-dinner.json go run ./cmd/plantry >>/tmp/plantry-e2e-server-global-${LANE}.log 2>&1`,
