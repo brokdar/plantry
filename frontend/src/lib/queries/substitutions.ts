@@ -39,6 +39,7 @@ function mergedUndo(tokens: readonly FoodEventUndo[]): FoodEventUndo {
   return {
     first_event_id: tokens[0].first_event_id,
     last_event_id: tokens[tokens.length - 1].last_event_id,
+    subjects: tokens.flatMap((t) => t.subjects ?? []),
   }
 }
 

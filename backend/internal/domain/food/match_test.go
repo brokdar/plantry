@@ -288,3 +288,42 @@ func TestEnsureLeaf_ImplausibleLeafIsNotADuplicate(t *testing.T) {
 	assert.True(t, created)
 	assert.NotEqual(t, bad, id)
 }
+
+// racingRepo creates the same leaf just before the caller's own Create, as a
+// parallel request does between EnsureLeaf's check and its insert.
+type racingRepo struct {
+	food.Repository
+	rival *food.Food
+}
+
+func (r *racingRepo) Create(ctx context.Context, f *food.Food) error {
+	if r.rival != nil {
+		rival := r.rival
+		r.rival = nil
+		if err := r.Repository.Create(ctx, rival); err != nil {
+			return err
+		}
+	}
+	return r.Repository.Create(ctx, f)
+}
+
+// TestEnsureLeaf_ParallelCreateIsReused: losing the race to create the same
+// leaf returns the winner's leaf, not a duplicate-name error.
+func TestEnsureLeaf_ParallelCreateIsReused(t *testing.T) {
+	ctx := context.Background()
+	db := testhelper.NewTestDB(t)
+	repo := sqlite.NewFoodRepo(db)
+	fdc := "170934"
+	src := food.SourceFDC
+	rival := &food.Food{
+		Name: "Spices, saffron", Kind: food.KindLeaf, Source: &src, FdcID: &fdc,
+		Kcal100g: kcal(310), Protein100g: kcal(11), Fat100g: kcal(6), Carbs100g: kcal(65),
+	}
+	racer := &racingRepo{Repository: repo, rival: rival}
+	o := food.Origin{Kind: food.OriginImport, Ref: "substitute:x"}
+
+	id, created, err := food.EnsureLeaf(ctx, racer, sqlite.NewFoodOriginRepo(db), food.Candidate{Name: "Spices, saffron", Source: food.SourceFDC, FdcID: 170934, Kcal100g: kcal(310)}, o)
+	require.NoError(t, err)
+	assert.False(t, created)
+	assert.Equal(t, rival.ID, id)
+}

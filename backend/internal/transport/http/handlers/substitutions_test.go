@@ -527,3 +527,68 @@ func TestSubstitution_KeepRefusesWhenSwapsCancel(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code, out)
 	}
 }
+
+// Another batch's undo (or swap) must not delete the hidden variant a kept
+// swap's Undo still needs, nor make that Undo stale.
+func TestSubstitution_UndoOfAlwaysSurvivesAnotherBatchsUndo(t *testing.T) {
+	e := newSubEnv(t)
+	first := e.swap(t, e.a)
+	e.swap(t, e.b)
+	variant := e.foodOf(t, e.b)
+	code, always := e.keep(t, e.b, "recipe")
+	require.Equal(t, http.StatusOK, code, always)
+
+	code, body := e.do(t, http.MethodPost, "/api/food-events/revert", undoBody(first))
+	require.Equal(t, http.StatusOK, code, body)
+
+	code, body = e.do(t, http.MethodPost, "/api/food-events/revert", undoBody(always))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, variant, e.foodOf(t, e.b))
+}
+
+// backdate makes a food look created long ago.
+func (e *subEnv) backdate(t *testing.T, id int64) {
+	t.Helper()
+	_, err := e.db.Exec(`UPDATE foods SET created_at = '2020-01-01 00:00:00' WHERE id = ?`, id)
+	require.NoError(t, err)
+}
+
+// swapBack swaps the shallot of the session's recipe back for onion.
+func (e *subEnv) swapBack(t *testing.T, session int64) {
+	t.Helper()
+	code, out := e.do(t, http.MethodPost, "/api/cook-sessions/"+strconv.FormatInt(session, 10)+"/overrides",
+		map[string]int64{"from_food_id": e.shallot.ID, "to_food_id": e.onion.ID})
+	require.Equal(t, http.StatusOK, code, out)
+}
+
+// A re-swap leaves the replaced variant unused: the next swap deletes it once
+// it is older than the undo window and keeps a fresh one for its Undo.
+func TestSubstitution_SweepsOnlyOldUnusedVariants(t *testing.T) {
+	e := newSubEnv(t)
+	ctx := context.Background()
+	e.swap(t, e.b)
+	oldV := e.foodOf(t, e.b)
+	e.swapBack(t, e.b)
+	e.swap(t, e.a)
+	freshV := e.foodOf(t, e.a)
+	e.swapBack(t, e.a)
+	e.backdate(t, oldV)
+
+	e.swap(t, e.a) // the next swap sweeps
+	_, err := e.foods.Get(ctx, oldV)
+	assert.ErrorIs(t, err, domain.ErrNotFound, "old unused variant is swept")
+	_, err = e.foods.Get(ctx, freshV)
+	assert.NoError(t, err, "a fresh unused variant stays for its Undo")
+}
+
+func TestSubstitution_UndoAfterAlwaysSurvivesLaterSwaps(t *testing.T) {
+	e := newSubEnv(t)
+	e.swap(t, e.b)
+	variant := e.foodOf(t, e.b)
+	code, always := e.keep(t, e.b, "recipe")
+	require.Equal(t, http.StatusOK, code, always)
+	e.swapBack(t, e.a) // a later swap sweeps; the fresh variant must survive
+	code, body := e.do(t, http.MethodPost, "/api/food-events/revert", undoBody(always))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, variant, e.foodOf(t, e.b))
+}
