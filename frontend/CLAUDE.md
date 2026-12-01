@@ -142,7 +142,7 @@ Loose `*.ts` files in `src/lib/` are planner-specific utilities with their own u
 - **Worktrees need their own `bun install`.** The repo-root `node_modules` symlink points at the main checkout. (`GOWORK=off` for the e2e backend is set in `playwright.config.ts`; a parent `go.work` no longer stops it.)
 - The e2e backend runs with `PLANTRY_OFF_DISABLED=1` (no Open Food Facts calls) and the `fake` AI provider, so runs are hermetic.
 - Local runs use `workers: 6` (chromium takes 4, the serial `ai-serial` and `global-settings` run beside it), CI `workers: 4` (its runner has 4 vCPUs); don't raise them.
-- Self-contained seeding: call the backend API directly through `API` from `e2e/helpers.ts`, never a literal `localhost:8080`. `API` is a live binding the worker fixture `apiBinding` sets to the project's backend (`apiPort` option: lane-aware, and global-settings has its own server), so read it inside tests and helpers, never at a spec's top level. Cleanup in `finally`. Always bypass the Vite proxy for seeding.
+- Self-contained seeding: call the backend API directly through `API` from `e2e/helpers.ts`, never a literal `localhost:8080`. `API` is a live binding the worker fixture `apiBinding` sets to the project's backend (`apiPort` option: lane-aware, and global-settings has its own server), so read it inside tests and helpers, never at a spec's top level. Cleanup in `finally`. Always bypass the SPA server's proxy (`e2e/serve-spa.ts`) for seeding.
 - Unique data: append `crypto.randomUUID().slice(0,8)` to names.
 - After form submit: `waitForResponse` on the specific API call. Never `waitForURL`, never `waitForTimeout`.
 - For elements absent from DOM (server-filtered): use `toHaveCount(0)`, never `not.toBeVisible()` (causes timeouts).
