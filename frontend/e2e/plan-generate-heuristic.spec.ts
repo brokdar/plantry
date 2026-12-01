@@ -132,11 +132,24 @@ async function runFinished(post: Promise<APIResponse | Response>) {
   await ctx.dispose()
 }
 
-/** The recipes, slot and window one test plans and generates in. */
-async function seedWeek() {
+interface Week {
+  start: string
+  days: string[]
+  slot: { id: number }
+  foods: number[]
+}
+
+/** The recipes, slot and window one test plans and generates in. Fills
+ *  `week` as it goes, so a failure part way leaves cleanupWeek what exists. */
+async function seedWeek(week: Partial<Week>) {
   const tag = uid()
   const { start, days } = await futureWindow()
+  week.start = start
+  week.days = days
+  week.foods = []
+  const foods = week.foods
   const slot = await seedSlot(`slot.prg-${tag}`, "Moon", 99981)
+  week.slot = slot
   const base = await seedLeafFood({
     name: `Beans ${tag}`,
     kcal_100g: 120,
@@ -144,7 +157,7 @@ async function seedWeek() {
     fat_100g: 1,
     carbs_100g: 20,
   })
-  const foods = [base.id]
+  foods.push(base.id)
   // A bread, a cheese and a raw vegetable: a day that cannot hold two cooked
   // mains gets a cold plate from them, else its replan saves nothing (OQ6).
   for (const [name, kcal, protein, fat, carbs] of [
@@ -198,16 +211,13 @@ async function seedWeek() {
     })
     foods.unshift(f.id)
   }
-  return { start, days, slot, foods }
 }
 
-type Week = Awaited<ReturnType<typeof seedWeek>>
-
 /** Generate filled every slot of the window, not just ours. */
-async function cleanupWeek({ start, days, slot, foods }: Week) {
-  await clearWindow(start, days[6])
-  await cleanupSlot(slot.id)
-  for (const id of foods) await cleanupFood(id)
+async function cleanupWeek({ start, days, slot, foods }: Partial<Week>) {
+  if (start && days) await clearWindow(start, days[6])
+  if (slot) await cleanupSlot(slot.id)
+  for (const id of foods ?? []) await cleanupFood(id)
 }
 
 /** Generates the window on the heuristic through the API. */
@@ -222,31 +232,35 @@ async function generateWeek(start: string) {
 test.describe("generated week on the heuristic", () => {
   // Two tests, not one journey: under a loaded machine the whole journey
   // (four page loads and three flows) passed the 30 s test timeout.
+  test.beforeEach(async ({ page }) => {
+    // Heuristic-only: the board sees no assistant.
+    await mockSettingValues(page, { "ai.provider": "" })
+    // The e2e backend has the fake provider, so pin the sheet's regenerate
+    // calls to the heuristic once an LLM chooser exists (B7).
+    await page.route("**/api/plan/regenerate", (r) =>
+      r.continue({
+        postData: JSON.stringify({
+          ...r.request().postDataJSON(),
+          chooser: "heuristic",
+        }),
+      })
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
   test("F2-AC4: generate, Something else, Undo, Regenerate day", async ({
     page,
   }) => {
-    const week = await seedWeek()
-    const { start, slot } = week
+    const week: Partial<Week> = {}
     try {
-      await clearWindow(start, week.days[6])
+      await seedWeek(week)
+      const { start, slot } = week as Week
+      await clearWindow(start, week.days![6])
       await generateWeek(start)
       const generated = await slotPlates(start, slot.id)
       expect(generated.length).toBeGreaterThan(0)
       expect(generated.every((p) => p.state === "draft")).toBe(true)
 
-      // Heuristic-only: the board sees no assistant.
-      await mockSettingValues(page, { "ai.provider": "" })
-      // The e2e backend has the fake provider, so pin the sheet's regenerate
-      // calls to the heuristic once an LLM chooser exists (B7).
-      await page.route("**/api/plan/regenerate", (r) =>
-        r.continue({
-          postData: JSON.stringify({
-            ...r.request().postDataJSON(),
-            chooser: "heuristic",
-          }),
-        })
-      )
-      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${start}`)
       await expect(page.getByTestId("plan-summary")).toHaveText(/^Draft · /)
       for (const p of generated) {
@@ -310,9 +324,10 @@ test.describe("generated week on the heuristic", () => {
   })
 
   test("F2-AC4: Accept and shop, Undo, accept for good", async ({ page }) => {
-    const week = await seedWeek()
-    const { start, days, slot } = week
+    const week: Partial<Week> = {}
     try {
+      await seedWeek(week)
+      const { start, days, slot } = week as Week
       await clearWindow(start, days[6])
       await generateWeek(start)
       let plates = await slotPlates(start, slot.id)

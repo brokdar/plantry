@@ -779,6 +779,55 @@ func TestService_PanicAndTimeoutEndTheRun(t *testing.T) {
 	}
 }
 
+// staleTxChooser fails the way a statement on a rolled-back transaction does
+// once the run's context ended: with a plain error, not the context's.
+type staleTxChooser struct{}
+
+func (staleTxChooser) Choose(ctx context.Context, _ planning.ChooseInput) (planning.Proposal, error) {
+	<-ctx.Done()
+	return planning.Proposal{}, sql.ErrTxDone
+}
+
+// afterDeadlineChooser chooses only after the run's deadline passed, so the save starts
+// with the run's context done.
+type afterDeadlineChooser struct{}
+
+func (afterDeadlineChooser) Choose(ctx context.Context, in planning.ChooseInput) (planning.Proposal, error) {
+	<-ctx.Done()
+	return planning.Heuristic{}.Choose(context.WithoutCancel(ctx), in)
+}
+
+// A stage that fails with a non-context error after the run's deadline is a
+// timeout; a failing save keeps its own key (it has its own budget).
+func TestService_DeadlineFallbackSkipsSaving(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit    func(*svcEnv)
+		timeout time.Duration
+		key     string
+	}{
+		"stage on the run's context": {func(e *svcEnv) {
+			e.deps.Choosers = map[airun.Chooser]planning.Chooser{airun.ChooserHeuristic: staleTxChooser{}}
+		}, time.Second, "error.plan.timeout"},
+		"saving after the deadline": {func(e *svcEnv) {
+			e.deps.Choosers = map[airun.Chooser]planning.Chooser{airun.ChooserHeuristic: afterDeadlineChooser{}}
+			e.deps.Plates = failingApply{e.deps.Plates}
+		}, time.Second, "error.plan.changed_during_run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSvcEnv(t)
+			tc.edit(e)
+			e.deps.RunTimeout = tc.timeout
+			e.svc = planning.NewService(e.deps)
+
+			id := e.generate(e.req())
+
+			end := e.runs.end(id)
+			assert.Equal(t, airun.StatusError, end.Status)
+			assert.Equal(t, tc.key, end.ErrorKey)
+		})
+	}
+}
+
 // B6-AC7.
 func TestService_NotEnoughRecipes(t *testing.T) {
 	e := newSvcEnv(t)
