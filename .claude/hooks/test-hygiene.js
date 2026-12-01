@@ -133,6 +133,10 @@ function checkBash(raw) {
   for (const part of cmd.split(/&&|\|\||;|\n/)) {
     // The reason must prefix this command (an env assignment), not appear elsewhere.
     if (!/^\s*(\w+=\S*\s+)*GATE_FULL_REASON=\S/.test(part)) checkFullRun(part);
+    if (/\b(playwright\s+test|bun\s+run\s+e2e|vitest)\b/.test(part) && /\s--retr(?:y|ies)(=|\s+)[1-9]/.test(part)) {
+      block('Blocked: --retries / --retry turns a flaky test green and hides it. Reproduce it instead ' +
+        '(--repeat-each=30) and fix the root cause now (CLAUDE.md "Flaky tests").');
+    }
     if (!/\bgo\s+test\b/.test(part)) continue;
     const narrowed = /\s-run[ =]/.test(part);
     if (/\s-race\b/.test(part) && !narrowed) {
@@ -147,11 +151,23 @@ function checkBash(raw) {
   }
 }
 
+// retryScore sums the numbers in every `retries:` / `retry:` setting and counts
+// a disabled failOnFlakyTests: a retry must never turn a failure green.
+function retryScore(text) {
+  let n = 0;
+  for (const m of text.matchAll(/\bretr(?:y|ies)\s*:([^,\n}]*)/g)) {
+    for (const d of m[1].match(/\d+/g) || []) n += Number(d);
+  }
+  if (/failOnFlakyTests\s*:\s*false/.test(text)) n += 100;
+  return n;
+}
+
 function checkEdit(input) {
   const file = input.file_path || '';
   const isBudget = /(^|\/)test-budget\.json$/.test(file);
   const isTimeoutFile = TIMEOUT_FILES.some(r => r.test(file));
-  if (!isBudget && !isTimeoutFile) return;
+  const isFrontendTs = /(^|\/)frontend\/.*\.[cm]?[jt]sx?$/.test(file);
+  if (!isBudget && !isTimeoutFile && !isFrontendTs) return;
 
   let before = '';
   try { before = fs.readFileSync(file, 'utf8'); } catch { return; } // a new file is fine
@@ -165,6 +181,12 @@ function checkEdit(input) {
       : after.replace(input.old_string, input.new_string);
   }
 
+  if (isFrontendTs && (retryScore(after) > retryScore(before) ||
+      (/failOnFlakyTests/.test(before) && !/failOnFlakyTests/.test(after)))) {
+    block('Blocked: this edit adds or raises a test retry (or switches off failOnFlakyTests). A retry turns a flaky ' +
+      'test green and hides it: find the root cause and fix it now (CLAUDE.md "Flaky tests").');
+  }
+  if (!isBudget && !isTimeoutFile) return;
   if (isTimeoutFile) {
     const a = timeouts(before), b = timeouts(after);
     const raised = b.some((v, i) => i >= a.length ? false : v > a[i]) || b.length > a.length;

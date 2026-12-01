@@ -98,6 +98,7 @@ step() { # step NAME CMD... : run, time, log
     echo "PASS $name ($((SECONDS - s))s)"
   else
     echo "FAIL $name ($((SECONDS - s))s, log: $LOG/$name.log)"
+    echo "$name" >>"$LOG/failed-steps"
     return 1
   fi
 }
@@ -235,11 +236,32 @@ if [ $status -eq 0 ]; then
   [ ${#parts[@]} -gt 0 ] && { run_parts "${parts[@]}" || status=1; }
 fi
 
-echo "--- gate $MODE: $([ $status -eq 0 ] && echo PASS || echo FAIL) in $((SECONDS - start))s"
-grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
-# Remember the pass only for content that did not change while the gate ran.
-if [ $status -eq 0 ] && [ "$(content_key)" = "$KEY" ]; then
-  date -Is >"$PASS_DIR/$KEY"
+# Flaky tests are caught, never re-run to green (CLAUDE.md "Flaky tests"): a
+# failure is remembered for its content, and when the same content later
+# passes, the earlier failure was a flake. The gate then fails and names it;
+# only a change of content (the root-cause fix) passes again. Results count
+# only for content that did not change while the gate ran.
+FAIL_DIR="$PASS_DIR/failed"
+mkdir -p "$FAIL_DIR"
+logged=$status
+if [ "$(content_key)" = "$KEY" ]; then
+  if [ $status -ne 0 ]; then
+    { date -Is; cat "$LOG/failed-steps" 2>/dev/null; } >>"$FAIL_DIR/$KEY"
+  elif [ -f "$FAIL_DIR/$KEY" ]; then
+    echo "FLAKY: this exact content failed before and passes now. Failed earlier:" >&2
+    grep -v '^[0-9]\{4\}-' "$FAIL_DIR/$KEY" | sort -u | sed 's/^/  - /' >&2
+    echo "Fix the root cause now, in a fix/ branch: never re-run, retry, skip or raise a timeout, and never defer it." >&2
+    echo "Reproduce with go test -run <Test> -count=50 or bun run e2e -- <spec> --repeat-each=30 (CLAUDE.md \"Flaky tests\")." >&2
+    status=1
+    logged=3
+  else
+    date -Is >"$PASS_DIR/$KEY"
+  fi
 fi
-log_run "$((SECONDS - start))" "$status" 0
+verdict=PASS
+[ $status -ne 0 ] && verdict=FAIL
+[ "$logged" = 3 ] && verdict="FAIL (flaky)"
+echo "--- gate $MODE: $verdict in $((SECONDS - start))s"
+grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
+log_run "$((SECONDS - start))" "$logged" 0
 exit $status

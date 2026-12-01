@@ -3,7 +3,8 @@
 
     python3 -I scripts/gate-stats.py [--since YYYY-MM-DD] [--csv FILE] [--prs N]
 
-Rows: time,mode,sha,seconds,status[,key,cached,skips]. The first five
+Rows: time,mode,sha,seconds,status[,key,cached,skips] (status 3: the gate caught a
+flake). The first five
 columns are the old format; key, cached and skips came with the
 content-keyed pass cache. Old rows have no key, so their repeats and flakes are
 counted per commit sha (a dirty tree on the same sha looks like a repeat).
@@ -58,7 +59,9 @@ def stats(rows):
             k = r["key"]
             if not r["cached"] and k in passed:
                 repeats += 1
-            if r["status"] == 0:
+            if r["status"] == 3:  # the gate caught it: same content failed, then passed
+                flakes += 1
+            elif r["status"] == 0:
                 if k in failed_before and k not in passed:
                     flakes += 1
                 passed.add(k)

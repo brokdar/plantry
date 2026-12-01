@@ -66,6 +66,8 @@ const blocked = [
   'gh api --method PUT repos/o/r/branches/main/protection -f x=y',
   'gh api -X PUT repos/o/r/actions/workflows/7/disable',
   'gh workflow disable secrets.yml',
+  'gh run rerun 46700634245 --failed',
+  'gh run rerun 46700634245',
   // 3. publishing a credential
   `gh pr comment 5 --body "${KEY}"`,
   'gh pr create --title t --body-file leak.md',

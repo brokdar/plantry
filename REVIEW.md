@@ -36,6 +36,7 @@ Important is a bug or rule break that should be fixed before merging. Everything
 
 **Tests and the gate**
 - A test that cannot fail for the bug it names (asserts the mock, the constant it just set, or nothing about the changed behavior), or a deleted or weakened assertion without a reason.
+- A flaky-test "fix" that hides the flake instead of removing its cause: a retry, a skip, a longer timeout, a sleep, a looser assertion, or a wait for something other than the condition the test needs; or a flake fix without repetition evidence (CLAUDE.md "Flaky tests").
 - A breach of the test speed contract: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a rebuilt fixture per test, a raised timeout or time budget without a `reasons` entry in `test-budget.json`.
 - A claim in the PR body that the diff does not support ("done", "all callers updated", "no behavior change").
 

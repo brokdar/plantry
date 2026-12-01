@@ -60,3 +60,31 @@ const allowed = [
 
 for (const c of blocked) test(`blocks: ${c}`, () => assert.strictEqual(run(c), 2));
 for (const c of allowed) test(`allows: ${c}`, () => assert.strictEqual(run(c), 0));
+
+// Retries never turn a failure green (CLAUDE.md "Flaky tests").
+const fs = require('node:fs');
+const os = require('node:os');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hygiene-'));
+const cfg = path.join(dir, 'frontend', 'playwright.config.ts');
+fs.mkdirSync(path.dirname(cfg), { recursive: true });
+fs.writeFileSync(cfg, 'export default {\n  retries: process.env.CI ? 1 : 0,\n  failOnFlakyTests: !!process.env.CI,\n}\n');
+const spec = path.join(dir, 'frontend', 'e2e', 'a.spec.ts');
+fs.mkdirSync(path.dirname(spec), { recursive: true });
+fs.writeFileSync(spec, "test('a', async () => {})\n");
+
+function edit(file, old_string, new_string) {
+  const r = spawnSync('node', [HOOK], {
+    input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file, old_string, new_string } }),
+    encoding: 'utf8',
+  });
+  return r.status;
+}
+
+test('blocks: bun run e2e -- a.spec.ts --retries=3', () => assert.strictEqual(run('bun run e2e -- a.spec.ts --retries=3'), 2));
+test('blocks: bunx vitest run x.test.ts --retry 2', () => assert.strictEqual(run('bunx vitest run x.test.ts --retry 2'), 2));
+test('allows: bun run e2e -- a.spec.ts --repeat-each=30', () => assert.strictEqual(run('bun run e2e -- a.spec.ts --repeat-each=30'), 0));
+test('blocks: raising retries in playwright.config.ts', () => assert.strictEqual(edit(cfg, 'CI ? 1 : 0', 'CI ? 2 : 0'), 2));
+test('blocks: dropping failOnFlakyTests', () => assert.strictEqual(edit(cfg, '  failOnFlakyTests: !!process.env.CI,\n', ''), 2));
+test('blocks: a retry in a spec', () => assert.strictEqual(edit(spec, "test('a'", "test.describe.configure({ retries: 2 })\ntest('a'"), 2));
+test('allows: lowering retries', () => assert.strictEqual(edit(cfg, 'CI ? 1 : 0', 'CI ? 0 : 0'), 0));
+test('allows: an unrelated spec edit', () => assert.strictEqual(edit(spec, "test('a'", "test('b'"), 0));

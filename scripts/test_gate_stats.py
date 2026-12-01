@@ -17,6 +17,7 @@ ROWS = """\
 2026-12-01T11:01:00+01:00,fast,bbb,0,0,k1,1,-,orchestrator
 2026-12-01T11:02:00+01:00,fast,bbb,60,1,k2,0,e,implementer
 2026-12-01T11:03:00+01:00,fast,bbb,55,0,k2,0,e,implementer
+2026-12-01T11:04:00+01:00,fast,bbb,58,3,k3,0,-
 2026-11-01T11:03:00+01:00,fast,old,55,0
 """
 
@@ -36,7 +37,7 @@ class GateStatsTest(unittest.TestCase):
         # old rows: keyed by sha; fail -> pass is a flake, the third run a repeat
         self.assertEqual((full["runs"], full["failed"], full["flakes"], full["repeats"]), (3, 1, 1, 1))
         # new rows: the cached run is no repeat and no work; k2 failed then passed
-        self.assertEqual((fast["runs"], fast["cache_hits"], fast["repeats"], fast["flakes"]), (4, 1, 0, 1))
+        self.assertEqual((fast["runs"], fast["cache_hits"], fast["repeats"], fast["flakes"]), (5, 1, 0, 2))
         self.assertEqual(fast["p95_s"], 55)
 
 

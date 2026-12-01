@@ -87,7 +87,11 @@ export default defineConfig<object, { apiPort: number }>({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // A retry never turns a failure green: in CI one retry only tells a flaky
+  // test (failed, then passed) from a broken one, and failOnFlakyTests fails
+  // the run and names it (CLAUDE.md "Flaky tests").
+  retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   // Locally capped: the default (half the cores) starts ~14 browsers.
   // CI: the runner has 4 vCPUs and 16 GB (serial CI e2e took 6 min). Locally 6:
   // chromium takes 4, the serial ai-serial and global-settings run beside it.

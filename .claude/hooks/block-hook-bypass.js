@@ -11,7 +11,8 @@
  *      that carries `--no-verify` or `hooksPath`, removing or changing files in
  *      `.git/hooks/`, `prek uninstall`.
  *   2. Bypassing review on GitHub: `--admin`, approving a PR (`gh pr review
- *      --approve` / `-a`), `gh ruleset` changes, `gh workflow disable`, and any
+ *      --approve` / `-a`), `gh ruleset` changes, `gh workflow disable`,
+ *      `gh run rerun` (a re-run hides a flaky test), and any
  *      `gh api` write or GraphQL mutation: for agents `gh api` is read-only.
  *   3. Publishing a credential: agents publish only through `gh pr|issue
  *      create|edit|comment`, `gh pr review` and `gh release create|edit`
@@ -151,6 +152,7 @@ function checkGh({ args }, raw, cwd) {
   if (group === 'ruleset' && !['list', 'view', 'check'].includes(sub)) block('gh ruleset changes the branch rules');
   if (group === 'workflow' && sub === 'disable') block('gh workflow disable switches off a CI check');
   if (group === 'gist') block('agents do not publish gists');
+  if (group === 'run' && sub === 'rerun') block('a CI re-run turns a flaky test green and hides it: fix its root cause and push (CLAUDE.md "Flaky tests")');
   if (group === 'api') {
     const all = a.slice(i + 1);
     const m = all.findIndex(t => t === '-X' || t === '--method');
