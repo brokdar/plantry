@@ -527,3 +527,21 @@ func TestSubstitution_KeepRefusesWhenSwapsCancel(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code, out)
 	}
 }
+
+// Another batch's undo (or swap) must not delete the hidden variant a kept
+// swap's Undo still needs, nor make that Undo stale.
+func TestSubstitution_UndoOfAlwaysSurvivesAnotherBatchsUndo(t *testing.T) {
+	e := newSubEnv(t)
+	first := e.swap(t, e.a)
+	e.swap(t, e.b)
+	variant := e.foodOf(t, e.b)
+	code, always := e.keep(t, e.b, "recipe")
+	require.Equal(t, http.StatusOK, code, always)
+
+	code, body := e.do(t, http.MethodPost, "/api/food-events/revert", undoBody(first))
+	require.Equal(t, http.StatusOK, code, body)
+
+	code, body = e.do(t, http.MethodPost, "/api/food-events/revert", undoBody(always))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, variant, e.foodOf(t, e.b))
+}

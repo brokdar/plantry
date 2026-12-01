@@ -268,9 +268,6 @@ func (s *Service) Apply(ctx context.Context, sessionID, fromID, toID int64) (App
 		if err := s.store.SetSessionFood(ctx, sessionID, variant.ID); err != nil {
 			return err
 		}
-		if err := s.dropUnused(ctx, cur.ID); err != nil {
-			return err
-		}
 		if out.OfferPermanent, err = s.store.CountSwap(ctx, base, fromID, toID); err != nil {
 			return err
 		}
@@ -342,9 +339,6 @@ func (s *Service) Always(ctx context.Context, sessionID int64) (foodevent.Undo, 
 			return err
 		}
 		if err := s.store.SetSessionFood(ctx, sessionID, base.ID); err != nil {
-			return err
-		}
-		if err := s.dropUnused(ctx, h.FoodID); err != nil {
 			return err
 		}
 		return s.record(ctx, sessionID, before, snap{FoodID: base.ID})
@@ -540,6 +534,10 @@ func (s *Service) Restore(ctx context.Context, sessionID int64, before json.RawM
 	if _, err := s.foods.Get(ctx, b.FoodID); err != nil {
 		return fmt.Errorf("%w: the recipe of the change is gone", domain.ErrPlanChangeStale)
 	}
+	sess, err := s.sessions.GetSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
 	if err := s.store.ClearSession(ctx, sessionID); err != nil {
 		return err
 	}
@@ -556,7 +554,7 @@ func (s *Service) Restore(ctx context.Context, sessionID int64, before json.RawM
 	if err := s.store.SetSessionFood(ctx, sessionID, b.FoodID); err != nil {
 		return err
 	}
-	return s.dropUnused(ctx)
+	return s.dropIfUnused(ctx, sess.FoodID)
 }
 
 // hideAgain undoes SaveVariant: the name comes back, the variant is archived
@@ -576,16 +574,16 @@ func (s *Service) hideAgain(ctx context.Context, id int64, name string) error {
 	return s.recipes.PutChanges(ctx, id, nil)
 }
 
-// dropUnused deletes the unused hidden variants, except the keep ones (the
-// food an undo of this change must still reach). A variant something still
-// references stays.
-func (s *Service) dropUnused(ctx context.Context, keep ...int64) error {
-	ids, err := s.store.UnusedHidden(ctx)
+// dropIfUnused deletes the hidden variants among ids that nothing points at.
+// It never sweeps other variants: another batch's, or another tab's, undo
+// may still need one that is unused for now.
+func (s *Service) dropIfUnused(ctx context.Context, ids ...int64) error {
+	unused, err := s.store.UnusedHidden(ctx)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
-		if contains(keep, id) {
+		if !contains(unused, id) {
 			continue
 		}
 		if err := s.foods.Delete(ctx, id); err != nil && !errors.Is(err, domain.ErrInUse) && !errors.Is(err, domain.ErrNotFound) {
