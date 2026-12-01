@@ -28,7 +28,7 @@ jobs:
         run: bun install --frozen-lockfile
       - uses: actions/setup-go@v5 # the e2e backend is `go run ./cmd/plantry`
         with:
-          go-version: "1.25"
+          go-version: "1.26"
           cache: true
           cache-dependency-path: backend/go.sum
       - name: Playwright version

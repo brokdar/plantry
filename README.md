@@ -176,7 +176,7 @@ Traefik forwards `Host` unchanged by default. If the proxy cannot keep it, list 
 
 ### Requirements
 
-- [Go 1.25+](https://go.dev/dl/)
+- [Go 1.26+](https://go.dev/dl/)
 - [Bun](https://bun.sh/) (frontend package manager)
 - [Docker](https://www.docker.com/) (for end-to-end testing)
 

@@ -11,7 +11,7 @@ RUN bun run build
 
 # Stage B — compile the Go backend with the embedded SPA. Runs on the build
 # platform and cross-compiles natively for the target (no CGO, no QEMU).
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS server
 ARG TARGETOS TARGETARCH TARGETVARIANT
 ARG VERSION=dev
 ARG COMMIT=

@@ -3,7 +3,7 @@
 # `go test -race` needs a system C compiler; e2e needs Chromium system libs (sudo apt install build-essential, sudo ./frontend/node_modules/.bin/playwright install-deps chromium).
 
 [tools]
-go = "1.25.14"
+go = "1.26.11"
 node = "24.21.0"            # vite, eslint, playwright run on node; bun is the package manager
 bun = "1.4.3"
 golangci-lint = "2.15.0"
