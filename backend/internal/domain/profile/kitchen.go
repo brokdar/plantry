@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 )
@@ -22,8 +20,7 @@ type Kitchen struct {
 	// tool not in the list counts as absent (KIT-3).
 	Equipment []string
 	// Heat is "" while unknown (KIT-5).
-	Heat     Heat
-	Leanings []string
+	Heat Heat
 }
 
 // Skill is the household's cooking skill.
@@ -55,8 +52,6 @@ const (
 const (
 	MinAllowanceMinutes = 5
 	MaxAllowanceMinutes = 480
-	MaxLeanings         = 5
-	MaxLeaningRunes     = 40
 )
 
 // EquipmentTools are the tools of the checklist (KIT-3).
@@ -96,28 +91,11 @@ func (k Kitchen) validate() error {
 			return bad("unknown or repeated equipment " + t)
 		}
 	}
-	if len(k.Leanings) > MaxLeanings {
-		return bad(fmt.Sprintf("at most %d leanings", MaxLeanings))
-	}
-	for _, l := range k.Leanings {
-		if l == "" || utf8.RuneCountInString(l) > MaxLeaningRunes {
-			return bad("a leaning must be 1 to 40 characters")
-		}
-	}
 	return nil
 }
 
-// normalised trims the leanings and drops blanks and repeats; nil lists
-// become empty ones.
+// normalised turns a nil equipment list into an empty one.
 func (k Kitchen) normalised() Kitchen {
-	out := make([]string, 0, len(k.Leanings))
-	for _, l := range k.Leanings {
-		l = strings.TrimSpace(l)
-		if l != "" && !slices.Contains(out, l) {
-			out = append(out, l)
-		}
-	}
-	k.Leanings = out
 	if k.Equipment == nil {
 		k.Equipment = []string{}
 	}

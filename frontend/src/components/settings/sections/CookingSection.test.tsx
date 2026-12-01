@@ -118,6 +118,26 @@ describe("CookingSection", () => {
     ).toBeInTheDocument()
   })
 
+  it("shows the dish limit and saves a step of it", async () => {
+    const user = userEvent.setup()
+    renderSection()
+    await screen.findByText("A dish at most")
+    expect(
+      screen.getByText(
+        "Plantry plans a dish as the main course at most 3 times a week."
+      )
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "Increase A dish at most" })
+    )
+    await waitFor(() =>
+      expect(setSetting).toHaveBeenCalledWith(
+        "plan.max_dish_meals_per_week",
+        "4"
+      )
+    )
+  })
+
   it("turning freezing on reveals freezer keep days, saved on blur", async () => {
     withValues({ "plan.freezing_enabled": "true" })
     const user = userEvent.setup()

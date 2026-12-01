@@ -341,7 +341,6 @@ export const mockKitchen: Kitchen = {
   skill: null,
   equipment: ["oven", "stovetop"],
   heat: null,
-  leanings: [],
   basics: [],
 }
 

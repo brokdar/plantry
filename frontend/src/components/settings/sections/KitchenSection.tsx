@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react"
-import { useDeferredValue, useRef, useState } from "react"
+import { useDeferredValue, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -7,8 +7,6 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   EQUIPMENT_TOOLS,
-  MAX_LEANINGS,
-  MAX_LEANING_LENGTH,
   SKILLS,
   type EquipmentTool,
   type Kitchen,
@@ -54,7 +52,6 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
   const skill = useKitchenRow()
   const equipment = useKitchenRow()
   const heat = useKitchenRow()
-  const leanings = useKitchenRow()
 
   return (
     <div className="flex flex-col gap-8">
@@ -132,18 +129,6 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
             onChange={(next) => heat.save({ heat: next })}
           />
         </SettingRow>
-        <SettingRow
-          label={t("settings_page.kitchen.leanings_label")}
-          description={t("settings_page.kitchen.leanings_effect", {
-            max: MAX_LEANINGS,
-          })}
-          saved={leanings.saved}
-        >
-          <LeaningsInput
-            value={kitchen.leanings}
-            onChange={(next) => leanings.save({ leanings: next })}
-          />
-        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("settings_page.kitchen.home_group")}>
@@ -201,84 +186,6 @@ function EquipmentChecklist({
         })}
       </ul>
     </fieldset>
-  )
-}
-
-function LeaningsInput({
-  value,
-  onChange,
-}: {
-  value: string[]
-  onChange: (next: string[]) => void
-}) {
-  const { t } = useTranslation()
-  const [draft, setDraft] = useState("")
-  const inputRef = useRef<HTMLInputElement>(null)
-  const full = value.length >= MAX_LEANINGS
-
-  function add() {
-    const trimmed = draft.trim()
-    if (!trimmed || full || value.includes(trimmed)) return
-    onChange([...value, trimmed])
-    setDraft("")
-    inputRef.current?.focus()
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      {value.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {value.map((tag) => (
-            <li
-              key={tag}
-              className="flex items-center gap-1 rounded-cell border border-line bg-panel py-0.5 pr-0.5 pl-2 text-body text-ink"
-            >
-              {tag}
-              <button
-                type="button"
-                onClick={() => onChange(value.filter((x) => x !== tag))}
-                className="flex size-6 items-center justify-center rounded-cell text-ink-muted hover:text-danger pointer-coarse:size-11"
-                aria-label={t("settings_page.kitchen.leanings_remove", { tag })}
-              >
-                <X className="size-4" strokeWidth={1.5} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {full ? (
-        <p className="text-small text-ink-muted">
-          {t("settings_page.kitchen.leanings_full", { max: MAX_LEANINGS })}
-        </p>
-      ) : (
-        <div className="flex gap-2">
-          <Input
-            ref={inputRef}
-            value={draft}
-            maxLength={MAX_LEANING_LENGTH}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={t("settings_page.kitchen.leanings_placeholder")}
-            aria-label={t("settings_page.kitchen.leanings_label")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                add()
-              }
-            }}
-            className="max-w-xs pointer-coarse:h-11"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={add}
-            className="pointer-coarse:h-11"
-          >
-            <Plus data-icon="inline-start" strokeWidth={1.5} aria-hidden />
-            {t("settings_page.kitchen.leanings_add")}
-          </Button>
-        </div>
-      )}
-    </div>
   )
 }
 

@@ -389,15 +389,14 @@
       "explore_effect_zero": "Plantry plant nur aus deinen Rezepten.",
       "explore_effect_one": "Plantry schlägt {{count}} neues Rezept pro Woche vor.",
       "explore_effect_other": "Plantry schlägt {{count}} neue Rezepte pro Woche vor.",
+      "max_dish_label": "Ein Gericht höchstens",
+      "max_dish_effect_one": "Plantry plant ein Gericht höchstens {{count}}-mal pro Woche als Hauptgericht.",
+      "max_dish_effect_other": "Plantry plant ein Gericht höchstens {{count}}-mal pro Woche als Hauptgericht.",
       "shopping_effect": "Du kaufst am {{day}} ein.",
       "anchor_effect": {
         "today": "Die Planungsansicht öffnet die Woche, in der heute liegt.",
         "next_shopping_day": "Die Planungsansicht beginnt an deinem nächsten Einkaufstag."
-      },
-      "new_dishes_label": "Neue Gerichte pro Woche",
-      "new_dishes_effect_zero": "Der Assistent plant nur aus deinen Rezepten.",
-      "new_dishes_effect_one": "Der Assistent bringt {{count}} neues Gericht pro Woche mit.",
-      "new_dishes_effect_other": "Der Assistent bringt {{count}} neue Gerichte pro Woche mit."
+      }
     },
     "assistant": {
       "connection_group": "Verbindung",
@@ -723,12 +722,6 @@
         "medium": "Mittel",
         "hot": "Scharf"
       },
-      "leanings_label": "Geschmacksvorlieben",
-      "leanings_effect": "Bis zu {{max}} Geschmacksrichtungen, die du magst, etwa zitronig oder rauchig.",
-      "leanings_placeholder": "Eine Richtung, etwa zitronig",
-      "leanings_add": "Hinzufügen",
-      "leanings_remove": "{{tag}} entfernen",
-      "leanings_full": "Mehr als {{max}} gehen nicht. Entferne eine, um eine neue hinzuzufügen.",
       "basics_label": "Vorräte zu Hause",
       "basics_effect": "Zutaten, die du immer da hast. Auf der Einkaufsliste stehen sie eingeklappt unter Wahrscheinlich zu Hause.",
       "basics_empty": "Noch keine Vorräte.",

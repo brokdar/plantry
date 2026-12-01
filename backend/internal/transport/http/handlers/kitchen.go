@@ -30,7 +30,6 @@ type kitchenRequest struct {
 	Skill          string   `json:"skill"`
 	Equipment      []string `json:"equipment"`
 	Heat           string   `json:"heat"`
-	Leanings       []string `json:"leanings"`
 }
 
 type kitchenResponse struct {
@@ -48,7 +47,7 @@ func (h *KitchenHandler) respond(w http.ResponseWriter, r *http.Request, p *prof
 	resp := kitchenResponse{
 		kitchenRequest: kitchenRequest{
 			MinutesWeekday: k.MinutesWeekday, MinutesWeekend: k.MinutesWeekend,
-			Skill: string(k.Skill), Equipment: k.Equipment, Heat: string(k.Heat), Leanings: k.Leanings,
+			Skill: string(k.Skill), Equipment: k.Equipment, Heat: string(k.Heat),
 		},
 		Basics: make([]kitchenFood, len(basics)),
 	}
@@ -78,7 +77,7 @@ func (h *KitchenHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.profile.UpdateKitchen(r.Context(), profile.Kitchen{
 		MinutesWeekday: req.MinutesWeekday, MinutesWeekend: req.MinutesWeekend,
-		Skill: profile.Skill(req.Skill), Equipment: req.Equipment, Heat: profile.Heat(req.Heat), Leanings: req.Leanings,
+		Skill: profile.Skill(req.Skill), Equipment: req.Equipment, Heat: profile.Heat(req.Heat),
 	})
 	if err != nil {
 		status, key := toHTTPWithResource(err, "kitchen")
