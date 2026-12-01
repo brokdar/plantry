@@ -153,3 +153,40 @@ jobs:
           retention-days: 7
       - name: CPU budget
         run: TEST_BUDGET_CALIB="$(go run ../scripts/calibrate.go)" python3 ../scripts/test-budget.py race /tmp/go-race.json /tmp/cpu.jsonl
+
+  spectest:
+    name: spec tests (backlog stays honest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      issues: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+          cache-dependency-path: backend/go.sum
+      # The spec-derived tests (docs/factory/CORRECTNESS.md). A rule the code
+      # does not meet yet sits under its own backlog_<rule> tag with an open
+      # issue: such a test that passes, or a closed issue, fails here, so a
+      # shipped rule cannot stay gated off unnoticed.
+      - name: Spec tests
+        run: go test -tags spectest ./internal/spectest/
+      - name: Backlog issues are open, backlog tests still fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ../scripts/check-spec-backlog.sh --issues
+          for tag in $(bash ../scripts/check-spec-backlog.sh --tags); do
+            tests="$(grep -lE "^//go:build spectest && $tag\$" internal/spectest/*_test.go | xargs grep -ohE '^func (Test[A-Za-z0-9_]+)' | sed 's/^func //' | paste -sd'|')"
+            if go test -tags "spectest $tag" ./internal/spectest/ -run "^($tests)\$" >/tmp/backlog.log 2>&1; then
+              echo "::error::$tag: $tests now pass. Drop the build tag and the Backlog line, and close the issue."
+              exit 1
+            fi
+            grep -q -- '--- FAIL' /tmp/backlog.log || { cat /tmp/backlog.log; echo "::error::$tag did not run to a test failure"; exit 1; }
+          done

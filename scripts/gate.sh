@@ -107,6 +107,7 @@ checks_backend() {
     step sqlc-usage bash scripts/check-sqlc-usage.sh &&
     step deadcode deadcode &&
     step test-patterns bash "$ROOT/scripts/check-test-patterns.sh" &&
+    step spec-backlog bash "$ROOT/scripts/check-spec-backlog.sh" &&
     step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p "test_*.py"
 }
 deadcode() {
