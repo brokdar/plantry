@@ -20,6 +20,13 @@ async function resetProfile() {
       protein_pct: null,
       fat_pct: null,
       carbs_pct: null,
+      goal: "maintain",
+      weight_kg: null,
+      height_cm: null,
+      birth_year: null,
+      sex: null,
+      activity_level: null,
+      protein_g_per_kg: null,
       dietary_restrictions: [],
       system_prompt: null,
       locale: "en",
@@ -38,6 +45,7 @@ async function getProfile() {
     protein_pct: number | null
     fat_pct: number | null
     carbs_pct: number | null
+    goal: string
     dietary_restrictions: string[]
     locale: string
   }
@@ -54,69 +62,87 @@ test.describe("Profile settings (You & household)", () => {
     await resetProfile()
   })
 
-  test("the Cut card saves its targets at once", async ({ page }) => {
+  test("goal and daily target are one decision: the suggestion is offered, never forced", async ({
+    page,
+  }) => {
     await page.goto("/settings/household")
-    const cut = page.getByRole("radio", { name: /^Cut/ })
-    await expect(cut).not.toBeChecked()
+    // The old preset cards are gone; the goal is the profile's goal.
+    await expect(page.getByRole("radio", { name: /^Cut/ })).toHaveCount(0)
 
-    const saved = page.waitForResponse(isProfilePut)
-    await page.getByText("Cut", { exact: true }).click()
+    let saved = page.waitForResponse(isProfilePut)
+    await page.getByText("Lose weight", { exact: true }).click()
     expect((await saved).status()).toBe(200)
-    await expect(cut).toBeChecked()
+    expect((await getProfile()).goal).toBe("lose")
+
+    const target = page.getByLabel(/^Daily kcal target/)
+    saved = page.waitForResponse(isProfilePut)
+    await target.fill("2000")
+    await target.press("Enter")
+    await saved
     await expect(
-      page.getByText(
-        "Plantry aims for 1800 kcal a day: 35 % protein, 30 % fat, 35 % carbs."
-      )
+      page.getByText(/^Plantry aims for 2000 kcal a day\./)
     ).toBeVisible()
 
-    const profile = await getProfile()
-    expect(profile.kcal_target).toBe(1800)
-    expect(profile.protein_pct).toBe(35)
-  })
-
-  test("the Maintain card saves 2200 kcal", async ({ page }) => {
-    await page.goto("/settings/household")
-    const saved = page.waitForResponse(isProfilePut)
-    await page.getByText("Maintain", { exact: true }).click()
+    // Body data turns the estimate into a suggestion beside the typed target.
+    for (const [label, value] of [
+      [/^Weight/, "80"],
+      [/^Height/, "180"],
+      [/^Birth year/, String(new Date().getFullYear() - 40)],
+    ] as const) {
+      saved = page.waitForResponse(isProfilePut)
+      await page.getByLabel(label).fill(value)
+      await page.getByLabel(label).press("Enter")
+      await saved
+    }
+    saved = page.waitForResponse(isProfilePut)
+    await page.getByText("Male", { exact: true }).click()
     await saved
-    expect((await getProfile()).kcal_target).toBe(2200)
-  })
+    saved = page.waitForResponse(isProfilePut)
+    await page.getByText("Often on my feet", { exact: true }).click()
+    await saved
 
-  test("custom targets save when focus leaves the fields", async ({ page }) => {
-    await page.goto("/settings/household")
-    await page.getByText("Custom", { exact: true }).click()
-    await page.getByLabel(/calorie target/i).fill("2100")
-    await page.getByLabel(/protein %/i).fill("30")
-    await page.getByLabel(/fat %/i).fill("30")
-    await page.getByLabel(/carbs %/i).fill("40")
+    await expect(
+      page.getByText("Suggested for your goal: 2,270 kcal")
+    ).toBeVisible()
+    await expect(target).toHaveValue("2000")
+    expect((await getProfile()).kcal_target).toBe(2000)
 
-    const saved = page.waitForResponse(isProfilePut)
-    await page.getByRole("heading", { name: "You & household" }).click()
-    expect((await saved).status()).toBe(200)
-    const profile = await getProfile()
-    expect(profile.kcal_target).toBe(2100)
-    expect(profile.carbs_pct).toBe(40)
+    saved = page.waitForResponse(isProfilePut)
+    await page.getByRole("button", { name: "Use this" }).click()
+    await saved
+    await expect(target).toHaveValue("2270")
+    expect((await getProfile()).kcal_target).toBe(2270)
+
+    // With a weight, protein is one g/kg field with the goal's default shown.
+    await expect(page.getByLabel(/^Protein %/)).toHaveCount(0)
+    await expect(
+      page.getByText(/Empty uses 1\.6 g\/kg for your goal: about 128 g a day/)
+    ).toBeVisible()
   })
 
   test("an invalid macro sum shows an error and is not saved", async ({
     page,
   }) => {
+    await page.goto("/settings/household")
+    const protein = page.getByLabel(/^Protein %/)
+    const saved = page.waitForResponse(isProfilePut)
+    await protein.fill("60")
+    await protein.press("Enter")
+    await saved
+
     let puts = 0
     page.on("request", (r) => {
       if (r.url().includes("/api/profile") && r.method() === "PUT") puts++
     })
-    await page.goto("/settings/household")
-    await page.getByText("Custom", { exact: true }).click()
-    await page.getByLabel(/calorie target/i).fill("2000")
-    await page.getByLabel(/protein %/i).fill("60")
-    await page.getByLabel(/fat %/i).fill("30")
-    await page.getByLabel(/carbs %/i).fill("30")
-    await page.getByRole("heading", { name: "You & household" }).click()
+    await page.getByText("Fat and carbs (optional)").click()
+    await page.getByLabel(/^Fat %/).fill("50")
+    await page.getByLabel(/^Fat %/).press("Enter")
 
     await expect(
       page.getByText("Protein, fat and carbs add up to more than 100 %.")
     ).toBeVisible()
     expect(puts).toBe(0)
+    expect((await getProfile()).fat_pct).toBeNull()
   })
 
   test("the allergy chip editor adds and removes tags", async ({ page }) => {

@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
@@ -147,10 +148,19 @@ func writeProfileSection(b *strings.Builder, p *profile.Profile) {
 	if p.KcalTarget != nil {
 		fmt.Fprintf(b, "- kcal_target: %.0f\n", *p.KcalTarget)
 	}
-	if p.ProteinPct != nil || p.FatPct != nil || p.CarbsPct != nil {
+	// The protein target is the nutrition policy's (g per kg of body weight)
+	// when a weight is known, as on the board and in the planner; the protein
+	// share counts only without one.
+	proteinPct := p.ProteinPct
+	pol := planning.PolicyOf(planning.StateProfile(p))
+	if g := pol.ProteinTargetG(1); g > 0 {
+		fmt.Fprintf(b, "- protein_target_g: %.0f per day (%.1f g per kg body weight)\n", g, pol.ProteinGPerKg)
+		proteinPct = nil
+	}
+	if proteinPct != nil || p.FatPct != nil || p.CarbsPct != nil {
 		b.WriteString("- macro_targets_pct:")
-		if p.ProteinPct != nil {
-			fmt.Fprintf(b, " protein=%.0f", *p.ProteinPct)
+		if proteinPct != nil {
+			fmt.Fprintf(b, " protein=%.0f", *proteinPct)
 		}
 		if p.FatPct != nil {
 			fmt.Fprintf(b, " fat=%.0f", *p.FatPct)

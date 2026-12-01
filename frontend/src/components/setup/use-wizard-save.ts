@@ -9,7 +9,7 @@ import { useSetSetting, useSettingItems } from "@/lib/queries/settings"
 import type { Kitchen, KitchenSettings } from "@/lib/api/kitchen"
 import type { TimeSlot } from "@/lib/api/slots"
 import { useCreateTimeSlot, useUpdateTimeSlot } from "@/lib/queries/slots"
-import { NUTRITION_PRESETS } from "@/lib/nutrition-presets"
+import { DEFAULT_NUTRITION } from "@/lib/nutrition-targets"
 
 import type { AvailabilityGridValue } from "@/components/availability/AvailabilityGrid"
 
@@ -182,7 +182,7 @@ export function useWizardSave() {
     const later: Promise<unknown>[] = []
     // A returning user's goal stays; only a missing one gets maintain.
     if (step < 2 && profile?.kcal_target == null) {
-      later.push(patchProfile.mutateAsync(NUTRITION_PRESETS.maintain))
+      later.push(patchProfile.mutateAsync(DEFAULT_NUTRITION))
     }
     // Step 4 leaves the usual week alone (a re-run keeps its routines; a new
     // install's stored week is already all Plan) and only creates the

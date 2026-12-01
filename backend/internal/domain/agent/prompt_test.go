@@ -37,6 +37,28 @@ func TestPrompt_CarriesSummaryBetweenProfileAndRules(t *testing.T) {
 	}
 }
 
+// The profile states the protein target the policy uses: g per kg with a
+// weight (the share is not printed then), else the share.
+func TestPrompt_ProfileProteinTargetFollowsPolicy(t *testing.T) {
+	t.Parallel()
+	kcal, protein, fat, weight := 2000.0, 20.0, 30.0, 70.0
+	withWeight := compose(&profile.Profile{
+		KcalTarget: &kcal, ProteinPct: &protein, FatPct: &fat,
+		Goal: profile.GoalLose, WeightKg: &weight,
+	}, "", day(2026, 11, 2))
+	if !strings.Contains(withWeight, "- protein_target_g: 112 per day (1.6 g per kg body weight)\n") {
+		t.Error("with a weight the prompt must state the g/kg protein target")
+	}
+	if !strings.Contains(withWeight, "- macro_targets_pct: fat=30\n") {
+		t.Error("with a weight the protein share must not be printed")
+	}
+
+	noWeight := compose(&profile.Profile{KcalTarget: &kcal, ProteinPct: &protein}, "", day(2026, 11, 2))
+	if !strings.Contains(noWeight, "- macro_targets_pct: protein=20\n") || strings.Contains(noWeight, "protein_target_g") {
+		t.Error("without a weight the prompt keeps the protein share")
+	}
+}
+
 // D3: drafts, unlock, past days, regenerate vs direct tools, one summary; no
 // week-copy paragraph.
 func TestPrompt_ToolRules(t *testing.T) {

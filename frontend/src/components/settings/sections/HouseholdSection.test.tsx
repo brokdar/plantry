@@ -47,12 +47,12 @@ describe("HouseholdSection", () => {
     expect(screen.getByTestId("meat-days-select")).toHaveTextContent("No limit")
     expect(
       screen.getByText(
-        "No goal set. Plantry doesn't balance plates for nutrition."
+        /^No daily target set\. Plantry doesn't balance plates for nutrition\./
       )
     ).toBeInTheDocument()
-    for (const name of [/^Cut/, /^Maintain/, /^Bulk/, /^Custom/]) {
-      expect(screen.getByRole("radio", { name })).not.toBeChecked()
-    }
+    expect(screen.getByRole("radio", { name: "Keep my weight" })).toBeChecked()
+    // One nutrition goal: the old preset cards are gone.
+    expect(screen.queryByRole("radio", { name: /^Cut/ })).toBeNull()
   })
 
   it("the household helper writes household_portions with the full profile", async () => {
@@ -90,65 +90,6 @@ describe("HouseholdSection", () => {
     expect(screen.queryByTestId("meat-days-select")).toBeNull()
   })
 
-  it("picking the Cut card saves the D6 numbers", async () => {
-    renderWithRouter(<HouseholdSection />)
-    await userEvent.click(await screen.findByRole("radio", { name: /^Cut/ }))
-    await waitFor(() =>
-      expect(updateProfile).toHaveBeenCalledWith(
-        expect.objectContaining({
-          kcal_target: 1800,
-          protein_pct: 35,
-          fat_pct: 30,
-          carbs_pct: 35,
-        })
-      )
-    )
-    expect(
-      await screen.findByText(
-        "Plantry aims for 1800 kcal a day: 35 % protein, 30 % fat, 35 % carbs."
-      )
-    ).toBeInTheDocument()
-  })
-
-  it("custom macros over 100 % show an error and are not saved", async () => {
-    const user = userEvent.setup()
-    renderWithRouter(<HouseholdSection />)
-    await user.click(await screen.findByRole("radio", { name: /^Custom/ }))
-    await user.type(screen.getByLabelText(/calorie target/i), "2000")
-    await user.type(screen.getByLabelText(/protein %/i), "60")
-    await user.type(screen.getByLabelText(/fat %/i), "30")
-    await user.type(screen.getByLabelText(/carbs %/i), "30")
-    await user.click(document.body)
-    expect(
-      await screen.findByText(
-        "Protein, fat and carbs add up to more than 100 %."
-      )
-    ).toBeInTheDocument()
-    expect(updateProfile).not.toHaveBeenCalled()
-  })
-
-  it("valid custom targets save when focus leaves the fields", async () => {
-    const user = userEvent.setup()
-    renderWithRouter(<HouseholdSection />)
-    await user.click(await screen.findByRole("radio", { name: /^Custom/ }))
-    await user.type(screen.getByLabelText(/calorie target/i), "2000")
-    await user.type(screen.getByLabelText(/protein %/i), "40")
-    await user.type(screen.getByLabelText(/fat %/i), "30")
-    await user.type(screen.getByLabelText(/carbs %/i), "30")
-    expect(updateProfile).not.toHaveBeenCalled()
-    await user.click(document.body)
-    await waitFor(() =>
-      expect(updateProfile).toHaveBeenCalledWith(
-        expect.objectContaining({
-          kcal_target: 2000,
-          protein_pct: 40,
-          fat_pct: 30,
-          carbs_pct: 30,
-        })
-      )
-    )
-  })
-
   it("adds an allergy chip and saves dietary_restrictions", async () => {
     const user = userEvent.setup()
     renderWithRouter(<HouseholdSection />)
@@ -178,41 +119,78 @@ describe("HouseholdSection", () => {
     )
   })
 
+  it("saves the daily kcal target on blur", async () => {
+    const user = userEvent.setup()
+    renderWithRouter(<HouseholdSection />)
+    await user.type(await screen.findByLabelText(/^Daily kcal target/), "2100")
+    await user.tab()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ kcal_target: 2100, goal: "maintain" })
+      )
+    )
+    expect(
+      await screen.findByText(
+        /^Plantry aims for 2100 kcal a day\. Your kcal target is the goal\./
+      )
+    ).toBeInTheDocument()
+  })
+
   it("asks for body data before suggesting a target", async () => {
     renderWithRouter(<HouseholdSection />)
     expect(
-      await screen.findByText(/Enter weight, height, birth year/)
+      await screen.findByText(/Add your weight, height, birth year/)
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: /Use as my kcal target/ })
-    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Use this" })).toBeNull()
   })
 
-  it("suggests an estimated target and applies it", async () => {
-    vi.mocked(getProfile).mockResolvedValue({
-      ...mockProfile,
-      goal: "lose",
-      weight_kg: 80,
-      height_cm: 180,
-      birth_year: new Date().getFullYear() - 40,
-      sex: "male",
-      activity_level: 1.6,
-    })
+  const bodyProfile: Profile = {
+    ...mockProfile,
+    goal: "lose",
+    kcal_target: 2000,
+    weight_kg: 80,
+    height_cm: 180,
+    birth_year: new Date().getFullYear() - 40,
+    sex: "male",
+    activity_level: 1.6,
+  }
+
+  it("offers the estimate as a suggestion and applies it only on click", async () => {
+    vi.mocked(getProfile).mockResolvedValue(bodyProfile)
     renderWithRouter(<HouseholdSection />)
-    expect(await screen.findByText(/Estimated need: about/)).toHaveTextContent(
-      /2,270 kcal/
-    )
     expect(
-      screen.getByText(/An estimate \(Mifflin-St Jeor/)
+      await screen.findByText("Suggested for your goal: 2,270 kcal")
     ).toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole("button", { name: /Use as my kcal target/ })
-    )
+    // The typed target stays until the user takes the suggestion.
+    expect(screen.getByLabelText(/^Daily kcal target/)).toHaveValue(2000)
+    expect(updateProfile).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("button", { name: "Use this" }))
     await waitFor(() =>
       expect(updateProfile).toHaveBeenCalledWith(
         expect.objectContaining({ kcal_target: 2270, goal: "lose" })
       )
     )
+    expect(
+      await screen.findByText(
+        "Your target matches the estimate for your goal (2,270 kcal)."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("changing the goal refreshes the suggestion, not the target", async () => {
+    vi.mocked(getProfile).mockResolvedValue(bodyProfile)
+    renderWithRouter(<HouseholdSection />)
+    await userEvent.click(
+      await screen.findByRole("radio", { name: "Keep my weight" })
+    )
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ goal: "maintain", kcal_target: 2000 })
+      )
+    )
+    expect(
+      await screen.findByText("Suggested for your goal: 2,770 kcal")
+    ).toBeInTheDocument()
   })
 
   it("saves a body field on blur and clears it when emptied", async () => {
@@ -227,9 +205,48 @@ describe("HouseholdSection", () => {
     )
   })
 
-  it("saves the protein factor override and ignores values outside 0.8 to 2.2", async () => {
+  it("without a weight protein is a share of the kcal, checked with fat and carbs", async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...mockProfile,
+      kcal_target: 2000,
+      fat_pct: 50,
+      carbs_pct: 30,
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<HouseholdSection />)
+    expect(screen.queryByLabelText(/^Protein per kg/)).toBeNull()
+    await user.type(await screen.findByLabelText(/^Protein %/), "30")
+    await user.tab()
+    expect(
+      await screen.findByText(
+        "Protein, fat and carbs add up to more than 100 %."
+      )
+    ).toBeInTheDocument()
+    expect(updateProfile).not.toHaveBeenCalled()
+    await user.clear(screen.getByLabelText(/^Protein %/))
+    await user.type(screen.getByLabelText(/^Protein %/), "20")
+    await user.tab()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ protein_pct: 20 })
+      )
+    )
+  })
+
+  it("with a weight protein is set per kg and shows the goal default", async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...mockProfile,
+      goal: "lose",
+      weight_kg: 70,
+      protein_pct: 30,
+    })
     renderWithRouter(<HouseholdSection />)
     const factor = await screen.findByLabelText(/^Protein per kg/)
+    expect(screen.queryByLabelText(/^Protein %/)).toBeNull()
+    expect(factor).toHaveAttribute("placeholder", "1.6")
+    expect(
+      screen.getByText(/Empty uses 1\.6 g\/kg for your goal: about 112 g a day/)
+    ).toBeInTheDocument()
     await userEvent.type(factor, "0.5")
     await userEvent.tab()
     expect(updateProfile).not.toHaveBeenCalled()
@@ -239,6 +256,20 @@ describe("HouseholdSection", () => {
     await waitFor(() =>
       expect(updateProfile).toHaveBeenCalledWith(
         expect.objectContaining({ protein_g_per_kg: 1.8 })
+      )
+    )
+  })
+
+  it("keeps fat and carbs behind a closed disclosure until one is set", async () => {
+    renderWithRouter(<HouseholdSection />)
+    const summary = await screen.findByText("Fat and carbs (optional)")
+    expect(summary.closest("details")).not.toHaveAttribute("open")
+    await userEvent.click(summary)
+    await userEvent.type(screen.getByLabelText(/^Fat %/), "30")
+    await userEvent.tab()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ fat_pct: 30 })
       )
     )
   })

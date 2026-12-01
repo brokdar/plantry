@@ -9,6 +9,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
 func score(s planning.State, t planning.Target, p planning.Proposal) planning.Score {
@@ -85,6 +86,11 @@ func TestScore_MacroDeviation(t *testing.T) {
 		s.Profile.ProteinPct = protein
 		return s
 	}
+	withWeight := func(s planning.State, kg float64) planning.State {
+		s.Profile.Goal = profile.GoalMaintain
+		s.Profile.WeightKg = &kg
+		return s
+	}
 	twoDays := planning.Proposal{Plates: []planning.ProposedPlate{
 		// Sat: 600 + 500 = 1100 kcal (45 % under 2000).
 		pplate(sat, lunch, fresh(chili)), pplate(sat, dinner, fresh(curry)),
@@ -104,6 +110,12 @@ func TestScore_MacroDeviation(t *testing.T) {
 		{"kcal over two days", withTargets(f64(2000), nil), twoDays, f64(32.5), f64(12.5)},
 		// protein target 100 g; Sat protein 30 + 25 = 55 g (45 %).
 		{"kcal and protein", withTargets(f64(2000), f64(20)), satOnly, f64(45), f64(45)},
+		// With a weight the policy's g/kg target wins over the share, as on
+		// the board: 50 kg x 1.0 g/kg (maintain) = 50 g, not 100 g; Sat 55 g
+		// is 10 % over, so (45 + 10) / 2.
+		{"protein per kg wins over pct", withWeight(withTargets(f64(2000), f64(20)), 50), satOnly, f64(27.5), f64(27.5)},
+		// A weight alone sets a protein target without any share.
+		{"protein per kg without pct", withWeight(withTargets(f64(2000), nil), 50), satOnly, f64(27.5), f64(27.5)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

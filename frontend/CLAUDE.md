@@ -123,7 +123,7 @@ Loose `*.ts` files in `src/lib/` are planner-specific utilities with their own u
 - `dates.ts` — `todayISO` (the client's date, sent as `today`, D25) and `shiftYMD`
 - `slot-label.ts` — slot display names
 - `availability-grid.ts` — AvailabilityGrid columns and value ↔ availability defaults mapping
-- `nutrition-presets.ts` — cut / maintain / bulk nutrition target presets (frontend only)
+- `nutrition-targets.ts` — the stored goal + daily targets shape, the setup default (2200 kcal) and the macro-sum check; `nutrition-estimate.ts` — the kcal estimate and the goal's default protein per kg
 
 ## Testing
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   canEstimate,
+  defaultProteinGPerKg,
   estimateKcal,
   minDailyKcal,
   type BodyData,
@@ -76,5 +77,13 @@ describe("minDailyKcal", () => {
     expect(minDailyKcal("female")).toBe(1200)
     expect(minDailyKcal("male")).toBe(1500)
     expect(minDailyKcal(null)).toBe(1200)
+  })
+})
+
+describe("defaultProteinGPerKg", () => {
+  it("mirrors the backend policy: 1.0 to maintain, 1.6 to lose or gain", () => {
+    expect(defaultProteinGPerKg("maintain")).toBe(1.0)
+    expect(defaultProteinGPerKg("lose")).toBe(1.6)
+    expect(defaultProteinGPerKg("gain")).toBe(1.6)
   })
 })
