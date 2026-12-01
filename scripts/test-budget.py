@@ -15,6 +15,9 @@ the race tier as a whole, and for vitest / e2e (wall seconds):
 
     allowed = budget * (1 + tolerance) + 1 s + max(0, tests - budget_tests) * budget / budget_tests
 
+A baseline grown past by half its tests (and at least 5) is stale and fails
+until the PR that grew it sets the measured value: entries follow their package.
+
 New tests buy their average share. Anything above fails. The only way past
 is a higher budget in the same PR with a reason under "reasons" that says why
 it costs this much and why it can't be faster; `diff` enforces the reason.
@@ -86,6 +89,19 @@ def check_entry(section, name, entry, value, tests, tol, key, write, table):
         return {"tests": tests, key: round(value, 1)} if write else None
     lim = allowed(entry, tests, tol, key)
     table.append((name, value, entry[key], lim, tests))
+    old = entry.get("tests", 0)
+    if tests >= max(old * 1.5, old + 5):
+        # A baseline must follow its package: grown far past it, its per-test
+        # allowance is a guess and the check starts flipping with runner noise.
+        if write and value <= lim:
+            return {"tests": tests, key: round(value, 1)}
+        if not write:
+            failures.append(
+                f"{section} {name}: stale budget baseline ({old} tests recorded, now {tests}): set its entry to "
+                f'{{"tests": {tests}, "{key}": {round(value, 1)}}} (the measured value; a change in proportion to the '
+                "tests needs no reason), or run --write."
+            )
+            return None
     if value > lim:
         failures.append(
             f"{section} {name}: {value:.1f}s > allowed {lim:.1f}s (budget {entry[key]}s for {entry.get('tests')} tests, now {tests}). "

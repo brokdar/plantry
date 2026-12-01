@@ -141,12 +141,14 @@ checks_frontend() {
 
 # Secret prevention (see "Secrets" in CLAUDE.md): prek hooks installed, gitleaks
 # (merges included) and the file/binary/DB checks over the commits this branch
-# adds, every tracked file, the bypass-hook tests, and the self-test that
+# adds, the whole history with this branch's scanner config (as CI scans it:
+# a config change must not turn an old commit into a finding), every tracked file, the bypass-hook tests, and the self-test that
 # replays every known bypass in a throwaway repo.
 checks_secrets() {
   cd "$ROOT" &&
     step secret-hooks bash scripts/secret-guard.sh hooks &&
     step secret-scan bash scripts/secret-guard.sh range origin/main HEAD &&
+    step secret-history bash scripts/secret-guard.sh ci &&
     step secret-dbs python3 -I scripts/check-db-secrets.py --tracked &&
     step secret-hook-tests node --test .claude/hooks/block-hook-bypass.test.js &&
     step hygiene-hook-tests node --test .claude/hooks/test-hygiene.test.js &&

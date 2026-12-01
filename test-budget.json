@@ -39,7 +39,7 @@
         },
         "internal/adapters/httpfetch": {
           "cpu_s": 0.0,
-          "tests": 14
+          "tests": 23
         },
         "internal/adapters/imagestore": {
           "cpu_s": 0.5,
@@ -78,8 +78,8 @@
           "tests": 4
         },
         "internal/domain/agent": {
-          "cpu_s": 253.6,
-          "tests": 318
+          "cpu_s": 181.4,
+          "tests": 500
         },
         "internal/domain/airun": {
           "cpu_s": 0.4,
@@ -102,8 +102,8 @@
           "tests": 63
         },
         "internal/domain/importer": {
-          "cpu_s": 0.4,
-          "tests": 27
+          "cpu_s": 0.8,
+          "tests": 58
         },
         "internal/domain/llm": {
           "cpu_s": 0.0,
@@ -163,7 +163,7 @@
         },
         "internal/transport/http": {
           "cpu_s": 0.3,
-          "tests": 1
+          "tests": 10
         },
         "internal/transport/http/handlers": {
           "cpu_s": 5.1,
@@ -228,7 +228,7 @@
         },
         "internal/adapters/httpfetch": {
           "cpu_s": 0.0,
-          "tests": 14
+          "tests": 23
         },
         "internal/adapters/imagestore": {
           "cpu_s": 0.2,
@@ -291,8 +291,8 @@
           "tests": 63
         },
         "internal/domain/importer": {
-          "cpu_s": 0.2,
-          "tests": 27
+          "cpu_s": 0.4,
+          "tests": 58
         },
         "internal/domain/llm": {
           "cpu_s": 0.0,
@@ -351,8 +351,8 @@
           "tests": 1
         },
         "internal/transport/http": {
-          "cpu_s": 0.2,
-          "tests": 4
+          "cpu_s": 0.5,
+          "tests": 10
         },
         "internal/transport/http/handlers": {
           "cpu_s": 2.7,
