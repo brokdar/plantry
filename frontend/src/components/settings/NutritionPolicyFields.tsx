@@ -68,6 +68,7 @@ function NumberField({
   placeholder,
   onCommit,
   accept,
+  emphasis = false,
 }: {
   label: string
   value: number | null
@@ -78,6 +79,8 @@ function NumberField({
   placeholder?: string
   onCommit: (next: number | null) => void
   accept?: (next: number | null) => boolean
+  /** The label reads as a step heading (the daily target). */
+  emphasis?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? (value == null ? "" : String(value))
@@ -95,7 +98,15 @@ function NumberField({
 
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-small text-ink-muted">{label}</span>
+      <span
+        className={
+          emphasis
+            ? "text-body font-semibold text-ink"
+            : "text-small text-ink-muted"
+        }
+      >
+        {label}
+      </span>
       <span className="flex items-center gap-2">
         <Input
           type="number"
@@ -143,6 +154,7 @@ export function KcalTargetField({
     <div className="flex flex-col gap-2">
       <NumberField
         label={t("settings_page.household.policy.target_label")}
+        emphasis
         unit={t("units.kcal")}
         value={value}
         min={1}
