@@ -23,6 +23,11 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/units"
 )
 
+// variantKeep is how long an unused hidden variant is kept: a food-event undo
+// token is not bounded in age, but the toast that offers it lasts seconds, so
+// a day is far beyond any real undo.
+const variantKeep = 24 * time.Hour
+
 // maxOptions is how many substitutes one ingredient offers.
 const maxOptions = 3
 
@@ -47,6 +52,9 @@ type Store interface {
 	ClearSession(ctx context.Context, sessionID int64) error
 	// UnusedHidden returns the hidden variants nothing points at.
 	UnusedHidden(ctx context.Context) ([]int64, error)
+	// UnusedHiddenBefore returns the unused hidden variants created before
+	// cutoff.
+	UnusedHiddenBefore(ctx context.Context, cutoff time.Time) ([]int64, error)
 	// SetSessionFood points the session and its plate components at a food.
 	SetSessionFood(ctx context.Context, sessionID, foodID int64) error
 	// DeleteHidden removes the hidden-variant row of a food (it becomes an
@@ -231,6 +239,9 @@ func (s *Service) Apply(ctx context.Context, sessionID, fromID, toID int64) (App
 	}
 	var out Applied
 	undo, err := s.events.Recorded(ctx, func(ctx context.Context) error {
+		if err := s.sweepStale(ctx); err != nil {
+			return err
+		}
 		sess, err := s.sessions.GetSession(ctx, sessionID)
 		if err != nil {
 			return err
@@ -307,6 +318,9 @@ func (s *Service) hiddenOf(ctx context.Context, sessionID int64) (HiddenVariant,
 // re-pointing.
 func (s *Service) Always(ctx context.Context, sessionID int64) (foodevent.Undo, error) {
 	return s.events.Recorded(ctx, func(ctx context.Context) error {
+		if err := s.sweepStale(ctx); err != nil {
+			return err
+		}
 		h, err := s.hiddenOf(ctx, sessionID)
 		if err != nil {
 			return err
@@ -591,6 +605,17 @@ func (s *Service) dropIfUnused(ctx context.Context, ids ...int64) error {
 		}
 	}
 	return nil
+}
+
+// sweepStale deletes the unused hidden variants older than variantKeep: the
+// ones "Always" or a re-swap left behind, which no undo can still need.
+// It uses the wall clock: foods.created_at is the database clock, not s.Now.
+func (s *Service) sweepStale(ctx context.Context) error {
+	ids, err := s.store.UnusedHiddenBefore(ctx, time.Now().Add(-variantKeep))
+	if err != nil {
+		return err
+	}
+	return s.dropIfUnused(ctx, ids...)
 }
 
 func contains(ids []int64, id int64) bool {

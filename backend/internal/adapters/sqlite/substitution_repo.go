@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite/sqlcgen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/substitution"
@@ -46,6 +47,10 @@ func (r *SubstitutionRepo) ClearSession(ctx context.Context, sessionID int64) er
 
 func (r *SubstitutionRepo) UnusedHidden(ctx context.Context) ([]int64, error) {
 	return r.queriesFor(ctx).ListUnusedHiddenVariantIDs(ctx)
+}
+
+func (r *SubstitutionRepo) UnusedHiddenBefore(ctx context.Context, cutoff time.Time) ([]int64, error) {
+	return r.queriesFor(ctx).ListStaleUnusedHiddenVariantIDs(ctx, cutoff.UTC().Format("2006-01-02 15:04:05"))
 }
 
 // SetSessionFood points the session and its plate components at foodID and

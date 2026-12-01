@@ -109,6 +109,38 @@ func (q *Queries) ListHiddenVariantBases(ctx context.Context, ids []int64) ([]Li
 	return items, nil
 }
 
+const listStaleUnusedHiddenVariantIDs = `-- name: ListStaleUnusedHiddenVariantIDs :many
+SELECT hv.food_id FROM hidden_variants hv
+JOIN foods f ON f.id = hv.food_id
+WHERE f.created_at < ?1
+  AND NOT EXISTS (SELECT 1 FROM cook_sessions cs WHERE cs.food_id = hv.food_id)
+  AND NOT EXISTS (SELECT 1 FROM plate_components pc WHERE pc.food_id = hv.food_id)
+`
+
+// Unused hidden variants created before the cutoff ('YYYY-MM-DD HH:MM:SS', UTC).
+func (q *Queries) ListStaleUnusedHiddenVariantIDs(ctx context.Context, cutoff string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listStaleUnusedHiddenVariantIDs, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var food_id int64
+		if err := rows.Scan(&food_id); err != nil {
+			return nil, err
+		}
+		items = append(items, food_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnusedHiddenVariantIDs = `-- name: ListUnusedHiddenVariantIDs :many
 SELECT hv.food_id FROM hidden_variants hv
 WHERE NOT EXISTS (SELECT 1 FROM cook_sessions cs WHERE cs.food_id = hv.food_id)
