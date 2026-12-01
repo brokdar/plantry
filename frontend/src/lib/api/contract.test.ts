@@ -257,7 +257,6 @@ const cases: Case[] = [
         skill: null,
         equipment: ["oven"],
         heat: "mild",
-        leanings: ["lemon"],
       }),
     method: "PUT",
     path: "/kitchen",
@@ -267,7 +266,6 @@ const cases: Case[] = [
       skill: null,
       equipment: ["oven"],
       heat: "mild",
-      leanings: ["lemon"],
     },
   },
   {

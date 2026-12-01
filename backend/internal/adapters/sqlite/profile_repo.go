@@ -77,17 +77,12 @@ func (r *ProfileRepo) UpdateKitchen(ctx context.Context, k profile.Kitchen) (*pr
 	if err != nil {
 		return nil, err
 	}
-	leanings, err := json.Marshal(k.Leanings)
-	if err != nil {
-		return nil, err
-	}
 	row, err := r.queriesFor(ctx).UpdateKitchen(ctx, sqlcgen.UpdateKitchenParams{
 		MinutesWeekday: int64(k.MinutesWeekday),
 		MinutesWeekend: int64(k.MinutesWeekend),
 		Skill:          nullString(string(k.Skill)),
 		Equipment:      string(equipment),
 		Heat:           nullString(string(k.Heat)),
-		Leanings:       string(leanings),
 	})
 	if err != nil {
 		return nil, err
@@ -117,7 +112,6 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 			Skill:          profile.Skill(row.Skill.String),
 			Heat:           profile.Heat(row.Heat.String),
 			Equipment:      []string{},
-			Leanings:       []string{},
 		},
 	}
 	if row.Sex.Valid {
@@ -149,7 +143,6 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 	_ = json.Unmarshal([]byte(row.DietaryRestrictions), &p.DietaryRestrictions)
 	_ = json.Unmarshal([]byte(row.Preferences), &p.Preferences)
 	_ = json.Unmarshal([]byte(row.Equipment), &p.Kitchen.Equipment)
-	_ = json.Unmarshal([]byte(row.Leanings), &p.Kitchen.Leanings)
 
 	p.UpdatedAt, _ = time.Parse(timeLayout, row.UpdatedAt)
 	return p

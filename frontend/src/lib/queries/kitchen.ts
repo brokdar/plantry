@@ -43,7 +43,6 @@ export function usePatchKitchen() {
         skill: c?.skill ?? null,
         equipment: c?.equipment ?? [],
         heat: c?.heat ?? null,
-        leanings: c?.leanings ?? [],
         ...patch,
       })
     },

@@ -102,23 +102,6 @@ describe("KitchenSection", () => {
     )
   })
 
-  it("adds up to five leanings and then stops", async () => {
-    serve({ leanings: ["a", "b", "c", "d"] })
-    const u = userEvent.setup()
-    renderSection()
-    const input = await screen.findByLabelText("Flavour leanings")
-    await u.type(input, "lemony{Enter}")
-    await waitFor(() =>
-      expect(updateKitchen).toHaveBeenCalledWith(
-        expect.objectContaining({ leanings: ["a", "b", "c", "d", "lemony"] })
-      )
-    )
-    expect(
-      await screen.findByText(/That is the limit of 5/)
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText("Flavour leanings")).toBeNull()
-  })
-
   it("lists the basics and removes one", async () => {
     serve({ basics: [{ id: 7, name: "Salz" }] })
     const u = userEvent.setup()

@@ -389,15 +389,14 @@
       "explore_effect_zero": "Plantry plans only from your recipes.",
       "explore_effect_one": "Plantry suggests {{count}} new recipe a week.",
       "explore_effect_other": "Plantry suggests {{count}} new recipes a week.",
+      "max_dish_label": "A dish at most",
+      "max_dish_effect_one": "Plantry plans a dish as the main course at most {{count}} time a week.",
+      "max_dish_effect_other": "Plantry plans a dish as the main course at most {{count}} times a week.",
       "shopping_effect": "You shop on {{day}}.",
       "anchor_effect": {
         "today": "The plan view opens on the week that includes today.",
         "next_shopping_day": "The plan view starts on your next shopping day."
-      },
-      "new_dishes_label": "New dishes per week",
-      "new_dishes_effect_zero": "The assistant plans only from your recipes.",
-      "new_dishes_effect_one": "The assistant brings {{count}} new dish a week.",
-      "new_dishes_effect_other": "The assistant brings {{count}} new dishes a week."
+      }
     },
     "assistant": {
       "connection_group": "Connection",
@@ -723,12 +722,6 @@
         "medium": "Medium",
         "hot": "Hot"
       },
-      "leanings_label": "Flavour leanings",
-      "leanings_effect": "Up to {{max}} flavours you like, such as lemony or smoky.",
-      "leanings_placeholder": "A flavour, such as lemony",
-      "leanings_add": "Add",
-      "leanings_remove": "Remove {{tag}}",
-      "leanings_full": "That is the limit of {{max}}. Remove one to add another.",
       "basics_label": "Basics at home",
       "basics_effect": "Foods you always have. On the shopping list they sit in a collapsed group, Probably at home.",
       "basics_empty": "No basics yet.",

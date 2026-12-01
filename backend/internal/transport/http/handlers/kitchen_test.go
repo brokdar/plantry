@@ -48,12 +48,11 @@ func TestKitchenHandler(t *testing.T) {
 	assert.Equal(t, []any{"oven", "stovetop"}, m["equipment"])
 	assert.Equal(t, []any{}, m["basics"])
 
-	w := do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":20,"minutes_weekend":75,"skill":"beginner","equipment":["oven"],"heat":"mild","leanings":["lemon"]}`)
+	w := do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":20,"minutes_weekend":75,"skill":"beginner","equipment":["oven"],"heat":"mild"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	m = get()
 	assert.EqualValues(t, 20, m["minutes_weekday"])
 	assert.Equal(t, "beginner", m["skill"])
-	assert.Equal(t, []any{"lemon"}, m["leanings"])
 
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":1,"minutes_weekend":60}`).Code)
 

@@ -22,9 +22,6 @@ export const EQUIPMENT_TOOLS = [
 ] as const
 export type EquipmentTool = (typeof EQUIPMENT_TOOLS)[number]
 
-export const MAX_LEANINGS = 5
-export const MAX_LEANING_LENGTH = 40
-
 export interface KitchenFood {
   id: number
   name: string
@@ -40,7 +37,6 @@ export interface KitchenSettings {
   equipment: EquipmentTool[]
   /** null while unknown. */
   heat: Heat | null
-  leanings: string[]
 }
 
 export interface Kitchen extends KitchenSettings {

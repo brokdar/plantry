@@ -28,12 +28,12 @@ func TestKitchenSettings_DefaultsAndRoundTrip(t *testing.T) {
 	p, err := svc.Get(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, profile.Kitchen{
-		MinutesWeekday: 30, MinutesWeekend: 60, Equipment: []string{"oven", "stovetop"}, Leanings: []string{},
+		MinutesWeekday: 30, MinutesWeekend: 60, Equipment: []string{"oven", "stovetop"},
 	}, p.Kitchen)
 
 	want := profile.Kitchen{
 		MinutesWeekday: 25, MinutesWeekend: 90, Skill: profile.SkillConfident,
-		Equipment: []string{"oven", "wok"}, Heat: profile.HeatHot, Leanings: []string{"garlic", "lemon"},
+		Equipment: []string{"oven", "wok"}, Heat: profile.HeatHot,
 	}
 	got, err := svc.UpdateKitchen(ctx, want)
 	require.NoError(t, err)
@@ -57,8 +57,6 @@ func TestKitchenSettings_Validation(t *testing.T) {
 		"heat":          func(k *profile.Kitchen) { k.Heat = "lava" },
 		"unknown tool":  func(k *profile.Kitchen) { k.Equipment = []string{"deep_fryer"} },
 		"repeated tool": func(k *profile.Kitchen) { k.Equipment = []string{"oven", "oven"} },
-		"six leanings":  func(k *profile.Kitchen) { k.Leanings = []string{"a", "b", "c", "d", "e", "f"} },
-		"long leaning":  func(k *profile.Kitchen) { k.Leanings = []string{string(make([]rune, 41))} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := ok
@@ -67,12 +65,6 @@ func TestKitchenSettings_Validation(t *testing.T) {
 			assert.ErrorIs(t, err, domain.ErrInvalidKitchen)
 		})
 	}
-	// Blank and repeated leanings are dropped, so they do not count toward five.
-	k := ok
-	k.Leanings = []string{" a ", "a", "", "b", "c", "d", "e"}
-	got, err := svc.UpdateKitchen(context.Background(), k)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"a", "b", "c", "d", "e"}, got.Kitchen.Leanings)
 }
 
 func TestKitchenLists_BasicsAndNeverItems(t *testing.T) {

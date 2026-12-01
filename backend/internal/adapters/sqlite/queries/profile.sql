@@ -32,7 +32,6 @@ SET minutes_weekday = ?,
     skill           = ?,
     equipment       = ?,
     heat            = ?,
-    leanings        = ?,
     updated_at      = datetime('now')
 WHERE id = 1
 RETURNING *;
