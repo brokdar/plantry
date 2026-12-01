@@ -10,11 +10,19 @@
 #                                   then -race -short), vitest + build, e2e
 #   GATE_SKIP_BACKEND=1 / GATE_SKIP_FRONTEND=1 / GATE_SKIP_E2E=1 skip a part
 #
+# T2 runs in CI (the same checks, required before merge). Locally it needs
+# GATE_FULL_REASON="<why>" (chasing a flake or a data race, CI down): a local
+# T2 next to CI's adds time and no quality.
+#
 # Cheap checks run first, so a lint or deadcode slip fails in seconds, not
 # after the tests. Every step prints its time. Budgets (test-budget.json) are
 # checked on the measured CPU and wall time: tests may get slower only in
-# proportion to the tests added, or with a written reason. A T2 pass is
-# remembered per tree: a rerun on the same clean tree exits at once.
+# proportion to the tests added, or with a written reason. A pass is
+# remembered per content (tracked and untracked files, mode, specs, skips): a
+# rerun on the same content exits at once. Every run, cached or not, is
+# logged to ~/.local/share/plantry-dev/gate-times.csv (scripts/gate-stats.py
+# reads it); set GATE_CALLER (implementer, orchestrator, fixer, ...) so the
+# stats can tell who ran what.
 #
 # Set E2E_LANE (1-9) when several worktrees run e2e at once (see
 # frontend/playwright.config.ts). Logs land in a fresh directory per run.
@@ -35,18 +43,38 @@ CALIB_BIN="$LOG/calibrate" # built by tests_backend, read by cpu-exec.py
 export CALIB_BIN
 BUDGET="$ROOT/scripts/test-budget.py"
 
+if [ "$MODE" = full ] && [ -z "${GATE_FULL_REASON:-}" ]; then
+  echo "T2 runs in CI (required before merge); locally run: scripts/gate.sh --fast [specs you touched]." >&2
+  echo "A local T2 needs GATE_FULL_REASON=\"<why>\" (chasing a flake or data race, CI down)." >&2
+  exit 2
+fi
+
 "$ROOT/scripts/disk-guard.sh" || exit 1
 
-# T2 pass cache: the same clean tree, mode and specs passed before.
+SKIPS="${GATE_SKIP_BACKEND:+b}${GATE_SKIP_FRONTEND:+f}${GATE_SKIP_E2E:+e}"
+CSV="$HOME/.local/share/plantry-dev/gate-times.csv"
+mkdir -p "$(dirname "$CSV")"
+# log SECONDS STATUS CACHED: one CSV row per run (scripts/gate-stats.py).
+log_run() {
+  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" \
+    "$1" "$2" "${KEY:0:12}" "$3" "${SKIPS:--}" "${GATE_CALLER:-unknown}" >>"$CSV"
+}
+
+# Pass cache, keyed on content: HEAD's tree, the uncommitted diff and every
+# untracked, non-ignored file (Go compiles an untracked .go file, so it must
+# count), plus mode, specs and skips. A rerun on the same content is free.
 PASS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/plantry-gate"
 mkdir -p "$PASS_DIR"
-KEY=""
-if [ -z "$(git -C "$ROOT" status --porcelain)" ]; then
-  KEY="$(git -C "$ROOT" rev-parse 'HEAD^{tree}')-$MODE-$(printf '%s' "${SPECS[*]:-}" | md5sum | cut -c1-8)"
-  if [ -f "$PASS_DIR/$KEY" ]; then
-    echo "already green: this tree passed the $MODE gate ($(cat "$PASS_DIR/$KEY"))"
-    exit 0
-  fi
+KEY="$( {
+  git -C "$ROOT" rev-parse 'HEAD^{tree}'
+  git -C "$ROOT" diff HEAD --binary
+  (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
+  printf '%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS"
+} | sha256sum | cut -c1-40)"
+if [ -f "$PASS_DIR/$KEY" ]; then
+  echo "already green: this content passed the $MODE gate ($(cat "$PASS_DIR/$KEY")); nothing to rerun"
+  log_run 0 0 1
+  exit 0
 fi
 
 # One T2 gate at a time on the machine: parallel race runs fight for cores.
@@ -79,7 +107,7 @@ checks_backend() {
     step sqlc-usage bash scripts/check-sqlc-usage.sh &&
     step deadcode deadcode &&
     step test-patterns bash "$ROOT/scripts/check-test-patterns.sh" &&
-    step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p test_test_budget.py
+    step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p "test_*.py"
 }
 deadcode() {
   local out
@@ -191,9 +219,8 @@ fi
 
 echo "--- gate $MODE: $([ $status -eq 0 ] && echo PASS || echo FAIL) in $((SECONDS - start))s"
 grep -hE '^(--- FAIL|FAIL\s|panic:)|BUDGET FAIL|[0-9]+ (passed|failed|flaky)|^\s*(Test Files|Tests)\s' "$LOG"/*.log 2>/dev/null | tail -30
-if [ $status -eq 0 ] && [ -n "$KEY" ] && [ -z "${GATE_SKIP_BACKEND:-}${GATE_SKIP_FRONTEND:-}${GATE_SKIP_E2E:-}" ]; then
+if [ $status -eq 0 ]; then
   date -Is >"$PASS_DIR/$KEY"
 fi
-mkdir -p "$HOME/.local/share/plantry-dev"
-printf '%s,%s,%s,%s,%s\n' "$(date -Is)" "$MODE" "$(git -C "$ROOT" rev-parse --short HEAD)" "$((SECONDS - start))" "$status" >>"$HOME/.local/share/plantry-dev/gate-times.csv"
+log_run "$((SECONDS - start))" "$status" 0
 exit $status
