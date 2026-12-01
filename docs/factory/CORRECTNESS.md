@@ -1,8 +1,11 @@
 # What "correct" means, and who decides
 
 The checks below decide whether a change is correct. Agents optimise against
-them, so they are protected (`scripts/gate.sh`, CI, `.github/CODEOWNERS`).
-Human judgement goes into this page and into the specs, not into each PR.
+them, so they are protected: `test-integrity` and the `pr-reviewer` guard the
+tests and specs (they change with features, which agents review), and
+`.github/CODEOWNERS` gives the owner the harness itself (gate, CI, hooks, this
+page) and what costs money. Human judgement goes into this page and into the
+specs, not into each PR.
 
 ## Oracles per area
 

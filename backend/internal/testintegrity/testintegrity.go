@@ -32,6 +32,7 @@ type Test struct {
 	Skips   int       // t.Skip*
 	Deltas  []float64 // literal tolerances of InDelta / InEpsilon, in order
 	Hash    string    // of the printed body: an edited test (a new table row) changes it
+	Tags    []string  // the file's //go:build tags (spectest, backlog_pl3): needed to run it
 }
 
 // Key identifies a test across files of one package.
@@ -66,7 +67,7 @@ func ParseGo(file string, src []byte) ([]Test, error) {
 		if !ok || fn.Recv != nil || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") || !takesT(fn) {
 			continue
 		}
-		t := Test{Name: fn.Name.Name, Dir: path.Dir(file), File: file}
+		t := Test{Name: fn.Name.Name, Dir: path.Dir(file), File: file, Tags: buildTags(src)}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -104,6 +105,23 @@ func ParseGo(file string, src []byte) ([]Test, error) {
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+var buildLine = regexp.MustCompile(`(?m)^//go:build (.+)$`)
+
+// buildTags lists the positive tags of a file's //go:build line.
+func buildTags(src []byte) []string {
+	m := buildLine.FindSubmatch(src)
+	if m == nil {
+		return nil
+	}
+	var tags []string
+	for _, w := range regexp.MustCompile(`!?[A-Za-z0-9_.]+`).FindAllString(string(m[1]), -1) {
+		if !strings.HasPrefix(w, "!") {
+			tags = append(tags, w)
+		}
+	}
+	return tags
 }
 
 func takesT(fn *ast.FuncDecl) bool {
@@ -160,15 +178,16 @@ func CompareGo(old, cur []Test) []Finding {
 	return out
 }
 
-// ChangedGo lists the new tests that were added or whose body changed.
+// ChangedGo lists the new tests that were added, whose body changed, or whose
+// build tags changed (a backlog_ tag dropped: the rule now runs).
 func ChangedGo(old, cur []Test) []Test {
 	hash := map[string]string{}
 	for _, t := range old {
-		hash[t.Key()] = t.Hash
+		hash[t.Key()] = t.Hash + strings.Join(t.Tags, ",")
 	}
 	var out []Test
 	for _, t := range cur {
-		if h, ok := hash[t.Key()]; !ok || h != t.Hash {
+		if h, ok := hash[t.Key()]; !ok || h != t.Hash+strings.Join(t.Tags, ",") {
 			out = append(out, t)
 		}
 	}

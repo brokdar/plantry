@@ -27,6 +27,11 @@ const blocked = [
   'bun run e2e -- --reporter=list,json',
   'bun run e2e -- --project chromium',
   'bunx playwright test',
+  'bunx vitest --run',
+  'cd frontend && bun run check',
+  'go test ./internal/...',
+  'go test ./cmd/... ./internal/...',
+  'echo GATE_FULL_REASON=x; go test ./...',
 ];
 
 const allowed = [
@@ -41,6 +46,8 @@ const allowed = [
   'bun run e2e -- --project chromium plan-board',
   'bun run e2e -- -g "keeps the draft"',
   'GATE_FULL_REASON="chasing flake in plan-wizard" bun run e2e',
+  'E2E_LANE=2 GATE_FULL_REASON="CI down" bun run e2e',
+  'go test ./internal/domain/plate/...',
   'scripts/gate.sh --fast plan-board.spec.ts',
   'echo "go test ./..." > notes.txt',
 ];

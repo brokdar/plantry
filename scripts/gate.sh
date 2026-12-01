@@ -62,14 +62,17 @@ log_run() {
 
 # Pass cache, keyed on content: HEAD's tree, the uncommitted diff and every
 # untracked, non-ignored file (Go compiles an untracked .go file, so it must
-# count), plus mode, specs and skips. A rerun on the same content is free.
+# count), plus mode, specs and skips, the branch (fix/* runs fails-before) and
+# the merge-base (test-integrity and the secret scan read base..HEAD). A rerun
+# on the same content is free.
 PASS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/plantry-gate"
 mkdir -p "$PASS_DIR"
 KEY="$( {
   git -C "$ROOT" rev-parse 'HEAD^{tree}'
   git -C "$ROOT" diff HEAD --binary
   (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
-  printf '%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS"
+  printf '%s|%s|%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS" "$(git -C "$ROOT" branch --show-current)" \
+    "$(git -C "$ROOT" merge-base origin/main HEAD 2>/dev/null)"
 } | sha256sum | cut -c1-40)"
 if [ -f "$PASS_DIR/$KEY" ]; then
   echo "already green: this content passed the $MODE gate ($(cat "$PASS_DIR/$KEY")); nothing to rerun"

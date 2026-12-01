@@ -168,10 +168,17 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 			"or a commit trailer `Regression-test: none — <why no test can reproduce it>`")
 	}
 	byDir := map[string][]string{}
+	tags := map[string]map[string]bool{}
 	files := map[string]bool{}
 	for _, t := range changed {
 		byDir[t.Dir] = append(byDir[t.Dir], t.Name)
 		files[t.File] = true
+		if tags[t.Dir] == nil {
+			tags[t.Dir] = map[string]bool{}
+		}
+		for _, tag := range t.Tags {
+			tags[t.Dir][tag] = true
+		}
 	}
 	tmp, err := os.MkdirTemp("", "fails-before-")
 	if err != nil {
@@ -207,8 +214,13 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 	reproduced := 0
 	for _, d := range dirs {
 		names := byDir[d]
-		before, _ := goTest(wt, d, names)
-		after, afterErr := goTest(top, d, names)
+		var ts []string
+		for tag := range tags[d] {
+			ts = append(ts, tag)
+		}
+		sort.Strings(ts)
+		before, _ := goTest(wt, d, names, ts)
+		after, afterErr := goTest(top, d, names, ts)
 		buildFail := strings.Contains(before, "[build failed]") || strings.Contains(before, "[setup failed]")
 		for _, n := range names {
 			switch {
@@ -241,9 +253,13 @@ func runFailsBefore(top, base string, changed []testintegrity.Test, msgs string)
 }
 
 // goTest runs the named tests of one package (dir is repo-relative, under backend/).
-func goTest(root, dir string, names []string) (string, error) {
+func goTest(root, dir string, names, tags []string) (string, error) {
 	pkg := "./" + strings.TrimPrefix(strings.TrimPrefix(dir, "backend"), "/")
-	cmd := exec.Command("go", "test", pkg, "-run", "^("+strings.Join(names, "|")+")$", "-v")
+	args := []string{"test", pkg, "-run", "^(" + strings.Join(names, "|") + ")$", "-v"}
+	if len(tags) > 0 {
+		args = append(args, "-tags", strings.Join(tags, ","))
+	}
+	cmd := exec.Command("go", args...)
 	cmd.Dir = filepath.Join(root, "backend")
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	var out bytes.Buffer

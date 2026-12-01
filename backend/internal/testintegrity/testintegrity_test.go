@@ -144,3 +144,15 @@ func TestUnexplained_TrailerNamesTestOrPath(t *testing.T) {
 	assert.Equal(t, "TestB", got[0].Name)
 	assert.Equal(t, "a.spec.ts", got[1].Name)
 }
+
+func TestChangedGo_DroppedBacklogTagRunsTheRule(t *testing.T) {
+	body := "package x\n\nfunc TestPL3(t *testing.T) { assert.Equal(t, 1, f()) }\n"
+	old, err := ParseGo("backend/s/pl3_test.go", []byte("//go:build spectest && backlog_pl3\n\n"+body))
+	require.NoError(t, err)
+	cur, err := ParseGo("backend/s/pl3_test.go", []byte("//go:build spectest\n\n"+body))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"spectest", "backlog_pl3"}, old[0].Tags)
+	got := ChangedGo(old, cur)
+	require.Len(t, got, 1)
+	assert.Equal(t, []string{"spectest"}, got[0].Tags)
+}

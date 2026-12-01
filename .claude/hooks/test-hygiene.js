@@ -94,11 +94,13 @@ function filtered(words, i) {
 
 function checkFullRun(part) {
   const words = part.trim().split(/\s+/);
-  if (/\bgo\s+test\b/.test(part) && words.includes('./...') && !/\s-run[ =]/.test(part)) {
+  // ./... and the top-level trees (./internal/..., ./cmd/...) are the whole suite.
+  const whole = words.some(w => /^\.\/((internal|cmd)\/)?\.\.\.$/.test(w));
+  if (/\bgo\s+test\b/.test(part) && whole && !/\s-run[ =]/.test(part)) {
     block('Blocked: `go test ./...` runs every package. Use `go test ./<pkg> -run <Test>`.' + FULL_HINT);
   }
   const at = (a, b) => words.findIndex((w, k) => w === a && words[k + 1] === b);
-  const vitest = Math.max(at('vitest', 'run'), at('run', 'test'));
+  const vitest = Math.max(at('vitest', 'run'), at('vitest', '--run'), at('run', 'test'), at('run', 'check'));
   if (vitest >= 0 && !filtered(words, vitest + 1)) {
     block('Blocked: `vitest run` without files runs the whole unit suite. Use ' +
       '`bunx vitest related --run <changed files>` or `bunx vitest run <file>`.' + FULL_HINT);
@@ -115,9 +117,9 @@ function checkBash(raw) {
     .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, '')
     .replace(/'[^']*'/g, "''")
     .replace(/"(?:[^"\\]|\\.)*"/g, '""');
-  const fullOk = /\bGATE_FULL_REASON=\S/.test(raw);
   for (const part of cmd.split(/&&|\|\||;|\n/)) {
-    if (!fullOk) checkFullRun(part);
+    // The reason must prefix this command (an env assignment), not appear elsewhere.
+    if (!/^\s*(\w+=\S*\s+)*GATE_FULL_REASON=\S/.test(part)) checkFullRun(part);
     if (!/\bgo\s+test\b/.test(part)) continue;
     const narrowed = /\s-run[ =]/.test(part);
     if (/\s-race\b/.test(part) && !narrowed) {
