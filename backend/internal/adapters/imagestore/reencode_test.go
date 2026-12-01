@@ -2,6 +2,7 @@ package imagestore_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -9,6 +10,7 @@ import (
 	"image/jpeg"
 	"testing"
 
+	"github.com/disintegration/imaging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -88,4 +90,20 @@ func pngHeader(w, h uint32) []byte {
 	out.Write(ihdr.Bytes())
 	_ = binary.Write(&out, binary.BigEndian, crc32.ChecksumIEEE(ihdr.Bytes()))
 	return out.Bytes()
+}
+
+func TestStore_RefusesTIFFAndBMP(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	for name, f := range map[string]imaging.Format{"tiff": imaging.TIFF, "bmp": imaging.BMP} {
+		var buf bytes.Buffer
+		require.NoError(t, imaging.Encode(&buf, img, f))
+
+		_, _, err := imagestore.Reencode(buf.Bytes())
+		assert.ErrorIs(t, err, imagestore.ErrNotImage, "Reencode %s", name)
+
+		store, err := imagestore.New(t.TempDir(), nil)
+		require.NoError(t, err)
+		_, err = store.SaveUpload(context.Background(), bytes.NewReader(buf.Bytes()), "foods", 1)
+		assert.ErrorIs(t, err, imagestore.ErrNotImage, "SaveUpload %s", name)
+	}
 }

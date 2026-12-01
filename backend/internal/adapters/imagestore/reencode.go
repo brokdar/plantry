@@ -27,6 +27,9 @@ var (
 // else (SVG, HTML, a truncated file) is ErrNotImage, so only pixels from the
 // original bytes survive.
 func Reencode(data []byte) ([]byte, string, error) {
+	if !supportedFormat(data) {
+		return nil, "", fmt.Errorf("%w: unsupported format", ErrNotImage)
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %w", ErrNotImage, err)
@@ -51,4 +54,19 @@ func Reencode(data []byte) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("encode png: %w", err)
 	}
 	return out.Bytes(), "image/png", nil
+}
+
+// supportedFormat sniffs the magic bytes: only JPEG, PNG, GIF and WebP pass.
+// The imaging library also registers TIFF and BMP decoders, which have had
+// crash and DoS bugs on crafted input, so those are refused before any decode.
+func supportedFormat(data []byte) bool {
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}): // JPEG
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
+	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+	default:
+		return false
+	}
+	return true
 }

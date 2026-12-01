@@ -121,7 +121,14 @@ func (s *Store) BasePath() string {
 }
 
 func (s *Store) processAndSave(r io.Reader, category string, id int64) (string, error) {
-	img, err := imaging.Decode(r, imaging.AutoOrientation(true))
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", fmt.Errorf("read image: %w", err)
+	}
+	if !supportedFormat(data) {
+		return "", fmt.Errorf("decode image: %w: unsupported format", ErrNotImage)
+	}
+	img, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
 	if err != nil {
 		return "", fmt.Errorf("decode image: %w", err)
 	}
