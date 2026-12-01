@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 
-// E2E_LANE (0–9) gives each parallel worktree its own backend port, Vite port,
+// E2E_LANE (0–9) gives each parallel worktree its own backend port, frontend port,
 // DB and image dir, so several agents can run e2e at once. Lane 0 keeps the
 // historical defaults (8080 / 5173 / /tmp/plantry-e2e.db).
 const LANE = Number(process.env.E2E_LANE ?? 0)
@@ -11,12 +11,17 @@ const IMAGE_PATH = LANE
   ? `/tmp/plantry-e2e-images-${LANE}`
   : "/tmp/plantry-e2e-images"
 // The global-settings specs change settings every other spec reads, so they
-// get their own backend, Vite and DB and run beside the rest instead of after
+// get their own backend, frontend port and DB and run beside the rest instead of after
 // it (they were a serial 56 s at the end of the run).
 const API_PORT_GLOBAL = 8280 + LANE
 const PORT_GLOBAL = 5273 + LANE
 const DB_PATH_GLOBAL = `/tmp/plantry-e2e-global-${LANE}.db`
 const IMAGE_PATH_GLOBAL = `/tmp/plantry-e2e-images-global-${LANE}`
+// The built SPA both e2e frontends serve (e2e/serve-spa.ts), per lane.
+const SPA_DIR = `/tmp/plantry-e2e-spa-${LANE}`
+// The e2e backends run `go run` from a worktree too: a parent go.work
+// would otherwise refuse the module.
+process.env.GOWORK = "off"
 // Read by e2e/helpers.ts (workers inherit the env).
 process.env.E2E_API_PORT = String(API_PORT)
 // The discovery fixture site (Phase 5 D20): serves the recipe pages the fake
@@ -181,23 +186,19 @@ export default defineConfig<object, { apiPort: number }>({
       reuseExistingServer: false,
       timeout: 60_000,
     },
+    // The SPA is built once per run and served static to both backends
+    // (e2e/serve-spa.ts). Two Vite dev servers compiled each route on its
+    // first visit: seconds under load, blank pages and timeouts.
     {
-      command: `PLANTRY_API_TARGET=http://localhost:${API_PORT} bun run dev --port ${PORT} --strictPort`,
-      url: `http://localhost:${PORT}`,
-      // Never reuse: a Vite on this port may belong to another worktree.
+      command: `bun e2e/serve-spa.ts ${SPA_DIR} ${PORT}=${API_PORT} ${PORT_GLOBAL}=${API_PORT_GLOBAL}`,
+      url: `http://localhost:${PORT_GLOBAL}`,
+      // Never reuse: a server on this port may belong to another worktree.
       reuseExistingServer: false,
       timeout: 60_000,
     },
     {
       command: `rm -f ${DB_PATH_GLOBAL} ${DB_PATH_GLOBAL}-wal ${DB_PATH_GLOBAL}-shm && cd ../backend && PLANTRY_PORT=${API_PORT_GLOBAL} PLANTRY_DB_PATH=${DB_PATH_GLOBAL} PLANTRY_IMAGE_PATH=${IMAGE_PATH_GLOBAL} PLANTRY_LOG_LEVEL=error PLANTRY_DEV_MODE=1 PLANTRY_OFF_DISABLED=1 PLANTRY_SECRET_KEY=0123456789abcdef0123456789abcdef PLANTRY_AI_PROVIDER=fake PLANTRY_AI_MODEL=fake-e2e PLANTRY_AI_RATE_LIMIT_PER_MIN=1000 PLANTRY_AI_FAKE_SCRIPT=../frontend/e2e/fixtures/chat-scripts/plan-dinner.json go run ./cmd/plantry >>/tmp/plantry-e2e-server-global-${LANE}.log 2>&1`,
       url: `http://localhost:${API_PORT_GLOBAL}/api/health`,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: `PLANTRY_API_TARGET=http://localhost:${API_PORT_GLOBAL} bun run dev --port ${PORT_GLOBAL} --strictPort`,
-      url: `http://localhost:${PORT_GLOBAL}`,
-      // Never reuse: a Vite on this port may belong to another worktree.
       reuseExistingServer: false,
       timeout: 60_000,
     },
