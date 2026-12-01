@@ -10,8 +10,8 @@
       },
       "go": {
         "cmd/plantry": {
-          "cpu_s": 0.2,
-          "tests": 6
+          "cpu_s": 1.1,
+          "tests": 19
         },
         "cmd/plantry-eval": {
           "cpu_s": 28.0,
@@ -199,8 +199,8 @@
       },
       "go": {
         "cmd/plantry": {
-          "cpu_s": 0.2,
-          "tests": 6
+          "cpu_s": 0.45,
+          "tests": 19
         },
         "cmd/plantry-eval": {
           "cpu_s": 11.0,
@@ -382,6 +382,7 @@
     }
   },
   "reasons": {
+    "go:cmd/plantry": "The budget was stale (0.2 s for 6 tests); the package has 19 tests. Its cost is the goose migration (about 0.13 s CPU locally, 3x that on CI): the once-per-process migrated copy serves the report, backup and upgrade tests, and TestSeedFreshInstall (and the bad-key run test) must migrate a database of its own, since a fresh install is what they prove. The rest is the SQLite engine start and the report fixture seed.",
     "timeouts:frontend/playwright.config.ts": "The global-settings project got its own backend and Vite server (start-up tripwires of 60 s each, like the first pair) so its specs run beside the rest instead of after it. The two Vite servers became one built-SPA server (e2e/serve-spa.ts, a vite build of ~8 s, then both ports), so one 60 s tripwire is gone; none was raised.",
     "timeouts:.github/workflows/backend.yml": "New spectest job (a 6 min tripwire, no timeout raised): the spec-derived tests took 77 s wall / 171 s CPU on the 28-core dev box, about 1-2 min on CI's 4 vCPU plus the build. TestSB3 (25 s) and TestRL1 (12 s) are the follow-up to make faster. New govulncheck job (a 5 min tripwire): a module download and a call-graph scan, about 1 min."
   },

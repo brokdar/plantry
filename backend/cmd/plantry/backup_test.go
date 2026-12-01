@@ -27,10 +27,12 @@ func TestBackupDuringWrites(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "data", "plantry.db")
 	require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o755))
+	raw, err := migratedReportDB() // migrated once per process; this test copies it
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(src, raw, 0o600))
 	conn, err := openDB(src)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
-	require.NoError(t, migrate(conn))
 	_, err = conn.Exec(`CREATE TABLE bk_a (n INTEGER); CREATE TABLE bk_b (n INTEGER)`)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(src), "secret.key"), []byte("0123456789abcdef0123456789abcdef"), 0o600))
