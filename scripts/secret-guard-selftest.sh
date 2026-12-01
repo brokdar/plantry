@@ -214,15 +214,14 @@ git -C "$R" fetch -q origin
 git -C "$R" branch -q --set-upstream-to=origin/main main
 TRUSTED="$T/trusted"; mkdir -p "$TRUSTED"
 git -C "$R" archive origin/main | tar -x -C "$TRUSTED"
-run_ci() { ( cd "$R" && git checkout -q "$1" && EVENT_NAME=pull_request PR_LABELS="${2:-}" bash "$TRUSTED/scripts/secret-ci.sh" "$R" ); }
+run_ci() { ( cd "$R" && git checkout -q "$1" && bash "$TRUSTED/scripts/secret-ci.sh" "$R" ); }
 ( cd "$R" && git checkout -q -b evil main
   printf '\n[allowlist]\npaths = [%s.*%s]\n' "'''" "'''" >> .gitleaks.toml
   printf 'token=%s\n' "$K_ANT" > leak.txt
   git add -A && git commit -q --no-verify -m "weaken and leak" )
-expect_blocked "9 branch that allowlists everything in its own .gitleaks.toml still fails" "leaks found|matches credential" run_ci evil secret-guard-change
+expect_blocked "9 branch that allowlists everything in its own .gitleaks.toml still fails" "leaks found|matches credential" run_ci evil
 ( cd "$R" && git checkout -q main && git branch -q -D evil && git checkout -q -b benign main && echo '# note' >> .gitleaks.toml && git commit -qam "tweak guard config" )
-expect_blocked "9 PR changing a guard file without the label fails" "no secret-guard-change label" run_ci benign
-expect_pass "9 the same PR with the secret-guard-change label passes" run_ci benign secret-guard-change
+expect_pass "9 a clean guard-file change passes (the owner approves it as code owner)" run_ci benign
 ( cd "$R" && git checkout -q main && git checkout -q -b clean main && echo z > z.txt && git add z.txt && git commit -qm "clean change" )
 expect_pass "9 a clean PR passes" run_ci clean
 ( cd "$R" && git checkout -q main && git branch -q -D benign clean && git checkout -q -b noci main && echo q > q.txt && git add q.txt && git commit -qm "x [ci skip]" )
@@ -232,10 +231,22 @@ if grep -rniE '^\s*if:.*skip' "$SRC/.github/workflows" >/dev/null 2>&1; then no 
 if grep -q 'skip ci' "$SRC/.github/workflows/secrets.yml" && grep -qi 'skip' "$SRC/CLAUDE.md"; then ok "9 skip-ci limit documented in secrets.yml and CLAUDE.md"; else no "9 skip-ci limit documented in secrets.yml and CLAUDE.md" "missing"; fi
 if grep -q 'CI runs after the push' "$SRC/CLAUDE.md"; then ok "9 CLAUDE.md says CI is a detective layer"; else no "9 CLAUDE.md says CI is a detective layer" "missing"; fi
 
-# ── 10. the guard-file list covers what the hook protects ─────────────────────
-for f in scripts/secret-guard.sh prek.toml .gitleaks.toml .gitleaksignore scripts/secret-patterns.txt .github/workflows/secrets.yml; do
-  if grep -qxF "$f" "$SRC/scripts/secret-guard-files.txt" 2>/dev/null; then ok "10 $f is a guard file"; else no "10 $f is a guard file" "not listed"; fi
-done
+# ── 10. every secret-prevention file needs the owner's review (CODEOWNERS) ─────
+# owned PATH: a CODEOWNERS pattern covers it (a /dir/ prefix, an exact /path or
+# a glob such as /docker-compose*.yml)
+owned() {
+  local f=$1 p
+  while read -r p _; do
+    case "$p" in ''|'#'*) continue ;; esac
+    p="${p#/}"
+    if [[ "$p" == */ && "$f" == "$p"* ]] || [[ "$f" == $p ]]; then return 0; fi
+  done < "$SRC/.github/CODEOWNERS"
+  return 1
+}
+while read -r f; do
+  case "$f" in ''|'#'*) continue ;; esac
+  if owned "$f"; then ok "10 $f is under CODEOWNERS"; else no "10 $f is under CODEOWNERS" "add it to .github/CODEOWNERS"; fi
+done < "$SRC/scripts/secret-guard-files.txt"
 
 # ── real-push helpers: a bare remote and the installed pre-push wrapper ───────
 # new_pushrepo DIR: repo + bare origin + .git/hooks/pre-push = the wrapper

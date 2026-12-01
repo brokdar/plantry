@@ -12,8 +12,8 @@
 #     original matched "false" anywhere in a secret).
 # Every allowlist entry says why it is safe; never allowlist a real secret (see
 # "Secrets" in CLAUDE.md). Binary files are not read by gitleaks:
-# scripts/check-db-secrets.py covers them. This file is a guarded file: CI reads
-# it from origin/main and a PR that changes it needs the secret-guard-change label.
+# scripts/check-db-secrets.py covers them. CI reads this file from origin/main,
+# and a PR that changes it needs the owner's code-owner review.
 title = "plantry"
 
 # minVersion indicates the minimum Gitleaks version required to use this config.
