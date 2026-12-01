@@ -59,9 +59,12 @@ type Turn struct {
 
 // ScriptedEvent is one canonical Event to emit, with optional pre-delay.
 type ScriptedEvent struct {
-	DelayMs int             `json:"delay_ms"`
-	Type    string          `json:"type"`
-	Payload json.RawMessage `json:"payload"`
+	DelayMs int `json:"delay_ms"`
+	// HoldUntilFile blocks the event until that file exists (the test creates
+	// it to release the turn). Bounded by maxHold and the request context.
+	HoldUntilFile string          `json:"hold_until_file,omitempty"`
+	Type          string          `json:"type"`
+	Payload       json.RawMessage `json:"payload"`
 }
 
 // ScriptedMessage is the assembled assistant message the loop will treat as
@@ -219,6 +222,11 @@ func (c *Client) Stream(ctx context.Context, req llm.Request, out chan<- llm.Eve
 	c.mu.Unlock()
 
 	for _, e := range turn.Events {
+		if e.HoldUntilFile != "" {
+			if err := holdUntilFile(ctx, e.HoldUntilFile); err != nil {
+				return nil, err
+			}
+		}
 		if e.DelayMs > 0 {
 			select {
 			case <-ctx.Done():
@@ -248,6 +256,30 @@ func (c *Client) Stream(ctx context.Context, req llm.Request, out chan<- llm.Eve
 		ContainerID:        turn.ContainerID,
 		ContainerExpiresAt: turn.ContainerExpiresAt,
 	}, nil
+}
+
+// maxHold bounds a held event so a test that dies without releasing it cannot
+// hang the run forever.
+var maxHold = 2 * time.Minute
+
+// holdUntilFile blocks until path exists, ctx ends or maxHold passes.
+func holdUntilFile(ctx context.Context, path string) error {
+	deadline := time.NewTimer(maxHold)
+	defer deadline.Stop()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return fmt.Errorf("fake: hold on %s not released within %s", path, maxHold)
+		case <-tick.C:
+		}
+	}
 }
 
 // sequence picks the turns a request replays and the cursor key for them: the

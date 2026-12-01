@@ -101,7 +101,15 @@ test("the review switch shows a card on Recipes that can be dismissed", async ({
     await expect(page.getByTestId("library-review")).toHaveCount(0)
 
     await page.goto("/settings/assistant")
+    // The switch shows the new value at once (optimistic); navigating away
+    // before the PUT lands cancels it, so wait for the response.
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/settings/chef.library_review_enabled") &&
+        r.request().method() === "PUT"
+    )
     await page.getByLabel("Monthly library check-up").click()
+    expect((await saved).ok()).toBeTruthy()
     await expect(page.getByLabel("Monthly library check-up")).toBeChecked()
 
     await page.goto("/recipes")
