@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 
 import {
+  ensureSharedShallot,
   API,
   apiRequest,
   cleanupFood,
@@ -44,14 +45,9 @@ async function seed(): Promise<Seed> {
     name: `Zwiebel (${tag})`,
     ...NUTRITION,
   })
-  // Never cleaned up: the substitute list offers only the oldest living
-  // shallot, so every parallel spec is offered the same one. Deleting it when
-  // this spec ends made another spec's pending swap fail (not found) with its
-  // dialog stuck on the option list.
-  await seedLeafFood({
-    name: `Schalotte (${tag})`,
-    ...NUTRITION,
-  })
+  // Shared and never deleted: the dialog offers one catalogue shallot (favorites
+  // first, then name), so every parallel spec must be offered the same one.
+  await ensureSharedShallot()
   const chili = await seedComposedFood({
     name: `Chili ${tag}`,
     role: "main",

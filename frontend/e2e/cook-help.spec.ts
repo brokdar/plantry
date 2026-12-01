@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
+  ensureSharedShallot,
   API,
   apiRequest,
   cleanupFood,
@@ -74,10 +75,7 @@ async function seed(): Promise<Seed> {
     name: `Zwiebel (${tag})`,
     ...NUTRITION,
   })
-  const shallot = await seedLeafFood({
-    name: `Schalotte (${tag})`,
-    ...NUTRITION,
-  })
+  await ensureSharedShallot()
   const chili = await seedComposedFood({
     name: `Chili ${tag}`,
     role: "main",
@@ -121,7 +119,6 @@ async function seed(): Promise<Seed> {
       await cleanupFood(chili.id)
       await cleanupFood(beans.id)
       await cleanupFood(onion.id)
-      await cleanupFood(shallot.id)
     },
   }
 }

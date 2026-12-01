@@ -133,6 +133,43 @@ export async function seedLeafFood(data: SeedLeafInput) {
   return body as { id: number; name: string; kind: "leaf" }
 }
 
+// The one shallot every substitution spec relies on. The substitute list
+// offers a single catalogue shallot, ordered favorites first, then by name, so
+// this name must sort before the random `Schalotte (u<tag>)` names: every
+// parallel spec is then offered the same, never-deleted one.
+export const SHARED_SHALLOT = "Schalotte (0-e2e)"
+
+/** Get-or-create the shared shallot (idempotent, safe in parallel). */
+export async function ensureSharedShallot() {
+  const ctx = await apiRequest.newContext({ baseURL: API })
+  const find = async () => {
+    const res = await ctx.get(
+      `/api/foods?kind=leaf&limit=200&search=${encodeURIComponent("Schalotte")}`
+    )
+    const body = (await res.json()) as { items: { id: number; name: string }[] }
+    return body.items.find((i) => i.name === SHARED_SHALLOT)
+  }
+  let found = await find()
+  if (!found) {
+    await ctx.post("/api/foods", {
+      data: {
+        kind: "leaf",
+        source: "manual",
+        name: SHARED_SHALLOT,
+        kcal_100g: 40,
+        protein_100g: 1.1,
+        fat_100g: 0.1,
+        carbs_100g: 9.3,
+      },
+    })
+    // A parallel spec may have created it too: keep the oldest row.
+    found = await find()
+  }
+  await ctx.dispose()
+  expect(found, `${SHARED_SHALLOT} missing`).toBeTruthy()
+  return found!
+}
+
 export async function seedComposedFood(data: SeedComposedInput) {
   const ctx = await apiRequest.newContext({ baseURL: API })
   const res = await ctx.post("/api/foods", {

@@ -84,6 +84,7 @@ test("A toggles the panel, ignored in the composer and listed in ?", async ({
 
   // Typing an "a" in the composer is just a letter.
   const input = page.getByTestId("assistant-composer-input")
+  await expect(input).toBeEnabled()
   await input.focus()
   await page.keyboard.press("a")
   await expect(input).toHaveValue("a")
@@ -230,7 +231,10 @@ test("from 768 to 1279 px it floats over the board, which keeps its width", asyn
     expect((await grid.boundingBox())!.width).toBe(before)
 
     // Escape closes it and focus returns to the toggle.
-    await page.getByTestId("assistant-composer-input").focus()
+    const composer = page.getByTestId("assistant-composer-input")
+    await expect(composer).toBeEnabled()
+    await composer.focus()
+    await expect(composer).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(panel).toHaveCount(0)
     await expect(
