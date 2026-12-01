@@ -277,6 +277,8 @@ type Querier interface {
 	// Every food's and suggestion's (any status) source_url, for the
 	// normalized duplicate check.
 	ListSourceURLs(ctx context.Context) ([]string, error)
+	// Unused hidden variants created before the cutoff ('YYYY-MM-DD HH:MM:SS', UTC).
+	ListStaleUnusedHiddenVariantIDs(ctx context.Context, cutoff string) ([]int64, error)
 	// Recipes that are staples (THEME-1): pinned by the favourite star, or at
 	// least @min_sessions confirmed cook sessions since @sessions_since (a hidden
 	// substitution variant's sessions count for its base recipe, a session counts

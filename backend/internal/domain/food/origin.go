@@ -60,6 +60,15 @@ func EnsureLeaf(ctx context.Context, repo Repository, store OriginStore, c Candi
 		f.Barcode = &ref
 	}
 	if err := repo.Create(ctx, f); err != nil {
+		// A parallel call created the same leaf between the check and the
+		// insert: reuse it instead of failing.
+		if errors.Is(err, domain.ErrDuplicateName) {
+			if leaves, lerr := listLeavesOf(ctx, repo); lerr == nil {
+				if lf := duplicateLeaf(leaves, c); lf != nil {
+					return lf.ID, false, nil
+				}
+			}
+		}
 		return 0, false, fmt.Errorf("create leaf %q: %w", c.Name, err)
 	}
 	if err := store.AddOrigin(ctx, f.ID, o, string(c.Source)+":"+ref); err != nil {

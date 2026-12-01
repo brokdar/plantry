@@ -81,7 +81,7 @@ func TestEventAndUndo_EachKind(t *testing.T) {
 				return r.write(ctx, k, 5, foodevent.ActionDelete, "")
 			})
 			require.NoError(t, err)
-			require.Equal(t, foodevent.Undo{FirstEventID: 1, LastEventID: 3}, u)
+			require.Equal(t, foodevent.Undo{FirstEventID: 1, LastEventID: 3, Subjects: []foodevent.Subject{{Kind: k, SubjectID: 5}, {Kind: k, SubjectID: 6}}}, u)
 			assert.NotContains(t, r.stores[k], int64(5))
 
 			subjects, err := r.svc.Revert(ctx, u)

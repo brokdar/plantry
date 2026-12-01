@@ -68,7 +68,8 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	// No middleware.RealIP: it rewrites RemoteAddr from a client-supplied
+	// X-Forwarded-For, which would let a caller dodge the per-IP rate limits.
 	r.Use(plantrymw.SecurityHeaders())
 	r.Use(plantrymw.Actor())
 	r.Use(requestLogger(logger))

@@ -311,6 +311,7 @@ export function NutritionFields({
         </div>
         <OptionCards
           name="body-sex"
+          showLegend
           legend={t("settings_page.household.policy.sex_label")}
           value={(profile.sex ?? UNSET) as Sex | typeof UNSET}
           onChange={(v) => onSave({ sex: v === UNSET ? null : v })}
@@ -332,6 +333,7 @@ export function NutritionFields({
         />
         <OptionCards
           name="body-activity"
+          showLegend
           legend={t("settings_page.household.policy.activity_label")}
           value={
             profile.activity_level == null

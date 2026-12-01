@@ -89,10 +89,15 @@ type Verifier interface {
 }
 
 // Undo is the revert token of a change: the range of events it wrote.
-// FirstEventID is 0 when it wrote none.
+// FirstEventID is 0 when it wrote none. Subjects are the rows it changed:
+// when set, Revert touches only events of those rows, so an unrelated event
+// that landed inside the range (a token merged over several calls, another
+// tab) is neither reverted nor a reason to refuse. Empty means every event of
+// the range.
 type Undo struct {
-	FirstEventID int64 `json:"first_event_id"`
-	LastEventID  int64 `json:"last_event_id"`
+	FirstEventID int64     `json:"first_event_id"`
+	LastEventID  int64     `json:"last_event_id"`
+	Subjects     []Subject `json:"subjects,omitempty"`
 }
 
 // Subject names a reverted row.
@@ -146,6 +151,15 @@ func (s *Service) Recorded(ctx context.Context, fn func(ctx context.Context) err
 		}
 		if last > mark {
 			u = Undo{FirstEventID: mark + 1, LastEventID: last}
+			events, err := s.log.Range(ctx, mark+1, last)
+			if err != nil {
+				return err
+			}
+			for _, e := range events {
+				if sub := (Subject{e.Kind, e.SubjectID}); !slices.Contains(u.Subjects, sub) {
+					u.Subjects = append(u.Subjects, sub)
+				}
+			}
 		}
 		return nil
 	})
@@ -170,6 +184,11 @@ func (s *Service) Revert(ctx context.Context, u Undo) ([]Subject, error) {
 		events, err := s.log.Range(ctx, u.FirstEventID, u.LastEventID)
 		if err != nil {
 			return err
+		}
+		if len(u.Subjects) > 0 {
+			events = slices.DeleteFunc(events, func(e Event) bool {
+				return !slices.Contains(u.Subjects, Subject{e.Kind, e.SubjectID})
+			})
 		}
 		if len(events) == 0 {
 			return fmt.Errorf("%w: no events %d..%d", domain.ErrInvalidInput, u.FirstEventID, u.LastEventID)

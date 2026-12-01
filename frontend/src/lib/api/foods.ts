@@ -589,6 +589,8 @@ export interface AttributeValues {
 export interface FoodEventUndo {
   first_event_id: number
   last_event_id: number
+  /** The rows the change wrote: Revert leaves other events of the range alone. */
+  subjects?: { kind: string; subject_id: number }[]
 }
 
 export interface FoodAttributes {

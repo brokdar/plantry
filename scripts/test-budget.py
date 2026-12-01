@@ -342,8 +342,15 @@ def seconds(v):
 
 def cmd_diff(args):
     ref = args[0] if args else "origin/main"
+    # Judge the branch's own changes: compare against where it forked from
+    # REF, not REF's tip. A branch cut before main lowered a budget (the
+    # ratchet) still carries the old value and would read as a raise.
     try:
-        base = json.loads(subprocess.check_output(["git", "-C", ROOT, "show", f"{ref}:test-budget.json"], stderr=subprocess.DEVNULL))
+        fork = subprocess.check_output(["git", "-C", ROOT, "merge-base", ref, "HEAD"], stderr=subprocess.DEVNULL, text=True).strip()
+    except subprocess.CalledProcessError:
+        fork = ref
+    try:
+        base = json.loads(subprocess.check_output(["git", "-C", ROOT, "show", f"{fork}:test-budget.json"], stderr=subprocess.DEVNULL))
     except subprocess.CalledProcessError:
         print(f"diff: no test-budget.json on {ref}, nothing to compare")
         return

@@ -15,6 +15,14 @@ SELECT hv.food_id FROM hidden_variants hv
 WHERE NOT EXISTS (SELECT 1 FROM cook_sessions cs WHERE cs.food_id = hv.food_id)
   AND NOT EXISTS (SELECT 1 FROM plate_components pc WHERE pc.food_id = hv.food_id);
 
+-- name: ListStaleUnusedHiddenVariantIDs :many
+-- Unused hidden variants created before the cutoff ('YYYY-MM-DD HH:MM:SS', UTC).
+SELECT hv.food_id FROM hidden_variants hv
+JOIN foods f ON f.id = hv.food_id
+WHERE f.created_at < sqlc.arg(cutoff)
+  AND NOT EXISTS (SELECT 1 FROM cook_sessions cs WHERE cs.food_id = hv.food_id)
+  AND NOT EXISTS (SELECT 1 FROM plate_components pc WHERE pc.food_id = hv.food_id);
+
 -- name: SetSessionFood :exec
 UPDATE cook_sessions SET food_id = ?, updated_at = datetime('now') WHERE id = ?;
 
