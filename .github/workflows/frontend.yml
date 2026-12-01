@@ -5,11 +5,6 @@ name: Frontend
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'scripts/**'
-      - 'test-budget.json'
-      - '.github/workflows/frontend.yml'
 
 concurrency:
   group: frontend-${{ github.ref }}

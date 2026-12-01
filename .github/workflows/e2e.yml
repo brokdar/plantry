@@ -3,11 +3,6 @@ name: E2E
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'scripts/**'
-      - 'test-budget.json'
-      - '.github/workflows/e2e.yml'
 
 concurrency:
   group: e2e-${{ github.ref }}

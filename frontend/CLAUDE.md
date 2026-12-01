@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 bun run dev                           # dev server (port 5173, proxies /api → :8080)
 bun run check                         # lint + typecheck + knip + legacy grep gate + unit tests
 bun run check:legacy                  # scripts/check-legacy.sh: grep gate for removed Phase 2 patterns
-bun run e2e                           # playwright (spawns its own backend + frontend; E2E_LANE=N for a parallel lane)
+bun run e2e -- <spec>                 # playwright, named specs only (CI runs all) (spawns its own backend + frontend; E2E_LANE=N for a parallel lane)
 ```
 
 ## Required Skills

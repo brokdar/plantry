@@ -6,11 +6,6 @@ name: Backend
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - 'scripts/**'
-      - 'test-budget.json'
-      - '.github/workflows/backend.yml'
 
 concurrency:
   group: backend-${{ github.ref }}
@@ -66,6 +61,8 @@ jobs:
           bash ../scripts/check-test-patterns.sh
           python3 ../scripts/test-budget.py timeouts
           python3 ../scripts/test-budget.py diff origin/main
+          python3 -I -m unittest discover -s ../scripts -p 'test_*.py'
+          node --test ../.claude/hooks/test-hygiene.test.js
 
   test:
     name: go test (no race, CPU budget)

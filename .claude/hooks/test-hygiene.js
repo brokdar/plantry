@@ -68,12 +68,56 @@ function block(msg) {
   process.exit(2);
 }
 
+// Whole-suite runs belong to CI (and the gate tiers), not to the edit loop:
+// they cost minutes and re-run what is unchanged. GATE_FULL_REASON=<why> on the
+// command allows one (chasing a flake, CI down).
+const FULL_HINT = ' Run what your change touches instead (T0 in CLAUDE.md), then ' +
+  '`scripts/gate.sh --fast <specs you touched>` once per fix batch; CI runs the full suite. ' +
+  'Prefix GATE_FULL_REASON="<why>" only to chase a flake or when CI is down.';
+
+// Flags whose value is the next word, so that word is not a file filter.
+const VALUE_FLAGS = new Set(['--project', '--reporter', '-c', '--config', '--workers', '-j',
+  '--repeat-each', '--retries', '--shard', '--timeout', '--maxWorkers', '--outputFile', '--pool']);
+
+// filtered reports whether the words after index i narrow the run: a file or
+// name filter (positional), or a grep.
+function filtered(words, i) {
+  for (let j = i + 1; j < words.length; j++) {
+    const w = words[j];
+    if (w === '--' || w === '') continue;
+    if (/^(--grep|-g|-t|--testNamePattern)(=|$)/.test(w)) return true;
+    if (w.startsWith('-')) { if (VALUE_FLAGS.has(w)) j++; continue; }
+    return true;
+  }
+  return false;
+}
+
+function checkFullRun(part) {
+  const words = part.trim().split(/\s+/);
+  if (/\bgo\s+test\b/.test(part) && words.includes('./...') && !/\s-run[ =]/.test(part)) {
+    block('Blocked: `go test ./...` runs every package. Use `go test ./<pkg> -run <Test>`.' + FULL_HINT);
+  }
+  const at = (a, b) => words.findIndex((w, k) => w === a && words[k + 1] === b);
+  const vitest = Math.max(at('vitest', 'run'), at('run', 'test'));
+  if (vitest >= 0 && !filtered(words, vitest + 1)) {
+    block('Blocked: `vitest run` without files runs the whole unit suite. Use ' +
+      '`bunx vitest related --run <changed files>` or `bunx vitest run <file>`.' + FULL_HINT);
+  }
+  const e2e = Math.max(at('run', 'e2e'), at('playwright', 'test'));
+  if (e2e >= 0 && !filtered(words, e2e + 1)) {
+    block('Blocked: e2e without a spec runs the whole suite (minutes). Name the specs: ' +
+      '`E2E_LANE=N bun run e2e -- <spec>` (add --repeat-each=N to prove a flake fix).' + FULL_HINT);
+  }
+}
+
 function checkBash(raw) {
   const cmd = raw
     .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, '')
     .replace(/'[^']*'/g, "''")
     .replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const fullOk = /\bGATE_FULL_REASON=\S/.test(raw);
   for (const part of cmd.split(/&&|\|\||;|\n/)) {
+    if (!fullOk) checkFullRun(part);
     if (!/\bgo\s+test\b/.test(part)) continue;
     const narrowed = /\s-run[ =]/.test(part);
     if (/\s-race\b/.test(part) && !narrowed) {

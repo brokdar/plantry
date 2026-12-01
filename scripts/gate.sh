@@ -132,6 +132,7 @@ checks_secrets() {
     step secret-scan bash scripts/secret-guard.sh range origin/main HEAD &&
     step secret-dbs python3 -I scripts/check-db-secrets.py --tracked &&
     step secret-hook-tests node --test .claude/hooks/block-hook-bypass.test.js &&
+    step hygiene-hook-tests node --test .claude/hooks/test-hygiene.test.js &&
     step secret-selftest bash scripts/secret-guard-selftest.sh
 }
 
