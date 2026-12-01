@@ -55,6 +55,15 @@ describe("HouseholdSection", () => {
     expect(screen.queryByRole("radio", { name: /^Cut/ })).toBeNull()
   })
 
+  it("labels the sex and activity groups with a visible heading", async () => {
+    renderWithRouter(<HouseholdSection />)
+    for (const name of ["Sex", "Activity level"]) {
+      const group = await screen.findByRole("group", { name })
+      expect(group.querySelector("legend")).toBeVisible()
+      expect(group.querySelector("legend")).not.toHaveClass("sr-only")
+    }
+  })
+
   it("the household helper writes household_portions with the full profile", async () => {
     renderWithRouter(<HouseholdSection />)
     await userEvent.click(

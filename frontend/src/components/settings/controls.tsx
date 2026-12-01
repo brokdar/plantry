@@ -187,9 +187,12 @@ export function OptionCards<V extends string>({
   value,
   onChange,
   columns = 4,
+  showLegend = false,
 }: {
   name: string
   legend: string
+  /** Shows the legend as a label above the cards (otherwise screen readers only). */
+  showLegend?: boolean
   options: OptionCard<V>[]
   value: V | null
   onChange: (next: V) => void
@@ -197,7 +200,11 @@ export function OptionCards<V extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="sr-only">{legend}</legend>
+      <legend
+        className={showLegend ? "mb-1 text-small text-ink-muted" : "sr-only"}
+      >
+        {legend}
+      </legend>
       <div
         className={cn(
           "grid gap-2",
