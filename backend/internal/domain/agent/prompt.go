@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -175,17 +174,6 @@ func writeProfileSection(b *strings.Builder, p *profile.Profile) {
 	}
 	if len(p.DietaryRestrictions) > 0 {
 		fmt.Fprintf(b, "- dietary_restrictions: %s\n", strings.Join(p.DietaryRestrictions, ", "))
-	}
-	if len(p.Preferences) > 0 {
-		keys := make([]string, 0, len(p.Preferences))
-		for k := range p.Preferences {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		b.WriteString("- preferences:\n")
-		for _, k := range keys {
-			fmt.Fprintf(b, "  %s: %v\n", k, p.Preferences[k])
-		}
 	}
 	if p.Locale != "" {
 		fmt.Fprintf(b, "- locale: %s\n", p.Locale)

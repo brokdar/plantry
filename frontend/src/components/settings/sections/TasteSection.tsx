@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router"
-import { ArrowLeftRight, Ban, Undo2, X } from "lucide-react"
+import { ArrowLeftRight, Ban, Plus, Undo2, X } from "lucide-react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { TasteFood, TasteItem } from "@/lib/api/taste"
+import type { TasteFood, TasteItem, TastePolarity } from "@/lib/api/taste"
+import { cn } from "@/lib/utils"
 import { chefPlanning } from "@/lib/chef-settings"
 import { usePlan } from "@/lib/queries/plan"
 import { useSettingItems } from "@/lib/queries/settings"
@@ -46,7 +49,7 @@ export function TasteSection() {
       <ItemGroup id="rather_not" items={rather} />
       <ItemGroup id="leanings" items={leanings} />
       <StaplesGroup staples={taste.staples} />
-      <ItemGroup id="cuisines" items={cuisines} />
+      <CuisineGroup items={cuisines} />
       <KitchenLink />
       <ThemeGroup />
       <RecentGroup />
@@ -197,6 +200,150 @@ function ItemRow({ item, group }: { item: TasteItem; group: string }) {
           variant="outline"
           size="sm"
           className={act}
+          onClick={() => remove.mutate(item.id)}
+          aria-label={t("settings_page.taste.remove_label", { name: about })}
+        >
+          <X data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+          {t("settings_page.taste.remove")}
+        </Button>
+      </span>
+    </li>
+  )
+}
+
+/** At most this many cuisines to try (the backend checks the same). */
+const MAX_TRY = 10
+const CUISINE_STATES: TastePolarity[] = ["love", "rather_not", "try"]
+
+/** Taste → Cuisines: each cuisine is in one state, love, rather not or try
+ *  (the daily idea's rotation), set with a three-way choice on its row. */
+function CuisineGroup({ items }: { items: TasteItem[] }) {
+  const { t } = useTranslation()
+  const { setCuisine } = useTasteEdits()
+  const [draft, setDraft] = useState("")
+  const full =
+    items.filter((i) => i.scope === "always" && i.polarity === "try").length >=
+    MAX_TRY
+  function add() {
+    const name = draft.trim()
+    if (!name || full) return
+    setCuisine.mutate(
+      { name, polarity: "try" },
+      { onSuccess: () => setDraft("") }
+    )
+  }
+  return (
+    <SettingsGroup
+      title={t("settings_page.taste.cuisines.title")}
+      description={t("settings_page.taste.cuisines.effect")}
+    >
+      {items.length === 0 && <Empty id="cuisines" />}
+      <ul data-testid="taste-cuisines">
+        {items.map((i) => (
+          <CuisineRow key={i.id} item={i} />
+        ))}
+      </ul>
+      <form
+        className="flex flex-col gap-2 pt-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <label htmlFor="taste-cuisine-add" className="text-small text-ink">
+          {t("settings_page.taste.cuisines.add_label")}
+        </label>
+        <div className="flex gap-2">
+          <Input
+            id="taste-cuisine-add"
+            value={draft}
+            maxLength={40}
+            disabled={full}
+            placeholder={t("settings_page.taste.cuisines.add_placeholder")}
+            onChange={(e) => setDraft(e.target.value)}
+            className="max-w-xs pointer-coarse:h-11"
+            data-testid="taste-cuisine-input"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={full || draft.trim() === "" || setCuisine.isPending}
+            className="pointer-coarse:h-11"
+          >
+            <Plus data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+            {t("settings_page.taste.cuisines.add")}
+          </Button>
+        </div>
+        {full && (
+          <p className="text-small text-ink-muted">
+            {t("settings_page.taste.cuisines.full", { count: MAX_TRY })}
+          </p>
+        )}
+      </form>
+    </SettingsGroup>
+  )
+}
+
+function CuisineRow({ item }: { item: TasteItem }) {
+  const { t } = useTranslation()
+  const about = useAbout()(item)
+  const { setCuisine, remove } = useTasteEdits()
+  const sentence =
+    item.source === "learned"
+      ? t(`settings_page.taste.sentence.leans_${item.polarity}`, {
+          name: about,
+        })
+      : t(`settings_page.taste.sentence.${item.polarity}`, { name: about })
+  return (
+    <li
+      data-testid="taste-cuisine"
+      className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span className="flex flex-col">
+        <span className="text-body text-ink">{sentence}</span>
+        <span className="text-small text-ink-muted" data-testid="taste-source">
+          {t(`settings_page.taste.source.${item.source}`)}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-center gap-2">
+        {item.scope === "always" && (
+          <span
+            role="radiogroup"
+            aria-label={t("settings_page.taste.cuisines.state_label", {
+              name: about,
+            })}
+            className="inline-flex rounded-lg border border-line bg-panel-sunken p-0.5"
+          >
+            {CUISINE_STATES.map((p) => {
+              const on = item.source !== "learned" && item.polarity === p
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={setCuisine.isPending}
+                  onClick={() =>
+                    !on && setCuisine.mutate({ name: item.key, polarity: p })
+                  }
+                  className={cn(
+                    "rounded-md px-3 py-1 text-small transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-10",
+                    on
+                      ? "bg-accent text-on-accent"
+                      : "text-ink-muted hover:bg-panel hover:text-ink"
+                  )}
+                >
+                  {t(`settings_page.taste.cuisines.state.${p}`)}
+                </button>
+              )
+            })}
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="pointer-coarse:h-11"
           onClick={() => remove.mutate(item.id)}
           aria-label={t("settings_page.taste.remove_label", { name: about })}
         >

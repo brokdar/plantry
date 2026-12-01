@@ -238,7 +238,7 @@ func TestPrompt_SaysPortionsPerEater(t *testing.T) {
 	t.Parallel()
 	prompt, _ := agent.ComposePrompt(nil, "", "", time.Time{})
 	assert.Contains(t, prompt, "portions per eater")
-	assert.Equal(t, "v54", agent.PromptVersion)
+	assert.Equal(t, "v55", agent.PromptVersion)
 }
 
 // B2-AC6: the chat modes and week ids are gone from the agent package.
@@ -329,25 +329,16 @@ func TestTool_ConfirmedPlateIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrRowConfirmed)
 }
 
-// B2-AC4 (D9): likes and dislikes belong to plate feedback.
-func TestTool_RecordPreference_ReservedKeys(t *testing.T) {
+// One taste store: record_preference keeps taste and health statements
+// only; a free key (or the old likes/dislikes lists) is refused, nothing is
+// written.
+func TestTool_RecordPreference_RefusesFreeKeys(t *testing.T) {
 	t.Parallel()
 	e := newPlateToolEnv(t)
-	for _, key := range []string{"likes", "dislikes", "likes.extra", "dislikes.x"} {
-		t.Run(key, func(t *testing.T) {
-			_, err := e.exec(t, "record_preference", fmt.Sprintf(`{"key":%q,"value":["spicy"]}`, key))
-			require.ErrorIs(t, err, domain.ErrAIPreferenceReserved)
-			assert.Equal(t, "error.ai.preference_reserved", errorKey(err))
-		})
+	for _, in := range []string{`{"key":"likes","value":["spicy"]}`, `{"key":"prefers_quick_meals","value":true}`, `{"key":"likes_spicy","value":false}`} {
+		_, err := e.exec(t, "record_preference", in)
+		require.ErrorIs(t, err, domain.ErrInvalidInput, in)
 	}
-	got := e.mustExec(t, "record_preference", `{"key":"prefers_quick_meals","value":true}`)
-	assert.Equal(t, true, got["recorded"])
-	p, err := profile.NewService(sqlite.NewProfileRepo(e.db)).Get(e.ctx)
-	require.NoError(t, err)
-	prefs := p.Preferences
-	assert.Equal(t, true, prefs["prefers_quick_meals"])
-	assert.NotContains(t, prefs, "likes")
-	assert.NotContains(t, prefs, "likes.extra")
 }
 
 // B2-AC6 (D10): plates carry state and reason; their sessions are listed.

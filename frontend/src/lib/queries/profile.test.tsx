@@ -43,7 +43,6 @@ describe("usePatchProfile", () => {
       fat_pct: null,
       carbs_pct: null,
       dietary_restrictions: [],
-      preferences: {},
       system_prompt: null,
       locale: "en",
       diet_type: "vegan",

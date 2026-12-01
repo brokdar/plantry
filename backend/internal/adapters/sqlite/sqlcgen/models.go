@@ -575,7 +575,6 @@ type UserProfile struct {
 	FatPct              sql.NullFloat64
 	CarbsPct            sql.NullFloat64
 	DietaryRestrictions string
-	Preferences         string
 	SystemPrompt        sql.NullString
 	Locale              string
 	UpdatedAt           string

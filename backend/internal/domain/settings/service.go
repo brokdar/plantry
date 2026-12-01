@@ -255,15 +255,6 @@ func (s *Service) DiscoveryDailyEnabled(ctx context.Context) (bool, error) {
 	return strconv.ParseBool(raw)
 }
 
-// DiscoveryCuisines returns the cuisines the daily discovery rotates through.
-func (s *Service) DiscoveryCuisines(ctx context.Context) ([]string, error) {
-	raw, err := s.effectiveRaw(ctx, KeyDiscoveryCuisines)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCuisines(raw)
-}
-
 // ChefSites returns the chef.sites allow-list (FIND-7).
 func (s *Service) ChefSites(ctx context.Context) ([]ChefSite, error) {
 	raw, err := s.effectiveRaw(ctx, KeyChefSites)

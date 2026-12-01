@@ -15,6 +15,9 @@ import (
 // guard (D7) reads.
 var WithToday = withToday
 
+// RenderTaste is the chat prompt's taste section.
+var RenderTaste = renderTaste
+
 // WithWindow lets the external tests set the chat's plan window, which
 // get_plan and regenerate read.
 var WithWindow = withWindow

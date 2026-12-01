@@ -26,12 +26,6 @@ func (s Status) Valid() bool {
 	return false
 }
 
-// TouchesPreferences reports whether transitioning into this status should run
-// the preference heuristic (appending component tags to likes/dislikes).
-func (s Status) TouchesPreferences() bool {
-	return s == StatusLoved || s == StatusDisliked
-}
-
 // PlateFeedback is the single feedback row for a given plate (one per plate).
 type PlateFeedback struct {
 	PlateID int64

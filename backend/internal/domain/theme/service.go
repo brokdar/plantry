@@ -36,7 +36,7 @@ type Deps struct {
 	Library func(ctx context.Context, t Theme) (int, error)
 	// Find starts n finds for a theme (finds.Service.ThemeSet); nil: none.
 	Find func(ctx context.Context, theme string, n int) error
-	// Cuisines are the Cuisines to explore (discovery.cuisines).
+	// Cuisines are the cuisines to try (taste items, polarity try).
 	Cuisines func(ctx context.Context) ([]string, error)
 	// Loves are the cuisines the household loves (taste items).
 	Loves func(ctx context.Context) ([]string, error)

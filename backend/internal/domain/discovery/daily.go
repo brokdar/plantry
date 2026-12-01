@@ -83,9 +83,9 @@ func (s *Service) next(ctx context.Context, day time.Time, after int64) (Daily, 
 	if err != nil || failed {
 		return Daily{}, err
 	}
-	cuisines, err := s.d.Prefs.DiscoveryCuisines(ctx)
+	cuisines, err := s.dailyCuisines(ctx)
 	if err != nil {
-		return Daily{}, fmt.Errorf("discovery cuisines: %w", err)
+		return Daily{}, err
 	}
 	// After Another (after != 0) the run's first suggestion takes the day;
 	// the shown one keeps it until then (see firstShownOn).
@@ -202,9 +202,9 @@ func discardedIn(notes string) int {
 // cuisine gets today's from the rotation (D8).
 func (s *Service) Discover(ctx context.Context, req Request, today time.Time) (int64, error) {
 	if req.Mode == ModeDaily && strings.TrimSpace(req.Cuisine) == "" {
-		cuisines, err := s.d.Prefs.DiscoveryCuisines(ctx)
+		cuisines, err := s.dailyCuisines(ctx)
 		if err != nil {
-			return 0, fmt.Errorf("discovery cuisines: %w", err)
+			return 0, err
 		}
 		req.Cuisine = DailyCuisine(cuisines, today)
 	}

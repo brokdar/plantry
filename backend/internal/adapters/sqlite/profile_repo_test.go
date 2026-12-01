@@ -28,7 +28,6 @@ func TestProfileRepo_GetDefault(t *testing.T) {
 	assert.Nil(t, p.CarbsPct)
 	assert.Nil(t, p.SystemPrompt)
 	assert.Equal(t, []string{}, p.DietaryRestrictions)
-	assert.NotNil(t, p.Preferences)
 	assert.Equal(t, profile.DietOmnivore, p.DietType)
 	assert.Nil(t, p.MeatDaysPerWeekMax)
 	assert.InDelta(t, 1.0, p.HouseholdPortions, 1e-9)
@@ -55,7 +54,6 @@ func TestProfileRepo_PlanningPrefsRoundTrip(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			updated, err := repo.Update(ctx, &profile.Profile{
 				DietaryRestrictions: []string{},
-				Preferences:         map[string]any{},
 				Locale:              "en",
 				DietType:            s.diet,
 				MeatDaysPerWeekMax:  s.meatDays,
@@ -84,7 +82,6 @@ func TestProfileRepo_Update(t *testing.T) {
 		FatPct:              ptr64(30),
 		CarbsPct:            ptr64(35),
 		DietaryRestrictions: []string{"vegetarian"},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietOmnivore,
 		HouseholdPortions:   1,
 		SystemPrompt:        ptrStr("Prefer quick meals"),
@@ -115,7 +112,6 @@ func TestProfileRepo_ClearTargets(t *testing.T) {
 	_, err := repo.Update(ctx, &profile.Profile{
 		KcalTarget:          ptr64(2000),
 		DietaryRestrictions: []string{},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietOmnivore,
 		HouseholdPortions:   1,
 		Locale:              "en",
@@ -126,7 +122,6 @@ func TestProfileRepo_ClearTargets(t *testing.T) {
 	_, err = repo.Update(ctx, &profile.Profile{
 		KcalTarget:          nil,
 		DietaryRestrictions: []string{},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietOmnivore,
 		HouseholdPortions:   1,
 		Locale:              "en",

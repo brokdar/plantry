@@ -19,7 +19,6 @@ type fakeRepo struct {
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{stored: &profile.Profile{
 		DietaryRestrictions: []string{},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietOmnivore,
 		HouseholdPortions:   1,
 		Locale:              "en",
@@ -58,7 +57,7 @@ func TestService_Get_ReturnsDefault(t *testing.T) {
 
 func TestService_Update_NilTargetsPass(t *testing.T) {
 	svc := profile.NewService(newFakeRepo())
-	in := &profile.Profile{Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1}
+	in := &profile.Profile{Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1}
 	_, err := svc.Update(context.Background(), in)
 	require.NoError(t, err)
 }
@@ -70,24 +69,24 @@ func TestService_Update_Validation(t *testing.T) {
 	}{
 		{
 			name: "kcal_target zero",
-			in:   profile.Profile{KcalTarget: ptr(0.0), Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1},
+			in:   profile.Profile{KcalTarget: ptr(0.0), Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1},
 		},
 		{
 			name: "kcal_target negative",
-			in:   profile.Profile{KcalTarget: ptr(-100.0), Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1},
+			in:   profile.Profile{KcalTarget: ptr(-100.0), Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1},
 		},
 		{
 			name: "pct sum over 100",
 			in: profile.Profile{
 				ProteinPct: ptr(50.0), FatPct: ptr(30.0), CarbsPct: ptr(30.0),
-				Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+				Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 			},
 		},
 		{
 			name: "negative pct",
 			in: profile.Profile{
 				ProteinPct: ptr(-1.0),
-				Locale:     "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+				Locale:     "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 			},
 		},
 	}
@@ -105,7 +104,7 @@ func TestService_Update_ValidPctSum(t *testing.T) {
 	svc := profile.NewService(newFakeRepo())
 	in := &profile.Profile{
 		ProteinPct: ptr(35.0), FatPct: ptr(30.0), CarbsPct: ptr(35.0),
-		Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+		Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 	}
 	_, err := svc.Update(context.Background(), in)
 	require.NoError(t, err)
@@ -115,7 +114,7 @@ func TestService_Update_PctSumExactly100(t *testing.T) {
 	svc := profile.NewService(newFakeRepo())
 	in := &profile.Profile{
 		ProteinPct: ptr(40.0), FatPct: ptr(30.0), CarbsPct: ptr(30.0),
-		Locale: "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+		Locale: "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 	}
 	_, err := svc.Update(context.Background(), in)
 	require.NoError(t, err)
@@ -125,7 +124,7 @@ func TestService_Update_PartialPctPass(t *testing.T) {
 	svc := profile.NewService(newFakeRepo())
 	in := &profile.Profile{
 		ProteinPct: ptr(35.0), // only protein set — valid
-		Locale:     "en", DietaryRestrictions: []string{}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+		Locale:     "en", DietaryRestrictions: []string{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 	}
 	_, err := svc.Update(context.Background(), in)
 	require.NoError(t, err)
@@ -135,7 +134,7 @@ func TestService_Update_Idempotent(t *testing.T) {
 	svc := profile.NewService(newFakeRepo())
 	in := &profile.Profile{
 		KcalTarget: ptr(2000.0), ProteinPct: ptr(30.0),
-		Locale: "de", DietaryRestrictions: []string{"vegan"}, Preferences: map[string]any{}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
+		Locale: "de", DietaryRestrictions: []string{"vegan"}, DietType: profile.DietOmnivore, HouseholdPortions: 1,
 	}
 	_, err := svc.Update(context.Background(), in)
 	require.NoError(t, err)
@@ -152,7 +151,6 @@ func validProfile() profile.Profile {
 	return profile.Profile{
 		Locale:              "en",
 		DietaryRestrictions: []string{},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietOmnivore,
 		HouseholdPortions:   1,
 	}

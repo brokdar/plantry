@@ -33,10 +33,8 @@ var (
 	ErrAIRateLimited = errors.New("ai provider rate limited")
 	ErrAIKeyRejected = errors.New("ai provider rejected the key")
 	// ErrAIPastDate: the agent never writes a plate, session or cell dated
-	// before the chat's today (Phase 4 D7). ErrAIPreferenceReserved: the
-	// agent never records likes/dislikes, which plate feedback owns (D9).
-	ErrAIPastDate           = errors.New("the assistant cannot change days before today")
-	ErrAIPreferenceReserved = errors.New("preference key is reserved")
+	// before the chat's today (Phase 4 D7).
+	ErrAIPastDate = errors.New("the assistant cannot change days before today")
 	// ErrAIUnlockNeedsUser: the agent confirmed an unlock without a preview
 	// the user answered in a later message (Phase 4 D6).
 	ErrAIUnlockNeedsUser = errors.New("unlock needs the user's yes in a later message")
@@ -210,7 +208,6 @@ var messageKeys = []struct {
 	{ErrAIRateLimited, "error.ai.rate_limited"},
 	{ErrAIKeyRejected, "error.ai.key_rejected"},
 	{ErrAIPastDate, "error.ai.past_date"},
-	{ErrAIPreferenceReserved, "error.ai.preference_reserved"},
 	{ErrAIUnlockNeedsUser, "error.ai.unlock_needs_user"},
 	{ErrAIChangeStale, "error.ai.change_stale"},
 	{ErrAIChangeUndone, "error.ai.change_undone"},

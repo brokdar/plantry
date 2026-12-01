@@ -22,12 +22,19 @@ const DAY2 = localDay(1)
 
 let explorer: Awaited<ReturnType<typeof seedExplorer>>
 let script: Awaited<ReturnType<typeof useDiscoveryScript>>
+// The cuisine to try (Taste → Cuisines) the daily idea rotates through.
+let persianID = 0
 const extraScripts: { remove: () => Promise<void> }[] = []
 
 test.beforeAll(async () => {
   await clearPendingSuggestions()
   explorer = await seedExplorer()
-  await setSetting("discovery.cuisines", JSON.stringify(["persian"]))
+  const res = await fetch(`${API}/api/taste/cuisines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "persian", polarity: "try" }),
+  })
+  persianID = ((await res.json()) as { item: { id: number } }).item.id
   await setSetting("discovery.daily_enabled", "true")
   // fake-e2e has no built-in price: 1 USD per million tokens, 0.50 a search.
   await setSetting(
@@ -41,11 +48,8 @@ test.afterAll(async () => {
   await clearPendingSuggestions()
   await script.remove()
   for (const s of extraScripts) await s.remove()
-  for (const key of [
-    "discovery.cuisines",
-    "discovery.daily_enabled",
-    "ai.price_overrides",
-  ]) {
+  await fetch(`${API}/api/taste/items/${persianID}`, { method: "DELETE" })
+  for (const key of ["discovery.daily_enabled", "ai.price_overrides"]) {
     await fetch(`${API}/api/settings/${key}`, { method: "DELETE" })
   }
   await explorer.cleanup()
@@ -164,7 +168,7 @@ test("AC-1.1-1.3: the first visit of the day opens the daily idea, and the run i
   expect(runs).toHaveLength(1)
   expect(runs[0]).toMatchObject({
     status: "ok",
-    prompt_version: "d1",
+    prompt_version: "d2",
     web_search_requests: 2,
     scope: { mode: "daily" },
   })

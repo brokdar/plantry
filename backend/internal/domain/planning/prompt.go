@@ -20,7 +20,7 @@ import (
 
 // PromptVersion is the run log's prompt_version of LLM runs: bump it on
 // every change to the prompt or the submit_plan schema.
-const PromptVersion = "p29"
+const PromptVersion = "p30"
 
 // PromptTokenBudget caps the estimated input tokens of the system prompt
 // (D18): candidates beyond it are left out.
@@ -789,7 +789,7 @@ func candidateRow(f FoodFacts, defaultKeep int) string {
 	return fmt.Sprintf("%d|%s|%s|%s|%s|%s|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%s|%d|%s|%s|%s|%s|%d|%s|%s|%s",
 		f.ID, cell(f.Name), role, suits(f.Role), f.DietClass, yesNo(f.DietClass == diet.Omnivore), f.Groups.MeatG, f.Groups.FishG, f.Macros.Kcal, f.Macros.Protein, f.Macros.Fat, f.Macros.Carbs,
 		yesNo(f.NutritionComplete), f.Minutes, num(f.ReferencePortions), keep, yesNo(f.Freezable), last,
-		f.TimesEaten8Weeks, yesNo(f.Favorite), num(f.LikeScore), yesNo(f.Explore()))
+		f.TimesEaten8Weeks, yesNo(f.Favorite), num(tasteKey(f)), yesNo(f.Explore()))
 }
 
 // maxCorrectionLines bounds the corrections section.

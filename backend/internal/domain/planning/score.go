@@ -20,7 +20,7 @@ type Score struct {
 	CookOccasions  CookOccasions  `json:"cook_occasions"`
 	Variety        Variety        `json:"variety"`
 	// PreferenceFit sums, over the target's cooks, 1 per favorite plus the
-	// recipe's like score.
+	// recipe's taste score (FoodFacts.Taste).
 	PreferenceFit float64 `json:"preference_fit"`
 	// WastePortions are the target sessions' portions neither frozen nor
 	// eaten fresh.
@@ -86,7 +86,7 @@ func ComputeScore(s State, t Target, issues []Issue, exploreQuota int) Score {
 		if f.Favorite {
 			sc.PreferenceFit++
 		}
-		sc.PreferenceFit += f.LikeScore
+		sc.PreferenceFit += f.Taste
 		if varietyRole(f.Role) && !c.routine && !mains[f.ID] {
 			mains[f.ID] = true
 			if f.Explore() {

@@ -15,6 +15,7 @@ import {
   proposeStatements,
   removeItem,
   removeNever,
+  setCuisine,
   setItemPolarity,
   type Statement,
   type TastePolarity,
@@ -52,6 +53,12 @@ export function useTasteEdits() {
     flip: useMutation({
       mutationFn: (v: { id: number; polarity: TastePolarity }) =>
         setItemPolarity(v.id, v.polarity),
+      onSuccess: done(t("settings_page.taste.flipped")),
+      onError,
+    }),
+    setCuisine: useMutation({
+      mutationFn: (v: { name: string; polarity: TastePolarity }) =>
+        setCuisine(v.name, v.polarity),
       onSuccess: done(t("settings_page.taste.flipped")),
       onError,
     }),

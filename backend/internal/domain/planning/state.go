@@ -198,8 +198,6 @@ type FoodFacts struct {
 	// group.
 	LastEaten        *time.Time
 	TimesEaten8Weeks int
-	// LikeScore is liked minus disliked tag hits (D19).
-	LikeScore float64
 	// ExploreTag is set for a recipe tagged explore by discovery.
 	ExploreTag bool
 	// NoCook: the food needs no cooking (see NoCook): a leaf eaten raw, or

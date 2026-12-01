@@ -100,7 +100,7 @@ func PlanView(db *sql.DB) *planview.Service {
 // Feedback returns the plate-feedback service over db, wired like main.go.
 func Feedback(db *sql.DB) *feedback.Service {
 	return feedback.NewService(sqlite.NewTxRunner(db), sqlite.NewFeedbackRepo(db),
-		sqlite.NewPlateRepo(db), sqlite.NewFoodRepo(db), sqlite.NewProfileRepo(db))
+		sqlite.NewPlateRepo(db))
 }
 
 // Settings returns a settings service over db without env overrides.

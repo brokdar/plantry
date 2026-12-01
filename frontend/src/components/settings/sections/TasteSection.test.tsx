@@ -8,6 +8,7 @@ vi.mock("@/lib/api/taste", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/taste")>()),
   getTaste: vi.fn(),
   setItemPolarity: vi.fn(),
+  setCuisine: vi.fn(),
   removeItem: vi.fn(),
   makeItemNever: vi.fn(),
   removeNever: vi.fn(),
@@ -22,6 +23,7 @@ import {
   getTaste,
   makeItemNever,
   removeItem,
+  setCuisine,
   setItemPolarity,
   type Taste,
   type TasteItem,
@@ -53,6 +55,7 @@ describe("TasteSection", () => {
     vi.clearAllMocks()
     vi.mocked(setItemPolarity).mockResolvedValue({ undo })
     vi.mocked(removeItem).mockResolvedValue({ undo })
+    vi.mocked(setCuisine).mockResolvedValue({ undo })
     vi.mocked(makeItemNever).mockResolvedValue(undefined)
     vi.mocked(revertFoodChange).mockResolvedValue({})
   })
@@ -112,11 +115,93 @@ describe("TasteSection", () => {
       "Noticed from your meals"
     )
     expect(
-      within(screen.getByTestId("taste-cuisines")).getByText("You love Thai.")
+      within(screen.getByTestId("taste-cuisines")).getByText(
+        "You seem to like Thai."
+      )
     ).toBeVisible()
     expect(
       within(screen.getByTestId("taste-staples")).getByText("Lasagne")
     ).toBeVisible()
+  })
+
+  it("sets a cuisine's one state and adds a cuisine to try", async () => {
+    vi.mocked(getTaste).mockResolvedValue(
+      taste({
+        items: [
+          item({
+            id: 4,
+            level: "cuisine",
+            key: "thai",
+            polarity: "try",
+            source: "user",
+            score: 0,
+          }),
+        ],
+      })
+    )
+    const user = userEvent.setup()
+    renderWithRouter(<TasteSection />)
+
+    const cuisines = await screen.findByTestId("taste-cuisines")
+    expect(within(cuisines).getByText("You want to try Thai.")).toBeVisible()
+    const group = within(cuisines).getByRole("radiogroup", {
+      name: "How you feel about Thai",
+    })
+    expect(within(group).getByRole("radio", { name: "Try" })).toBeChecked()
+    await user.click(within(group).getByRole("radio", { name: "Rather not" }))
+    await waitFor(() =>
+      expect(setCuisine).toHaveBeenCalledWith("thai", "rather_not")
+    )
+
+    await user.type(
+      screen.getByLabelText("Add a cuisine to try"),
+      "Persian{Enter}"
+    )
+    await waitFor(() =>
+      expect(setCuisine).toHaveBeenCalledWith("Persian", "try")
+    )
+  })
+
+  it("shows a this-week cuisine without the state choice", async () => {
+    vi.mocked(getTaste).mockResolvedValue(
+      taste({
+        items: [
+          item({
+            id: 5,
+            level: "cuisine",
+            key: "thai",
+            scope: "window",
+            polarity: "love",
+            source: "statement",
+            score: 1,
+          }),
+        ],
+      })
+    )
+    renderWithRouter(<TasteSection />)
+    const cuisines = await screen.findByTestId("taste-cuisines")
+    expect(within(cuisines).getByTestId("taste-cuisine")).toBeVisible()
+    expect(within(cuisines).queryByRole("radiogroup")).toBeNull()
+  })
+
+  it("stops adding cuisines to try at 10", async () => {
+    vi.mocked(getTaste).mockResolvedValue(
+      taste({
+        items: Array.from({ length: 10 }, (_, i) =>
+          item({
+            id: i + 1,
+            level: "cuisine",
+            key: `c${i}`,
+            polarity: "try",
+            source: "user",
+            score: 0,
+          })
+        ),
+      })
+    )
+    renderWithRouter(<TasteSection />)
+    expect(await screen.findByText(/Up to 10 cuisines to try/)).toBeVisible()
+    expect(screen.getByLabelText("Add a cuisine to try")).toBeDisabled()
   })
 
   it("says format and technique items in kitchen words", async () => {

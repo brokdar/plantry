@@ -1,6 +1,7 @@
 package taste
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
@@ -441,15 +443,15 @@ func (s *Service) ConfirmStatement(ctx context.Context, ref Ref, polarity Polari
 }
 
 // SetPolarity sets an item's polarity by the user (flip): it outranks
-// learned evidence like a statement does.
+// learned evidence like a statement does. Try is for a cuisine only.
 func (s *Service) SetPolarity(ctx context.Context, id int64, polarity Polarity) (ItemView, foodevent.Undo, error) {
-	if !polarity.Valid() {
-		return ItemView{}, foodevent.Undo{}, fmt.Errorf("%w: polarity %q", domain.ErrInvalidInput, polarity)
-	}
 	var it Item
 	undo, err := s.d.Events.Recorded(ctx, func(ctx context.Context) error {
 		cur, err := s.d.Store.Item(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := s.checkUserPolarity(ctx, cur, true, polarity); err != nil {
 			return err
 		}
 		now := s.d.Now().UTC().Truncate(time.Second)
@@ -463,6 +465,97 @@ func (s *Service) SetPolarity(ctx context.Context, id int64, polarity Polarity) 
 		return ItemView{}, foodevent.Undo{}, err
 	}
 	return viewOf(it, s.d.Now()), undo, nil
+}
+
+// Cuisine bounds: at most MaxTryCuisines cuisines to try (the daily idea's
+// rotation), a cuisine name of at most MaxCuisineRunes.
+const (
+	MaxTryCuisines  = 10
+	MaxCuisineRunes = 40
+)
+
+// SetCuisine sets the user's polarity (love, rather not or try) on the
+// always item of the cuisine name, creating it when missing; it keeps the
+// item's evidence. The cuisine is then in exactly one state.
+func (s *Service) SetCuisine(ctx context.Context, name string, polarity Polarity) (ItemView, foodevent.Undo, error) {
+	key := NormKey(name)
+	if key == "" || utf8.RuneCountInString(key) > MaxCuisineRunes {
+		return ItemView{}, foodevent.Undo{}, fmt.Errorf("%w: cuisine %q", domain.ErrInvalidInput, name)
+	}
+	ref := Ref{Level: LevelCuisine, Key: key}
+	var it Item
+	undo, err := s.d.Events.Recorded(ctx, func(ctx context.Context) error {
+		cur, ok, err := s.d.Store.ItemByRef(ctx, ref, ScopeAlways, time.Time{})
+		if err != nil {
+			return err
+		}
+		if !ok {
+			cur = Item{Level: ref.Level, Key: ref.Key, Scope: ScopeAlways}
+		}
+		if err := s.checkUserPolarity(ctx, cur, ok, polarity); err != nil {
+			return err
+		}
+		now := s.d.Now().UTC().Truncate(time.Second)
+		if !ok {
+			cur.CreatedAt, cur.UpdatedAt = now, now
+		}
+		it = cur
+		it.Evidence = cur.Evidence.Faded(now.Sub(cur.UpdatedAt))
+		it.UpdatedAt = now
+		it.Source, it.Polarity = SourceUser, polarity
+		return s.write(ctx, cur, &it, ok)
+	})
+	if err != nil {
+		return ItemView{}, foodevent.Undo{}, err
+	}
+	return viewOf(it, s.d.Now()), undo, nil
+}
+
+// checkUserPolarity fails with domain.ErrInvalidInput when the user may not
+// set polarity on cur (existed: cur is stored): try on anything but a
+// cuisine or on a this-week item, or one cuisine to try more than
+// MaxTryCuisines (always items only).
+func (s *Service) checkUserPolarity(ctx context.Context, cur Item, existed bool, polarity Polarity) error {
+	if !polarity.ValidFor(cur.Level) {
+		return fmt.Errorf("%w: polarity %q on %s", domain.ErrInvalidInput, polarity, cur.Level)
+	}
+	if polarity == Try && cur.Scope == ScopeWindow {
+		return fmt.Errorf("%w: a this-week item cannot be set to try", domain.ErrInvalidInput)
+	}
+	if polarity != Try || (existed && cur.Source != SourceLearned && cur.Polarity == Try) {
+		return nil
+	}
+	items, err := s.d.Store.Items(ctx)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, x := range items {
+		if x.Scope == ScopeAlways && x.Source != SourceLearned && x.Polarity == Try {
+			n++
+		}
+	}
+	if n >= MaxTryCuisines {
+		return fmt.Errorf("%w: at most %d cuisines to try", domain.ErrInvalidInput, MaxTryCuisines)
+	}
+	return nil
+}
+
+// TryCuisines lists the keys of the cuisines to try among items, oldest
+// first: the daily idea's rotation.
+func TryCuisines(items []ItemView) []string {
+	var out []ItemView
+	for _, it := range items {
+		if it.Level == LevelCuisine && it.Polarity == Try {
+			out = append(out, it)
+		}
+	}
+	slices.SortFunc(out, func(a, b ItemView) int { return cmp.Compare(a.ID, b.ID) })
+	keys := make([]string, len(out))
+	for i, it := range out {
+		keys[i] = it.Key
+	}
+	return keys
 }
 
 // Remove deletes an item with its evidence; the Undo puts it back.

@@ -111,12 +111,12 @@ type Profile struct {
 // NewProfile builds the profile of items at now for the window starting at
 // window. A learned item counts only once it leans one way (Effective), so
 // evidence below the threshold never moves the planner; a window item
-// outranks an always item of the same ref.
+// outranks an always item of the same ref. A cuisine to try scores nothing.
 func NewProfile(items []Item, now, window time.Time) Profile {
 	p := Profile{scores: map[Ref]float64{}}
 	windowed := map[Ref]bool{}
 	for _, it := range items {
-		if !it.Active(window) || it.Effective(now) == "" {
+		if e := it.Effective(now); !it.Active(window) || e == "" || e == Try {
 			continue
 		}
 		ref := Ref{it.Level, it.Key}

@@ -28,6 +28,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/taste"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 	transport "github.com/jaltszeimer/plantry/backend/internal/transport/http"
@@ -134,6 +135,16 @@ func newDiscoveryAPI(t *testing.T, client llm.Client) *discoveryAPI {
 	}
 	svc := discovery.NewService(discovery.Deps{
 		LLM: resolver, Prefs: testsvc.Settings(db), Foods: foods, Recorder: rec,
+		Taste: func(ctx context.Context) (discovery.Taste, error) {
+			items, err := sqlite.NewTasteRepo(db).Items(ctx)
+			var out discovery.Taste
+			for _, it := range items {
+				if it.Polarity == taste.Try {
+					out.Try = append(out.Try, it.Key)
+				}
+			}
+			return out, err
+		},
 		Profile: staticProfile{}, Catalogue: foods,
 		Verifier: &discovery.Verifier{
 			Extractor: importer.NewService(httpfetch.New(), jsonld.Extractor{}, nil, nil, nil),
@@ -410,7 +421,8 @@ func TestDiscoveryAPI_Start(t *testing.T) {
 	code, _ := a.do(http.MethodPost, "/api/discovery", `{"mode":"daily","today":"soon"}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 
-	a.setting("discovery.cuisines", `["persian","thai"]`)
+	_, err := a.db.Exec(`INSERT INTO taste_items (level, key, source, polarity, created_at, updated_at) VALUES ('cuisine', 'persian', 'user', 'try', '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('cuisine', 'thai', 'user', 'try', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`)
+	require.NoError(t, err)
 	code, out := a.do(http.MethodPost, "/api/discovery", `{"mode":"daily","today":"2026-11-02"}`)
 	require.Equal(t, http.StatusAccepted, code, out)
 	runID := jsonID(out["run_id"])

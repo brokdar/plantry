@@ -155,31 +155,11 @@ func TestSettingsSpec_RemovedKeysUnknown(t *testing.T) {
 	}
 }
 
-// B5-AC6: discovery.cuisines holds a JSON array of ≤ 10 lowercase names.
-func TestSettingsSpec_DiscoveryCuisines(t *testing.T) {
+// One taste store (00081): the cuisines to try are taste items, the old
+// discovery.cuisines key is gone.
+func TestSettingsSpec_DiscoveryCuisinesIsGone(t *testing.T) {
 	svc := newSpecTestService(t)
-	ctx := context.Background()
-
-	v, err := svc.Get(ctx, settings.KeyDiscoveryCuisines)
-	require.NoError(t, err)
-	assert.Equal(t, "[]", v.Raw)
-	got, err := svc.DiscoveryCuisines(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, got)
-
-	require.NoError(t, svc.Set(ctx, settings.KeyDiscoveryCuisines, `["persian","thai"]`))
-	got, err = svc.DiscoveryCuisines(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"persian", "thai"}, got)
-
-	invalid := []string{
-		`["a","b","c","d","e","f","g","h","i","j","k"]`, // 11 entries
-		`"persian"`, `{"a":1}`, `persian`, `[1]`, `[""]`, `["Thai"]`, `[" thai"]`,
-	}
-	for _, raw := range invalid {
-		assert.ErrorIsf(t, svc.Set(ctx, settings.KeyDiscoveryCuisines, raw), settings.ErrInvalidKind, "Set(%s)", raw)
-	}
-	require.NoError(t, svc.Set(ctx, settings.KeyDiscoveryCuisines, `["a","b","c","d","e","f","g","h","i","j"]`), "10 entries")
+	assert.ErrorIs(t, svc.Set(context.Background(), "discovery.cuisines", `["thai"]`), settings.ErrUnknownKey)
 }
 
 func TestSettingsSpec_DiscoveryDailyEnabled(t *testing.T) {
