@@ -44,7 +44,11 @@ async function seed(): Promise<Seed> {
     name: `Zwiebel (${tag})`,
     ...NUTRITION,
   })
-  const shallot = await seedLeafFood({
+  // Never cleaned up: the substitute list offers only the oldest living
+  // shallot, so every parallel spec is offered the same one. Deleting it when
+  // this spec ends made another spec's pending swap fail (not found) with its
+  // dialog stuck on the option list.
+  await seedLeafFood({
     name: `Schalotte (${tag})`,
     ...NUTRITION,
   })
@@ -93,7 +97,6 @@ async function seed(): Promise<Seed> {
       await cleanupFood(chili.id)
       await cleanupFood(beans.id)
       await cleanupFood(onion.id)
-      await cleanupFood(shallot.id)
     },
   }
 }

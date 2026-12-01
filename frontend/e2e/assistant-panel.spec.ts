@@ -57,7 +57,10 @@ test("opens as an aside beside the board and closes again", async ({
   // focus returns to the toggle.
   await page.reload()
   await expect(panel).toBeVisible()
-  await page.getByTestId("assistant-composer-input").focus()
+  // The composer is disabled until the settings load; the panel focuses it
+  // once enabled. A focus() before that is a no-op and Escape would hit body.
+  const composer = page.getByTestId("assistant-composer-input")
+  await expect(composer).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(panel).toHaveCount(0)
   await expect(page).not.toHaveURL(/assistant=1/)
