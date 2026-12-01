@@ -1042,7 +1042,11 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	fail := func(stage string, err error) RunEnd {
 		key, _ := domain.MessageKey(err, "plan")
 		closeStatus, closeStage = "error", stage
-		if errors.Is(err, context.DeadlineExceeded) {
+		// database/sql rolls a transaction back when the context ends, so a
+		// later statement on it fails with "statement is closed", not the
+		// context error: the run's own deadline decides. Saving runs on its
+		// own budget (saveCtx), so the run's deadline says nothing about it.
+		if errors.Is(err, context.DeadlineExceeded) || (stage != "saving" && errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 			key, closeStatus = keyTimeout, "timeout"
 		}
 		s.d.Logger.WarnContext(ctx, "plan.generate failed", "run_id", runID, "stage", stage, "error", err)

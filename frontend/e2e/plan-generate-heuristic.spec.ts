@@ -132,100 +132,141 @@ async function runFinished(post: Promise<APIResponse | Response>) {
   await ctx.dispose()
 }
 
+interface Week {
+  start: string
+  days: string[]
+  slot: { id: number }
+  foods: number[]
+}
+
+/** The recipes, slot and window one test plans and generates in. Fills
+ *  `week` as it goes, so a failure part way leaves cleanupWeek what exists. */
+async function seedWeek(week: Partial<Week>) {
+  const tag = uid()
+  const { start, days } = await futureWindow()
+  week.start = start
+  week.days = days
+  week.foods = []
+  const foods = week.foods
+  const slot = await seedSlot(`slot.prg-${tag}`, "Moon", 99981)
+  week.slot = slot
+  const base = await seedLeafFood({
+    name: `Beans ${tag}`,
+    kcal_100g: 120,
+    protein_100g: 8,
+    fat_100g: 1,
+    carbs_100g: 20,
+  })
+  foods.push(base.id)
+  // A bread, a cheese and a raw vegetable: a day that cannot hold two cooked
+  // mains gets a cold plate from them, else its replan saves nothing (OQ6).
+  for (const [name, kcal, protein, fat, carbs] of [
+    ["Vollkornbrot", 230, 8, 2, 40],
+    ["Gouda Käse", 350, 25, 28, 0],
+    ["Gurke", 12, 0.6, 0.1, 2],
+  ] as const) {
+    const cold = await seedLeafFood({
+      name: `${name} ${tag}`,
+      kcal_100g: kcal,
+      protein_100g: protein,
+      fat_100g: fat,
+      carbs_100g: carbs,
+    })
+    foods.push(cold.id)
+  }
+  // Generate needs the 10-recipe target (D22) even on a fresh DB. A main
+  // for each day (one cook a day) keeps H8 strict (D21): with fewer, a
+  // repeat is only a warning while the whole week is chosen, but a
+  // violation once Different side re-checks a single plate, and the run
+  // ends partial. Other specs' leftover recipes must not be what decides.
+  const recipes = [
+    ...[
+      "Chili",
+      "Curry",
+      "Dal",
+      "Ragout",
+      "Hash",
+      "Pilaf",
+      "Stew",
+      "Gratin",
+    ].map((n) => [n, "main"] as const),
+    ...["Rice", "Bread"].map((n) => [n, "side_starch"] as const),
+    ...["Greens", "Slaw"].map((n) => [n, "side_veg"] as const),
+  ]
+  for (const [dish, role] of recipes) {
+    const f = await seedComposedFood({
+      name: `${dish} ${tag}`,
+      role,
+      reference_portions: 2,
+      keep_days: 2,
+      children: [
+        {
+          child_id: base.id,
+          amount: 300,
+          unit: "g",
+          grams: 300,
+          sort_order: 0,
+        },
+      ],
+    })
+    foods.unshift(f.id)
+  }
+}
+
+/** Generate filled every slot of the window, not just ours. */
+async function cleanupWeek({ start, days, slot, foods }: Partial<Week>) {
+  if (start && days) await clearWindow(start, days[6])
+  if (slot) await cleanupSlot(slot.id)
+  for (const id of foods ?? []) await cleanupFood(id)
+}
+
+/** Generates the window on the heuristic through the API. */
+async function generateWeek(start: string) {
+  const ctx = await apiRequest.newContext({ baseURL: API })
+  await runFinished(
+    ctx.post("/api/plan/generate", { data: { start, chooser: "heuristic" } })
+  )
+  await ctx.dispose()
+}
+
 test.describe("generated week on the heuristic", () => {
-  test("F2-AC4: generate, Regenerate day, Accept and shop, Undo", async ({
+  // Two tests, not one journey: under a loaded machine the whole journey
+  // (four page loads and three flows) passed the 30 s test timeout.
+  test.beforeEach(async ({ page }) => {
+    // Heuristic-only: the board sees no assistant.
+    await mockSettingValues(page, { "ai.provider": "" })
+    // The e2e backend has the fake provider, so pin the sheet's regenerate
+    // calls to the heuristic once an LLM chooser exists (B7).
+    await page.route("**/api/plan/regenerate", (r) =>
+      r.continue({
+        postData: JSON.stringify({
+          ...r.request().postDataJSON(),
+          chooser: "heuristic",
+        }),
+      })
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
+  // The settings mock fetches inside its route callback: end it before the
+  // page closes, or a request in flight fails the test.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {})
+  })
+
+  test("F2-AC4: generate, Something else, Undo, Regenerate day", async ({
     page,
   }) => {
-    const tag = uid()
-    const { start, days } = await futureWindow()
-    const slot = await seedSlot(`slot.prg-${tag}`, "Moon", 99981)
-    const base = await seedLeafFood({
-      name: `Beans ${tag}`,
-      kcal_100g: 120,
-      protein_100g: 8,
-      fat_100g: 1,
-      carbs_100g: 20,
-    })
-    const foods = [base.id]
-    // A bread, a cheese and a raw vegetable: a day that cannot hold two cooked
-    // mains gets a cold plate from them, else its replan saves nothing (OQ6).
-    for (const [name, kcal, protein, fat, carbs] of [
-      ["Vollkornbrot", 230, 8, 2, 40],
-      ["Gouda Käse", 350, 25, 28, 0],
-      ["Gurke", 12, 0.6, 0.1, 2],
-    ] as const) {
-      const cold = await seedLeafFood({
-        name: `${name} ${tag}`,
-        kcal_100g: kcal,
-        protein_100g: protein,
-        fat_100g: fat,
-        carbs_100g: carbs,
-      })
-      foods.push(cold.id)
-    }
-    // Generate needs the 10-recipe target (D22) even on a fresh DB. A main
-    // for each day (one cook a day) keeps H8 strict (D21): with fewer, a
-    // repeat is only a warning while the whole week is chosen, but a
-    // violation once Different side re-checks a single plate, and the run
-    // ends partial. Other specs' leftover recipes must not be what decides.
-    const recipes = [
-      ...[
-        "Chili",
-        "Curry",
-        "Dal",
-        "Ragout",
-        "Hash",
-        "Pilaf",
-        "Stew",
-        "Gratin",
-      ].map((n) => [n, "main"] as const),
-      ...["Rice", "Bread"].map((n) => [n, "side_starch"] as const),
-      ...["Greens", "Slaw"].map((n) => [n, "side_veg"] as const),
-    ]
-    for (const [dish, role] of recipes) {
-      const f = await seedComposedFood({
-        name: `${dish} ${tag}`,
-        role,
-        reference_portions: 2,
-        keep_days: 2,
-        children: [
-          {
-            child_id: base.id,
-            amount: 300,
-            unit: "g",
-            grams: 300,
-            sort_order: 0,
-          },
-        ],
-      })
-      foods.unshift(f.id)
-    }
+    const week: Partial<Week> = {}
     try {
-      await clearWindow(start, days[6])
-      const ctx = await apiRequest.newContext({ baseURL: API })
-      await runFinished(
-        ctx.post("/api/plan/generate", {
-          data: { start, chooser: "heuristic" },
-        })
-      )
-      await ctx.dispose()
+      await seedWeek(week)
+      const { start, slot } = week as Week
+      await clearWindow(start, week.days![6])
+      await generateWeek(start)
       const generated = await slotPlates(start, slot.id)
       expect(generated.length).toBeGreaterThan(0)
       expect(generated.every((p) => p.state === "draft")).toBe(true)
 
-      // Heuristic-only: the board sees no assistant.
-      await mockSettingValues(page, { "ai.provider": "" })
-      // The e2e backend has the fake provider, so pin the sheet's regenerate
-      // calls to the heuristic once an LLM chooser exists (B7).
-      await page.route("**/api/plan/regenerate", (r) =>
-        r.continue({
-          postData: JSON.stringify({
-            ...r.request().postDataJSON(),
-            chooser: "heuristic",
-          }),
-        })
-      )
-      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${start}`)
       await expect(page.getByTestId("plan-summary")).toHaveText(/^Draft · /)
       for (const p of generated) {
@@ -282,7 +323,19 @@ test.describe("generated week on the heuristic", () => {
         "data-cell-empty",
         ""
       )
+    } finally {
+      await cleanupWeek(week)
+    }
+  })
 
+  test("F2-AC4: Accept and shop, Undo, accept for good", async ({ page }) => {
+    const week: Partial<Week> = {}
+    try {
+      await seedWeek(week)
+      const { start, days, slot } = week as Week
+      await clearWindow(start, days[6])
+      await generateWeek(start)
+      let plates = await slotPlates(start, slot.id)
       // Accept and shop confirms the drafts; Undo returns them to draft.
       await page.goto(`/plan?start=${start}`)
       const accepted = waitForPost(page, "/api/plan/accept")
@@ -310,11 +363,7 @@ test.describe("generated week on the heuristic", () => {
         await expect(padlock(planCell(page, p.date, slot.id))).toHaveCount(1)
       }
     } finally {
-      await page.unrouteAll({ behavior: "ignoreErrors" })
-      // Generate filled every slot of the window, not just ours.
-      await clearWindow(start, days[6])
-      await cleanupSlot(slot.id)
-      for (const id of foods) await cleanupFood(id)
+      await cleanupWeek(week)
     }
   })
 })
