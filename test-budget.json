@@ -194,8 +194,8 @@
     "local": {
       "calib_s": 0.505,
       "e2e": {
-        "tests": 186,
-        "wall_s": 150.2
+        "tests": 215,
+        "wall_s": 87.7
       },
       "go": {
         "cmd/plantry": {

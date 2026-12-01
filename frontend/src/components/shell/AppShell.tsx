@@ -31,16 +31,20 @@ export function AppShell({ children }: AppShellProps) {
 
   // Moving to another section lands focus on the new page, not on the link
   // that was used (WCAG 2.4.3). Within a section (the wizard over the board,
-  // search params) focus is left to the page.
+  // search params) focus is left to the page. The resolved location, not the
+  // pending one: `location` changes before the new route has rendered, so
+  // focus landed on the old page's h1, which then unmounted (focus on body).
   const section = useRouterState({
-    select: (s) => s.location.pathname.split("/")[1] ?? "",
+    select: (s) =>
+      (s.resolvedLocation ?? s.location).pathname.split("/")[1] ?? "",
   })
   const lastSection = useRef(section)
   useEffect(() => {
     if (lastSection.current === section) return
     lastSection.current = section
-    focusPageStart()
-  }, [section])
+    // A navigation that asks for focusMain gets <main> (the effect above).
+    if (!focusMain) focusPageStart()
+  }, [section, focusMain])
 
   // Toasts sit bottom-right, clear of page headings and header actions. On
   // phones they float above the tab bar, and on /plan also above the
