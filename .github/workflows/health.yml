@@ -1,0 +1,108 @@
+name: Health
+
+# Keeps main green and finds flaky tests before they hit a PR (CLAUDE.md
+# "Flaky tests"). Each finding opens one issue (or
+# comments on the open one); the orchestrator starts the fix at once.
+#  - main-red: a test workflow failed on main.
+#  - hunt: weekly (and on demand) every Go test 3 times and every e2e spec 3
+#    times on main; a test that fails once is flaky (Playwright's
+#    failOnFlakyTests in CI fails a test that only passes on its retry).
+on:
+  workflow_run:
+    workflows: [Backend, Frontend, E2E]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    shell: bash # -eo pipefail: a failing test before `| tee` fails the step
+
+jobs:
+  main-red:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          title="Main is red: $WORKFLOW"
+          printf '## Why\n%s failed on main at %s (%s). Fix it now in a fix/ branch (CLAUDE.md "Flaky tests").\n' \
+            "$WORKFLOW" "${SHA:0:8}" "$RUN_URL" > /tmp/issue.md
+          n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/issue.md; else gh issue create --title "$title" --body-file /tmp/issue.md; fi
+
+  go-hunt:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Every Go test 3 times
+        run: go test -count=3 ./... 2>&1 | tee /tmp/hunt.log
+      - name: Open or update the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Flaky tests found by the weekly hunt"
+          { printf '## Why\nA Go test failed in a 3x run on main (%s). Fix the root cause now (CLAUDE.md "Flaky tests").\n\n' "$RUN_URL"
+            grep -E '^(--- FAIL|FAIL\s)' /tmp/hunt.log | sort -u | head -20; } > /tmp/issue.md
+          n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/issue.md; else gh issue create --title "$title" --body-file /tmp/issue.md; fi
+
+  e2e-hunt:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-24.04 # Playwright 1.60 has no chromium deps for ubuntu 26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.3" # mise.toml
+      - name: Install deps
+        run: bun install --frozen-lockfile
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Install Playwright chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Every e2e spec 3 times
+        run: bunx playwright test --repeat-each=3 --reporter=list 2>&1 | tee /tmp/hunt.log
+      - name: Open or update the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Flaky tests found by the weekly hunt"
+          { printf '## Why\nAn e2e spec failed or was flaky in a 3x run on main (%s). Fix the root cause now (CLAUDE.md "Flaky tests").\n\n' "$RUN_URL"
+            grep -E '✘|flaky' /tmp/hunt.log | sort -u | head -20; } > /tmp/issue.md
+          n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/issue.md; else gh issue create --title "$title" --body-file /tmp/issue.md; fi

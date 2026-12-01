@@ -39,3 +39,27 @@ class LeafWall(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleBaseline(unittest.TestCase):
+    """A budget entry follows its package: grown far past, it fails until re-baselined."""
+
+    def setUp(self):
+        tb.FACTOR = 1.0
+        tb.failures.clear()
+
+    def check(self, entry, value, tests, write=False):
+        return tb.check_entry("go", "cmd/x", entry, value, tests, 0.25, "cpu_s", write, [])
+
+    def test_grown_far_past_fails_with_the_measured_entry(self):
+        self.assertIsNone(self.check({"cpu_s": 0.2, "tests": 6}, 1.4, 19))
+        self.assertEqual(len(tb.failures), 1)
+        self.assertIn('{"tests": 19, "cpu_s": 1.4}', tb.failures[0])
+
+    def test_a_few_new_tests_are_no_stale_baseline(self):
+        self.check({"cpu_s": 1.1, "tests": 19}, 1.2, 22)
+        self.assertEqual(tb.failures, [])
+
+    def test_write_rebaselines_a_stale_entry_within_its_allowance(self):
+        self.assertEqual(self.check({"cpu_s": 0.2, "tests": 6}, 1.0, 19, write=True), {"tests": 19, "cpu_s": 1.0})
+        self.assertEqual(tb.failures, [])
