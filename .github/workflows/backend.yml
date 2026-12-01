@@ -63,6 +63,11 @@ jobs:
           python3 ../scripts/test-budget.py diff origin/main
           python3 -I -m unittest discover -s ../scripts -p 'test_*.py'
           node --test ../.claude/hooks/test-hygiene.test.js
+      - name: Tests that judge the change were not weakened without a reason
+        run: go run ./cmd/test-integrity
+      - name: A fix proves itself (a new test fails on the merge-base, passes here)
+        if: startsWith(github.head_ref, 'fix/')
+        run: go run ./cmd/test-integrity -fails-before
 
   test:
     name: go test (no race, CPU budget)

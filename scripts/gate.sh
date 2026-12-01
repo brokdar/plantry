@@ -108,7 +108,17 @@ checks_backend() {
     step deadcode deadcode &&
     step test-patterns bash "$ROOT/scripts/check-test-patterns.sh" &&
     step spec-backlog bash "$ROOT/scripts/check-spec-backlog.sh" &&
+    step test-integrity go run ./cmd/test-integrity &&
+    fails_before &&
     step budget-unit python3 -I -m unittest discover -s "$ROOT/scripts" -p "test_*.py"
+}
+# A fix branch proves its fix: a new or edited test fails on the merge-base
+# and passes on HEAD (the closure rule in docs/factory/CORRECTNESS.md).
+fails_before() {
+  case "$(git -C "$ROOT" branch --show-current)" in
+    fix/*) step fails-before go run ./cmd/test-integrity -fails-before ;;
+    *) return 0 ;;
+  esac
 }
 deadcode() {
   local out
