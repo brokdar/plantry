@@ -3,8 +3,11 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -269,4 +272,49 @@ func TestClient_RecordsAllowedDomains(t *testing.T) {
 	reqs := c.Requests()
 	require.Len(t, reqs, 1)
 	assert.Equal(t, []string{"chefkoch.de"}, reqs[0].WebSearch.AllowedDomains)
+}
+
+func holdScript(path string) *Script {
+	return &Script{Turns: []Turn{{
+		Events:     []ScriptedEvent{{HoldUntilFile: path, Type: "message_start", Payload: json.RawMessage(`{"model":"m"}`)}},
+		StopReason: "end_turn",
+		Message:    ScriptedMessage{Content: []ScriptedBlock{{Type: "text", Text: "ok"}}},
+	}}}
+}
+
+func TestClient_HoldUntilFileReleases(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "release")
+	c := NewFromScript(holdScript(gate))
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Complete(context.Background(), llm.Request{})
+		done <- err
+	}()
+	select {
+	case <-done:
+		t.Fatal("turn finished while held")
+	case <-time.After(150 * time.Millisecond):
+	}
+	require.NoError(t, os.WriteFile(gate, nil, 0o600))
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("turn not released")
+	}
+}
+
+func TestClient_HoldEndsOnCancelAndCap(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "never")
+	c := NewFromScript(holdScript(gate))
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err := c.Complete(ctx, llm.Request{})
+	require.ErrorIs(t, err, context.Canceled)
+
+	old := maxHold
+	maxHold = 100 * time.Millisecond
+	t.Cleanup(func() { maxHold = old })
+	_, err = NewFromScript(holdScript(gate)).Complete(context.Background(), llm.Request{})
+	require.ErrorContains(t, err, "not released")
 }

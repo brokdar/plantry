@@ -52,15 +52,14 @@ async function clearWindow(from: string, to: string) {
   await ctx.dispose()
 }
 
-/** Fills the wish template for a window and slows its turn down, so the
- *  board can watch the run while it runs. */
-async function fillScript(day: string): Promise<string> {
+/** Fills the wish template for a window and holds its turn until the file
+ *  `releasePath` exists, so the board can watch the run while it runs. */
+async function fillScript(day: string, releasePath: string): Promise<string> {
   const text = (await readFile(TEMPLATE, "utf8")).replaceAll("{{d2}}", day)
   const script = JSON.parse(text) as {
-    turns: { events: { delay_ms?: number }[] }[]
+    turns: { events: { hold_until_file?: string }[] }[]
   }
-  // Long enough that a reload under a loaded machine still sees the run.
-  script.turns[0].events[0].delay_ms = 6000
+  script.turns[0].events[0].hold_until_file = releasePath
   return JSON.stringify(script)
 }
 
@@ -73,6 +72,7 @@ test.describe("generated week on the LLM", () => {
     const start = addDays((await futureWindow()).start, 7 * 20)
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
     const scriptPath = join(tmpdir(), `plantry-generate-week-${tag}.json`)
+    const releasePath = join(tmpdir(), `plantry-generate-week-${tag}.release`)
     const base = await seedLeafFood({
       name: `Lentils ${tag}`,
       kcal_100g: 120,
@@ -128,13 +128,10 @@ test.describe("generated week on the LLM", () => {
           overrides.push(`${d}/${id}`)
         }
       }
-      // Warm the board first (Vite compiles its modules on the first visit,
-      // seconds under load): the run below only lasts the script's delay, so
-      // the reload that attaches to it must be fast.
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${start}`)
       await expect(planCell(page, days[0], slots[0])).toBeVisible()
-      await writeFile(scriptPath, await fillScript(days[2]))
+      await writeFile(scriptPath, await fillScript(days[2], releasePath))
       await setSetting("ai.fake_script", scriptPath)
 
       const res = await ctx.post("/api/plan/generate", {
@@ -151,6 +148,8 @@ test.describe("generated week on the LLM", () => {
       await page.reload()
       const progress = page.getByTestId("generation-progress")
       await expect(progress).toBeVisible()
+      // Release the held model turn; the run then completes.
+      await writeFile(releasePath, "")
       await expect(progress).toBeHidden({ timeout: 20_000 })
       const run = (await (
         await ctx.get(`/api/plan/runs/${run_id}`)
@@ -173,12 +172,15 @@ test.describe("generated week on the LLM", () => {
       await expect(sheet.getByText("Why this?")).toBeVisible()
       await expect(sheet.getByTestId("sheet-why")).not.toBeEmpty()
     } finally {
-      // Back to the env's script (plan-dinner.json).
+      // Never leave a held turn behind, then back to the env's script
+      // (plan-dinner.json).
+      await writeFile(releasePath, "")
       await ctx.delete("/api/settings/ai.fake_script")
       await put(profile)
       for (const o of overrides) await ctx.delete(`/api/availability/${o}`)
       await ctx.dispose()
       await rm(scriptPath, { force: true })
+      await rm(releasePath, { force: true })
       await clearWindow(start, days[6])
       for (const id of foods) await cleanupFood(id)
     }
