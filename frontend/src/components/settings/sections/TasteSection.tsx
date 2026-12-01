@@ -221,7 +221,9 @@ function CuisineGroup({ items }: { items: TasteItem[] }) {
   const { t } = useTranslation()
   const { setCuisine } = useTasteEdits()
   const [draft, setDraft] = useState("")
-  const full = items.filter((i) => i.polarity === "try").length >= MAX_TRY
+  const full =
+    items.filter((i) => i.scope === "always" && i.polarity === "try").length >=
+    MAX_TRY
   function add() {
     const name = draft.trim()
     if (!name || full) return
@@ -304,37 +306,39 @@ function CuisineRow({ item }: { item: TasteItem }) {
         </span>
       </span>
       <span className="flex flex-wrap items-center gap-2">
-        <span
-          role="radiogroup"
-          aria-label={t("settings_page.taste.cuisines.state_label", {
-            name: about,
-          })}
-          className="inline-flex rounded-lg border border-line bg-panel-sunken p-0.5"
-        >
-          {CUISINE_STATES.map((p) => {
-            const on = item.source !== "learned" && item.polarity === p
-            return (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                disabled={setCuisine.isPending}
-                onClick={() =>
-                  !on && setCuisine.mutate({ name: item.key, polarity: p })
-                }
-                className={cn(
-                  "rounded-md px-3 py-1 text-small transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-10",
-                  on
-                    ? "bg-accent text-on-accent"
-                    : "text-ink-muted hover:bg-panel hover:text-ink"
-                )}
-              >
-                {t(`settings_page.taste.cuisines.state.${p}`)}
-              </button>
-            )
-          })}
-        </span>
+        {item.scope === "always" && (
+          <span
+            role="radiogroup"
+            aria-label={t("settings_page.taste.cuisines.state_label", {
+              name: about,
+            })}
+            className="inline-flex rounded-lg border border-line bg-panel-sunken p-0.5"
+          >
+            {CUISINE_STATES.map((p) => {
+              const on = item.source !== "learned" && item.polarity === p
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={setCuisine.isPending}
+                  onClick={() =>
+                    !on && setCuisine.mutate({ name: item.key, polarity: p })
+                  }
+                  className={cn(
+                    "rounded-md px-3 py-1 text-small transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-10",
+                    on
+                      ? "bg-accent text-on-accent"
+                      : "text-ink-muted hover:bg-panel hover:text-ink"
+                  )}
+                >
+                  {t(`settings_page.taste.cuisines.state.${p}`)}
+                </button>
+              )
+            })}
+          </span>
+        )}
         <Button
           type="button"
           variant="outline"

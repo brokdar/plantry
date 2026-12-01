@@ -3,6 +3,7 @@ package taste_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
+	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/feedback"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/flavor"
@@ -378,6 +380,23 @@ func TestSimulatedWeeks_StatementFlipRemove(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, chicken.ID, back.ID)
 	assert.InDelta(t, chicken.Evidence.Pos, back.Evidence.Pos, 1e-9)
+}
+
+// A this-week cuisine item cannot be flipped to try (the rotation reads
+// always items only), and it does not count toward the ten-cuisine cap.
+func TestSimulatedWeeks_WindowCuisineNotTry(t *testing.T) {
+	r, _ := simulatedDB(t)
+	start := time.Date(2026, 4, 25, 0, 0, 0, 0, time.UTC)
+	ref := taste.Ref{Level: taste.LevelCuisine, Key: "thai"}
+	it, _, err := r.svc.State(r.ctx, ref, taste.Love, taste.ScopeWindow, start)
+	require.NoError(t, err)
+	_, _, err = r.svc.SetPolarity(r.ctx, it.ID, taste.Try)
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+
+	for i := 0; i < taste.MaxTryCuisines; i++ {
+		_, _, err = r.svc.SetCuisine(r.ctx, fmt.Sprintf("cuisine%d", i), taste.Try)
+		require.NoError(t, err, "a window item is not counted")
+	}
 }
 
 // The planner reads the learned taste: the builder scores every recipe from

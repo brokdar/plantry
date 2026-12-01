@@ -513,10 +513,14 @@ func (s *Service) SetCuisine(ctx context.Context, name string, polarity Polarity
 
 // checkUserPolarity fails with domain.ErrInvalidInput when the user may not
 // set polarity on cur (existed: cur is stored): try on anything but a
-// cuisine, or one cuisine to try more than MaxTryCuisines.
+// cuisine or on a this-week item, or one cuisine to try more than
+// MaxTryCuisines (always items only).
 func (s *Service) checkUserPolarity(ctx context.Context, cur Item, existed bool, polarity Polarity) error {
 	if !polarity.ValidFor(cur.Level) {
 		return fmt.Errorf("%w: polarity %q on %s", domain.ErrInvalidInput, polarity, cur.Level)
+	}
+	if polarity == Try && cur.Scope == ScopeWindow {
+		return fmt.Errorf("%w: a this-week item cannot be set to try", domain.ErrInvalidInput)
 	}
 	if polarity != Try || (existed && cur.Source != SourceLearned && cur.Polarity == Try) {
 		return nil
@@ -527,7 +531,7 @@ func (s *Service) checkUserPolarity(ctx context.Context, cur Item, existed bool,
 	}
 	n := 0
 	for _, x := range items {
-		if x.Source != SourceLearned && x.Polarity == Try {
+		if x.Scope == ScopeAlways && x.Source != SourceLearned && x.Polarity == Try {
 			n++
 		}
 	}

@@ -162,6 +162,28 @@ describe("TasteSection", () => {
     )
   })
 
+  it("shows a this-week cuisine without the state choice", async () => {
+    vi.mocked(getTaste).mockResolvedValue(
+      taste({
+        items: [
+          item({
+            id: 5,
+            level: "cuisine",
+            key: "thai",
+            scope: "window",
+            polarity: "love",
+            source: "statement",
+            score: 1,
+          }),
+        ],
+      })
+    )
+    renderWithRouter(<TasteSection />)
+    const cuisines = await screen.findByTestId("taste-cuisines")
+    expect(within(cuisines).getByTestId("taste-cuisine")).toBeVisible()
+    expect(within(cuisines).queryByRole("radiogroup")).toBeNull()
+  })
+
   it("stops adding cuisines to try at 10", async () => {
     vi.mocked(getTaste).mockResolvedValue(
       taste({
