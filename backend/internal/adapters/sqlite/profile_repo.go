@@ -33,15 +33,6 @@ func (r *ProfileRepo) Update(ctx context.Context, p *profile.Profile) (*profile.
 	if err != nil {
 		return nil, err
 	}
-	prefs := p.Preferences
-	if prefs == nil {
-		prefs = map[string]any{}
-	}
-	prefsJSON, err := json.Marshal(prefs)
-	if err != nil {
-		return nil, err
-	}
-
 	goal := p.Goal
 	if goal == "" {
 		goal = profile.GoalMaintain
@@ -52,7 +43,6 @@ func (r *ProfileRepo) Update(ctx context.Context, p *profile.Profile) (*profile.
 		FatPct:              toNullFloat64(p.FatPct),
 		CarbsPct:            toNullFloat64(p.CarbsPct),
 		DietaryRestrictions: string(restrictions),
-		Preferences:         string(prefsJSON),
 		SystemPrompt:        toNullString(p.SystemPrompt),
 		Locale:              p.Locale,
 		DietType:            string(p.DietType),
@@ -96,7 +86,6 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 	p := &profile.Profile{
 		Locale:              row.Locale,
 		DietaryRestrictions: []string{},
-		Preferences:         map[string]any{},
 		DietType:            profile.DietType(row.DietType),
 		MeatDaysPerWeekMax:  fromNullInt64ToIntPtr(row.MeatDaysPerWeekMax),
 		HouseholdPortions:   row.HouseholdPortions,
@@ -141,7 +130,6 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 	}
 
 	_ = json.Unmarshal([]byte(row.DietaryRestrictions), &p.DietaryRestrictions)
-	_ = json.Unmarshal([]byte(row.Preferences), &p.Preferences)
 	_ = json.Unmarshal([]byte(row.Equipment), &p.Kitchen.Equipment)
 
 	p.UpdatedAt, _ = time.Parse(timeLayout, row.UpdatedAt)

@@ -11,7 +11,7 @@ import (
 )
 
 const getProfile = `-- name: GetProfile :one
-SELECT id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, preferences, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat FROM user_profile WHERE id = 1
+SELECT id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat FROM user_profile WHERE id = 1
 `
 
 func (q *Queries) GetProfile(ctx context.Context) (UserProfile, error) {
@@ -24,7 +24,6 @@ func (q *Queries) GetProfile(ctx context.Context) (UserProfile, error) {
 		&i.FatPct,
 		&i.CarbsPct,
 		&i.DietaryRestrictions,
-		&i.Preferences,
 		&i.SystemPrompt,
 		&i.Locale,
 		&i.UpdatedAt,
@@ -56,7 +55,7 @@ SET minutes_weekday = ?,
     heat            = ?,
     updated_at      = datetime('now')
 WHERE id = 1
-RETURNING id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, preferences, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat
+RETURNING id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat
 `
 
 type UpdateKitchenParams struct {
@@ -83,7 +82,6 @@ func (q *Queries) UpdateKitchen(ctx context.Context, arg UpdateKitchenParams) (U
 		&i.FatPct,
 		&i.CarbsPct,
 		&i.DietaryRestrictions,
-		&i.Preferences,
 		&i.SystemPrompt,
 		&i.Locale,
 		&i.UpdatedAt,
@@ -113,7 +111,6 @@ SET kcal_target           = ?,
     fat_pct               = ?,
     carbs_pct             = ?,
     dietary_restrictions  = ?,
-    preferences           = ?,
     system_prompt         = ?,
     locale                = ?,
     diet_type             = ?,
@@ -128,7 +125,7 @@ SET kcal_target           = ?,
     activity_level        = ?,
     updated_at            = datetime('now')
 WHERE id = 1
-RETURNING id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, preferences, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat
+RETURNING id, kcal_target, protein_pct, fat_pct, carbs_pct, dietary_restrictions, system_prompt, locale, updated_at, diet_type, meat_days_per_week_max, household_portions, goal, weight_kg, height_cm, birth_year, sex, activity_level, protein_g_per_kg, minutes_weekday, minutes_weekend, skill, equipment, heat
 `
 
 type UpsertProfileParams struct {
@@ -137,7 +134,6 @@ type UpsertProfileParams struct {
 	FatPct              sql.NullFloat64
 	CarbsPct            sql.NullFloat64
 	DietaryRestrictions string
-	Preferences         string
 	SystemPrompt        sql.NullString
 	Locale              string
 	DietType            string
@@ -159,7 +155,6 @@ func (q *Queries) UpsertProfile(ctx context.Context, arg UpsertProfileParams) (U
 		arg.FatPct,
 		arg.CarbsPct,
 		arg.DietaryRestrictions,
-		arg.Preferences,
 		arg.SystemPrompt,
 		arg.Locale,
 		arg.DietType,
@@ -181,7 +176,6 @@ func (q *Queries) UpsertProfile(ctx context.Context, arg UpsertProfileParams) (U
 		&i.FatPct,
 		&i.CarbsPct,
 		&i.DietaryRestrictions,
-		&i.Preferences,
 		&i.SystemPrompt,
 		&i.Locale,
 		&i.UpdatedAt,

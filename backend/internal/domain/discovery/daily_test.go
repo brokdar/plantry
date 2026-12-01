@@ -122,6 +122,22 @@ func TestDaily_PoolAndShownOn(t *testing.T) {
 	assert.Equal(t, 1, client.Calls(), "no new run on D+1")
 }
 
+// One taste store: the daily rotation is the cuisines to try, less any
+// the household would rather not have or never eats.
+func TestDaily_RotationSkipsAvoidedCuisines(t *testing.T) {
+	site := recipeSite(t, "r1")
+	client := &batchClient{site: site, batches: [][]string{{"r1"}}}
+	h := newHarness(t, client, site)
+	h.prefs.cuisines = []string{"thai", "persian"}
+	h.prefs.avoid = []string{"Thai"}
+
+	first := h.daily(t, dayD)
+	require.NotZero(t, first.RunID)
+	h.svc.Wait()
+	run := h.run(t, first.RunID)
+	assert.JSONEq(t, `{"mode":"daily","cuisine":"persian","day":"2026-11-02"}`, run.ScopeJSON, "thai is avoided on every day")
+}
+
 // B5-AC2: daily disabled or no provider → nothing and no run.
 func TestDaily_DisabledOrNoProvider(t *testing.T) {
 	site := recipeSite(t, "r1")

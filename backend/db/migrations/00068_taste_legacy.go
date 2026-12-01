@@ -55,6 +55,12 @@ func MigrateTasteLegacy(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		ON CONFLICT DO NOTHING`, restrictions); err != nil {
 		return fmt.Errorf("00068: never items: %w", err)
 	}
+	return migrateLegacyTags(ctx, tx, preferences, now)
+}
+
+// migrateLegacyTags turns the likes and dislikes tags of the profile's
+// preferences JSON into migrated signals (see MigrateTasteLegacy).
+func migrateLegacyTags(ctx context.Context, tx *sql.Tx, preferences string, now time.Time) error {
 	var prefs map[string]any
 	if err := json.Unmarshal([]byte(preferences), &prefs); err != nil {
 		return fmt.Errorf("00068: preferences: %w", err)

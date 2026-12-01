@@ -12,7 +12,7 @@ import (
 // PromptVersion is the run log's prompt_version of discovery runs. Bump it
 // on every change to the research prompt, the user message or the repair
 // message.
-const PromptVersion = "d1"
+const PromptVersion = "d2"
 
 // Prompt bounds (D8).
 const (
@@ -33,6 +33,8 @@ type PromptInput struct {
 	// ingredients used in them, most used first (known mode only).
 	RecipeNames []string
 	LeafNames   []string
+	// Avoid are the household's rather-not items and never foods.
+	Avoid []string
 }
 
 // RenderPrompt is the research system prompt. It stays within 12 000
@@ -101,7 +103,7 @@ func renderPrompt(in PromptInput) string {
 	if p.SystemPrompt != nil && strings.TrimSpace(*p.SystemPrompt) != "" {
 		fmt.Fprintf(&b, "- Notes from the user: %s\n", strings.TrimSpace(*p.SystemPrompt))
 	}
-	fmt.Fprintf(&b, "- Disliked tags: %s\n", orNone(strings.Join(dislikes(p), ", "), "none"))
+	fmt.Fprintf(&b, "- Rather not or never: %s\n", orNone(strings.Join(in.Avoid, ", "), "none"))
 	lang := language(p.Locale)
 	fmt.Fprintf(&b, "- Language: %s. Prefer recipe pages in %s.\n\n", lang, lang)
 
@@ -199,21 +201,6 @@ func writeList(b *strings.Builder, names []string) {
 	for _, n := range names {
 		fmt.Fprintf(b, "- %s\n", n)
 	}
-}
-
-func dislikes(p *profile.Profile) []string {
-	var out []string
-	switch v := p.Preferences[profile.PreferenceKeyDislikes].(type) {
-	case []string:
-		out = v
-	case []any:
-		for _, e := range v {
-			if s, ok := e.(string); ok {
-				out = append(out, s)
-			}
-		}
-	}
-	return out
 }
 
 func language(locale string) string {

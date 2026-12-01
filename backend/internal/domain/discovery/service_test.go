@@ -75,16 +75,18 @@ type staticProfile struct{ p *profile.Profile }
 
 func (s staticProfile) Get(context.Context) (*profile.Profile, error) { return s.p, nil }
 
-// fakePrefs is the discovery settings.
+// fakePrefs is the discovery settings and the taste model: the cuisines to
+// try and what to avoid.
 type fakePrefs struct {
 	disabled    bool
 	cuisines    []string
+	avoid       []string
 	cuisinesErr error
 }
 
 func (p *fakePrefs) DiscoveryDailyEnabled(context.Context) (bool, error) { return !p.disabled, nil }
-func (p *fakePrefs) DiscoveryCuisines(context.Context) ([]string, error) {
-	return p.cuisines, p.cuisinesErr
+func (p *fakePrefs) taste(context.Context) (discovery.Taste, error) {
+	return discovery.Taste{Try: p.cuisines, Avoid: p.avoid}, p.cuisinesErr
 }
 
 type harness struct {
@@ -143,12 +145,13 @@ func newHarnessRepo(t *testing.T, client llm.Client, site *httptest.Server, wrap
 	if client != nil {
 		resolver = llm.StaticResolver(rec.Meter(client, "fake"), "fake-model")
 	}
-	prefs := &fakePrefs{}
+	prefs := &fakePrefs{avoid: []string{"mushroom", "spicy"}}
 	chef := new(bool)
 	annotator := &discovery.Annotator{Matcher: food.NewMatcher(foods, nil, nil), Used: foods, Nutrition: food.NewNutritionResolver(foods)}
 	svc := discovery.NewService(discovery.Deps{
 		LLM:       resolver,
 		Prefs:     prefs,
+		Taste:     prefs.taste,
 		ChefOn:    func(context.Context) (bool, error) { return *chef, nil },
 		Foods:     foods,
 		Recorder:  rec,
@@ -234,7 +237,7 @@ func TestService_DailyRunWithSearch(t *testing.T) {
 
 	r := h.run(t, id)
 	assert.Equal(t, "discovery", r.Kind)
-	assert.Equal(t, "d1", r.PromptVersion)
+	assert.Equal(t, "d2", r.PromptVersion)
 	assert.JSONEq(t, `{"mode":"daily","cuisine":"persian"}`, r.ScopeJSON)
 	assert.Equal(t, "persian", r.Instruction)
 	assert.Equal(t, "ok", r.Status, r.ErrorKey)

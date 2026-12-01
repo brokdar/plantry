@@ -68,7 +68,14 @@ type DraftAnnotator interface {
 // Preferences are the discovery settings.
 type Preferences interface {
 	DiscoveryDailyEnabled(ctx context.Context) (bool, error)
-	DiscoveryCuisines(ctx context.Context) ([]string, error)
+}
+
+// Taste is what the household's taste model tells discovery: the cuisines
+// to try (the daily rotation, oldest first) and what to avoid (rather-not
+// items and never foods, as words).
+type Taste struct {
+	Try   []string
+	Avoid []string
 }
 
 // Foods reads saved foods (FoodRepo).
@@ -80,6 +87,9 @@ type Foods interface {
 type Deps struct {
 	LLM   llm.Resolver
 	Prefs Preferences
+	// Taste reads the taste model (cuisines to try, what to avoid); nil:
+	// none.
+	Taste func(ctx context.Context) (Taste, error)
 	// ChefOn (chef.enabled): with the Chef on the daily idea shows ready
 	// finds only and never starts a run (FIND-2). nil is off.
 	ChefOn    func(ctx context.Context) (bool, error)
@@ -306,6 +316,11 @@ func (s *Service) promptInput(ctx context.Context, req Request) (PromptInput, er
 	if in.Profile, err = s.d.Profile.Get(ctx); err != nil {
 		return in, fmt.Errorf("profile: %w", err)
 	}
+	t, err := s.taste(ctx)
+	if err != nil {
+		return in, err
+	}
+	in.Avoid = t.Avoid
 	if in.Rejected, err = s.d.Store.Rejected(ctx, rejectedInPrompt); err != nil {
 		return in, fmt.Errorf("rejected suggestions: %w", err)
 	}
@@ -318,6 +333,30 @@ func (s *Service) promptInput(ctx context.Context, req Request) (PromptInput, er
 		}
 	}
 	return in, nil
+}
+
+// taste reads the taste model; without one it is empty.
+func (s *Service) taste(ctx context.Context) (Taste, error) {
+	if s.d.Taste == nil {
+		return Taste{}, nil
+	}
+	t, err := s.d.Taste(ctx)
+	if err != nil {
+		return Taste{}, fmt.Errorf("taste: %w", err)
+	}
+	return t, nil
+}
+
+// dailyCuisines are the cuisines the daily idea rotates through: the ones
+// to try, less any the household would rather not have or never eats.
+func (s *Service) dailyCuisines(ctx context.Context) ([]string, error) {
+	t, err := s.taste(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(t.Try), func(c string) bool {
+		return slices.ContainsFunc(t.Avoid, func(a string) bool { return strings.EqualFold(a, c) })
+	}), nil
 }
 
 // webSearch reports whether the provider can search for model (D3); a

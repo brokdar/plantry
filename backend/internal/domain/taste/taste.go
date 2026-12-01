@@ -37,14 +37,21 @@ func (l Level) Valid() bool {
 // live in the kitchen (TASTE-7).
 type Polarity string
 
-// Polarities.
+// Polarities. Try is a cuisine the household wants to try: only the user
+// sets it, it scores nothing and the daily idea rotates through these
+// cuisines (one store, so a cuisine is never both to try and rather not).
 const (
 	Love      Polarity = "love"
 	RatherNot Polarity = "rather_not"
+	Try       Polarity = "try"
 )
 
 // Valid reports whether p is love or rather not.
 func (p Polarity) Valid() bool { return p == Love || p == RatherNot }
+
+// ValidFor reports whether the user may set p on an item of level l: love
+// or rather not on any level, try on a cuisine only.
+func (p Polarity) ValidFor(l Level) bool { return p.Valid() || (p == Try && l == LevelCuisine) }
 
 // Scope is how long an item holds: always, or for one plan window.
 type Scope string
@@ -196,8 +203,11 @@ func (it Item) Learned(now time.Time) float64 {
 // score.
 func (it Item) Score(now time.Time) float64 {
 	if it.Source != SourceLearned {
-		if it.Polarity == Love {
+		switch it.Polarity {
+		case Love:
 			return 1
+		case Try:
+			return 0
 		}
 		return -1
 	}

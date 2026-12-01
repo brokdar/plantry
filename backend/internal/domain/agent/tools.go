@@ -121,7 +121,7 @@ type Services struct {
 	Undo *Changes
 	// Recipes are the recipe tools; a nil part is not registered.
 	Recipes RecipeTools
-	// Taste may be nil: record_preference then writes the profile only.
+	// Taste may be nil: record_preference then records no taste statement.
 	Taste TasteStatements
 	// Finds wire find_recipe; a nil Requester leaves it out.
 	Finds FindTools
@@ -481,7 +481,7 @@ func toolRecordPreference(svc Services) Tool {
     }`)
 	return Tool{
 		Name:        "record_preference",
-		Description: "Persist a single preference key/value into the user's profile (e.g. 'prefers_quick_meals'=true). Overwrites existing key. Returns JSON {recorded:true, key}. A taste statement (likes_thai, hates_coriander = true) applies to this week only and a health statement (allergic_peanuts, celiac, intolerant_lactose = true) is not stored: the user's tap on the chip the app shows makes either permanent. Say it is noted and that the chip lets them keep it.",
+		Description: "Record a taste or health statement the user made. Returns JSON {recorded, key, statement}. Any other key is refused. A taste statement (likes_thai, hates_coriander = true) applies to this week only and a health statement (allergic_peanuts, celiac, intolerant_lactose = true) is not stored: the user's tap on the chip the app shows makes either permanent. Say it is noted and that the chip lets them keep it.",
 		Schema:      schema,
 		Handler: func(ctx context.Context, input json.RawMessage) (json.RawMessage, ToolEffect, error) {
 			var in struct {
@@ -490,9 +490,6 @@ func toolRecordPreference(svc Services) Tool {
 			}
 			if err := json.Unmarshal(input, &in); err != nil {
 				return nil, ToolEffectNone, fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
-			}
-			if reservedPreference(in.Key) {
-				return nil, ToolEffectNone, fmt.Errorf("%w: %s is kept by plate feedback", domain.ErrAIPreferenceReserved, in.Key)
 			}
 			var v any
 			if err := json.Unmarshal(in.Value, &v); err != nil {
@@ -521,40 +518,11 @@ func toolRecordPreference(svc Services) Tool {
 					"statement": map[string]any{"kind": "taste", "level": ref.Level, "key": ref.Key, "polarity": polarity, "window_start": start.Format(time.DateOnly)},
 				}), ToolEffectNone, nil
 			}
-			p, err := svc.Profile.Get(ctx)
-			if err != nil {
-				return nil, ToolEffectNone, err
-			}
-			if p.Preferences == nil {
-				p.Preferences = map[string]any{}
-			}
-			p.Preferences[in.Key] = v
-			write := func(ctx context.Context) error {
-				_, err := svc.Profile.Update(ctx, p)
-				return err
-			}
-			if svc.Tx != nil {
-				err = svc.Tx.InTx(ctx, write)
-			} else {
-				err = write(ctx)
-			}
-			if err != nil {
-				return nil, ToolEffectNone, err
-			}
-			return mustJSON(map[string]any{"recorded": true, "key": in.Key}), ToolEffectNone, nil
+			// Only taste and health statements are kept: free keys were a
+			// second taste store nobody could see or edit.
+			return nil, ToolEffectNone, fmt.Errorf("%w: %s is not a taste statement (likes_<food>, hates_<food> = true) or a health statement; other wishes belong in the user's notes to the assistant (Settings)", domain.ErrInvalidInput, in.Key)
 		},
 	}
-}
-
-// reservedPreference reports whether key is likes or dislikes (or below
-// them), which plate feedback owns (D9).
-func reservedPreference(key string) bool {
-	for _, r := range []string{"likes", "dislikes"} {
-		if key == r || strings.HasPrefix(key, r+".") {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------------------------------------------------------------------------

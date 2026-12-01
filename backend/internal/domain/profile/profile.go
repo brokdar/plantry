@@ -9,7 +9,6 @@ type Profile struct {
 	FatPct              *float64
 	CarbsPct            *float64
 	DietaryRestrictions []string
-	Preferences         map[string]any
 	SystemPrompt        *string
 	Locale              string
 	DietType            DietType

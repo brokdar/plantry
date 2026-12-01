@@ -1,7 +1,6 @@
 package handlers_test
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
-	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 	transport "github.com/jaltszeimer/plantry/backend/internal/transport/http"
 	"github.com/jaltszeimer/plantry/backend/internal/transport/http/handlers"
@@ -270,9 +268,6 @@ func TestFeedback_StatusesAndSideEffects(t *testing.T) {
 	code, body := a.feedback(plate, "loved")
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, "loved", body["status"])
-	prof, err := profile.NewService(sqlite.NewProfileRepo(a.db)).Get(context.Background())
-	require.NoError(t, err)
-	assert.Contains(t, prof.Preferences[profile.PreferenceKeyLikes], "spicy", "loved appends the tags")
 
 	for _, status := range []string{"disliked", "not_eaten"} {
 		code, body := a.feedback(plate, status)

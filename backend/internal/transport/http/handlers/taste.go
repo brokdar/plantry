@@ -231,9 +231,9 @@ func (h *TasteHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"undo": undo})
 }
 
-// Put handles PUT /api/taste/items/{id} with {polarity: love|rather_not}:
-// the user's own polarity, which outranks learned evidence (flip).
-// Returns {item, undo}.
+// Put handles PUT /api/taste/items/{id} with {polarity: love|rather_not|try}
+// (try on a cuisine only): the user's own polarity, which outranks learned
+// evidence (flip). Returns {item, undo}.
 func (h *TasteHandler) Put(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseIDParam(w, r, "id")
 	if !ok {
@@ -242,11 +242,32 @@ func (h *TasteHandler) Put(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Polarity taste.Polarity `json:"polarity"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !req.Polarity.Valid() {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !req.Polarity.ValidFor(taste.LevelCuisine) {
 		writeError(w, http.StatusBadRequest, "error.invalid_body")
 		return
 	}
 	it, undo, err := h.svc.SetPolarity(r.Context(), id, req.Polarity)
+	if err != nil {
+		status, key := toHTTPWithResource(err, "taste_item")
+		writeError(w, status, key)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"item": it, "undo": undo})
+}
+
+// PutCuisine handles POST /api/taste/cuisines with {name, polarity:
+// love|rather_not|try}: the cuisine's one state, set by the user (Taste ->
+// Cuisines). Returns {item, undo}.
+func (h *TasteHandler) PutCuisine(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string         `json:"name"`
+		Polarity taste.Polarity `json:"polarity"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || !req.Polarity.ValidFor(taste.LevelCuisine) {
+		writeError(w, http.StatusBadRequest, "error.invalid_body")
+		return
+	}
+	it, undo, err := h.svc.SetCuisine(r.Context(), req.Name, req.Polarity)
 	if err != nil {
 		status, key := toHTTPWithResource(err, "taste_item")
 		writeError(w, status, key)

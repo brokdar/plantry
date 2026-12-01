@@ -18,14 +18,13 @@ func NewProfileHandler(svc *profile.Service) *ProfileHandler {
 }
 
 type profileRequest struct {
-	KcalTarget          *float64       `json:"kcal_target"`
-	ProteinPct          *float64       `json:"protein_pct"`
-	FatPct              *float64       `json:"fat_pct"`
-	CarbsPct            *float64       `json:"carbs_pct"`
-	DietaryRestrictions []string       `json:"dietary_restrictions"`
-	Preferences         map[string]any `json:"preferences"`
-	SystemPrompt        *string        `json:"system_prompt"`
-	Locale              string         `json:"locale"`
+	KcalTarget          *float64 `json:"kcal_target"`
+	ProteinPct          *float64 `json:"protein_pct"`
+	FatPct              *float64 `json:"fat_pct"`
+	CarbsPct            *float64 `json:"carbs_pct"`
+	DietaryRestrictions []string `json:"dietary_restrictions"`
+	SystemPrompt        *string  `json:"system_prompt"`
+	Locale              string   `json:"locale"`
 	// DietType and HouseholdPortions keep the stored value when absent.
 	DietType           *profile.DietType `json:"diet_type"`
 	MeatDaysPerWeekMax *int              `json:"meat_days_per_week_max"`
@@ -41,35 +40,30 @@ type profileRequest struct {
 }
 
 type profileResponse struct {
-	KcalTarget          *float64       `json:"kcal_target"`
-	ProteinPct          *float64       `json:"protein_pct"`
-	FatPct              *float64       `json:"fat_pct"`
-	CarbsPct            *float64       `json:"carbs_pct"`
-	DietaryRestrictions []string       `json:"dietary_restrictions"`
-	Preferences         map[string]any `json:"preferences"`
-	SystemPrompt        *string        `json:"system_prompt"`
-	Locale              string         `json:"locale"`
-	DietType            string         `json:"diet_type"`
-	MeatDaysPerWeekMax  *int           `json:"meat_days_per_week_max"`
-	HouseholdPortions   float64        `json:"household_portions"`
-	Goal                string         `json:"goal"`
-	WeightKg            *float64       `json:"weight_kg"`
-	ProteinGPerKg       *float64       `json:"protein_g_per_kg"`
-	HeightCm            *float64       `json:"height_cm"`
-	BirthYear           *int           `json:"birth_year"`
-	Sex                 *profile.Sex   `json:"sex"`
-	ActivityLevel       *float64       `json:"activity_level"`
-	UpdatedAt           string         `json:"updated_at"`
+	KcalTarget          *float64     `json:"kcal_target"`
+	ProteinPct          *float64     `json:"protein_pct"`
+	FatPct              *float64     `json:"fat_pct"`
+	CarbsPct            *float64     `json:"carbs_pct"`
+	DietaryRestrictions []string     `json:"dietary_restrictions"`
+	SystemPrompt        *string      `json:"system_prompt"`
+	Locale              string       `json:"locale"`
+	DietType            string       `json:"diet_type"`
+	MeatDaysPerWeekMax  *int         `json:"meat_days_per_week_max"`
+	HouseholdPortions   float64      `json:"household_portions"`
+	Goal                string       `json:"goal"`
+	WeightKg            *float64     `json:"weight_kg"`
+	ProteinGPerKg       *float64     `json:"protein_g_per_kg"`
+	HeightCm            *float64     `json:"height_cm"`
+	BirthYear           *int         `json:"birth_year"`
+	Sex                 *profile.Sex `json:"sex"`
+	ActivityLevel       *float64     `json:"activity_level"`
+	UpdatedAt           string       `json:"updated_at"`
 }
 
 func toProfileResponse(p *profile.Profile) profileResponse {
 	restrictions := p.DietaryRestrictions
 	if restrictions == nil {
 		restrictions = []string{}
-	}
-	prefs := p.Preferences
-	if prefs == nil {
-		prefs = map[string]any{}
 	}
 	var updatedAt string
 	if !p.UpdatedAt.IsZero() {
@@ -81,7 +75,6 @@ func toProfileResponse(p *profile.Profile) profileResponse {
 		FatPct:              p.FatPct,
 		CarbsPct:            p.CarbsPct,
 		DietaryRestrictions: restrictions,
-		Preferences:         prefs,
 		SystemPrompt:        p.SystemPrompt,
 		Locale:              p.Locale,
 		DietType:            string(p.DietType),
@@ -120,10 +113,6 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if restrictions == nil {
 		restrictions = []string{}
 	}
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = map[string]any{}
-	}
 	locale := req.Locale
 	if locale == "" {
 		locale = "en"
@@ -136,7 +125,6 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 			FatPct:              req.FatPct,
 			CarbsPct:            req.CarbsPct,
 			DietaryRestrictions: restrictions,
-			Preferences:         prefs,
 			SystemPrompt:        req.SystemPrompt,
 			Locale:              locale,
 			MeatDaysPerWeekMax:  req.MeatDaysPerWeekMax,

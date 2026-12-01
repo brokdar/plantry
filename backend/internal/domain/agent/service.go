@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -35,7 +36,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v54"
+const PromptVersion = "v55"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {
@@ -67,6 +68,8 @@ type Service struct {
 	plan     PlanContext
 	now      func() time.Time
 	recorder *airun.Recorder // may be nil: chat turns are then not recorded
+	// taste reads the household's taste for the prompt; nil: none.
+	taste func(ctx context.Context, window time.Time) (Taste, error)
 	// turns numbers the Chat calls; unlocks holds the unlock previews (D6).
 	turns   atomic.Uint64
 	unlocks *pendingUnlocks
@@ -97,6 +100,49 @@ func NewService(
 func (s *Service) WithRecorder(rec *airun.Recorder) *Service {
 	s.recorder = rec
 	return s
+}
+
+// Taste is the household's taste as the chat prompt states it (the taste
+// model and the kitchen's never foods; Settings -> Taste edits it): words,
+// strongest first.
+type Taste struct {
+	Love, RatherNot, Never []string
+}
+
+// WithTaste sets the taste reader of the chat prompt (window: the chat's
+// plan window, whose window items count).
+func (s *Service) WithTaste(t func(ctx context.Context, window time.Time) (Taste, error)) *Service {
+	s.taste = t
+	return s
+}
+
+// tasteFacts is the prompt's taste section; "" without a reader or taste.
+func (s *Service) tasteFacts(ctx context.Context, window time.Time) (string, error) {
+	if s.taste == nil {
+		return "", nil
+	}
+	t, err := s.taste(ctx, window)
+	if err != nil {
+		return "", fmt.Errorf("taste: %w", err)
+	}
+	return renderTaste(t), nil
+}
+
+// renderTaste writes the taste lines that have words.
+func renderTaste(t Taste) string {
+	var b strings.Builder
+	for _, l := range []struct {
+		label string
+		words []string
+	}{{"loves", t.Love}, {"would rather not have", t.RatherNot}, {"never eats", t.Never}} {
+		if len(l.words) > 0 {
+			fmt.Fprintf(&b, "- %s: %s\n", l.label, strings.Join(l.words, ", "))
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\nHousehold taste (the user edits it in Settings, Taste; never plan a never food):\n" + b.String()
 }
 
 // ChatRequest is what the HTTP handler receives.
@@ -382,7 +428,11 @@ func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w wind
 	if err != nil {
 		return "", 0, planning.State{}, err
 	}
-	prompt, cut := ComposePrompt(p, chatFacts(st), s.plan.Summary(st, chatIssues(st)), today)
+	tf, err := s.tasteFacts(ctx, w.Start)
+	if err != nil {
+		return "", 0, planning.State{}, err
+	}
+	prompt, cut := ComposePrompt(p, chatFacts(st)+tf, s.plan.Summary(st, chatIssues(st)), today)
 	// A language nothing says is not asserted (round 8 P1): no line.
 	if lg, ok := messageLang(append([]string{req.UserText}, earlier...), foodNamesOf(st), st.Profile.Locale); ok {
 		prompt += languageLine(lg)

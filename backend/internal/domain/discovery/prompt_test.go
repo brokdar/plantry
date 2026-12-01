@@ -21,7 +21,6 @@ func promptProfile() *profile.Profile {
 		DietaryRestrictions: []string{"peanuts", "gluten"},
 		SystemPrompt:        &notes,
 		Locale:              "de",
-		Preferences:         map[string]any{profile.PreferenceKeyDislikes: []any{"mushroom", "spicy"}},
 	}
 }
 
@@ -37,6 +36,7 @@ func TestRenderPrompt_Context(t *testing.T) {
 		Profile:     promptProfile(),
 		Rejected:    []discovery.Suggestion{rejected("Tofu Bowl", &tooLong), rejected("Leek Pie", nil)},
 		RecipeNames: []string{"Dal", "Shakshuka"},
+		Avoid:       []string{"mushroom", "spicy"},
 	}
 	got := discovery.RenderPrompt(in)
 	for _, want := range []string{

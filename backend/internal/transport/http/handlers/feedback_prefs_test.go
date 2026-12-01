@@ -13,29 +13,24 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
-// B3-AC5 (spec §6.6, D19): generic tags never reach the preferences, and a
-// tag moved to the opposite list leaves the original one.
-func TestFeedback_PreferenceTags(t *testing.T) {
+// One taste store: plate feedback teaches the taste model only and never
+// writes the profile (the old likes/dislikes tags are gone with 00081).
+func TestFeedback_LeavesProfileAlone(t *testing.T) {
 	a := newHistoryAPI(t)
 	plates := a.chiliBatch()
-	for _, tag := range []string{"main", "explore", "spicy", "side_veg", "Side dish"} {
-		a.insert(fmt.Sprintf(`INSERT INTO food_tags (food_id, tag) VALUES (%d, '%s')`, a.chili, tag))
-	}
-	prefs := func() (likes, dislikes any) {
+	a.insert(fmt.Sprintf(`INSERT INTO food_tags (food_id, tag) VALUES (%d, 'spicy')`, a.chili))
+	a.insert(`UPDATE user_profile SET updated_at = '2000-01-01 00:00:00' WHERE id = 1`)
+	get := func() *profile.Profile {
 		prof, err := profile.NewService(sqlite.NewProfileRepo(a.db)).Get(context.Background())
 		require.NoError(t, err)
-		return prof.Preferences[profile.PreferenceKeyLikes], prof.Preferences[profile.PreferenceKeyDislikes]
+		return prof
 	}
+	before := get()
 
 	code, body := a.feedback(plates["2026-10-25"], "loved")
 	require.Equal(t, http.StatusOK, code, body)
-	likes, dislikes := prefs()
-	assert.ElementsMatch(t, []any{"spicy"}, likes, "only the specific tag is liked")
-	assert.Nil(t, dislikes)
-
 	code, body = a.feedback(plates["2026-10-26"], "disliked")
 	require.Equal(t, http.StatusOK, code, body)
-	likes, dislikes = prefs()
-	assert.Empty(t, likes, "the tag moved out of likes")
-	assert.ElementsMatch(t, []any{"spicy"}, dislikes)
+
+	assert.Equal(t, before, get(), "feedback writes no profile field")
 }

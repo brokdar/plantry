@@ -204,10 +204,10 @@ func TestScore_PreferenceFit(t *testing.T) {
 	fav.Favorite = true
 	s.Foods[chili] = fav
 	liked := s.Foods[curry]
-	liked.LikeScore = 2
+	liked.Taste = 0.5
 	s.Foods[curry] = liked
 	disliked := s.Foods[rice]
-	disliked.LikeScore = -1
+	disliked.Taste = -0.5
 	s.Foods[rice] = disliked
 
 	tests := []struct {
@@ -218,7 +218,7 @@ func TestScore_PreferenceFit(t *testing.T) {
 		{"neutral", planning.Proposal{Plates: []planning.ProposedPlate{pplate(sat, dinner, fresh(soup))}}, 0},
 		{"favorite + liked − disliked", planning.Proposal{Plates: []planning.ProposedPlate{
 			pplate(sat, dinner, fresh(chili), fresh(rice)), pplate(sun, dinner, fresh(curry)),
-		}}, 2},
+		}}, 1},
 		{"leftovers count once per session", planning.Proposal{
 			Sessions: []planning.ProposedSession{session("s1", chili, sat, dinner, 2)},
 			Plates:   []planning.ProposedPlate{pplate(sat, dinner, onKey(chili, "s1")), pplate(sun, lunch, onKey(chili, "s1"))},

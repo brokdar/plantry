@@ -374,10 +374,8 @@ func (b *Builder) addFoods(ctx context.Context, s *State, foods map[int64]*food.
 			return fmt.Errorf("never items: %w", err)
 		}
 	}
-	likes := stringSet(prof.Preferences[profile.PreferenceKeyLikes])
-	dislikes := stringSet(prof.Preferences[profile.PreferenceKeyDislikes])
 	for _, id := range all {
-		ff := facts(foods[id], macros[id], timesEaten[id], likes, dislikes)
+		ff := facts(foods[id], macros[id], timesEaten[id])
 		ff.Attrs = flavor.Resolve(flavor.InputOf(foods[id], macros[id]), attrs[id]).Values
 		if ff.Composed() {
 			ff.Protein = proteinOf(ff.Attrs)
@@ -453,7 +451,7 @@ func WithNutrition(ff FoodFacts, d food.Detailed) FoodFacts {
 }
 
 // facts maps a food to what the planner reads about it.
-func facts(f *food.Food, d food.Detailed, timesEaten int, likes, dislikes map[string]bool) FoodFacts {
+func facts(f *food.Food, d food.Detailed, timesEaten int) FoodFacts {
 	ff := WithNutrition(BaseFacts(f), d)
 	ff.TimesEaten8Weeks = timesEaten
 	if f.ReferencePortions != nil && *f.ReferencePortions > 0 {
@@ -469,31 +467,8 @@ func facts(f *food.Food, d food.Detailed, timesEaten int, likes, dislikes map[st
 		if t == ExploreTag {
 			ff.ExploreTag = true
 		}
-		if likes[t] {
-			ff.LikeScore++
-		}
-		if dislikes[t] {
-			ff.LikeScore--
-		}
 	}
 	return ff
-}
-
-func stringSet(v any) map[string]bool {
-	out := map[string]bool{}
-	switch s := v.(type) {
-	case []string:
-		for _, t := range s {
-			out[t] = true
-		}
-	case []any:
-		for _, e := range s {
-			if t, ok := e.(string); ok {
-				out[t] = true
-			}
-		}
-	}
-	return out
 }
 
 // The row mappers below turn loaded rows into the planner's types. The

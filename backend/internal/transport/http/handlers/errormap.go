@@ -33,7 +33,6 @@ var sentinelStatus = map[error]int{
 	domain.ErrAIRateLimited:             http.StatusBadGateway,
 	domain.ErrAIKeyRejected:             http.StatusBadGateway,
 	domain.ErrAIPastDate:                http.StatusBadRequest,
-	domain.ErrAIPreferenceReserved:      http.StatusBadRequest,
 	domain.ErrAIUnlockNeedsUser:         http.StatusConflict,
 	domain.ErrAIChangeStale:             http.StatusConflict,
 	domain.ErrAIChangeUndone:            http.StatusConflict,

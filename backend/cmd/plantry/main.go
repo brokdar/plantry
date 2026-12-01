@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -225,7 +226,7 @@ func run() error {
 		WithSlots(slotSvc).
 		WithAvailability(availabilitySvc)
 
-	feedbackSvc := feedback.NewService(txRunner, sqlite.NewFeedbackRepo(conn), plateRepo, foodRepo, profileRepo)
+	feedbackSvc := feedback.NewService(txRunner, sqlite.NewFeedbackRepo(conn), plateRepo)
 
 	// AI wiring. The llm.Resolver consults settings on every request so
 	// provider / model / API-key changes take effect without a restart.
@@ -337,7 +338,7 @@ func run() error {
 		Find: func(ctx context.Context, t string, n int) error {
 			return findSvc.ThemeSet(ctx, t, n)
 		},
-		Cuisines: settingsSvc.DiscoveryCuisines,
+		Cuisines: tryCuisines(tasteSvc.View),
 		Loves:    lovedCuisines(tasteSvc.View),
 		Now:      clock.Now,
 	})
@@ -454,7 +455,8 @@ func run() error {
 		return fmt.Errorf("build tool set: %w", err)
 	}
 	agentSvc := agent.NewService(aiRepo, llmResolver, tools, profileSvc, settingsSvc,
-		agent.PlanContext{Build: planBuilder.Build, Summary: planning.RenderPlanSummary}, clock.Now).WithRecorder(runRecorder)
+		agent.PlanContext{Build: planBuilder.Build, Summary: planning.RenderPlanSummary}, clock.Now).WithRecorder(runRecorder).
+		WithTaste(chatTaste(tasteSvc.View, kitchenSvc.NeverItems))
 	aiHandler := handlers.NewAIHandler(agentSvc, changes, llmResolver)
 
 	// Run log read side: runs, insights and prices. Costs are computed on
@@ -495,6 +497,7 @@ func run() error {
 	discoverySvc := discovery.NewService(discovery.Deps{
 		LLM:       llmResolver,
 		Prefs:     settingsSvc,
+		Taste:     discoveryTaste(tasteSvc.View, kitchenSvc.NeverItems),
 		ChefOn:    settingsSvc.ChefEnabled,
 		Foods:     foodRepo,
 		Recorder:  runRecorder,
@@ -565,7 +568,7 @@ func run() error {
 	// Finds (FIND, C2): requested finds run on the chef runner; fetching is
 	// polite (robots, rate limit, backoff) and guarded like discovery.
 	houseCuisines := householdCuisines(profileSvc.Get, lovedCuisines(tasteSvc.View),
-		stapleCuisines(tasteSvc.Staples, foodAttributeRepo.Many, time.Now), settingsSvc.DiscoveryCuisines, foodAttributeRepo.LibraryCuisines)
+		stapleCuisines(tasteSvc.Staples, foodAttributeRepo.Many, time.Now), tryCuisines(tasteSvc.View), foodAttributeRepo.LibraryCuisines)
 	findRepo := sqlite.NewFindRepo(conn)
 	reviewRepo := sqlite.NewLibraryReviewRepo(conn)
 	politeFetcher := httpfetch.NewPolite(httpfetch.New(httpfetch.WithDialGuard(nil, cfg.DevMode)),
@@ -890,6 +893,74 @@ func appVersion() string {
 		return version + "+" + commit
 	}
 	return airun.BuildVersion()
+}
+
+// tryCuisines lists the cuisines the household wants to try, oldest first
+// (Taste -> Cuisines; the daily idea's rotation).
+func tryCuisines(view func(context.Context, time.Time) (taste.View, error)) func(context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		v, err := view(ctx, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		return taste.TryCuisines(v.Items), nil
+	}
+}
+
+// discoveryTaste reads what discovery needs from the taste model: the
+// cuisines to try and, to avoid, the rather-not items (keys in words) and
+// the never foods by name.
+func discoveryTaste(view func(context.Context, time.Time) (taste.View, error), never func(context.Context) ([]kitchen.Food, error)) func(context.Context) (discovery.Taste, error) {
+	return func(ctx context.Context) (discovery.Taste, error) {
+		v, err := view(ctx, time.Time{})
+		if err != nil {
+			return discovery.Taste{}, err
+		}
+		out := discovery.Taste{Try: taste.TryCuisines(v.Items)}
+		for _, it := range v.Items {
+			if it.Polarity == taste.RatherNot {
+				out.Avoid = append(out.Avoid, strings.ReplaceAll(it.Key, "_", " "))
+			}
+		}
+		foods, err := never(ctx)
+		if err != nil {
+			return discovery.Taste{}, err
+		}
+		for _, f := range foods {
+			out.Avoid = append(out.Avoid, f.Name)
+		}
+		return out, nil
+	}
+}
+
+// chatTaste reads the household's taste for the chat prompt: the items that
+// lean in the chat's window (keys in words; a cuisine to try is no taste)
+// and the never foods by name.
+func chatTaste(view func(context.Context, time.Time) (taste.View, error), never func(context.Context) ([]kitchen.Food, error)) func(context.Context, time.Time) (agent.Taste, error) {
+	return func(ctx context.Context, window time.Time) (agent.Taste, error) {
+		v, err := view(ctx, window)
+		if err != nil {
+			return agent.Taste{}, err
+		}
+		var out agent.Taste
+		for _, it := range v.Items {
+			word := strings.ReplaceAll(it.Key, "_", " ")
+			switch it.Polarity {
+			case taste.Love:
+				out.Love = append(out.Love, word)
+			case taste.RatherNot:
+				out.RatherNot = append(out.RatherNot, word)
+			}
+		}
+		foods, err := never(ctx)
+		if err != nil {
+			return agent.Taste{}, err
+		}
+		for _, f := range foods {
+			out.Never = append(out.Never, f.Name)
+		}
+		return out, nil
+	}
 }
 
 // lovedCuisines lists the cuisines the household loves (theme suggestions,
