@@ -137,8 +137,9 @@ func (r *RateLimiter) StartJanitor(stop <-chan struct{}, interval, retainFor tim
 	}
 }
 
-// clientIP extracts the best-effort client IP from the request. Expects chi's
-// RealIP middleware to have already normalised X-Forwarded-For if present.
+// clientIP is the peer address of the connection. Forwarding headers are
+// deliberately ignored (a client could spoof them); behind a reverse proxy all
+// requests share the proxy's address, which is fine for a single-user app.
 func clientIP(r *http.Request) string {
 	if r.RemoteAddr == "" {
 		return ""
