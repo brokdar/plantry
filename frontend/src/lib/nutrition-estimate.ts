@@ -22,6 +22,15 @@ export function minDailyKcal(sex: Sex | null): number {
   return sex === "male" ? 1500 : 1200
 }
 
+/**
+ * The goal's protein factor in g per kg body weight when the profile sets
+ * none, mirroring the backend's Policy.ProteinGPerKg: 1.0 to maintain, 1.6 to
+ * lose or gain, at least 1.0 from age 65.
+ */
+export function defaultProteinGPerKg(goal: Goal): number {
+  return goal === "maintain" ? 1.0 : 1.6
+}
+
 /** The estimate needs weight, height, birth year and an activity level. */
 export function canEstimate(b: BodyData): boolean {
   return (

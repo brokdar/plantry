@@ -284,23 +284,13 @@
       "meat_days_effect_one": "Plantry plant Fleisch an höchstens {{count}} Tag pro Woche.",
       "meat_days_effect_other": "Plantry plant Fleisch an höchstens {{count}} Tagen pro Woche.",
       "goal_label": "Ernährungsziel",
-      "goal": {
-        "cut": "Abnehmen",
-        "maintain": "Halten",
-        "bulk": "Aufbauen",
-        "custom": "Eigene Werte"
-      },
-      "goal_split": "E {{protein}} / F {{fat}} / K {{carbs}} %",
-      "goal_split_label": "{{protein}} % Eiweiß, {{fat}} % Fett, {{carbs}} % Kohlenhydrate",
-      "goal_custom_detail": "Deine eigenen Zahlen",
-      "goal_effect": "Plantry zielt auf {{kcal}} kcal am Tag: {{protein}} % Eiweiß, {{fat}} % Fett, {{carbs}} % Kohlenhydrate.",
       "goal_effect_kcal_only": "Plantry zielt auf {{kcal}} kcal am Tag.",
-      "goal_effect_none": "Kein Ziel gesetzt. Plantry gleicht die Mahlzeiten nicht nach Nährwerten ab.",
+      "goal_effect_none": "Kein Tagesziel gesetzt. Plantry gleicht die Mahlzeiten nicht nach Nährwerten ab.",
       "macro_sum_invalid": "Eiweiß, Fett und Kohlenhydrate ergeben zusammen mehr als 100 %.",
       "policy": {
         "goal_label": "Ziel",
         "goal": {
-          "maintain": "Gewicht halten",
+          "maintain": "Halten",
           "lose": "Abnehmen",
           "gain": "Zunehmen"
         },
@@ -311,12 +301,11 @@
         },
         "floor_note": "Plantry plant keinen Tag unter 75 % seines Ziels und, wenn dein Geschlecht angegeben ist, nie unter 1.200 kcal (weiblich) oder 1.500 kcal (männlich) am Tag. Das ist keine medizinische Beratung.",
         "body_label": "Über dich (optional)",
-        "body_effect": "Nur für den Vorschlag eines Kalorienziels und das Minimum, das ein Tag enthalten muss.",
+        "body_effect": "Für den Vorschlag eines Kalorienziels, das Eiweiß pro kg und das Minimum, das ein Tag enthalten muss.",
         "weight": "Gewicht",
         "height": "Größe",
         "birth_year": "Geburtsjahr",
-        "protein_per_kg": "Protein pro kg (optional)",
-        "protein_per_kg_hint": "Standard je nach Ziel: 1,0 g/kg zum Halten, 1,6 g/kg zum Abnehmen oder Zunehmen. Höher (bis 2,2), wenn du trainierst. Braucht dein Gewicht; erlaubt ist mindestens 0,8 g/kg (DGE).",
+        "protein_per_kg": "Eiweiß pro kg Körpergewicht",
         "sex_label": "Geschlecht",
         "sex": {
           "female": "Weiblich",
@@ -329,10 +318,18 @@
           "1_6": "Oft auf den Beinen",
           "1_8": "Körperlich aktiv"
         },
-        "estimate": "Geschätzter Bedarf: etwa {{target}} kcal am Tag für dein Ziel ({{maintenance}} kcal zum Gewicht halten).",
-        "estimate_note": "Eine Schätzung (Mifflin-St Jeor x Aktivitätslevel). Der tatsächliche Bedarf weicht um 10-20 % ab; passe ihn an deine Gewichtsentwicklung an.",
-        "estimate_missing": "Gib Gewicht, Größe, Geburtsjahr und Aktivitätslevel an, um ein Kalorienziel vorgeschlagen zu bekommen.",
-        "suggest": "Als Kalorienziel übernehmen"
+        "estimate_missing": "Gib unten Gewicht, Größe, Geburtsjahr und Aktivitätslevel an, um einen Vorschlag zu bekommen.",
+        "target_label": "Tägliches Kalorienziel",
+        "suggestion": "Vorschlag für dein Ziel: {{target}} kcal",
+        "suggestion_apply": "Übernehmen",
+        "suggestion_matches": "Dein Kalorienziel entspricht der Schätzung für dein Ziel ({{target}} kcal).",
+        "suggestion_basis": "Mit etwa {{maintenance}} kcal am Tag hältst du dein Gewicht. Eine Schätzung (Mifflin-St Jeor × Aktivitätslevel): Der tatsächliche Bedarf weicht um 10-20 % ab, passe ihn an deine Gewichtsentwicklung an.",
+        "protein_label": "Eiweiß",
+        "protein_per_kg_default": "Leer gilt {{factor}} g/kg für dein Ziel: etwa {{grams}} g am Tag. Bis 2,2, wenn du trainierst; mindestens 0,8 (DGE).",
+        "protein_per_kg_set": "Etwa {{grams}} g am Tag. Leer gilt {{factor}} g/kg, der Standard für dein Ziel.",
+        "protein_pct_hint": "Anteil an deinen täglichen kcal. Mit deinem Gewicht wird Eiweiß stattdessen pro kg festgelegt.",
+        "advanced_label": "Fett und Kohlenhydrate (optional)",
+        "advanced_hint": "Anteile an deinen täglichen kcal. Leer hält Plantry Fett bei 20-35 % und Kohlenhydrate bei 45-65 %."
       }
     },
     "meals": {
@@ -1251,11 +1248,9 @@
     "fat_abbr": "F"
   },
   "profile": {
-    "kcal_target": "Tägliches Kalorienziel (kcal)",
     "protein_pct": "Eiweiß %",
     "fat_pct": "Fett %",
     "carbs_pct": "Kohlenhydrate %",
-    "macro_sum": "Summe: {{sum}}%",
     "restriction_placeholder": "z. B. vegetarisch, glutenfrei",
     "system_prompt": "Benutzerdefinierte KI-Anweisungen",
     "locale": "Sprache",
@@ -1923,7 +1918,8 @@
     },
     "nutrition": {
       "title": "Ernährungsziel",
-      "why": "Plantry stimmt die Mahlzeiten jedes Tages auf dieses Ziel ab. Du kannst es später ändern."
+      "why": "Plantry stimmt die Mahlzeiten jedes Tages auf dieses Ziel ab. Du kannst es später ändern.",
+      "target_hint": "Deine Körperdaten kannst du später in den Einstellungen angeben, dann gibt es einen Vorschlag."
     },
     "meals": {
       "title": "Mahlzeiten & Woche",

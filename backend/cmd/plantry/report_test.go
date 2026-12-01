@@ -119,7 +119,7 @@ func TestReportOldSchemaSkipsMissingTables(t *testing.T) {
 	path := freshReportDB(t)
 	conn, err := openDB(path)
 	require.NoError(t, err)
-	_, err = conn.Exec(`DROP TABLE chef_help_verdicts; DROP TABLE import_check_outcomes; DROP TABLE ai_change_undos; DROP TABLE ai_step_facts; DELETE FROM goose_db_version WHERE version_id IN (76, 77, 78, 79)`)
+	_, err = conn.Exec(`DROP TABLE chef_help_verdicts; DROP TABLE import_check_outcomes; DROP TABLE ai_change_undos; DROP TABLE ai_step_facts; DELETE FROM goose_db_version WHERE version_id IN (76, 77, 78, 79, 80)`)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 

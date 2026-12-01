@@ -10,7 +10,6 @@ export const DIET_TYPES: readonly DietType[] = [
 ]
 
 export type Goal = "maintain" | "lose" | "gain"
-export const GOALS: readonly Goal[] = ["maintain", "lose", "gain"]
 export type Sex = "female" | "male"
 /** PAL: mostly sitting, standing, physically active. */
 export type ActivityLevel = 1.4 | 1.6 | 1.8

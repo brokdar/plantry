@@ -10,19 +10,14 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { Profile, ProfileInput } from "@/lib/api/profile"
-import type { NutritionTargets } from "@/lib/nutrition-presets"
 import { usePatchProfile, useProfile } from "@/lib/queries/profile"
 
 import { SettingsGroup } from "../controls"
 import { useSavedNote } from "../setting-field"
 import { formatPortions } from "../household"
 import { HouseholdHelper } from "../HouseholdHelper"
-import {
-  AllergiesInput,
-  DietTypePicker,
-  NutritionGoalFields,
-} from "../ProfileEditor"
-import { BodyFields, GoalPicker } from "../NutritionPolicyFields"
+import { AllergiesInput, DietTypePicker } from "../ProfileEditor"
+import { NutritionFields } from "../NutritionPolicyFields"
 import { SettingRow } from "../SettingRow"
 
 const NO_LIMIT = "none"
@@ -51,18 +46,10 @@ function HouseholdFields({ profile }: { profile: Profile }) {
   const household = useProfileRow()
   const allergies = useProfileRow()
   const meat = useProfileRow()
-  const goal = useProfileRow()
-  const mode = useProfileRow()
-  const body = useProfileRow()
+  const nutrition = useProfileRow()
 
   const restrictions = profile.dietary_restrictions ?? []
   const meatDays = profile.meat_days_per_week_max
-  const targets: NutritionTargets = {
-    kcal_target: profile.kcal_target,
-    protein_pct: profile.protein_pct,
-    fat_pct: profile.fat_pct,
-    carbs_pct: profile.carbs_pct,
-  }
 
   return (
     <SettingsGroup>
@@ -159,38 +146,16 @@ function HouseholdFields({ profile }: { profile: Profile }) {
       )}
 
       <SettingRow
-        label={t("settings_page.household.policy.goal_label")}
+        label={t("settings_page.household.goal_label")}
         description={
           <>
-            {t(`settings_page.household.policy.goal_effect.${profile.goal}`)}{" "}
+            {goalEffect(t, profile)}{" "}
             {t("settings_page.household.policy.floor_note")}
           </>
         }
-        saved={mode.saved}
+        saved={nutrition.saved}
       >
-        <GoalPicker
-          value={profile.goal}
-          onChange={(next) => mode.save({ goal: next })}
-        />
-      </SettingRow>
-
-      <SettingRow
-        label={t("settings_page.household.policy.body_label")}
-        description={t("settings_page.household.policy.body_effect")}
-        saved={body.saved}
-      >
-        <BodyFields profile={profile} onSave={body.save} />
-      </SettingRow>
-
-      <SettingRow
-        label={t("settings_page.household.goal_label")}
-        description={goalEffect(t, targets)}
-        saved={goal.saved}
-      >
-        <NutritionGoalFields
-          value={targets}
-          onCommit={(next) => goal.save(next)}
-        />
+        <NutritionFields profile={profile} onSave={nutrition.save} />
       </SettingRow>
     </SettingsGroup>
   )
@@ -204,21 +169,14 @@ function meatDaysEffect(t: T, days: number | null): string {
   return t("settings_page.household.meat_days_effect", { count: days })
 }
 
-function goalEffect(t: T, g: NutritionTargets): string {
-  if (g.kcal_target == null) {
+/** What the goal and the target do, in one or two sentences. */
+function goalEffect(t: T, p: Profile): string {
+  if (p.kcal_target == null) {
     return t("settings_page.household.goal_effect_none")
   }
-  if (g.protein_pct == null || g.fat_pct == null || g.carbs_pct == null) {
-    return t("settings_page.household.goal_effect_kcal_only", {
-      kcal: g.kcal_target,
-    })
-  }
-  return t("settings_page.household.goal_effect", {
-    kcal: g.kcal_target,
-    protein: g.protein_pct,
-    fat: g.fat_pct,
-    carbs: g.carbs_pct,
-  })
+  return `${t("settings_page.household.goal_effect_kcal_only", {
+    kcal: p.kcal_target,
+  })} ${t(`settings_page.household.policy.goal_effect.${p.goal}`)}`
 }
 
 export function SectionSkeleton() {

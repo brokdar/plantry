@@ -155,10 +155,12 @@ describe("SetupWizard", () => {
     )
     await next(u, 3)
 
-    // 3 Nutrition goal: maintain preselected.
-    expect(screen.getByRole("radio", { name: /^Maintain/ })).toBeChecked()
+    // 3 Nutrition goal: keep my weight at 2200 kcal preselected.
+    expect(screen.getByRole("radio", { name: "Keep my weight" })).toBeChecked()
+    expect(screen.getByLabelText(/^Daily kcal target/)).toHaveValue(2200)
     await next(u, 4)
     expect(server.getProfile()).toMatchObject({
+      goal: "maintain",
       kcal_target: 2200,
       protein_pct: 30,
       fat_pct: 30,
@@ -389,6 +391,25 @@ describe("SetupWizard", () => {
     expect(screen.getByText("Step 1 of 7")).toBeInTheDocument()
   })
 
+  it("the nutrition step saves the goal together with the kcal target", async () => {
+    const server = serve()
+    const u = user()
+    renderWizard()
+    await screen.findByText("Step 1 of 7")
+    await next(u, 2)
+    await next(u, 3)
+    await u.click(screen.getByRole("radio", { name: "Lose weight" }))
+    const target = screen.getByLabelText(/^Daily kcal target/)
+    await u.clear(target)
+    await u.type(target, "1800")
+    await u.tab()
+    await next(u, 4)
+    expect(server.getProfile()).toMatchObject({
+      goal: "lose",
+      kcal_target: 1800,
+    })
+  })
+
   it("Skip on a re-run keeps the stored nutrition goal", async () => {
     const server = serve(
       {},
@@ -495,7 +516,7 @@ describe("SetupWizard", () => {
     await next(u, 2)
     expect(screen.getByRole("radio", { name: "Vegan" })).toBeChecked()
     await next(u, 3)
-    expect(screen.getByRole("radio", { name: /^Cut/ })).toBeChecked()
+    expect(screen.getByLabelText(/^Daily kcal target/)).toHaveValue(1800)
     await next(u, 4)
     const list = screen.getByTestId("setup-slot-0").closest("ul")!
     expect(within(list).getAllByRole("listitem")).toHaveLength(1)

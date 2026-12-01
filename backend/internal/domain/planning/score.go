@@ -149,15 +149,7 @@ func (x *index) macroDeviation() MacroDeviation {
 		return MacroDeviation{}
 	}
 	kcal := *p.KcalTarget
-	targets := []float64{kcal}
-	for _, m := range []struct {
-		pct         *float64
-		kcalPerGram float64
-	}{{p.ProteinPct, 4}, {p.FatPct, 9}, {p.CarbsPct, 4}} {
-		if m.pct != nil && *m.pct > 0 {
-			targets = append(targets, kcal*(*m.pct)/100/m.kcalPerGram)
-		}
-	}
+	targets, macros := macroTargets(p, kcal)
 	// Per-eater intake per target day with a plate, in targets' order.
 	var days [][]float64
 	for _, d := range x.days {
@@ -181,7 +173,7 @@ func (x *index) macroDeviation() MacroDeviation {
 			}
 		}
 		if planned {
-			days = append(days, pick(intake, p))
+			days = append(days, pick(intake, macros))
 		}
 	}
 	if len(days) == 0 {
@@ -200,14 +192,37 @@ func (x *index) macroDeviation() MacroDeviation {
 	return MacroDeviation{DailyPct: &daily, WeeklyPct: &weekly}
 }
 
-// pick keeps kcal plus the macros whose target percentage is set, in the
-// order macroDeviation builds its targets.
-func pick(intake []float64, p Profile) []float64 {
-	out := []float64{intake[0]}
-	for i, pct := range []*float64{p.ProteinPct, p.FatPct, p.CarbsPct} {
-		if pct != nil && *pct > 0 {
-			out = append(out, intake[i+1])
+// macroTargets returns the kcal target followed by the macro targets in grams
+// that are set, and the intake index (1 protein, 2 fat, 3 carbs) of each macro
+// target. Protein is the nutrition policy's g per kg target when a weight is
+// known, so the score judges the same protein number as the soft rules and the
+// board; otherwise the profile's protein share.
+func macroTargets(p Profile, kcal float64) (targets []float64, macros []int) {
+	targets = []float64{kcal}
+	if g := PolicyOf(p).ProteinTargetG(1); g > 0 {
+		targets = append(targets, g)
+		macros = append(macros, 1)
+	} else if p.ProteinPct != nil && *p.ProteinPct > 0 {
+		targets = append(targets, kcal*(*p.ProteinPct)/100/4)
+		macros = append(macros, 1)
+	}
+	for i, m := range []struct {
+		pct         *float64
+		kcalPerGram float64
+	}{{p.FatPct, 9}, {p.CarbsPct, 4}} {
+		if m.pct != nil && *m.pct > 0 {
+			targets = append(targets, kcal*(*m.pct)/100/m.kcalPerGram)
+			macros = append(macros, i+2)
 		}
+	}
+	return targets, macros
+}
+
+// pick keeps kcal plus the macros macroTargets selected, in its order.
+func pick(intake []float64, macros []int) []float64 {
+	out := []float64{intake[0]}
+	for _, i := range macros {
+		out = append(out, intake[i])
 	}
 	return out
 }

@@ -9,9 +9,9 @@ import type { SettingItem } from "@/lib/api/settings"
 import { newDishesPerWeek } from "@/lib/chef-settings"
 import type { SlotKind, TimeSlot } from "@/lib/api/slots"
 import {
-  NUTRITION_PRESETS,
+  DEFAULT_NUTRITION,
   type NutritionTargets,
-} from "@/lib/nutrition-presets"
+} from "@/lib/nutrition-targets"
 import { slotLabel } from "@/lib/slot-label"
 
 /*
@@ -175,8 +175,9 @@ export function buildDraft({
     },
     nutrition:
       profile.kcal_target == null
-        ? NUTRITION_PRESETS.maintain
+        ? { goal: profile.goal, ...DEFAULT_NUTRITION }
         : {
+            goal: profile.goal,
             kcal_target: profile.kcal_target,
             protein_pct: profile.protein_pct,
             fat_pct: profile.fat_pct,
