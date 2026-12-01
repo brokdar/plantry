@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 
 import {
+  ensureSharedShallot,
   API,
   apiRequest,
   cleanupFood,
@@ -44,10 +45,9 @@ async function seed(): Promise<Seed> {
     name: `Zwiebel (${tag})`,
     ...NUTRITION,
   })
-  const shallot = await seedLeafFood({
-    name: `Schalotte (${tag})`,
-    ...NUTRITION,
-  })
+  // Shared and never deleted: the dialog offers one catalogue shallot (favorites
+  // first, then name), so every parallel spec must be offered the same one.
+  await ensureSharedShallot()
   const chili = await seedComposedFood({
     name: `Chili ${tag}`,
     role: "main",
@@ -93,7 +93,6 @@ async function seed(): Promise<Seed> {
       await cleanupFood(chili.id)
       await cleanupFood(beans.id)
       await cleanupFood(onion.id)
-      await cleanupFood(shallot.id)
     },
   }
 }
