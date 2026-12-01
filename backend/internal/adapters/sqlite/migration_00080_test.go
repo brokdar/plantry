@@ -13,10 +13,10 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
-// Migration 00079 sets the goal a household meant when its numbers still
+// Migration 00080 sets the goal a household meant when its numbers still
 // equal the old Cut or Bulk preset; anything else keeps its goal and every
 // stored number stays.
-func TestMigration00079_GoalFromPreset(t *testing.T) {
+func TestMigration00080_GoalFromPreset(t *testing.T) {
 	ctx := context.Background()
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
@@ -30,9 +30,9 @@ func TestMigration00079_GoalFromPreset(t *testing.T) {
 		return conn
 	}
 
-	// Migrate once to 78, then give each case its own copy.
-	base := open(t, filepath.Join(t.TempDir(), "migration79.db"))
-	require.NoError(t, goose.UpTo(base, "migrations", 78))
+	// Migrate once to 79, then give each case its own copy.
+	base := open(t, filepath.Join(t.TempDir(), "migration80.db"))
+	require.NoError(t, goose.UpTo(base, "migrations", 79))
 
 	cases := []struct {
 		name          string
@@ -57,7 +57,7 @@ func TestMigration00079_GoalFromPreset(t *testing.T) {
 				tc.goal, tc.kcal, tc.p, tc.f, tc.c)
 			require.NoError(t, err)
 
-			require.NoError(t, goose.UpTo(conn, "migrations", 79))
+			require.NoError(t, goose.UpTo(conn, "migrations", 80))
 			var goal string
 			var kcal, p, f, c float64
 			require.NoError(t, conn.QueryRowContext(ctx,

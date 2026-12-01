@@ -13,7 +13,7 @@ Generated 2026-11-28 12:00 UTC, window: last 30 days.
 ## Build
 
 - App version: dev
-- Schema version: 79
+- Schema version: 80
 - Database size: N MB
 - chef.enabled: true (stored)
 - ai.provider: (none) (default)
