@@ -8,7 +8,7 @@ Plantry is a single-user, LAN-only, self-hosted app: one Go binary, one SQLite f
 
 1. The diff and the PR body (the claim: what it says it does, and the gate output it pastes).
 2. For each changed file, the code around the change: callers, the tests that cover it, the section of `backend/CLAUDE.md` or `frontend/CLAUDE.md` that describes the area.
-3. Never run the gate, `go test -race` or e2e (the author did, and the output is in the PR body). A targeted `go test ./pkg -run X` or `grep` to confirm a finding is fine.
+3. Never run the gate, `go test -race`, e2e or a whole suite (the author ran T1, CI runs the rest; read the PR body and `gh pr checks <n>`). A targeted `go test ./pkg -run X` or `grep` to confirm a finding is fine. Never check out a branch in the main checkout (docs/factory/known-issues/KI-2).
 
 ## What Important means here
 
@@ -32,6 +32,7 @@ Important is a bug or rule break that should be fixed before merging. Everything
 - A user-facing string that uses internal words (band, floor, cap, soft, session, draft, ISO dates); the notes pass through the kitchen-words rewrite and a test pins the word list.
 - A tool that reports a partial or refused change as done, saved as unsaved, or hides a rule conflict from the model.
 - An eval or lint change that bends the check to make a result pass (evaluator integrity: whoever optimizes the product never edits the checks).
+- A `Test-change:` trailer whose reason does not hold (the old check was right and the code is wrong), or a behaviour change without the matching spec change (docs/factory/CORRECTNESS.md).
 
 **Tests and the gate**
 - A test that cannot fail for the bug it names (asserts the mock, the constant it just set, or nothing about the changed behavior), or a deleted or weakened assertion without a reason.

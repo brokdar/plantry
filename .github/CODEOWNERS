@@ -1,0 +1,37 @@
+# The owner reviews only infrastructure and what costs money
+# (docs/factory/CORRECTNESS.md "Who approves what"). Features and fixes are
+# reviewed by the pr-reviewer agent and merge on green CI. With the ruleset's
+# "Require review from Code Owners" and 0 required approvals, a PR touching a
+# path below waits for the owner; every other PR does not.
+
+# Build, release, CI and the merge gate
+/.github/                                   @brokdar
+/Dockerfile                                 @brokdar
+/docker-compose*.yml                        @brokdar
+/mise.toml                                  @brokdar
+/mise.lock                                  @brokdar
+/prek.toml                                  @brokdar
+/scripts/                                   @brokdar
+/test-budget.json                           @brokdar
+
+# The harness that judges agents: hooks, settings, review rules, verifier policy
+/.claude/settings.json                      @brokdar
+/.claude/hooks/                             @brokdar
+/.claude/agents/pr-reviewer.md              @brokdar
+/REVIEW.md                                  @brokdar
+/docs/factory/                              @brokdar
+/backend/cmd/test-integrity/                @brokdar
+/backend/internal/testintegrity/            @brokdar
+
+# Secrets
+/.gitleaks.toml                             @brokdar
+/.gitleaksignore                            @brokdar
+
+# Money: AI cost accounting and caps, paid provider calls, paid eval and canary runs
+/backend/internal/domain/airun/cost.go      @brokdar
+/backend/internal/domain/chef/guard.go      @brokdar
+/backend/internal/adapters/anthropic/       @brokdar
+/backend/internal/adapters/openai/          @brokdar
+/backend/cmd/plantry-eval/                  @brokdar
+/backend/cmd/plantry-chef-canary/           @brokdar
+/backend/internal/chefcanary/               @brokdar

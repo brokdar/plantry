@@ -18,6 +18,7 @@ The caller gives a PR number, branch or "the working diff". Get the change with 
 1. List the changed files and group them: backend domain, adapters and migrations, planner and agent (prompts, tools, schemas), frontend, e2e, scripts and config, docs.
 2. For each group, read the changed code with its callers and its tests, and the matching `CLAUDE.md` section. Look for the Important classes in `REVIEW.md` that apply to that group. Check the diff for stray artifacts.
 3. Check the PR body's claims against the diff.
+3a. The CI step "Tests that judge the change were not weakened without a reason" lists every test change (`test change:` lines in its log, `gh run view <run> --log`; never run it in the main checkout, it would judge main). Judge each against its `Test-change:` reason in the commits (`gh pr view <n> --json commits`); a reason that does not hold is Important.
 4. Write each candidate as a short internal note: `file:line`, what, the failing case.
 
 ## Pass 2: refute

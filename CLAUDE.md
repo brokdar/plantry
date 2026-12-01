@@ -8,6 +8,8 @@ Self-hosted weekly meal planner. Single Go binary embeds React SPA, serves from 
 
 - **Backend detail:** see [`backend/CLAUDE.md`](backend/CLAUDE.md)
 - **Deployment context:** single-user, LAN-only — no auth required or expected.
+- **Correctness and who approves:** [`docs/factory/CORRECTNESS.md`](docs/factory/CORRECTNESS.md) (oracles per area; weakened tests need a `Test-change:` trailer; a `fix/*` branch proves its fix; the owner approves only the `.github/CODEOWNERS` paths).
+- **Before a fix:** search [`docs/factory/known-issues/`](docs/factory/known-issues/) and follow a matching note instead of a new workaround.
 
 ## Commands
 
