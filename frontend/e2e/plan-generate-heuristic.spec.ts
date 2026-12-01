@@ -248,6 +248,12 @@ test.describe("generated week on the heuristic", () => {
     await page.setViewportSize({ width: 1440, height: 900 })
   })
 
+  // The settings mock fetches inside its route callback: end it before the
+  // page closes, or a request in flight fails the test.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {})
+  })
+
   test("F2-AC4: generate, Something else, Undo, Regenerate day", async ({
     page,
   }) => {
@@ -318,7 +324,6 @@ test.describe("generated week on the heuristic", () => {
         ""
       )
     } finally {
-      await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {})
       await cleanupWeek(week)
     }
   })
