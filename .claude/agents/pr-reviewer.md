@@ -11,7 +11,7 @@ You do not edit files, run the merge gate, run `-race` or e2e, or push anything.
 
 ## Input
 
-The caller gives a PR number, branch or "the working diff". Get the change with `gh pr diff <n>` and `gh pr view <n> --json body,title`, or `git diff main...HEAD` / `git diff`. Read the PR body for what it claims and for its gate output.
+The caller gives a PR number, branch or "the working diff". Get the change with `gh pr diff <n>` and `gh pr view <n> --json body,title`, or `git diff main...HEAD` / `git diff`. Read the PR body for what it claims, and `gh pr checks <n>` for the test results.
 
 ## Pass 1: find
 

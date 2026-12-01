@@ -1,0 +1,3 @@
+# Frontend advisories (bun audit) that cannot be fixed yet, one per line:
+#   GHSA-xxxx-xxxx-xxxx  YYYY-MM-DD  why it cannot be fixed now, and whether it ships to the browser
+# The date is an expiry: scripts/check-audit.sh fails after it.

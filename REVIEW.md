@@ -6,7 +6,7 @@ Plantry is a single-user, LAN-only, self-hosted app: one Go binary, one SQLite f
 
 ## What to read
 
-1. The diff and the PR body (the claim: what it says it does, and the gate output it pastes).
+1. The diff and the PR body (the claim: Why, What changed, Notes) and `gh pr checks <n>` (CI is the test record).
 2. For each changed file, the code around the change: callers, the tests that cover it, the section of `backend/CLAUDE.md` or `frontend/CLAUDE.md` that describes the area.
 3. Never run the gate, `go test -race`, e2e or a whole suite (the author ran T1, CI runs the rest; read the PR body and `gh pr checks <n>`). A targeted `go test ./pkg -run X` or `grep` to confirm a finding is fine. Never check out a branch in the main checkout (docs/factory/known-issues/KI-2).
 
@@ -37,7 +37,7 @@ Important is a bug or rule break that should be fixed before merging. Everything
 **Tests and the gate**
 - A test that cannot fail for the bug it names (asserts the mock, the constant it just set, or nothing about the changed behavior), or a deleted or weakened assertion without a reason.
 - A breach of the test speed contract: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a rebuilt fixture per test, a raised timeout or time budget without a `reasons` entry in `test-budget.json`.
-- A claim in the PR body that the diff does not support ("done", "all callers updated", "no behavior change"), or no gate output for a change that needs it.
+- A claim in the PR body that the diff does not support ("done", "all callers updated", "no behavior change").
 
 **Frontend**
 - Server data mirrored in client state (TanStack Query only); a `useMutation` whose call sites own invalidation or `toastError` instead of the hook; a plan mutation that skips `invalidatePlanViews`; an Undo built per screen instead of the shared hooks.

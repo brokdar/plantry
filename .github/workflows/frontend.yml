@@ -34,6 +34,8 @@ jobs:
         run: bun run typecheck
       - name: Knip and legacy patterns
         run: bun run knip && bun run check:legacy
+      - name: No high or critical dependency advisories (bun audit)
+        run: bash ../scripts/check-audit.sh
 
   test:
     name: Unit tests (wall budget)

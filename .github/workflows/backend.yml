@@ -63,6 +63,7 @@ jobs:
           python3 ../scripts/test-budget.py diff origin/main
           python3 -I -m unittest discover -s ../scripts -p 'test_*.py'
           node --test ../.claude/hooks/test-hygiene.test.js
+          node --test ../.claude/hooks/pr-body.test.js
       - name: Tests that judge the change were not weakened without a reason
         run: go run ./cmd/test-integrity
       - name: A fix proves itself (a new test fails on the merge-base, passes here)
@@ -195,3 +196,23 @@ jobs:
             fi
             grep -q -- '--- FAIL' /tmp/backlog.log || { cat /tmp/backlog.log; echo "::error::$tag did not run to a test failure"; exit 1; }
           done
+
+  vuln:
+    name: govulncheck (known vulnerabilities in reachable code)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+          cache-dependency-path: backend/go.sum
+      # Fails when a Go vulnerability (vuln.go.dev) is reachable from our code.
+      # Fix by upgrading the module; a finding without a fix is handled in code
+      # (refuse the input) and recorded in docs/factory/known-issues.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
