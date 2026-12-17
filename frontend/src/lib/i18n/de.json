@@ -136,7 +136,8 @@
     },
     "warning": {
       "redirected_other_recipe": "Die Seite hat auf eine andere Adresse weitergeleitet als dein Link. Prüfe, ob es das gewünschte Rezept ist.",
-      "times_from_steps": "Die Seite nennt keine Zeiten. Die Kochzeit ist die Summe der Zeiten aus den Schritten."
+      "times_from_steps": "Die Seite nennt keine Zeiten. Die Kochzeit ist die Summe der Zeiten aus den Schritten.",
+      "baking_weights_left_out": "Hülsenfrüchte oder Gewichte zum Blindbacken stehen nicht in der Liste. Sie beschweren nur den Teig."
     },
     "steps": {
       "title": "Zubereitung",

@@ -160,3 +160,37 @@ func TestExtract_KeepsJSONLDTimes(t *testing.T) {
 	assert.Equal(t, 30, *d.CookMinutes)
 	assert.Empty(t, d.Warnings)
 }
+
+// Beans that only weigh down the dough for blind baking are not food: the
+// line is left out the same way every time, and the review says so.
+func TestExtract_DropsBlindBakingWeights(t *testing.T) {
+	for _, line := range []string{
+		"500 g Hülsenfrüchte (zum Blindbacken)",
+		"dried beans, for blind baking",
+		"1 cup baking beans",
+		"Blindbackkugeln",
+		"Keramikkugeln zum Blindbacken",
+		"ceramic beads for blind baking",
+	} {
+		rec := &importer.RawRecipe{Name: "Tarte", RecipeIngredient: []string{"250 g Mehl", line, "1 Eigelb zum Bestreichen beim Blindbacken"}}
+		svc := importer.NewService(nil, stubExtractor{rec: rec}, nil, nil, nil)
+		for range 2 {
+			d, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: "<html></html>"})
+			require.NoError(t, err)
+			require.Len(t, d.Ingredients, 2, line)
+			assert.Equal(t, "250 g Mehl", d.Ingredients[0].RawText)
+			assert.Equal(t, "1 Eigelb zum Bestreichen beim Blindbacken", d.Ingredients[1].RawText)
+			assert.Contains(t, d.Warnings, "baking_weights_left_out", line)
+		}
+	}
+}
+
+// Food for a blind-baked case is food, whatever letters its name holds.
+func TestExtract_KeepsFoodForABlindBakedCase(t *testing.T) {
+	lines := []string{"2 pears, sliced, for the blind-baked case", "100 g Preiselbeeren für den blind gebackenen Boden", "3 peaches for the blind-baked case"}
+	svc := importer.NewService(nil, stubExtractor{rec: &importer.RawRecipe{Name: "Tarte", RecipeIngredient: lines}}, nil, nil, nil)
+	d, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: "<html></html>"})
+	require.NoError(t, err)
+	assert.Len(t, d.Ingredients, len(lines))
+	assert.Empty(t, d.Warnings)
+}

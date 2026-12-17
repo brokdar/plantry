@@ -558,8 +558,12 @@ func (s *Service) recipeToDraft(ctx context.Context, rec *RawRecipe, sourceURL, 
 		}
 	}
 
+	lines, dropped := dropBakingWeights(rec.RecipeIngredient)
+	if dropped {
+		d.Warnings = append(d.Warnings, WarningBakingWeights)
+	}
 	d.Language = DetectLanguage(rec.RecipeIngredient)
-	d.Ingredients = ParseLines(rec.RecipeIngredient, d.Language)
+	d.Ingredients = ParseLines(lines, d.Language)
 	for _, parsed := range d.Ingredients {
 		if parsed.Confidence == ConfidenceUnparsed || parsed.NeedsWeight || parsed.Warning != "" {
 			slog.DebugContext(ctx, "import: line needs review", "raw", parsed.RawText, "confidence", parsed.Confidence,

@@ -18,11 +18,19 @@ const (
 	WarningTimesFromSteps = "times_from_steps"
 	// WarningSuspiciousUnit marks a line whose unit is probably a typo.
 	WarningSuspiciousUnit = "suspicious_unit"
+	// WarningBakingWeights: a line of beans or weights for blind baking was
+	// left out of the draft; they are not eaten.
+	WarningBakingWeights = "baking_weights_left_out"
 )
 
 var (
-	htmlBreakRE = regexp.MustCompile(`(?i)<\s*(br|/p|/li|/div)\s*/?>`)
-	htmlTagRE   = regexp.MustCompile(`<[^>]*>`)
+	// blindBakeRE is the cue of a blind-baking line; bakeWeightRE the beans,
+	// pulses or weights it names, as whole words. Both must match, so "egg yolk to brush the
+	// blind-baked case" stays an ingredient.
+	blindBakeRE  = regexp.MustCompile(`(?i)blind[\s-]?back|blind gebacken|blind[\s-]?bak|baking beans|backbohnen`)
+	bakeWeightRE = regexp.MustCompile(`(?i)(^|[^\pL])(hülsenfrüchte?|((blind)?back|kidney)?bohnen?|beans?|erbsen|kichererbsen|chickpeas|peas|linsen|lentils|pulses|(back)?gewichte?|weights?|ceramic|keramik\pL*|((blind)?back)?kugeln|reis|rice)([^\pL]|$)`)
+	htmlBreakRE  = regexp.MustCompile(`(?i)<\s*(br|/p|/li|/div)\s*/?>`)
+	htmlTagRE    = regexp.MustCompile(`<[^>]*>`)
 )
 
 // stripHTML turns an HTML fragment into plain text: block breaks become
@@ -217,4 +225,17 @@ func minutesFromSteps(steps []string) int {
 		return 0
 	}
 	return total
+}
+
+// dropBakingWeights removes the lines that are beans or weights used only
+// for blind baking and reports whether it removed any.
+func dropBakingWeights(lines []string) ([]string, bool) {
+	kept := make([]string, 0, len(lines))
+	for _, l := range lines {
+		if blindBakeRE.MatchString(l) && bakeWeightRE.MatchString(l) {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return kept, len(kept) < len(lines)
 }
