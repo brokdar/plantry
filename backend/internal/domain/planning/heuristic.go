@@ -65,6 +65,9 @@ type supply struct {
 	// sideFrac is the portion of the side session each plate eats (1 unless
 	// the full side would take the plate over its share, see sideFor).
 	sideFrac float64
+	// mainFrac is the portion of the main each plate eats (1 unless a side
+	// that fits only beside a smaller main came with it, see sideFor).
+	mainFrac float64
 	food     int64
 	cook     plate.CookSession
 	keep     int
@@ -286,6 +289,7 @@ func (h *planner) plan() (Proposal, error) {
 	}
 	h.topUpFloors()
 	h.fitMealsToBands()
+	h.dropSidesOverBand()
 	h.prop.MaxCookDays = h.in.MaxCookDays
 	h.prop.OwnSet = true
 	h.prop.Own = strings.TrimSpace(strings.Join(append([]string{h.exploreNote()}, h.notes...), "\n"))
@@ -563,7 +567,7 @@ func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
 	cook := plate.CookSession{FoodID: id, CookDate: at.CookDate, CookSlotID: at.CookSlotID}
 	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: id, CookDate: cook.CookDate, CookSlotID: cook.CookSlotID, Portions: eaters, Reason: h.recipeReason(f)}
 	h.prop.Sessions = append(h.prop.Sessions, ps)
-	h.supplies = append(h.supplies, &supply{proposed: len(h.prop.Sessions) - 1, side: -1, sideFrac: 1, food: id, cook: cook, keep: h.s.Settings.KeepDays(f.KeepDays)})
+	h.supplies = append(h.supplies, &supply{proposed: len(h.prop.Sessions) - 1, side: -1, sideFrac: 1, mainFrac: 1, food: id, cook: cook, keep: h.s.Settings.KeepDays(f.KeepDays)})
 	h.used[id]++
 	h.usedDish[h.s.dish(id)]++
 	h.cooks++
@@ -620,7 +624,7 @@ func (h *planner) eat(sup *supply, c plate.CellKey, eaters float64, grow bool) {
 	k, _ := h.kindAt(sup, c)
 	switch {
 	case grow:
-		h.prop.Sessions[sup.proposed].Portions += eaters
+		h.prop.Sessions[sup.proposed].Portions += eaters * sup.mainFrac
 		if sup.side >= 0 {
 			h.prop.Sessions[sup.side].Portions += eaters * sup.sideFrac
 		}
@@ -640,7 +644,7 @@ func (h *planner) eat(sup *supply, c plate.CellKey, eaters float64, grow bool) {
 		code = "leftover_proposed_batch"
 	}
 	if sup.proposed >= 0 {
-		pp.Components = append(pp.Components, ProposedComponent{FoodID: sup.food, Portions: 1, SessionKey: h.prop.Sessions[sup.proposed].Key})
+		pp.Components = append(pp.Components, ProposedComponent{FoodID: sup.food, Portions: sup.mainFrac, SessionKey: h.prop.Sessions[sup.proposed].Key})
 		if sup.side >= 0 {
 			side := h.prop.Sessions[sup.side]
 			pp.Components = append(pp.Components, ProposedComponent{FoodID: side.FoodID, Portions: sup.sideFrac, SessionKey: side.Key})
@@ -682,10 +686,10 @@ func (h *planner) cook(c plate.CellKey) error {
 	f := h.s.Foods[main]
 	keep := h.s.Settings.KeepDays(f.KeepDays)
 	freezable := f.Freezable
-	side, sideFrac := int64(0), 1.0
+	side, sideFrac, mainFrac := int64(0), 1.0, 1.0
 	if f.Role == food.RoleMain {
-		if id, frac, ok := h.sideFor(c, f); ok {
-			side, sideFrac = id, frac
+		if id, frac, mf, ok := h.sideFor(c, f); ok {
+			side, sideFrac, mainFrac = id, frac, mf
 			sf := h.s.Foods[side]
 			keep = min(keep, h.s.Settings.KeepDays(sf.KeepDays))
 			freezable = freezable && sf.Freezable
@@ -698,19 +702,19 @@ func (h *planner) cook(c plate.CellKey) error {
 	reason := h.recipeReason(f)
 	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: main, CookDate: c.Date, CookSlotID: c.SlotID, Reason: reason}
 	for _, cc := range cover {
-		ps.Portions += cc.eaters
+		ps.Portions += cc.eaters * mainFrac
 		if cc.frozen {
-			ps.FrozenPortions += cc.eaters
+			ps.FrozenPortions += cc.eaters * mainFrac
 		}
 	}
 	h.prop.Sessions = append(h.prop.Sessions, ps)
-	sup := &supply{proposed: len(h.prop.Sessions) - 1, side: -1, sideFrac: 1, food: main, cook: cook, keep: keep}
+	sup := &supply{proposed: len(h.prop.Sessions) - 1, side: -1, sideFrac: 1, mainFrac: mainFrac, food: main, cook: cook, keep: keep}
 	if side != 0 {
 		ss := ps
 		ss.Key = fmt.Sprintf("s%d", len(h.prop.Sessions)+1)
 		ss.FoodID = side
 		ss.Reason = h.recipeReason(h.s.Foods[side])
-		ss.Portions, ss.FrozenPortions = ps.Portions*sideFrac, ps.FrozenPortions*sideFrac
+		ss.Portions, ss.FrozenPortions = ps.Portions/mainFrac*sideFrac, ps.FrozenPortions/mainFrac*sideFrac
 		h.prop.Sessions = append(h.prop.Sessions, ss)
 		sup.side, sup.sideFrac = len(h.prop.Sessions)-1, sideFrac
 		h.used[side]++
@@ -735,7 +739,7 @@ func (h *planner) cook(c plate.CellKey) error {
 		if !cc.cell.Equal(c) {
 			pp.Reason = h.leftoverReason(c.Date)
 		}
-		pp.Components = append(pp.Components, ProposedComponent{FoodID: main, Portions: 1, SessionKey: ps.Key})
+		pp.Components = append(pp.Components, ProposedComponent{FoodID: main, Portions: mainFrac, SessionKey: ps.Key})
 		if sup.side >= 0 {
 			pp.Components = append(pp.Components, ProposedComponent{FoodID: side, Portions: sideFrac, SessionKey: h.prop.Sessions[sup.side].Key})
 		}
@@ -1129,12 +1133,23 @@ func (h *planner) pickSide(c plate.CellKey, main int64, others []int64, exclude 
 // side may go (a meal is never exactly on its share; the day passes round it).
 const sideOverShare = 1.1
 
-// sideFor is the side a freshly cooked main takes and the portion of it each
-// plate eats: a side that fits the plate's share of the day (S10) at one
-// portion, else the best side at three quarters or half a portion, else none
-// (a main that alone is over its share). A light meal keeps to its share
-// exactly. Without a kcal target the best side comes whole.
-func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (int64, float64, bool) {
+// mainFloorFrac is the portion of a main on a shared batch that fitMealsToBands
+// may shrink it to (wayPortionShared).
+const mainFloorFrac = 0.75
+
+// sideFloorFrac is the half portion of a side that sideFor adds beside a main
+// at its floor.
+const sideFloorFrac = 0.5
+
+// sideFor is the side a freshly cooked main takes, the portion of it and the
+// portion of the main each plate eats: a side that fits the plate's share of
+// the day (S10) at one portion, else the best side at three quarters or half a
+// portion. A vegetable that fits neither comes at half a portion beside the
+// main at its floor portion (mainFloorFrac) while the two stay within the
+// slot's band (plus sideOverShare): a plate with vegetables and a smaller main
+// beats one without. A light meal keeps to its share exactly. Without a kcal
+// target the best side comes whole.
+func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (id int64, sideFrac, mainFrac float64, ok bool) {
 	share := h.kcalShare(c)
 	limit := share * sideOverShare
 	if h.s.lightMeal(c.Date, c.SlotID) {
@@ -1142,25 +1157,29 @@ func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (int64, float64, bool
 	}
 	if share <= 0 {
 		id, ok := h.pickSide(c, main.ID, nil, 0, "")
-		return id, 1, ok
+		return id, 1, 1, ok
 	}
 	room := limit - main.Macros.Kcal
-	if room <= 0 {
-		return 0, 0, false
-	}
-	if id, ok := h.pickSideWithin(c, main.ID, nil, 0, "", room); ok {
-		return id, 1, true
-	}
-	id, ok := h.pickSide(c, main.ID, nil, 0, "")
-	if !ok {
-		return 0, 0, false
-	}
-	for _, frac := range []float64{0.75, 0.5} {
-		if h.s.Foods[id].Macros.Kcal*frac <= room {
-			return id, frac, true
+	if room > 0 {
+		if id, ok := h.pickSideWithin(c, main.ID, nil, 0, "", room); ok {
+			return id, 1, 1, true
 		}
 	}
-	return 0, 0, false
+	id, ok = h.pickSide(c, main.ID, nil, 0, "")
+	if !ok {
+		return 0, 0, 0, false
+	}
+	side := h.s.Foods[id]
+	for _, frac := range []float64{0.75, 0.5} {
+		if side.Macros.Kcal*frac <= room {
+			return id, frac, 1, true
+		}
+	}
+	if b, has := h.s.SlotBand[c.SlotID]; has && side.Role == food.RoleSideVeg && !h.s.lightMeal(c.Date, c.SlotID) &&
+		side.Macros.Kcal*0.5+main.Macros.Kcal*mainFloorFrac <= *h.s.Profile.KcalTarget*b.MaxPct/100*sideOverShare {
+		return id, 0.5, mainFloorFrac, true
+	}
+	return 0, 0, 0, false
 }
 
 // pickSideWithin is pickSide limited to sides of at most maxKcal per portion

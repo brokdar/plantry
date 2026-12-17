@@ -5,6 +5,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -359,4 +361,95 @@ func closedDayBand(was, now map[string]Issue, date string) bool {
 		}
 	}
 	return false
+}
+
+// dropSidesOverBand takes a small vegetable side (sideFor's half portion beside
+// a main at its floor) off the plates of a day that is above its band while
+// nothing else may shrink: the heaviest plate first, until the day is back
+// inside, each kept only when it opens no hard and no soft issue. The portion
+// floors leave nothing else to give, and a day above its band is a soft issue
+// (H9's twin) where one plate without vegetables is not.
+func (h *planner) dropSidesOverBand() {
+	k := h.s.Profile.KcalTarget
+	if k == nil || *k <= 0 {
+		return
+	}
+	y, days := h.dayAccounts()
+	for _, dk := range days {
+		hi := dk.Adjusted * y.pol.DayHigh
+		if dk.Kcal <= hi+epsilon {
+			continue
+		}
+		type drop struct {
+			pi, ci int
+			kcal   float64
+		}
+		var drops []drop
+		for pi, p := range h.prop.Plates {
+			if dayOf(p.Date) != dayOf(dk.Date) || h.x.mealOf(p.SlotID) != mealFull {
+				continue
+			}
+			for ci, c := range p.Components {
+				f := h.s.Foods[c.FoodID]
+				if c.SessionKey == "" || h.cookPlateOfOthers(p, c.SessionKey) || f.Role != food.RoleSideVeg || c.Portions > sideFloorFrac+epsilon || p.Components[0].Portions >= 1 {
+					continue
+				}
+				drops = append(drops, drop{pi, ci, c.Portions * f.Macros.Kcal * p.eaters(h.s)})
+			}
+		}
+		slices.SortStableFunc(drops, func(a, b drop) int { return cmp.Compare(b.kcal, a.kcal) })
+		day := dk.Kcal
+		for _, d := range drops {
+			if day <= hi+epsilon {
+				break
+			}
+			was, wasSoft := h.openIssues()
+			saved := h.prop
+			plates, sessions := slices.Clone(h.prop.Plates), slices.Clone(h.prop.Sessions)
+			p := &h.prop.Plates[d.pi]
+			c := p.Components[d.ci]
+			p.Components = slices.Delete(slices.Clone(p.Components), d.ci, d.ci+1)
+			h.prop.Sessions = slices.Clone(h.prop.Sessions)
+			for si := range h.prop.Sessions {
+				if h.prop.Sessions[si].Key == c.SessionKey {
+					h.prop.Sessions[si].Portions -= p.eaters(h.s) * c.Portions
+				}
+			}
+			now := softIssues(evaluateLean(Merge(h.s, h.in.Target, h.prop), h.in.Target).Issues)
+			opened := false
+			for key := range now {
+				if _, had := wasSoft[key]; !had {
+					opened = true
+				}
+			}
+			if opened || len(openHard(Merge(h.s, h.in.Target, h.prop), h.in.Target)) > was {
+				saved.Plates, saved.Sessions = plates, sessions
+				h.prop = saved
+				continue
+			}
+			h.prop.Sessions = slices.DeleteFunc(h.prop.Sessions, func(ps ProposedSession) bool {
+				return ps.Key == c.SessionKey && ps.Portions <= epsilon
+			})
+			day -= d.kcal
+		}
+	}
+}
+
+// cookPlateOfOthers reports whether p is the cook plate of session key that
+// other plates eat too (its side would be cooked where nobody eats it).
+func (h *planner) cookPlateOfOthers(p ProposedPlate, key string) bool {
+	cooks := false
+	for _, ps := range h.prop.Sessions {
+		cooks = cooks || (ps.Key == key && ps.CookDate.Equal(p.Date) && ps.CookSlotID == p.SlotID)
+	}
+	if !cooks {
+		return false
+	}
+	n := 0
+	for _, o := range h.prop.Plates {
+		if slices.ContainsFunc(o.Components, func(c ProposedComponent) bool { return c.SessionKey == key }) {
+			n++
+		}
+	}
+	return n > 1
 }
