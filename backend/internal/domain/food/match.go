@@ -313,6 +313,12 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 		fuzzy, _ := localCandidates(leaves, keys[0])
 		confident = append(confident, fuzzy...)
 	}
+	if len(keys) > 0 {
+		// The line's own name beats another name of the same entry: "Sea salt"
+		// is the library's "Sea salt", not its "Salt".
+		own := func(i int) bool { return matchKey(confident[i].Name) == keys[0] }
+		sort.SliceStable(confident, func(i, j int) bool { return own(i) && !own(j) })
+	}
 	lm.Candidates = dedupeCandidates(confident)
 	// Exact marks a catalogue leaf that is safe to link without asking: the
 	// same name, or the confident match below.
