@@ -864,7 +864,47 @@ func applySwap(in Proposal, merged State, sw weekSwap) (Proposal, bool) {
 		pl.Components[sw.side] = ProposedComponent{FoodID: sw.sideFood, Portions: sc.Portions, SessionKey: key}
 	}
 	out.Plates[i] = pl
-	return out, true
+	return reanchorOrphans(in, out, merged.SlotOrder), true
+}
+
+// reanchorOrphans moves the cook of every proposed session that the swap left
+// without a plate on its cook cell to the earliest plate that still eats it,
+// like R1 does for saved batches: a batch cooked on a cell where nothing eats
+// it fresh would show its leftovers with no cooking day. A session that was
+// cooked ahead before the swap (no plate on its cook cell in in) stays.
+func reanchorOrphans(in, out Proposal, order plate.SlotOrder) Proposal {
+	fed := func(p Proposal, ss ProposedSession) (at bool, first *ProposedPlate) {
+		for i, pl := range p.Plates {
+			if !slices.ContainsFunc(pl.Components, func(c ProposedComponent) bool { return c.SessionKey == ss.Key }) {
+				continue
+			}
+			if pl.Date.Equal(ss.CookDate) && pl.SlotID == ss.CookSlotID {
+				return true, nil
+			}
+			if first == nil || plate.Before(plate.CellKey{Date: pl.Date, SlotID: pl.SlotID}, plate.CellKey{Date: first.Date, SlotID: first.SlotID}, order) {
+				first = &p.Plates[i]
+			}
+		}
+		return false, first
+	}
+	for k, ss := range out.Sessions {
+		if at, _ := fed(out, ss); at {
+			continue
+		}
+		wasAt := false
+		for _, old := range in.Sessions {
+			if old.Key == ss.Key {
+				wasAt, _ = fed(in, old)
+			}
+		}
+		if !wasAt {
+			continue
+		}
+		if _, first := fed(out, ss); first != nil {
+			out.Sessions[k].CookDate, out.Sessions[k].CookSlotID = first.Date, first.SlotID
+		}
+	}
+	return out
 }
 
 // swapNote is the run note of one guard swap.

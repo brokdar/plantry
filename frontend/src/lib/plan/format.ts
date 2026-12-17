@@ -132,8 +132,15 @@ export type BatchBadgeContent =
       portions: number
       strip?: { weekday: string; name: string }
     }
-  /** A linked cell: "2/3"; `frozen` adds "· frozen". */
-  | { variant: "leftover" | "frozen"; position: number; meals: number }
+  /** A linked cell: "2/3"; `frozen` adds "· frozen". `cookedOn` names the
+   *  weekday a batch is cooked when no plate of the plan cooks it fresh
+   *  ("2/3 · Sunday"). */
+  | {
+      variant: "leftover" | "frozen"
+      position: number
+      meals: number
+      cookedOn?: string
+    }
   /** Cook strip extras: "2 spare", "2 to freeze". */
   | { variant: "surplus" | "toFreeze"; count: number }
 
@@ -151,6 +158,13 @@ export function batchBadgeText(
     }
     case "leftover":
     case "frozen":
+      if (content.cookedOn && content.variant === "leftover") {
+        return f.t("batch.linked_cooked", {
+          position: content.position,
+          meals: content.meals,
+          weekday: content.cookedOn,
+        })
+      }
       return f.t(
         content.variant === "frozen" ? "batch.frozen" : "batch.linked",
         { position: content.position, meals: content.meals }
