@@ -2,19 +2,23 @@ import type { Draft, DraftIngredient } from "@/lib/api/import"
 
 import type { RowState } from "./IngredientResolveRow"
 
-/** The catalogue food the backend's match accepted for a line (MATCH-2: it
- *  checked nutrition, state and kcal band); null leaves the line for the
- *  user. Seeded here, not in the row, so a phone's collapsed rows have it
- *  too. */
-function acceptedFood(ing: DraftIngredient) {
+/** The food the backend's match accepted for a line (MATCH-2: it checked
+ *  nutrition, state and kcal band): a catalogue food, or one that is new to
+ *  the library and is added on Save. Neither leaves the line for the user.
+ *  Seeded here, not in the row, so a phone's collapsed rows have it too. */
+function acceptedFood(
+  ing: DraftIngredient
+): Pick<RowState, "foodId" | "foodName" | "newFood"> {
   const m = ing.match
   const picked =
     m && m.status !== "unmatched" && m.pick >= 0
       ? m.candidates[m.pick]
       : undefined
-  return picked?.existing_id
-    ? { id: picked.existing_id, name: picked.name }
-    : null
+  return {
+    foodId: picked?.existing_id ?? null,
+    foodName: picked?.name ?? null,
+    newFood: picked && !picked.existing_id ? picked : null,
+  }
 }
 
 /** The review's starting rows for a draft: a line starts linked to the
@@ -23,8 +27,7 @@ function acceptedFood(ing: DraftIngredient) {
 export function draftRows(d: Draft): RowState[] {
   return d.ingredients.map((ing) => ({
     resolution: "existing",
-    foodId: acceptedFood(ing)?.id ?? null,
-    foodName: acceptedFood(ing)?.name ?? null,
+    ...acceptedFood(ing),
     amount: ing.amount,
     unit: ing.unit || "g",
     countUnit: ing.portion_grams !== null || ing.needs_weight ? ing.unit : null,
@@ -43,7 +46,7 @@ export type RowProblem = "match" | "amount" | "weight"
 
 export function rowProblem(r: RowState): RowProblem | null {
   if (r.removed) return null
-  if (!r.foodId) return "match"
+  if (!r.foodId && !r.newFood) return "match"
   if (r.toTaste) return null
   if (!(r.amount > 0)) return "amount"
   if (r.unit === r.countUnit && !((r.portionGrams ?? 0) > 0)) return "weight"

@@ -32,11 +32,15 @@ export function useImportDraftCheck(draft: Draft | undefined, lang: string) {
   })
 }
 
-export function useImportLineLookup(query: string, lang: string = "de") {
+export function useImportLineLookup(
+  query: string,
+  lang: string,
+  enabled = true
+) {
   return useQuery({
     queryKey: importKeys.lineLookup(query),
     queryFn: () => lookupImportLine(query, lang),
-    enabled: query.trim().length >= 2,
+    enabled: enabled && query.trim().length >= 2,
     staleTime: 60_000,
   })
 }

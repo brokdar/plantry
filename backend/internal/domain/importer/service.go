@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
@@ -70,6 +71,10 @@ func (s *Service) WithRecorder(rec *airun.Recorder) *Service {
 	s.recorder = rec
 	return s
 }
+
+// paywallRE marks a page that shows its recipe to subscribers only: the
+// schema.org flag, or the Chefkoch PLUS teaser that carries no such flag.
+var paywallRE = regexp.MustCompile(`"isAccessibleForFree"\s*:\s*"?(?i:false)|Mit PLUS weiterkochen`)
 
 // ExtractInput selects the source for extraction. Exactly one of URL or HTML
 // must be non-empty.
@@ -141,6 +146,11 @@ func (s *Service) Extract(ctx context.Context, in ExtractInput) (*Draft, error) 
 		return nil, &ExtractError{Stage: StageParse, Host: host, Err: domain.ErrImportNoRecipe}
 	}
 
+	if paywallRE.MatchString(htmlBody) {
+		// The page shows a few teaser lines only: read by the LLM they would
+		// become a recipe that looks whole and is not.
+		return nil, &ExtractError{Stage: StageParse, Host: host, Err: domain.ErrImportPaywalled}
+	}
 	rec, llmErr := s.llmExtract(ctx, htmlBody)
 	switch {
 	case errors.Is(llmErr, domain.ErrAIProviderMissing):

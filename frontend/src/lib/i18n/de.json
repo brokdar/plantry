@@ -32,6 +32,7 @@
       "amount": "Menge",
       "unit": "Einheit",
       "resolved_label": "Verknüpft",
+      "new_label": "Neu",
       "pick_match": "Passende Zutat auswählen",
       "searching": "Suche…",
       "no_match": "Keine Zutat in der Bibliothek gefunden.",
@@ -1432,6 +1433,7 @@
       "timeout": "{{host}} hat nicht rechtzeitig geantwortet. Versuche es noch einmal oder füge den Rezepttext ein.",
       "unreachable": "{{host}} ist nicht erreichbar. Prüfe die Adresse und deine Verbindung oder füge den Rezepttext ein.",
       "no_recipe_no_ai": "Auf dieser Seite steht kein Rezept. Füge den Rezepttext ein oder richte den Assistenten ein.",
+      "paywalled": "Dieses Rezept gibt es bei {{host}} nur mit Abo, deshalb kann Plantry es nicht lesen. Nimm ein anderes oder trag es selbst ein.",
       "unmatched_line": "Jede Zutat braucht einen Treffer, bevor das Rezept gespeichert werden kann.",
       "no_nutrition": "„{{food}}“ hat keine Nährwerte pro 100 g. Wähle dafür einen anderen Treffer oder trag die Werte ein."
     },

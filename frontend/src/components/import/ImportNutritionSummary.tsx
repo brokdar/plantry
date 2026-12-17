@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next"
 
 import { NutritionCompletenessWarning } from "@/components/recipes/NutritionCompletenessWarning"
 import { getFoodNutrition, type MissingNutritionLeaf } from "@/lib/api/foods"
-import { perPortion } from "@/lib/domain/nutrition"
+import type { LookupCandidate } from "@/lib/api/lookup"
+import { perPortion, type Macros } from "@/lib/domain/nutrition"
 import { resolveGrams } from "@/lib/domain/units"
 import { foodKeys } from "@/lib/queries/keys"
 
@@ -26,9 +27,21 @@ function rowGrams(row: RowState): number {
   return resolveGrams(row.amount, row.unit).grams
 }
 
+/** Per-100 g macros of a food that Save will add. */
+function candidateMacros(c: LookupCandidate): Macros {
+  return {
+    kcal: c.kcal_100g ?? 0,
+    protein: c.protein_100g ?? 0,
+    fat: c.fat_100g ?? 0,
+    carbs: c.carbs_100g ?? 0,
+    fiber: c.fiber_100g ?? 0,
+    sodium: c.sodium_100g ?? 0,
+  }
+}
+
 /** kcal per portion of the recipe as it will be saved: each linked leaf's
- *  per-100 g nutrition (GET /api/foods/:id/nutrition) scaled by the row's
- *  grams, through the shared `perPortion` helper. */
+ *  per-100 g nutrition (GET /api/foods/:id/nutrition), or a new food's own
+ *  values, scaled by the row's grams through the shared `perPortion` helper. */
 export function ImportNutritionSummary({
   rows,
   complete,
@@ -36,11 +49,10 @@ export function ImportNutritionSummary({
   sourceKcalPerServing,
 }: ImportNutritionSummaryProps) {
   const { t, i18n } = useTranslation()
-  const linked = rows.filter(
-    (r): r is RowState & { foodId: number } =>
-      !r.removed && !r.toTaste && r.foodId != null
-  )
-  const ids = [...new Set(linked.map((r) => r.foodId))]
+  const counted = rows.filter((r) => !r.removed && !r.toTaste)
+  const ids = [
+    ...new Set(counted.flatMap((r) => (r.foodId != null ? [r.foodId] : []))),
+  ]
 
   const nutrition = useQueries({
     queries: ids.map((id) => ({
@@ -59,12 +71,14 @@ export function ImportNutritionSummary({
 
   let kcal: number | null = null
   let missing: MissingNutritionLeaf[] = []
-  if (complete && nutrition && linked.length > 0) {
+  if (complete && nutrition && counted.length > 0) {
     kcal = perPortion({
-      ingredients: linked.map((r) => ({
-        per_100g: nutrition.get(r.foodId)!,
-        grams: rowGrams(r),
-      })),
+      ingredients: counted.flatMap((r) => {
+        const per_100g = r.newFood
+          ? candidateMacros(r.newFood)
+          : nutrition.get(r.foodId!)
+        return per_100g ? [{ per_100g, grams: rowGrams(r) }] : []
+      }),
       reference_portions: referencePortions,
     }).kcal
     const byId = new Map<number, MissingNutritionLeaf>()

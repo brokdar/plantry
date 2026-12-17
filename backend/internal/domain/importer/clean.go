@@ -88,7 +88,7 @@ var prepWords = setOf(
 var sizeWords = setOf(
 	"small", "medium", "large", "big", "center-cut", "centre-cut", "thick-cut", "thin-cut", "medium-sized", "large-sized", "small-sized",
 	"kleine", "kleiner", "kleines", "große", "großer", "großes", "grosse", "mittelgroße",
-	"mittelgroßer", "mittelgroßes", "mittlere", "mittlerer", "mittleres", "dicke",
+	"mittelgroßer", "mittelgroßes", "m.-große", "m.-großer", "m.-großes", "mittlere", "mittlerer", "mittleres", "dicke",
 )
 
 func setOf(words ...string) map[string]struct{} {

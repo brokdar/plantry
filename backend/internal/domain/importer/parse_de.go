@@ -38,6 +38,9 @@ var leadingQualifiers = map[string]struct{}{
 	"ungefaehr": {},
 	"circa":     {},
 	"zirka":     {},
+	"evtl.":     {},
+	"evtl":      {},
+	"eventuell": {},
 }
 
 // toTasteMarkers are multi-word qualifiers that set confidence=unparsed and
@@ -46,6 +49,8 @@ var toTasteMarkers = []string{
 	"nach geschmack",
 	"nach belieben",
 	"nach bedarf",
+	"n. b.",
+	"n.b.",
 }
 
 // singleTasteMarkers are single-token qualifiers with the same effect.
@@ -61,6 +66,13 @@ var whitespaceRE = regexp.MustCompile(`\s+`)
 // "Zwiebel(n)", "Zehe/n", "Steak(s)", "Pilz(e)" — so they can be dropped
 // before parentheticals are turned into notes.
 var pluralSuffixRE = regexp.MustCompile(`(\p{L})(?:\([nse]\)|/[ns])(\s|,|$)`)
+
+// heapedSpoonRE matches how full a spoon is, before or after the unit:
+// "1 TL, gehäuft Paprikapulver", "3 EL, gestr. Mehl", "2 gestrichene EL Mehl".
+var heapedSpoonRE = regexp.MustCompile(`(?i)^(\S+)\s+(?:(TL|EL|Teelöffel|Esslöffel),?\s+(?:gestr|geh(?:äuft|\.))\S*|(?:gestr|geh(?:äuft|\.))\S*\s+(TL|EL|Teelöffel|Esslöffel))\s+`)
+
+// pairRE matches a count of pairs ("2 Paar Würstchen"): two pieces each.
+var pairRE = regexp.MustCompile(`(?i)^(\d+)\s+paar\s+`)
 
 // gluedAmountUnitRE splits a number glued to a unit token: "100g", "1,5kg".
 var gluedAmountUnitRE = regexp.MustCompile(`^(\d+(?:[.,]\d+)?)(\p{L}+\.?)$`)
@@ -120,6 +132,11 @@ func ParseLineDE(raw string) DraftIngredient {
 
 	// Drop plural markers so they never end up in the unit, name, or note.
 	s = pluralSuffixRE.ReplaceAllString(s, "${1}${2}")
+	s = heapedSpoonRE.ReplaceAllString(s, "$1 $2$3 ")
+	s = pairRE.ReplaceAllStringFunc(s, func(m string) string {
+		n, _ := strconv.Atoi(strings.Fields(m)[0])
+		return strconv.Itoa(2*n) + " "
+	})
 
 	// Pull parenthetical content into a note candidate and strip it from the working string.
 	s, parenNote := extractParenthetical(s)

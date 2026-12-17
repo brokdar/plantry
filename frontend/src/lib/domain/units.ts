@@ -172,6 +172,8 @@ const ALIASES: Record<string, string> = {
   pods: "pod",
   head: "head",
   heads: "head",
+  kopf: "head",
+  köpfe: "head",
   leaf: "leaf",
   leaves: "leaves",
   sprig: "sprig",

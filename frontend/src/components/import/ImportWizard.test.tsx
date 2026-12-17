@@ -648,6 +648,85 @@ describe("ImportWizard", () => {
     expect(screen.getByRole("button", { name: /save recipe/i })).toBeEnabled()
   })
 
+  it("accepts a confident match that is new to the library and adds it on Save", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [
+          {
+            ...draft.ingredients[0]!,
+            match: {
+              status: "matched",
+              tried: ["catalogue", "fdc:wheat flour"],
+              candidates: [externalMehl],
+              pick: 0,
+              grams: 200,
+              name: "Mehl",
+            },
+          },
+        ],
+      },
+    })
+    vi.mocked(createFood)
+      .mockResolvedValueOnce(createdLeaf)
+      .mockResolvedValue({ ...finalized, id: 99 } as unknown as ComposedFood)
+    vi.mocked(resolveImport).mockResolvedValue({ food: finalized })
+    const user = await openReview()
+
+    expect(await screen.findByText("New")).toBeInTheDocument()
+    expect(screen.getByText(/wheat flour, white/i)).toBeInTheDocument()
+    // 200 g × 364 kcal / 4 portions, before anything was added.
+    expect(screen.getByText(/182 kcal per portion/i)).toBeInTheDocument()
+    expect(createFood).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: /save recipe/i }))
+    await waitFor(() => expect(resolveImport).toHaveBeenCalled())
+    expect(vi.mocked(createFood).mock.calls[0][0]).toMatchObject({
+      kind: "leaf",
+      name: "Mehl",
+      fdc_id: "171077",
+    })
+    expect(vi.mocked(resolveImport).mock.calls[0][0].children[0]).toMatchObject(
+      { resolution: "new", food_id: 31 }
+    )
+    expect(lookupImportLine).not.toHaveBeenCalled()
+  })
+
+  it("offers the import's own candidates and looks up only a new search", async () => {
+    mockLookup([])
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [
+          {
+            ...draft.ingredients[0]!,
+            match: {
+              status: "unmatched",
+              reason: "no_candidate",
+              tried: ["catalogue", "fdc:wheat flour"],
+              candidates: [externalMehl],
+              pick: -1,
+              grams: 200,
+              name: "Mehl",
+            },
+          },
+        ],
+      },
+    })
+    const user = await openReview()
+    expect(
+      await screen.findByRole("button", { name: /wheat flour, white/i })
+    ).toBeEnabled()
+    expect(lookupImportLine).not.toHaveBeenCalled()
+
+    const search = screen.getByLabelText(/search name for mehl/i)
+    await user.clear(search)
+    await user.type(search, "Salz{Enter}")
+    await waitFor(() =>
+      expect(lookupImportLine).toHaveBeenCalledWith("Salz", "de")
+    )
+  })
+
   it("starts a matched line linked, before any row is opened (phone)", () => {
     const rows = draftRows(draft)
     expect(rows[0]).toMatchObject({ foodId: 7, foodName: "Mehl" })

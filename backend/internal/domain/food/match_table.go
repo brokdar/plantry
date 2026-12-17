@@ -32,6 +32,10 @@ type Synonym struct {
 	// Strict: a result is confident only when it names the line's own
 	// distinguishing words (the entry has no FDC food of its own).
 	Strict bool `json:"strict"`
+	// Kinds: the names are different foods that share one set of nutrition
+	// ("forelle", "zander"), so a catalogue food of one name is not the other
+	// and a new food keeps the line's own name.
+	Kinds bool `json:"kinds"`
 	// OFF is the Open Food Facts search term for products FDC lacks.
 	OFF string `json:"off"`
 	// Density is grams per ml; PieceG grams per piece (count units).
@@ -102,6 +106,29 @@ func (t *synonymTable) suffix(key string) *Synonym {
 	}
 	return best
 }
+
+// germanName is the name a new catalogue food gets for a line of a German
+// recipe: the entry's first German name, so "Gemüsezwiebel" and "Zwiebel" are
+// one "Zwiebel"; the line's own name for an entry of several kinds, or a
+// compound the table does not list ("Kokosblütenzucker").
+func germanName(e *Synonym, exact bool, name string) string {
+	if e != nil && exact && !e.Kinds && len(e.DE) > 0 {
+		name = e.DE[0]
+	}
+	words := strings.Fields(name)
+	for i, w := range words {
+		if germanLower[w] {
+			continue
+		}
+		r := []rune(w)
+		r[0] = unicode.ToUpper(r[0])
+		words[i] = string(r)
+	}
+	return strings.Join(words, " ")
+}
+
+// germanLower are the words of the table's names that stay lowercase.
+var germanLower = map[string]bool{"aus": true, "der": true, "die": true, "für": true, "in": true, "mit": true, "und": true, "el": true}
 
 // matchKey normalizes a name for matching: lowercase, folded diacritics,
 // punctuation as spaces ("Crème fraîche" and "creme-fraiche" are equal).

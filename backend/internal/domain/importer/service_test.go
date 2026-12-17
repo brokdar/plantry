@@ -180,6 +180,19 @@ func TestService_Extract_LLMFallbackFailureStatus(t *testing.T) {
 	}
 }
 
+// TestService_Extract_Paywalled: a subscribers-only page is named as one and
+// never read by the LLM, which would make a recipe of its teaser lines.
+func TestService_Extract_Paywalled(t *testing.T) {
+	svc := importer.NewService(nil, noRecipeExtractor{}, nil, nil, nil)
+	for _, page := range []string{
+		`<html><p>150 g Couscous</p><h2>Mit PLUS weiterkochen</h2></html>`,
+		`<html><script type="application/ld+json">{"@type":"Article","isAccessibleForFree": "False"}</script></html>`,
+	} {
+		_, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: page})
+		require.ErrorIs(t, err, domain.ErrImportPaywalled)
+	}
+}
+
 func TestService_Extract_NoLLMFallback(t *testing.T) {
 	svc, db := newRecordedImport(t, textTurn(`{"name":"Soup","servings":2,"ingredient_lines":["1 l Water"]}`, "end_turn", 5, 1))
 
