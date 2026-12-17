@@ -86,6 +86,16 @@ Never bypass a hook. If a scan fires: stop, remove the value from the commit (an
 
 Open every PR as the agents' GitHub App, so the owner can approve it: `GH_TOKEN=$(agent-token) gh pr create --title "<area>: <what>" --body-file <file>` (`agent-token` is a local helper that mints the App's one-hour token; if it is missing, ask the owner). Agents never approve a PR and use `gh api` read-only. The body follows [`.github/pull_request_template.md`](.github/pull_request_template.md): `## Why`, `## What changed`, an optional `## Notes`, nothing else. Write for a reviewer of a public repo: short, only what matters, no logs (CI is the record), no local paths, addresses or personal details. `scripts/check-pr-body.py` checks it, in the `pr-body` hook before publishing and in CI (`pr.yml`) on every PR.
 
+**Proof.** Every PR shows that the change works as its body says, in its first comment, posted right after the PR is opened: `GH_TOKEN=$(agent-token) gh pr comment <n> --body-file <file> --attach '<image>#<alt text>'`. Green CI alone is not proof.
+
+- **Visible to a user:** a screenshot of the running app for a state, a short GIF for a sequence (it plays in the PR without a click; about 15 s, 1000 px wide, under 10 MB). Phone width and German too, if they are affected. For a bug, before and after.
+- **Not visible:** the few lines of real output that show it (a log, a response, a query result, a measurement before and after) and how they were produced. For a fix, the test that failed before and passes now.
+- **Docs or comments only:** say so in one line, no proof needed.
+
+Take it from the real app or command on the PR's last commit that changes behaviour, and say what it does not cover. If a later commit changes what it shows, post it again.
+
+**Only what anyone may see.** The repo is public and an upload cannot be taken back. Record a scratch instance with made-up data, never the hosted or dev instance. Look at every picture and every part of a GIF before posting: no household data, names, addresses, local paths, keys or other windows.
+
 ## Dependencies and security checks
 
 A known vulnerability fails CI: `govulncheck` (reachable Go code, `backend.yml` job `vuln`), `bun audit` at high or above (`scripts/check-audit.sh`; an advisory that cannot be fixed yet goes in `scripts/audit-ignore.txt` with an expiry date and a reason), and CodeQL reports SSRF/XSS/injection findings on every PR. `security.yml` runs the first two weekly on main and opens an issue. Fix by upgrading. Without a fix: a frontend advisory goes in `scripts/audit-ignore.txt` only; a Go one is handled in code (refuse the input) and gets a note in `docs/factory/known-issues/`.
