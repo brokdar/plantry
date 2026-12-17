@@ -300,8 +300,9 @@ def bug_lines(db, bugs):
     for b in sorted(bugs, key=lambda b: -len(seen[b["fingerprint"]][0])):
         text, requests = seen[b["fingerprint"]]
         for g in groups:
-            lead = seen[g[0]["fingerprint"]][0]
-            if (text and text in lead) or (not text and any(requests & seen[x["fingerprint"]][1] for x in g)):
+            together = any(requests & seen[x["fingerprint"]][1] for x in g)
+            # A short text ("EOF") says too little to join other requests.
+            if text in seen[g[0]["fingerprint"]][0] and (together or len(text) >= 12):
                 g.append(b)
                 break
         else:

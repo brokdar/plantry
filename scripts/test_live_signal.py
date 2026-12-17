@@ -113,16 +113,23 @@ class Collector(unittest.TestCase):
 
     def test_one_cause_is_one_entry(self):
         self.app.events = [
-            event(1, "call", source="log", step="ai.llm.call", detail="401 bad key", request_id="r1"),
+            event(1, "call", source="log", step="ai.llm.call", detail="401 invalid api key", request_id="r1"),
             event(2, "end", source="log", step="ai.run.end", detail="", request_id="r1"),
             event(3, "other", source="log", step="off search", detail="status 503", request_id="r1"),
-            event(4, "http", step="POST /extract", detail="extract: 401 bad key", request_id="r2"),
+            event(4, "http", step="POST /extract", detail="extract: 401 invalid api key", request_id="r2"),
         ]
         text = self.pull()
         self.assertEqual(2, text.count("\n- `"), text)
         self.assertIn("\n- `http`", text)
         self.assertIn("also logged as `call`", text)
         self.assertIn("\n- `other`", text)  # its own failure, though in the same request
+
+    def test_a_short_text_joins_only_within_a_request(self):
+        self.app.events = [
+            event(1, "long", step="POST /a", detail="reading body: unexpected EOF", request_id="r1"),
+            event(2, "short", step="POST /b", detail="EOF", request_id="r2"),
+        ]
+        self.assertIn("\n- `short`", self.pull())
 
     def test_food_findings_appear_and_go(self):
         leaf = {"id": 1, "kind": "leaf", "name": "Butter", "updated_at": "a", "kcal_100g": 74, "fat_100g": 82, "protein_100g": 1, "carbs_100g": 1}
