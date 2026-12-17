@@ -3306,7 +3306,7 @@
   "problem": {
     "entry": "Etwas stimmt nicht",
     "title": "Etwas stimmt nicht",
-    "sent_along": "Wir schicken diese Seite und die letzten Fehler mit und speichern alles nur auf diesem Plantry-Server.",
+    "sent_along": "Wir senden die Seite, auf der du warst, und die letzten Fehler mit. Alles bleibt auf diesem Plantry-Server.",
     "category_label": "Um was für ein Problem geht es?",
     "categories": {
       "wrong_data": "In meinen Rezepten oder Lebensmitteln stimmt etwas nicht",

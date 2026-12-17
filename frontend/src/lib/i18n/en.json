@@ -3306,7 +3306,7 @@
   "problem": {
     "entry": "Something's wrong",
     "title": "Something's wrong",
-    "sent_along": "We send this page and the last errors along, and keep it on this Plantry server only.",
+    "sent_along": "We send the page you were on and the last errors along, and keep it on this Plantry server only.",
     "category_label": "What kind of problem is it?",
     "categories": {
       "wrong_data": "Something is wrong in my recipes or food",

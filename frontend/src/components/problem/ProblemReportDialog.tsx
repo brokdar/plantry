@@ -77,7 +77,7 @@ export function ProblemReportDialog() {
             <label
               key={id}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-3 rounded-cell border px-3 text-body transition-colors",
+                "flex min-h-11 cursor-pointer items-center gap-3 rounded-cell border px-3 py-2 text-body transition-colors",
                 "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
                 category === id
                   ? "border-accent bg-accent/10 text-ink"
