@@ -152,7 +152,7 @@ func prepareExport(ctx context.Context, conn *sql.DB, dbPath, imagePath string) 
 // stripSecrets deletes the encrypted settings and rewrites the file so no
 // page keeps their bytes, in rollback-journal mode so the file stands alone.
 func stripSecrets(path string) error {
-	c, err := openDB(path)
+	c, err := openTransferDB(path)
 	if err != nil {
 		return err
 	}
@@ -344,14 +344,14 @@ func writeNew(path string, r io.Reader, perm os.FileMode) (int64, error) {
 		return 0, err
 	}
 	n, err := io.Copy(f, r)
-	return n, errors.Join(err, f.Sync(), f.Close())
+	return n, errors.Join(err, syncFile(f), f.Close())
 }
 
 // prepareStaged checks the unpacked database and brings it to this build's
 // schema: intact, a Plantry database no newer than this build, migrated,
 // foreign keys whole and the same schema a new install gets.
 func prepareStaged(ctx context.Context, path string) error {
-	c, err := openDB(path)
+	c, err := openTransferDB(path)
 	if err != nil {
 		return fmt.Errorf("%w: %v", transfer.ErrInvalid, err)
 	}
@@ -432,7 +432,7 @@ func freshSchema(ctx context.Context, dir string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	c, err := openDB(filepath.Join(tmp, "fresh.db"))
+	c, err := openTransferDB(filepath.Join(tmp, "fresh.db"))
 	if err != nil {
 		return "", err
 	}
@@ -491,7 +491,27 @@ func syncDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(d.Sync(), d.Close())
+	return errors.Join(syncFile(d), d.Close())
+}
+
+// syncFile and openTransferDB are what the transfer writes through; the
+// tests switch fsync off in both (as testhelper.DSN does), the app never.
+var (
+	syncFile       = (*os.File).Sync
+	transferNoSync = false
+)
+
+// openTransferDB opens a database the transfer works on (an export copy, a
+// staged import, the database it applies to).
+func openTransferDB(path string) (*sql.DB, error) {
+	c, err := openDB(path)
+	if err != nil || !transferNoSync {
+		return c, err
+	}
+	if _, err := c.Exec(`PRAGMA synchronous=OFF`); err != nil {
+		return nil, errors.Join(err, c.Close())
+	}
+	return c, nil
 }
 
 // --- apply ---
@@ -582,7 +602,7 @@ func backupBeforeImport(dbPath, imagePath, id string) error {
 	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
 		return nil // nothing to keep yet
 	}
-	conn, err := openDB(dbPath)
+	conn, err := openTransferDB(dbPath)
 	if err != nil {
 		return err
 	}
@@ -599,7 +619,7 @@ func backupBeforeImport(dbPath, imagePath, id string) error {
 		return err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }() // no-op after the rename
-	if err := errors.Join(e.Write(tmp), tmp.Sync(), tmp.Close()); err != nil {
+	if err := errors.Join(e.Write(tmp), syncFile(tmp), tmp.Close()); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp.Name(), dst); err != nil {
@@ -624,7 +644,7 @@ func backupBeforeImport(dbPath, imagePath, id string) error {
 // monthly limit still counts what this server's key spent; the copy's own
 // runs count too, which only makes the limit stricter.
 func keepOwnState(staged, dbPath string, now time.Time) error {
-	c, err := openDB(staged)
+	c, err := openTransferDB(staged)
 	if err != nil {
 		return err
 	}

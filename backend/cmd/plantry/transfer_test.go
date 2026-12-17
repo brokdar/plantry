@@ -23,6 +23,13 @@ import (
 
 const planted = "PLANTED-MARKER-NOT-A-REAL-VALUE"
 
+// The transfer tests write many small files and databases: no fsync, as
+// testhelper.DSN for every other test database.
+func init() {
+	syncFile = func(*os.File) error { return nil }
+	transferNoSync = true
+}
+
 // site is one server's data: its database and image directory.
 type site struct{ db, images string }
 
@@ -38,7 +45,7 @@ func newSite(t *testing.T) site {
 
 func (s site) exec(t *testing.T, q string, args ...any) {
 	t.Helper()
-	c, err := openDB(s.db)
+	c, err := openTransferDB(s.db)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, c.Close()) }()
 	_, err = c.Exec(q, args...)
@@ -58,7 +65,7 @@ func (s site) image(t *testing.T, rel, body string) {
 func source(t *testing.T) site {
 	t.Helper()
 	s := newSite(t)
-	c, err := openDB(s.db)
+	c, err := openTransferDB(s.db)
 	require.NoError(t, err)
 	testhelper.SeedReport(t, c)
 	require.NoError(t, c.Close())
@@ -95,7 +102,7 @@ INSERT INTO live_events (at, source, level, step, class, fp_version, fingerprint
 
 func exportZip(t *testing.T, s site) []byte {
 	t.Helper()
-	c, err := openDB(s.db)
+	c, err := openTransferDB(s.db)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, c.Close()) }()
 	e, err := prepareExport(context.Background(), c, s.db, s.images)
@@ -191,7 +198,7 @@ func contains(list []string, s string) bool {
 
 func query(t *testing.T, path, q string) []string {
 	t.Helper()
-	c, err := openDB(path)
+	c, err := openTransferDB(path)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, c.Close()) }()
 	rows, err := c.Query(q)
@@ -318,7 +325,7 @@ func TestStageImport_Refuses(t *testing.T) {
 	db := unzip(t, exportZip(t, src))["plantry.db"]
 	newer := filepath.Join(t.TempDir(), "newer.db")
 	require.NoError(t, os.WriteFile(newer, db, 0o600))
-	c, err := openDB(newer)
+	c, err := openTransferDB(newer)
 	require.NoError(t, err)
 	_, err = c.Exec(`INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, 1); PRAGMA journal_mode=DELETE`)
 	require.NoError(t, err)
@@ -326,7 +333,7 @@ func TestStageImport_Refuses(t *testing.T) {
 	newerRaw, err := os.ReadFile(newer)
 	require.NoError(t, err)
 	notPlantry := filepath.Join(t.TempDir(), "other.db")
-	c, err = openDB(notPlantry)
+	c, err = openTransferDB(notPlantry)
 	require.NoError(t, err)
 	_, err = c.Exec(`CREATE TABLE x (a); PRAGMA journal_mode=DELETE`)
 	require.NoError(t, err)
@@ -335,7 +342,7 @@ func TestStageImport_Refuses(t *testing.T) {
 	require.NoError(t, err)
 	changed := filepath.Join(t.TempDir(), "changed.db")
 	require.NoError(t, os.WriteFile(changed, db, 0o600))
-	c, err = openDB(changed)
+	c, err = openTransferDB(changed)
 	require.NoError(t, err)
 	_, err = c.Exec(`CREATE TABLE extra (a); PRAGMA journal_mode=DELETE`)
 	require.NoError(t, err)
@@ -489,7 +496,7 @@ func TestImport_OldSchemaIsMigrated(t *testing.T) {
 	out, err := applyImport(dst.db, dst.images)
 	require.NoError(t, err)
 	assert.Equal(t, transfer.StateDone, out.Status.State)
-	c, err := openDB(dst.db)
+	c, err := openTransferDB(dst.db)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, c.Close()) }()
 	have, want, err := schemaVersions(c)
