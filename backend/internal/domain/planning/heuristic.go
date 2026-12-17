@@ -1147,7 +1147,8 @@ const sideFloorFrac = 0.5
 // portion. A vegetable that fits neither comes at half a portion beside the
 // main at its floor portion (mainFloorFrac) while the two stay within the
 // slot's band (plus sideOverShare): a plate with vegetables and a smaller main
-// beats one without. A light meal keeps to its share exactly. Without a kcal
+// beats one without, except where the user asked for a hearty meal or day. A
+// light meal keeps to its share exactly. Without a kcal
 // target the best side comes whole.
 func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (id int64, sideFrac, mainFrac float64, ok bool) {
 	share := h.kcalShare(c)
@@ -1176,6 +1177,7 @@ func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (id int64, sideFrac, 
 		}
 	}
 	if b, has := h.s.SlotBand[c.SlotID]; has && side.Role == food.RoleSideVeg && !h.s.lightMeal(c.Date, c.SlotID) &&
+		!h.s.heartyMeal(c.Date, c.SlotID) && !h.s.heartyDay(c.Date) &&
 		side.Macros.Kcal*0.5+main.Macros.Kcal*mainFloorFrac <= *h.s.Profile.KcalTarget*b.MaxPct/100*sideOverShare {
 		return id, 0.5, mainFloorFrac, true
 	}

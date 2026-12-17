@@ -411,9 +411,17 @@ func (h *planner) dropSidesOverBand() {
 			p.Components = slices.Delete(slices.Clone(p.Components), d.ci, d.ci+1)
 			h.prop.Sessions = slices.Clone(h.prop.Sessions)
 			for si := range h.prop.Sessions {
-				if h.prop.Sessions[si].Key == c.SessionKey {
-					h.prop.Sessions[si].Portions -= p.eaters(h.s) * c.Portions
+				ss := &h.prop.Sessions[si]
+				if ss.Key != c.SessionKey {
+					continue
 				}
+				eaten := p.eaters(h.s) * c.Portions
+				ss.Portions -= eaten
+				cook := plate.CookSession{FoodID: ss.FoodID, CookDate: ss.CookDate, CookSlotID: ss.CookSlotID}
+				if plate.Classify(plate.CellKey{Date: p.Date, SlotID: p.SlotID}, cook, h.x.keepDays(ss.FoodID)) == plate.KindFrozen {
+					ss.FrozenPortions -= eaten
+				}
+				ss.FrozenPortions = min(max(ss.FrozenPortions, 0), max(ss.Portions, 0))
 			}
 			now := softIssues(evaluateLean(Merge(h.s, h.in.Target, h.prop), h.in.Target).Issues)
 			opened := false
