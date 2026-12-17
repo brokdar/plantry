@@ -19,6 +19,7 @@ import {
 import {
   postImportCheckOutcome,
   type Draft,
+  type ExtractResponse,
   type ImportCheck,
   type ImportChange,
   type IngredientEditValue,
@@ -46,6 +47,8 @@ export interface ImportWizardProps {
   /** The import check of `initialDraft` (a Discover add, IMP-1); its
    *  changes are already in the draft. */
   initialCheck?: ImportCheck
+  /** Why the assistant could not help with that check. */
+  initialAiFailure?: ExtractResponse["ai_failure"]
   /** Tags added to the draft's own on save. */
   extraTags?: string[]
   /** Called with the new recipe's id after it is saved, before the recipe
@@ -57,6 +60,7 @@ export function ImportWizard({
   initialDraft,
   initialRows,
   initialCheck,
+  initialAiFailure,
   extraTags = [],
   onSaved,
 }: ImportWizardProps = {}) {
@@ -98,7 +102,7 @@ export function ImportWizard({
     initialDraft?.freezable ?? null
   )
   const [check, setCheck] = useState<ImportCheck | null>(initialCheck ?? null)
-  const [aiFailure, setAiFailure] = useState<string | null>(null)
+  const [aiFailure, setAiFailure] = useState(initialAiFailure ?? null)
   const [undone, setUndone] = useState<ReadonlySet<string>>(new Set())
   const [touchAdded, setTouchAdded] = useState(false)
   // Kept as the raw input string so the field can be cleared while typing;
@@ -457,7 +461,7 @@ export function ImportWizard({
                   </Link>
                 </>
               ) : (
-                t("import.ai_failure.unreachable")
+                t("import.ai_failure.other")
               )}
             </p>
           )}

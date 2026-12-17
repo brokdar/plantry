@@ -132,7 +132,7 @@
     "ai_failure": {
       "key_rejected": "The assistant could not help because its API key was rejected. The matches below come without it.",
       "settings_link": "Check the key in the settings.",
-      "unreachable": "The assistant was not reachable. The matches below come without it."
+      "other": "The assistant could not help this time. The matches below come without it."
     },
     "warning": {
       "redirected_other_recipe": "The site sent us to a different page than the link. Check that this is the recipe you wanted.",

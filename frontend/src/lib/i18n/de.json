@@ -132,7 +132,7 @@
     "ai_failure": {
       "key_rejected": "Der Assistent konnte nicht helfen, weil sein API-Schlüssel abgelehnt wurde. Die Treffer unten kommen ohne ihn.",
       "settings_link": "Prüfe den Schlüssel in den Einstellungen.",
-      "unreachable": "Der Assistent war nicht erreichbar. Die Treffer unten kommen ohne ihn."
+      "other": "Der Assistent konnte diesmal nicht helfen. Die Treffer unten kommen ohne ihn."
     },
     "warning": {
       "redirected_other_recipe": "Die Seite hat auf eine andere Adresse weitergeleitet als dein Link. Prüfe, ob es das gewünschte Rezept ist.",

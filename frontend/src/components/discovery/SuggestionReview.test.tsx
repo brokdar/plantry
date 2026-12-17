@@ -215,6 +215,16 @@ describe("SuggestionReview", () => {
     expect(screen.queryByTestId("import-check")).toBeNull()
   })
 
+  it("says when the check could not use the assistant", async () => {
+    vi.mocked(checkImportDraft).mockImplementation((d) =>
+      Promise.resolve({ draft: d, ai_failure: "key_rejected" })
+    )
+    await renderReview()
+    expect(await screen.findByTestId("import-ai-failure")).toHaveTextContent(
+      /API key was rejected/
+    )
+  })
+
   it("shows the matched leaf's name when it differs from the draft line", async () => {
     await renderReview()
     expect(await screen.findByText("Chicken thigh")).toBeVisible()

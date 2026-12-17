@@ -260,14 +260,14 @@ describe("ImportWizard", () => {
     )
   })
 
-  it("says the assistant was not reachable for any other failure", async () => {
+  it("says only that the assistant could not help for any other failure", async () => {
     vi.mocked(extractRecipe).mockResolvedValue({
       draft,
       ai_failure: "timeout",
     })
     await openReview()
     const notice = screen.getByTestId("import-ai-failure")
-    expect(notice).toHaveTextContent(/not reachable/)
+    expect(notice).toHaveTextContent(/could not help this time/)
     expect(within(notice).queryByRole("link")).not.toBeInTheDocument()
   })
 
