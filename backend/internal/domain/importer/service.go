@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
@@ -564,6 +565,12 @@ func (s *Service) recipeToDraft(ctx context.Context, rec *RawRecipe, sourceURL, 
 	}
 	d.Language = DetectLanguage(rec.RecipeIngredient)
 	d.Ingredients = ParseLines(lines, d.Language)
+	if kept, cut := keepFirstVariant(d.Ingredients); cut {
+		d.Ingredients = kept
+		d.Warnings = append(d.Warnings, WarningVariantsKeptFirst)
+	}
+	// A heading line ("Für den Teig:") is no ingredient.
+	d.Ingredients = slices.DeleteFunc(d.Ingredients, isHeading)
 	for _, parsed := range d.Ingredients {
 		if parsed.Confidence == ConfidenceUnparsed || parsed.NeedsWeight || parsed.Warning != "" {
 			slog.DebugContext(ctx, "import: line needs review", "raw", parsed.RawText, "confidence", parsed.Confidence,
