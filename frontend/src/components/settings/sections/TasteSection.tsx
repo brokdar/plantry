@@ -393,7 +393,7 @@ function ThemeGroup() {
       <p className="py-3 text-body text-ink">
         {themes.length > 0
           ? t("settings_page.taste.theme.line", {
-              names: themes.map((th) => themeLabel(th.value)).join(", "),
+              names: themes.map((th) => themeLabel(th.value, t)).join(", "),
             })
           : t("settings_page.taste.theme.empty")}{" "}
         <Link to="/plan" className="text-accent underline">

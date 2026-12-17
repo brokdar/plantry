@@ -2485,6 +2485,12 @@
       },
       "remove": "Remove theme {{name}}",
       "whole_week": "whole week",
+      "season": {
+        "asparagus": "Asparagus",
+        "tomato": "Tomato",
+        "pumpkin": "Pumpkin",
+        "cabbage": "Cabbage"
+      },
       "last_week": "Last week: {{names}}.",
       "again": "Again?",
       "suggestion": "How about {{name}} this week?",
