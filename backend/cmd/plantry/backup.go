@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -83,7 +84,7 @@ func backupDB(src, dst string, warn io.Writer) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if err := vacuumInto(conn, dst); err != nil {
+	if err := vacuumInto(context.Background(), conn, dst); err != nil {
 		_ = os.Remove(dst)
 		return fmt.Errorf("backup: %w", err)
 	}
@@ -101,8 +102,8 @@ func backupDB(src, dst string, warn io.Writer) error {
 	return nil
 }
 
-func vacuumInto(conn *sql.DB, dst string) error {
-	_, err := conn.Exec("VACUUM INTO '" + strings.ReplaceAll(dst, "'", "''") + "'")
+func vacuumInto(ctx context.Context, conn *sql.DB, dst string) error {
+	_, err := conn.ExecContext(ctx, "VACUUM INTO '"+strings.ReplaceAll(dst, "'", "''")+"'")
 	return err
 }
 

@@ -181,4 +181,16 @@ func TestDataExport(t *testing.T) {
 	_, err = io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	assert.Error(t, err, "the client sees the download fail")
+
+	// Another site may not start a copy; a direct visit and the app may.
+	for site, want := range map[string]int{"cross-site": 403, "same-site": 403, "same-origin": 200, "none": 200} {
+		req, err := nethttp.NewRequest(nethttp.MethodGet, srv.URL+"/api/data/export", nil)
+		require.NoError(t, err)
+		req.Header.Set("Sec-Fetch-Site", site)
+		resp, err := nethttp.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		assert.Equal(t, want, resp.StatusCode, site)
+	}
 }

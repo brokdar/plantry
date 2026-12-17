@@ -98,7 +98,7 @@ func exportZip(t *testing.T, s site) []byte {
 	c, err := openDB(s.db)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, c.Close()) }()
-	e, err := prepareExport(c, s.db, s.images)
+	e, err := prepareExport(context.Background(), c, s.db, s.images)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, e.Close()) }()
 	var buf bytes.Buffer
@@ -420,9 +420,10 @@ func TestApplyImport_FailureKeepsOldData(t *testing.T) {
 // first image directory) finishes it at the next start.
 func TestApplyImport_ResumesAfterCrash(t *testing.T) {
 	src, dst := source(t), target(t)
+	spentThisMonth(t, dst, 1.25)
 	id := stage(t, dst, exportZip(t, src))
 	require.NoError(t, backupBeforeImport(dst.db, dst.images, id))
-	require.NoError(t, keepOwnState(stagedPath(dst.db, id), dst.db))
+	require.NoError(t, keepOwnState(stagedPath(dst.db, id), dst.db, time.Now()))
 	require.NoError(t, os.Rename(filepath.Join(dst.images, "foods"), filepath.Join(dst.images, imagesReplaced+id+"-foods")))
 	require.NoError(t, os.MkdirAll(filepath.Join(dst.images, imagesReplaced+id), 0o755))
 	require.NoError(t, os.Rename(filepath.Join(dst.images, imagesReplaced+id+"-foods"), filepath.Join(dst.images, imagesReplaced+id, "foods")))
@@ -434,6 +435,48 @@ func TestApplyImport_ResumesAfterCrash(t *testing.T) {
 	assert.Equal(t, map[string]string{"foods/1.jpg": "food one", "suggestions/4.jpg": "suggestion four"}, readImages(t, dst.images))
 	assert.Equal(t, []string{"oats=173904"}, query(t, dst.db, `SELECT name, fdc_id FROM foods WHERE name = 'oats'`))
 	assert.Equal(t, []string{"ai.provider=openai"}, query(t, dst.db, `SELECT key, value FROM app_settings WHERE key = 'ai.provider'`))
+	assert.Equal(t, []string{"chef_find=1.25"}, query(t, dst.db, `SELECT kind, cost_usd FROM ai_runs WHERE cost_usd = 1.25`),
+		"the target's spend of the month is kept once")
+}
+
+// spentThisMonth records a priced Chef run started now on s.
+func spentThisMonth(t *testing.T, s site, usd float64) {
+	t.Helper()
+	s.exec(t, fmt.Sprintf(`INSERT INTO ai_runs (kind, started_at, status, cost_usd) VALUES ('chef_find', '%s', 'ok', %g)`,
+		time.Now().UTC().Format("2006-01-02 15:04:05"), usd))
+}
+
+// The Chef's monthly limit still counts what the target's own key spent
+// this month: its priced runs come along, the copy's runs stay, and an
+// older run of the target does not.
+func TestKeepOwnState_KeepsMonthSpend(t *testing.T) {
+	src, dst := source(t), target(t)
+	spentThisMonth(t, src, 0.5)
+	spentThisMonth(t, dst, 1.25)
+	dst.exec(t, `INSERT INTO ai_runs (kind, started_at, status, cost_usd) VALUES ('chef_find', '2020-01-05 10:00:00', 'ok', 9)`)
+	stage(t, dst, exportZip(t, src))
+
+	out, err := applyImport(dst.db, dst.images)
+	require.NoError(t, err)
+	require.Equal(t, transfer.StateDone, out.Status.State)
+	assert.Equal(t, []string{"chef_find=0.5", "chef_find=1.25"},
+		query(t, dst.db, `SELECT kind, cost_usd FROM ai_runs WHERE cost_usd IN (0.5, 1.25, 9) ORDER BY cost_usd`))
+}
+
+// A failed build of the new-install schema is tried again by the next
+// import instead of failing every import until a restart.
+func TestFreshSchema_RetriesAfterFailure(t *testing.T) {
+	gooseMu.Lock()
+	defer gooseMu.Unlock()
+	saved := fresh
+	fresh = ""
+	t.Cleanup(func() { fresh = saved })
+
+	_, err := freshSchema(context.Background(), filepath.Join(t.TempDir(), "missing"))
+	require.Error(t, err)
+	got, err := freshSchema(context.Background(), t.TempDir())
+	require.NoError(t, err)
+	assert.NotEmpty(t, got)
 }
 
 // An export of an old install (the committed Phase 2 database) is

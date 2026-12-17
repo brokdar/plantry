@@ -92,8 +92,8 @@ type dataTransfer struct {
 
 var _ handlers.DataTransfer = (*dataTransfer)(nil)
 
-func (t *dataTransfer) Export(_ context.Context) (handlers.DataExport, error) {
-	return prepareExport(t.conn, t.dbPath, t.imagePath)
+func (t *dataTransfer) Export(ctx context.Context) (handlers.DataExport, error) {
+	return prepareExport(ctx, t.conn, t.dbPath, t.imagePath)
 }
 
 func (t *dataTransfer) Import(ctx context.Context, body io.Reader) (string, error) {
@@ -132,13 +132,13 @@ type exportFile struct {
 	imagePath string
 }
 
-func prepareExport(conn *sql.DB, dbPath, imagePath string) (*exportFile, error) {
+func prepareExport(ctx context.Context, conn *sql.DB, dbPath, imagePath string) (*exportFile, error) {
 	dir, err := os.MkdirTemp(filepath.Dir(dbPath), exportTempDir)
 	if err != nil {
 		return nil, fmt.Errorf("export: %w", err)
 	}
 	e := &exportFile{dir: dir, db: filepath.Join(dir, exportDBName), imagePath: imagePath}
-	if err := vacuumInto(conn, e.db); err != nil {
+	if err := vacuumInto(ctx, conn, e.db); err != nil {
 		_ = e.Close()
 		return nil, fmt.Errorf("export: copy database: %w", err)
 	}
@@ -257,10 +257,16 @@ func stageImport(ctx context.Context, dbPath, imagePath string, now time.Time, b
 	if err := prepareStaged(ctx, dbFile); err != nil {
 		return "", err
 	}
-	if err := os.Rename(dbFile, stagedPath(dbPath, id)); err != nil {
+	staged := stagedPath(dbPath, id)
+	if err := os.Rename(dbFile, staged); err != nil {
 		return "", err
 	}
-	return id, syncDir(dataDir)
+	if err := syncDir(dataDir); err != nil {
+		// The deferred cleanup removes the staged images: a staged
+		// database left without them would be applied at the next start.
+		return "", errors.Join(err, os.Remove(staged))
+	}
+	return id, nil
 }
 
 // checkEntries refuses a zip that is not an export: an unknown or repeated
@@ -386,11 +392,11 @@ func prepareStaged(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	fresh, err := freshSchema(ctx, filepath.Dir(path))
+	newInstall, err := freshSchema(ctx, filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	if got != fresh {
+	if got != newInstall {
 		return fmt.Errorf("%w: schema differs from a new install", transfer.ErrInvalid)
 	}
 	_, err = c.ExecContext(ctx, `PRAGMA journal_mode=DELETE`)
@@ -415,33 +421,35 @@ func schemaVersions(c *sql.DB) (have, want int64, err error) {
 }
 
 // freshSchema is the schema a new install gets, built once per process in
-// a temp directory under dir. The caller holds gooseMu.
+// a temp directory under dir; a failed build is tried again next time. The
+// caller holds gooseMu.
 func freshSchema(ctx context.Context, dir string) (string, error) {
-	freshOnce.Do(func() {
-		tmp, err := os.MkdirTemp(dir, uploadTempDir)
-		if err != nil {
-			freshErr = err
-			return
-		}
-		defer func() { _ = os.RemoveAll(tmp) }()
-		c, err := openDB(filepath.Join(tmp, "fresh.db"))
-		if err != nil {
-			freshErr = err
-			return
-		}
-		defer func() { _ = c.Close() }()
-		if freshErr = migrate(c); freshErr == nil {
-			fresh, freshErr = schemaOf(ctx, c)
-		}
-	})
-	return fresh, freshErr
+	if fresh != "" {
+		return fresh, nil
+	}
+	tmp, err := os.MkdirTemp(dir, uploadTempDir)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	c, err := openDB(filepath.Join(tmp, "fresh.db"))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = c.Close() }()
+	if err := migrate(c); err != nil {
+		return "", err
+	}
+	schema, err := schemaOf(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	fresh = schema
+	return fresh, nil
 }
 
-var (
-	freshOnce sync.Once
-	fresh     string
-	freshErr  error
-)
+// fresh caches freshSchema; gooseMu guards it.
+var fresh string
 
 // schemaOf lists every table, index, trigger and view with its columns:
 // what queries depend on, not how a migration happened to spell it.
@@ -520,6 +528,7 @@ func applyImport(dbPath, imagePath string) (importOutcome, error) {
 		if err := undoImport(imagePath, path, id); err != nil {
 			return importOutcome{}, fmt.Errorf("import %s failed (%v) and could not be undone: %w", id, cause, err)
 		}
+		cleanLeftovers(dataDir, imagePath)
 		return importOutcome{Status: transfer.Status{ID: id, State: transfer.StateFailed}, Cause: cause}, nil
 	}
 	cleanLeftovers(dataDir, imagePath)
@@ -533,7 +542,7 @@ func applyStaged(dbPath, imagePath, staged, id string) error {
 	if err := backupBeforeImport(dbPath, imagePath, id); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if err := keepOwnState(staged, dbPath); err != nil {
+	if err := keepOwnState(staged, dbPath, time.Now()); err != nil {
 		return fmt.Errorf("keep own settings: %w", err)
 	}
 	if imagePath != "" {
@@ -551,7 +560,11 @@ func applyStaged(dbPath, imagePath, staged, id string) error {
 	if err := os.Rename(staged, dbPath); err != nil {
 		return err
 	}
-	return syncDir(filepath.Dir(dbPath))
+	// The import is in place: undoing it now would pair the new database
+	// with the old images. A failed directory sync only risks the rename
+	// itself on a power loss, which the next start finishes or repeats.
+	_ = syncDir(filepath.Dir(dbPath))
+	return nil
 }
 
 // backupBeforeImport writes the current data as an export zip to
@@ -573,7 +586,7 @@ func backupBeforeImport(dbPath, imagePath, id string) error {
 	if err != nil {
 		return err
 	}
-	e, err := prepareExport(conn, dbPath, imagePath)
+	e, err := prepareExport(context.Background(), conn, dbPath, imagePath)
 	if err = errors.Join(err, conn.Close()); err != nil {
 		if e != nil {
 			_ = e.Close()
@@ -606,8 +619,11 @@ func backupBeforeImport(dbPath, imagePath, id string) error {
 
 // keepOwnState copies this server's own settings and live signal into the
 // staged database and skips the Chef jobs that were waiting there: they
-// would spend this server's money on the exporter's behalf.
-func keepOwnState(staged, dbPath string) error {
+// would spend this server's money on the exporter's behalf. It also copies
+// this month's priced AI runs (new ids, no prompt link), so the Chef's
+// monthly limit still counts what this server's key spent; the copy's own
+// runs count too, which only makes the limit stricter.
+func keepOwnState(staged, dbPath string, now time.Time) error {
 	c, err := openDB(staged)
 	if err != nil {
 		return err
@@ -640,6 +656,9 @@ func keepOwnState(staged, dbPath string) error {
 			return err
 		}
 	}
+	if err := keepMonthSpend(ctx, tx, now); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE main.chef_jobs SET status = 'skipped', error = 'imported',
 		updated_at = datetime('now') WHERE status IN ('queued', 'running')`); err != nil {
 		return err
@@ -648,6 +667,29 @@ func keepOwnState(staged, dbPath string) error {
 		return err
 	}
 	_, err = c.ExecContext(ctx, `DETACH cur; PRAGMA journal_mode=DELETE`)
+	return err
+}
+
+// keepMonthSpend copies the current database's priced runs started since
+// the first of now's month (ai_runs.started_at is UTC "2006-01-02 15:04:05",
+// as the spend query reads it). A run already there (same kind, start and
+// cost: a re-run after a crash, or a copy of this server) is not copied.
+func keepMonthSpend(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	cols, err := columns(ctx, tx, "ai_runs")
+	if err != nil {
+		return err
+	}
+	var keep []string
+	for _, c := range strings.Split(cols, ", ") {
+		if c != `"id"` && c != `"prompt_hash"` {
+			keep = append(keep, c)
+		}
+	}
+	list := strings.Join(keep, ", ")
+	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).UTC().Format("2006-01-02 15:04:05")
+	_, err = tx.ExecContext(ctx, `INSERT INTO main.ai_runs (`+list+`) SELECT `+list+
+		` FROM cur.ai_runs r WHERE started_at >= ? AND cost_usd > 0 AND NOT EXISTS (SELECT 1 FROM main.ai_runs m
+		WHERE m.kind = r.kind AND m.started_at = r.started_at AND m.cost_usd = r.cost_usd) ORDER BY id`, from)
 	return err
 }
 

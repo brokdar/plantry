@@ -52,6 +52,12 @@ func NewDataHandler(svc DataTransfer, restart func(), now func() time.Time) *Dat
 
 // Export streams a zip of the database (without API keys) and the images.
 func (h *DataHandler) Export(w http.ResponseWriter, r *http.Request) {
+	// A GET passes the cross-site guard, and a copy holds the app's only
+	// connection while it is made: another site may not start one.
+	if s := r.Header.Get("Sec-Fetch-Site"); s == "cross-site" || s == "same-site" {
+		writeError(w, http.StatusForbidden, "error.request.cross_site")
+		return
+	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(transferTime))
 	e, err := h.svc.Export(r.Context())
 	if err != nil {
