@@ -113,6 +113,7 @@
       "needs_weight_one": "Gewicht pro Einheit für {{count}} Zutat eingeben",
       "needs_weight_other": "Gewicht pro Einheit für {{count}} Zutaten eingeben",
       "kcal_per_portion": "{{kcal}} kcal pro Portion",
+      "portion_too_big": "Das ist viel für eine Portion. Für wie viele Personen reicht das Rezept? Passe die Portionen oben an.",
       "kcal_pending": "kcal pro Portion erscheinen, sobald jede Zutat gewählt ist.",
       "source_kcal": "Quelle: {{kcal}} kcal",
       "image_download_failed": "Rezept gespeichert, aber das Foto konnte nicht geladen werden.",

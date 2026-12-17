@@ -113,6 +113,7 @@
       "needs_weight_one": "Enter a weight per unit for {{count}} ingredient",
       "needs_weight_other": "Enter a weight per unit for {{count}} ingredients",
       "kcal_per_portion": "{{kcal}} kcal per portion",
+      "portion_too_big": "That is a lot for one portion. How many people does this recipe feed? Set the portions above.",
       "kcal_pending": "kcal per portion appear once every ingredient is chosen.",
       "source_kcal": "Source: {{kcal}} kcal",
       "image_download_failed": "Recipe saved, but the photo could not be downloaded.",
