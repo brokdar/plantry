@@ -41,15 +41,15 @@ function chefkochHTML(tag: string): string {
 // Per-100 g values seeded for each ingredient, and the grams each line
 // resolves to (counts keep their unit and get a portion from
 // units.EstimateCountGrams: a piece of onion is 110 g, a clove of garlic 3 g;
-// EL = 15 ml at 1 g/ml since the leaf has no ml portion):
+// EL = 15 ml at 0.91 g/ml, olive oil's density):
 //
 //   Reis       250 g          × 350 kcal = 875.00
 //   Zwiebel    2 × 110 = 220 g × 40 kcal =  88.00
 //   Knoblauch  2 × 3   =   6 g × 149 kcal =   8.94
-//   Olivenöl   1 × 15  =  15 g × 884 kcal = 132.60
+//   Olivenöl   15 × 0.91 = 13.65 g × 884 kcal = 120.67
 //   Tomaten    400 g          ×  18 kcal =  72.00
-//                                  total = 1176.54 kcal / 4 portions
-const EXPECTED_KCAL_PER_PORTION = 1176.54 / 4 // 294.135
+//                                  total = 1164.61 kcal / 4 portions
+const EXPECTED_KCAL_PER_PORTION = 1164.61 / 4 // 291.15
 
 const INGREDIENTS = [
   {
@@ -129,7 +129,7 @@ test.describe("Recipe import — chefkoch", () => {
         INGREDIENTS.length
       )
       await expect(page.getByTestId("import-nutrition")).toContainText(
-        "294 kcal per portion"
+        "291 kcal per portion"
       )
       await expect(page.getByTestId("import-nutrition")).toContainText(
         "Source: 520 kcal"

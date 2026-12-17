@@ -90,6 +90,12 @@ describe("resolveGrams", () => {
     expect(result.approximate).toBe(true)
   })
 
+  it("weighs a spoon by the food's ml portion", () => {
+    const result = resolveGrams(2, "tbsp", [{ unit: "ml", grams: 0.53 }])
+    expect(result.grams).toBeCloseTo(15.9)
+    expect(result.source).toBe("portion")
+  })
+
   it("treats water as water-density ml", () => {
     const result = resolveGrams(100, "ml", [])
     expect(result.grams).toBe(100)

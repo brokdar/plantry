@@ -758,6 +758,49 @@ describe("ImportWizard", () => {
     )
   })
 
+  it("counts a spoon of flour by its density, not as water", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [
+          {
+            ...draft.ingredients[0]!,
+            amount: 200,
+            unit: "ml",
+            match: {
+              status: "matched",
+              tried: ["catalogue", "fdc:wheat flour"],
+              candidates: [externalMehl],
+              pick: 0,
+              grams: 106,
+              name: "Mehl",
+            },
+          },
+        ],
+      },
+    })
+    await openReview()
+    // 106 g × 364 kcal / 4 portions; 200 g of water's weight would be 182.
+    expect(await screen.findByText(/96 kcal per portion/i)).toBeInTheDocument()
+  })
+
+  it("weighs a library food picked by hand with that food's density", async () => {
+    vi.mocked(getFoodNutrition).mockResolvedValue({
+      ...mehlNutrition,
+      grams_per_ml: 0.5,
+    })
+    mockLookup([localMehl])
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [{ ...draft.ingredients[0]!, amount: 200, unit: "ml" }],
+      },
+    })
+    await openReview()
+    // 200 ml x 0.5 g x 350 kcal/100 g / 4 portions; as water it would be 175.
+    expect(await screen.findByText("88 kcal per portion")).toBeInTheDocument()
+  })
+
   it("offers the import's own candidates and looks up only a new search", async () => {
     mockLookup([])
     vi.mocked(extractRecipe).mockResolvedValue({

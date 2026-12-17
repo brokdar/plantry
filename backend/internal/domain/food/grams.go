@@ -19,9 +19,11 @@ type PortionLookup interface {
 // shared layered fallback chain:
 //
 //  1. Food-specific portion override (FDC/OFF-sourced or user-added) — exact.
-//  2. Universal default (mass direct, volume water-density) — exact for mass,
+//  2. For any volume unit, the food's "ml" portion (its density) times the
+//     unit's millilitres.
+//  3. Universal default (mass direct, volume water-density) — exact for mass,
 //     approximate for volume.
-//  3. Manual grams (only when caller passed an explicit manualGrams > 0) —
+//  4. Manual grams (only when caller passed an explicit manualGrams > 0) —
 //     used for count/unknown units that didn't match a portion.
 //
 // Returns the resolved grams and the matching GramsSource* label. Bare mass
@@ -43,7 +45,9 @@ func ResolveGrams(
 		return 0, "", fmt.Errorf("%w: unit required", domain.ErrInvalidInput)
 	}
 
-	// 1. Food-specific portion lookup (skip bare mass units — they're direct).
+	// 1. Food-specific portion lookup (skip bare mass units — they're direct),
+	// 2. and its density for another volume unit.
+	def, known := units.LookupDefault(normalized)
 	if normalized != "g" && normalized != "kg" && normalized != "mg" {
 		ps, err := portions.ListPortions(ctx, foodID)
 		if err != nil {
@@ -54,10 +58,17 @@ func ResolveGrams(
 				return amount * p.Grams, GramsSourcePortion, nil
 			}
 		}
+		if known && def.Kind == units.KindVolume {
+			for _, p := range ps {
+				if units.Normalize(p.Unit) == "ml" {
+					return amount * def.Grams * p.Grams, GramsSourcePortion, nil
+				}
+			}
+		}
 	}
 
-	// 2. Universal default.
-	if def, ok := units.LookupDefault(normalized); ok {
+	// 3. Universal default.
+	if known {
 		g := amount * def.Grams
 		switch {
 		case def.Kind == units.KindMass && normalized == "g":
@@ -69,7 +80,7 @@ func ResolveGrams(
 		}
 	}
 
-	// 3. Manual fallback.
+	// 4. Manual fallback.
 	if manualGrams > 0 {
 		return manualGrams, GramsSourceManual, nil
 	}
@@ -79,4 +90,42 @@ func ResolveGrams(
 			domain.ErrInvalidInput, normalized)
 	}
 	return 0, "", fmt.Errorf("%w: unknown unit %q", domain.ErrInvalidInput, normalized)
+}
+
+// GramsPerML is the density of a leaf of this name: its "ml" portion, else
+// one it has for another volume unit, else the bundled table's. False when
+// none is known, so a volume counts as water.
+func GramsPerML(portions []Portion, name string) (float64, bool) {
+	other := 0.0
+	for _, p := range portions {
+		unit := units.Normalize(p.Unit)
+		if unit == "ml" {
+			return p.Grams, true
+		}
+		if def, ok := units.LookupDefault(unit); ok && def.Kind == units.KindVolume && other == 0 {
+			other = p.Grams / def.Grams
+		}
+	}
+	if other > 0 {
+		return other, true
+	}
+	return LineDensity(name, "")
+}
+
+// GramsPerML is the density of food id (see the function), 0 when it is a
+// recipe or none is known.
+func (s *Service) GramsPerML(ctx context.Context, id int64) (float64, error) {
+	f, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if f.Kind != KindLeaf {
+		return 0, nil
+	}
+	ps, err := s.repo.ListPortions(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("list portions of food %d: %w", id, err)
+	}
+	d, _ := GramsPerML(ps, f.Name)
+	return d, nil
 }

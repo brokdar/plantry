@@ -275,6 +275,8 @@ type foodNutritionResponse struct {
 	// lists those leaves.
 	Complete bool                  `json:"complete"`
 	Missing  []missingLeafResponse `json:"missing"`
+	// GramsPerML is a leaf's density, left out when unknown (water then).
+	GramsPerML float64 `json:"grams_per_ml,omitempty"`
 }
 
 type missingLeafResponse struct {
@@ -795,6 +797,12 @@ func (h *FoodHandler) Nutrition(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, key)
 		return
 	}
+	density, err := h.svc.GramsPerML(r.Context(), id)
+	if err != nil {
+		status, key := foodHTTPError(w, err)
+		writeError(w, status, key)
+		return
+	}
 	missing := make([]missingLeafResponse, len(d.Missing))
 	for i, l := range d.Missing {
 		missing[i] = missingLeafResponse{ID: l.ID, Name: l.Name}
@@ -803,7 +811,7 @@ func (h *FoodHandler) Nutrition(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, foodNutritionResponse{
 		Kcal: m.Kcal, Protein: m.Protein, Fat: m.Fat,
 		Carbs: m.Carbs, Fiber: m.Fiber, Sodium: m.Sodium,
-		Complete: d.Complete, Missing: missing,
+		Complete: d.Complete, Missing: missing, GramsPerML: density,
 	})
 }
 

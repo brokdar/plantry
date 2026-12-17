@@ -218,13 +218,13 @@ func TestFinalize_MassAndVolumeUnchanged(t *testing.T) {
 	env := newFinalizeEnv(t)
 	ctx := context.Background()
 	flour := env.leaf(t, "Mehl")
-	milk := env.leaf(t, "Milch")
+	water := env.leaf(t, "Wasser")
 
 	out, err := env.importer.Finalize(ctx, importer.FinalizeInput{
 		Name: "Teig", Role: "main", ReferencePortions: 2,
 		Children: []importer.FinalizedChild{
 			{Resolution: importer.ResolutionExisting, FoodID: flour, Amount: 200, Unit: "g"},
-			{Resolution: importer.ResolutionExisting, FoodID: milk, Amount: 250, Unit: "ml"},
+			{Resolution: importer.ResolutionExisting, FoodID: water, Amount: 250, Unit: "ml"},
 		},
 	})
 	require.NoError(t, err)
@@ -234,7 +234,7 @@ func TestFinalize_MassAndVolumeUnchanged(t *testing.T) {
 	assert.InDelta(t, 250, out.Children[1].Grams, 1e-9)
 	assert.Equal(t, food.GramsSourceFallback, out.Children[1].GramsSource)
 	assert.Empty(t, env.portions(t, flour))
-	assert.Empty(t, env.portions(t, milk))
+	assert.Empty(t, env.portions(t, water))
 }
 
 // AC-10 (P3): a recipe with an unmatched line or a food without nutrition is
