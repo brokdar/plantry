@@ -15,6 +15,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/imagestore"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/live"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/transfer"
 	"github.com/jaltszeimer/plantry/backend/internal/transport/http/handlers"
 	plantrymw "github.com/jaltszeimer/plantry/backend/internal/transport/http/middleware"
 )
@@ -59,6 +60,7 @@ type Handlers struct {
 	RecipeChanges *handlers.RecipeChangeHandler
 	Attributes    *handlers.AttributeHandler
 	Setup         *handlers.SetupHandler
+	Data          *handlers.DataHandler
 	Live          *handlers.LiveHandler
 	Recorder      *live.Recorder       // the live signal; nil records nothing
 	Version       string               // build version shown by /api/health
@@ -82,13 +84,13 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 	r.Use(recoverer(logger))
 
 	r.Route("/api", func(api chi.Router) {
-		api.Use(plantrymw.MaxBodySize(10 << 20)) // 10 MB cap; accommodates image uploads
+		api.Use(plantrymw.MaxBodySize(bodyLimit))
 		// No other site may change data: a cross-site browser request is
 		// refused, and a write must carry JSON (or multipart on an upload),
 		// which a browser sends across sites only after a CORS preflight that
 		// this server never grants.
 		api.Use(plantrymw.CrossSiteGuard(logger, h.TrustedOrigins))
-		api.Use(plantrymw.RequireBodyType(logger, isUpload))
+		api.Use(plantrymw.RequireBodyType(logger, bodyType))
 		api.Get("/health", handlers.Health(h.Version))
 		api.Get("/units", handlers.Units)
 
@@ -428,6 +430,12 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 			})
 		}
 
+		if h.Data != nil {
+			api.Get("/data/export", h.Data.Export)
+			api.Post("/data/import", h.Data.Import)
+			api.Get("/data/import/{id}", h.Data.ImportStatus)
+		}
+
 		if h.Setup != nil {
 			api.Get("/setup", h.Setup.Get)
 			api.Post("/setup/complete", h.Setup.Complete)
@@ -449,7 +457,28 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 // uploadPath matches the routes that take a multipart/form-data body.
 var uploadPath = regexp.MustCompile(`^/api/foods/[^/]+/image$`)
 
-func isUpload(r *http.Request) bool { return uploadPath.MatchString(r.URL.Path) }
+// importPath takes an export zip as an application/zip body.
+const importPath = "/api/data/import"
+
+// bodyType is the media type a write to r's route must carry.
+func bodyType(r *http.Request) string {
+	switch {
+	case uploadPath.MatchString(r.URL.Path):
+		return "multipart/form-data"
+	case r.URL.Path == importPath:
+		return "application/zip"
+	}
+	return "application/json"
+}
+
+// bodyLimit caps a request body: 10 MB (an image upload fits), an import
+// transfer.UploadMax.
+func bodyLimit(r *http.Request) int64 {
+	if r.URL.Path == importPath {
+		return transfer.UploadMax
+	}
+	return 10 << 20
+}
 
 // requestLogger logs each request, records it for the live signal and names
 // it to the client in X-Request-Id.

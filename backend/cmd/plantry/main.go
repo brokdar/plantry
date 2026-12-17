@@ -64,6 +64,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/taste"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/theme"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/tips"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/transfer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 	transport "github.com/jaltszeimer/plantry/backend/internal/transport/http"
 	"github.com/jaltszeimer/plantry/backend/internal/transport/http/handlers"
@@ -92,7 +93,11 @@ func main() {
 		}
 		return
 	}
-	if err := run(); err != nil {
+	err := run()
+	for errors.Is(err, errRestart) {
+		err = run()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "fatal:", err)
 		os.Exit(1)
 	}
@@ -110,6 +115,12 @@ func run() error {
 	logHandler := live.NewLogHandler(plainLogger.Handler(), middleware.GetReqID)
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
+
+	// A staged import is applied before the database opens (transfer.go).
+	imported, err := applyImport(cfg.DBPath, cfg.ImagePath)
+	if err != nil {
+		return fmt.Errorf("apply import: %w", err)
+	}
 
 	conn, err := openDB(cfg.DBPath)
 	if err != nil {
@@ -134,11 +145,13 @@ func run() error {
 	}
 	// Nothing fallible may sit between reading the fresh flag and seeding:
 	// a failed start after migrate would leave a non-fresh DB never seeded.
+	gooseMu.Lock()
 	fresh, err := isFreshDB(conn)
-	if err != nil {
-		return fmt.Errorf("schema version: %w", err)
+	if err == nil {
+		err = migrate(conn)
 	}
-	if err := migrate(conn); err != nil {
+	gooseMu.Unlock()
+	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
@@ -149,6 +162,12 @@ func run() error {
 		return fmt.Errorf("live signal: %w", err)
 	}
 	logHandler.Attach(recorder)
+	switch imported.Status.State {
+	case transfer.StateDone:
+		logger.Info("data.import.applied", "job", imported.Status.ID)
+	case transfer.StateFailed:
+		logger.Error("data.import.failed", "job", imported.Status.ID, "error", imported.Cause)
+	}
 
 	settingsRepo := sqlite.NewAppSettingsRepo(conn)
 	envSnapshot := settingsEnv(cfg)
@@ -688,6 +707,7 @@ func run() error {
 		BuildCommit: commit,
 	}, aiRateLimiter)
 
+	restart := make(chan struct{}, 1) // an import was staged: start again
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
 		Lookup:       handlers.NewLookupHandler(resolver, foodSvc, fdcProvider),
@@ -754,7 +774,19 @@ func run() error {
 		Version:       version,
 		Recorder:      recorder,
 		Live: handlers.NewLiveHandler(live.NewService(liveRepo, recorder, time.Now), handlers.Build{Version: version, Commit: commit},
-			func() (int64, error) { return goose.GetDBVersion(conn) }, time.Now),
+			func() (int64, error) {
+				gooseMu.Lock()
+				defer gooseMu.Unlock()
+				return goose.GetDBVersion(conn)
+			}, time.Now),
+		Data: handlers.NewDataHandler(&dataTransfer{
+			conn: conn, dbPath: cfg.DBPath, imagePath: cfg.ImagePath, now: time.Now, last: imported.Status,
+		}, func() {
+			select {
+			case restart <- struct{}{}:
+			default:
+			}
+		}, time.Now),
 
 		TrustedOrigins: cfg.TrustedOrigins,
 	}
@@ -797,6 +829,15 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
+	case <-restart:
+		logger.Info("server.restart", "reason", "data import")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		// The import must be applied even when a request hangs: cut it off.
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+		}
+		return errRestart
 	}
 }
 

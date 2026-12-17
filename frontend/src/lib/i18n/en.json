@@ -251,7 +251,7 @@
       },
       "system": {
         "title": "Data & system",
-        "summary": "Language, theme, setup wizard and version"
+        "summary": "Language, theme, copies of your data, setup wizard and version"
       },
       "kitchen": {
         "title": "Kitchen",
@@ -842,6 +842,27 @@
         "submit": "Suggest",
         "none": "Nothing I could pick out. Try naming a few dishes, cuisines or ingredients."
       }
+    },
+    "data_transfer": {
+      "export_label": "Download a copy",
+      "export_effect": "A zip with all recipes, ingredients, plans, history, settings and pictures. API keys stay on this server.",
+      "export_button": "Download copy",
+      "import_label": "Load a copy",
+      "import_effect": "Replace all data on this server with a downloaded copy. The current data is backed up on the server first.",
+      "import_button": "Choose a copy",
+      "confirm_title": "Replace all data with this copy?",
+      "confirm_body": "Everything on this server is replaced by {{name}} ({{size}}): recipes, ingredients, plans, history, settings and pictures. Plantry restarts, which takes a few seconds.",
+      "keeps_title": "This server keeps:",
+      "keeps_keys": "its API keys",
+      "keeps_ai": "its AI provider and model, the Chef switch and its monthly limit",
+      "keeps_log": "its error log and problem reports",
+      "backup_note": "Chef jobs still waiting in the copy are skipped.",
+      "confirm_button": "Replace data",
+      "stage_upload": "Uploading and checking the copy…",
+      "stage_restart": "Restarting with the new data…",
+      "stage_done": "Done. Reloading…",
+      "failed": "The copy could not be applied. Your data is unchanged.",
+      "timeout": "Plantry has not come back yet. Reload the page in a minute."
     }
   },
   "settings": {
@@ -1466,6 +1487,12 @@
     "site": {
       "duplicate_name": "That site is already in the list.",
       "in_use": "A built-in site can only be switched off."
+    },
+    "data_import": {
+      "invalid": "This file is not a Plantry copy.",
+      "newer": "This copy comes from a newer Plantry. Update this server first.",
+      "too_large": "This copy is too large to load (2 GB at most).",
+      "busy": "Another copy is being loaded. Wait until it is done."
     }
   },
   "nutrition": {
