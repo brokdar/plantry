@@ -60,6 +60,7 @@ type Querier interface {
 	CreateFoodComponent(ctx context.Context, arg CreateFoodComponentParams) error
 	CreateFoodEvent(ctx context.Context, arg CreateFoodEventParams) error
 	CreateFoodInstruction(ctx context.Context, arg CreateFoodInstructionParams) error
+	CreateFoodName(ctx context.Context, arg CreateFoodNameParams) error
 	CreateFoodTag(ctx context.Context, arg CreateFoodTagParams) error
 	CreatePlanLight(ctx context.Context, arg CreatePlanLightParams) error
 	CreatePlate(ctx context.Context, arg CreatePlateParams) (Plate, error)
@@ -91,6 +92,7 @@ type Querier interface {
 	DeleteFoodChanges(ctx context.Context, foodID int64) error
 	DeleteFoodComponents(ctx context.Context, parentID int64) error
 	DeleteFoodInstructions(ctx context.Context, foodID int64) error
+	DeleteFoodNames(ctx context.Context, foodID int64) error
 	DeleteFoodPortion(ctx context.Context, arg DeleteFoodPortionParams) (sql.Result, error)
 	DeleteFoodTags(ctx context.Context, foodID int64) error
 	DeleteHiddenVariant(ctx context.Context, foodID int64) error
@@ -152,7 +154,6 @@ type Querier interface {
 	GetFoodChanges(ctx context.Context, foodID int64) (string, error)
 	GetFoodKind(ctx context.Context, id int64) (string, error)
 	GetHiddenVariant(ctx context.Context, foodID int64) (HiddenVariant, error)
-	GetLeafFoodIDByName(ctx context.Context, name string) (int64, error)
 	GetLibraryReview(ctx context.Context) (GetLibraryReviewRow, error)
 	// A generation run as GET /api/plan/runs/{id} shows it (B6).
 	GetPlanRun(ctx context.Context, id int64) (GetPlanRunRow, error)
@@ -225,6 +226,7 @@ type Querier interface {
 	ListFoodComponents(ctx context.Context, parentID int64) ([]ListFoodComponentsRow, error)
 	ListFoodEventsInRange(ctx context.Context, arg ListFoodEventsInRangeParams) ([]FoodEvent, error)
 	ListFoodInstructions(ctx context.Context, foodID int64) ([]FoodInstruction, error)
+	ListFoodNames(ctx context.Context, ids []int64) ([]FoodName, error)
 	ListFoodOriginLeaves(ctx context.Context, arg ListFoodOriginLeavesParams) ([]int64, error)
 	ListFoodPortions(ctx context.Context, foodID int64) ([]FoodPortion, error)
 	ListFoodTags(ctx context.Context, foodID int64) ([]FoodTag, error)
@@ -401,6 +403,8 @@ type Querier interface {
 	SetSessionFood(ctx context.Context, arg SetSessionFoodParams) error
 	SetSessionsState(ctx context.Context, arg SetSessionsStateParams) error
 	SetTimeSlotBand(ctx context.Context, arg SetTimeSlotBandParams) error
+	// Displays every leaf that has a name in lang by that name.
+	ShowLeafNamesIn(ctx context.Context, lang string) error
 	// D12: assigns the day to the oldest pending, never-shown suggestion after
 	// the given id.
 	ShowNextPending(ctx context.Context, arg ShowNextPendingParams) (RecipeSuggestion, error)

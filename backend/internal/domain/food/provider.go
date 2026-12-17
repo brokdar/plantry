@@ -29,6 +29,11 @@ type Candidate struct {
 	// Exact marks a local candidate whose normalized name equals the
 	// normalized query; only these are safe to link without asking.
 	Exact bool `json:"exact,omitempty"`
+	// Names are the names an external food gets when it becomes a leaf;
+	// Name is one of them, or the text of the search that found it.
+	Names Names `json:"names,omitempty"`
+	// leafNames are all names of a local candidate, for matching.
+	leafNames []leafName
 
 	// ServingQuantityG is grams per serving as reported by the upstream source
 	// (currently OFF). Used to seed a "serving" portion on leaf food create.

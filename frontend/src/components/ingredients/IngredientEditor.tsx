@@ -136,6 +136,7 @@ function toFormValues(input?: LeafFood | LookupCandidate): LeafFoodFormValues {
   return {
     kind: "leaf",
     name: input.name,
+    names: input.names,
     role: isIngredient ? leafRoleOverride(input) : null,
     no_cook: isIngredient ? noCookOverride(input) : null,
     serving_g: isIngredient ? (input.serving_g ?? null) : null,
@@ -171,7 +172,10 @@ export function IngredientEditor({
   onDeleted,
   onCancel,
 }: IngredientEditorProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  // "Name" is the name in the user's language; this is the other one.
+  const otherLang = i18n.language.startsWith("de") ? "en" : "de"
+  const sourceName = ingredient?.names?.source
   const router = useRouter()
   const isEdit = !!ingredient
   // The role the store section gives while no override is set.
@@ -221,7 +225,11 @@ export function IngredientEditor({
     const { no_cook: noCook, serving_g: servingG, ...v } = values
     try {
       if (isEdit && ingredient) {
-        await updateMutation.mutateAsync({ id: ingredient.id, data: v })
+        const names = { [otherLang]: v.names?.[otherLang] ?? "" }
+        await updateMutation.mutateAsync({
+          id: ingredient.id,
+          data: { ...v, names },
+        })
         if (
           noCook !== noCookOverride(ingredient) ||
           servingG !== (ingredient.serving_g ?? null)
@@ -380,6 +388,33 @@ export function IngredientEditor({
                     </FormItem>
                   )}
                 />
+                {isEdit ? (
+                  <FormField
+                    control={form.control}
+                    name={`names.${otherLang}`}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>
+                          {t(`ingredient.name_in_${otherLang}`)}
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            lang={otherLang}
+                            disabled={isPending}
+                            {...field}
+                            value={field.value ?? ""}
+                          />
+                        </FormControl>
+                        {sourceName ? (
+                          <FormDescription data-testid="ingredient-source-name">
+                            {t("ingredient.name_source", { name: sourceName })}
+                          </FormDescription>
+                        ) : null}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : null}
               </SectionCard>
 
               <SectionCard title={t("ingredient.section_planning")}>

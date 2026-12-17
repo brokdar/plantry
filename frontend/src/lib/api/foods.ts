@@ -37,6 +37,14 @@ export const EXTENDED_NUTRIENT_KEYS = [
 
 export type ExtendedNutrientKey = (typeof EXTENDED_NUTRIENT_KEYS)[number]
 
+/** A leaf's stored names. `source` is the original name in the database it
+ *  came from ("Onions, raw"), read-only once the leaf exists. */
+export interface FoodNames {
+  de?: string
+  en?: string
+  source?: string
+}
+
 export interface FoodPortion {
   food_id: number
   unit: string
@@ -106,6 +114,8 @@ export interface PrepAhead {
 
 export interface LeafFood extends FoodBase {
   kind: "leaf"
+  /** `name` is the one in the user's language when known. */
+  names?: FoodNames
   /** Grams of one serving when the planner adds the food; null = typical. */
   serving_g?: number | null
   source?: FoodSource | null
@@ -198,6 +208,8 @@ export interface FoodInstructionInput {
 export interface LeafFoodInput {
   kind: "leaf"
   name: string
+  /** On update a missing name is kept and an empty one removed. */
+  names?: FoodNames
   /** Shared. On update, omitting these keeps the stored value. */
   source_url?: string | null
   description?: string | null
@@ -259,6 +271,7 @@ export function leafInputFromCandidate(c: LookupCandidate): LeafFoodInput {
   return {
     kind: "leaf",
     name: c.name,
+    names: c.names,
     source: c.source,
     barcode: c.barcode,
     off_id: c.source === "off" ? c.barcode : null,

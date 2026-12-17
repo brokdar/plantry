@@ -88,7 +88,7 @@ type LineMatch struct {
 	Name string `json:"name"`
 
 	entry   *Synonym
-	newName string // a German line's name for a food new to the catalogue
+	names   Names // the line's names for a food new to the catalogue
 	state   string
 	toTaste bool
 	// best is the ladder's confident candidate index, -1 when none.
@@ -206,6 +206,7 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 		}
 	}
 	for i := range lines {
+		nameAsSourced(lines[i].Candidates)
 		lines[i].Pick = lines[i].best
 		if i < len(picks) && picks[i] >= 0 && picks[i] < len(lines[i].Candidates) && lines[i].check(lines[i].Candidates[picks[i]]) == "" {
 			lines[i].Pick = picks[i]
@@ -216,7 +217,7 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 		l := &lines[i]
 		if l.Pick >= 0 {
 			l.Status, l.Reason = MatchMatched, ""
-			l.nameNewFood()
+			l.nameNewFood(req.Lang)
 			if c := l.Candidates[l.Pick]; c.Kcal100g != nil && l.Grams != nil {
 				recipeKcal += *c.Kcal100g * *l.Grams / 100
 			}
@@ -231,17 +232,43 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 	return res, nil
 }
 
-// nameNewFood gives a picked food that is new to the catalogue its German
-// name; SourceName keeps the database's own.
-func (lm *LineMatch) nameNewFood() {
+// nameNewFood gives a picked food that is new to the catalogue the line's
+// names; SourceName keeps the database's own.
+func (lm *LineMatch) nameNewFood(lang string) {
 	c := &lm.Candidates[lm.Pick]
-	if lm.newName == "" || c.ExistingID != nil || c.Source == SourceLocal {
+	if c.ExistingID != nil || c.Source == SourceLocal {
 		return
 	}
-	if c.SourceName == "" {
-		c.SourceName = c.Name
+	name := lm.names[lang]
+	if name == "" {
+		name = lm.names[LangEN]
 	}
-	c.Name = lm.newName
+	if name == "" {
+		return
+	}
+	source := c.Names[LangSource]
+	c.SourceName, c.Name = source, name
+	c.Names = Names{LangSource: source}
+	c.Names.merge(lm.names)
+}
+
+// nameAsSourced records the original database name of external candidates,
+// which for FDC is the English name too when the food has no other.
+func nameAsSourced(cs []Candidate) {
+	for i := range cs {
+		c := &cs[i]
+		if c.Source == SourceLocal || c.Names != nil {
+			continue
+		}
+		source := c.SourceName
+		if source == "" {
+			source = c.Name
+		}
+		c.Names = Names{LangSource: source}
+		if c.Source == SourceFDC && c.Name == source {
+			c.Names[LangEN] = source
+		}
+	}
 }
 
 func hasCandidates(lines []LineMatch) bool {
@@ -297,9 +324,7 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 		e = synonyms.suffix(keys[0])
 	}
 	lm := LineMatch{Name: name, entry: e, best: -1, Pick: -1, Tried: []string{}, Candidates: []Candidate{}, toTaste: l.ToTaste}
-	if req.Lang == "de" {
-		lm.newName = germanName(e, exact, name)
-	}
+	lm.names = newNames(e, exact, name, req.Lang)
 	lm.state = lineState(e, name, l)
 	lm.Grams, lm.PortionGrams = lineGrams(l, e)
 	reason := ReasonNoCandidate
@@ -309,8 +334,8 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 	lm.Tried = append(lm.Tried, "catalogue")
 	var confident []Candidate
 	for _, lf := range leaves {
-		if catalogueIdentity(lf, e, keys) {
-			confident = append(confident, localCandidate(lf.food))
+		if catalogueIdentity(lf.names, e, keys) {
+			confident = append(confident, localCandidate(lf))
 		}
 	}
 	if len(keys) > 0 {
@@ -327,12 +352,12 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 	// Exact marks a catalogue leaf that is safe to link without asking: the
 	// same name, or the confident match below.
 	for i := range lm.Candidates {
-		if len(keys) > 0 && matchKey(lm.Candidates[i].Name) == keys[0] {
+		if len(keys) > 0 && slices.ContainsFunc(lm.Candidates[i].leafNames, func(n leafName) bool { return matchKey(n.name) == keys[0] }) {
 			lm.Candidates[i].Exact = true
 		}
 	}
 	for i, c := range lm.Candidates {
-		if i >= len(confident) || !catalogueIdentityName(c.Name, e, keys) {
+		if i >= len(confident) || !catalogueIdentity(c.leafNames, e, keys) {
 			continue
 		}
 		if r := lm.check(c); r == "" {
@@ -599,21 +624,19 @@ func statedWeight(l MatchLine, unit string) bool {
 	return l.PortionGrams != nil && *l.PortionGrams > 0 && *l.PortionGrams != units.EstimateCountGrams(unit, l.Name)
 }
 
-// catalogueIdentity: the leaf is the line's food, by the entry's names or
-// the exact key.
-func catalogueIdentity(lf catalogueLeaf, e *Synonym, keys []string) bool {
-	return catalogueIdentityName(lf.food.Name, e, keys)
+// catalogueIdentity: a leaf of these names is the line's food, by the
+// entry's names or the exact key.
+func catalogueIdentity(names []leafName, e *Synonym, keys []string) bool {
+	return slices.ContainsFunc(names, func(n leafName) bool { return catalogueIdentityName(n, e, keys) })
 }
 
-func catalogueIdentityName(leafName string, e *Synonym, keys []string) bool {
-	full, base := matchKey(leafName), baseKey(leafName)
+func catalogueIdentityName(n leafName, e *Synonym, keys []string) bool {
+	full, base := matchKey(n.name), baseKey(n.name)
 	if e != nil && e.Kinds {
 		return slices.Contains(keys, full) || slices.Contains(keys, base)
 	}
 	if e != nil {
-		_, a := e.names[full]
-		_, b := e.names[base]
-		if a || b {
+		if e.calls(full, n.lang) || e.calls(base, n.lang) {
 			return true
 		}
 		// A leaf another entry owns is a different food.

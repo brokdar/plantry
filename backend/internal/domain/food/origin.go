@@ -46,9 +46,11 @@ func EnsureLeaf(ctx context.Context, repo Repository, store OriginStore, c Candi
 	if lf := duplicateLeaf(leaves, c); lf != nil {
 		return lf.ID, false, nil
 	}
+	named := []Candidate{c}
+	nameAsSourced(named)
 	src := c.Source
 	f := &Food{
-		Name: c.Name, Kind: KindLeaf, Source: &src,
+		Name: c.Name, Names: named[0].Names, Kind: KindLeaf, Source: &src,
 		Kcal100g: c.Kcal100g, Protein100g: c.Protein100g, Fat100g: c.Fat100g, Carbs100g: c.Carbs100g,
 		Fiber100g: c.Fiber100g, Sodium100g: c.Sodium100g, SaturatedFat100g: c.SaturatedFat100g, Sugar100g: c.Sugar100g,
 	}
@@ -84,10 +86,11 @@ func duplicateLeaf(leaves []catalogueLeaf, c Candidate) *Food {
 	for _, lf := range leaves {
 		f := lf.food
 		switch {
-		case c.FdcID != 0 && f.FdcID != nil && *f.FdcID == strconv.Itoa(c.FdcID),
+		// Different kinds ("Forelle", "Zander") share one FDC entry.
+		case (e == nil || !e.Kinds) && c.FdcID != 0 && f.FdcID != nil && *f.FdcID == strconv.Itoa(c.FdcID),
 			c.Barcode != "" && f.Barcode != nil && *f.Barcode == c.Barcode:
 			return f
-		case catalogueIdentityName(f.Name, e, keys) && !statesConflict(state, stateOf(f.Name)) && plausibleKcal(e, f.Kcal100g):
+		case catalogueIdentity(lf.names, e, keys) && !statesConflict(state, stateOf(f.Name)) && plausibleKcal(e, f.Kcal100g):
 			return f
 		}
 	}

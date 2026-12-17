@@ -116,6 +116,34 @@ func TestFoodHandler_Create_DuplicateName(t *testing.T) {
 	assert.Equal(t, float64(existingID), got["existing_id"])
 }
 
+// TestFoodHandler_Names: an import's candidate names are stored, a create by
+// another of them points at the food, and an edit changes the language names
+// but not the database's.
+func TestFoodHandler_Names(t *testing.T) {
+	r := setupFoodRouter(t)
+	send := func(method, url, body string) (int, map[string]any) {
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, httptest.NewRequest(method, url, bytes.NewBufferString(body)))
+		var got map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
+		return resp.Code, got
+	}
+	code, onion := send(http.MethodPost, "/api/foods",
+		`{"name":"Zwiebel","kind":"leaf","names":{"de":"Zwiebel","en":"Onion","source":"Onions, raw"}}`)
+	require.Equal(t, http.StatusCreated, code)
+	assert.Equal(t, "Onion", onion["name"], "the profile's language is English")
+
+	code, got := send(http.MethodPost, "/api/foods", `{"name":"zwiebel","kind":"leaf"}`)
+	require.Equal(t, http.StatusConflict, code)
+	assert.Equal(t, onion["id"], got["existing_id"])
+
+	url := fmt.Sprintf("/api/foods/%v", onion["id"])
+	code, got = send(http.MethodPut, url, `{"name":"Onion","kind":"leaf","names":{"de":"Küchenzwiebel","source":"x"}}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "Onion", got["name"])
+	assert.Equal(t, map[string]any{"de": "Küchenzwiebel", "en": "Onion", "source": "Onions, raw"}, got["names"])
+}
+
 func TestFoodHandler_Create_SourceURLAndDescription(t *testing.T) {
 	r := setupFoodRouter(t)
 	basilID := createLeaf(t, r, "Basil")

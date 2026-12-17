@@ -69,32 +69,35 @@ type foodRequest struct {
 	ImageURL *string `json:"image_url,omitempty"`
 
 	// LEAF
-	Source           string   `json:"source,omitempty"`
-	Barcode          *string  `json:"barcode,omitempty"`
-	OffID            *string  `json:"off_id,omitempty"`
-	FdcID            *string  `json:"fdc_id,omitempty"`
-	Kcal100g         *float64 `json:"kcal_100g,omitempty"`
-	Protein100g      *float64 `json:"protein_100g,omitempty"`
-	Fat100g          *float64 `json:"fat_100g,omitempty"`
-	Carbs100g        *float64 `json:"carbs_100g,omitempty"`
-	Fiber100g        *float64 `json:"fiber_100g,omitempty"`
-	Sodium100g       *float64 `json:"sodium_100g,omitempty"`
-	SaturatedFat100g *float64 `json:"saturated_fat_100g,omitempty"`
-	TransFat100g     *float64 `json:"trans_fat_100g,omitempty"`
-	Cholesterol100g  *float64 `json:"cholesterol_100g,omitempty"`
-	Sugar100g        *float64 `json:"sugar_100g,omitempty"`
-	Potassium100g    *float64 `json:"potassium_100g,omitempty"`
-	Calcium100g      *float64 `json:"calcium_100g,omitempty"`
-	Iron100g         *float64 `json:"iron_100g,omitempty"`
-	Magnesium100g    *float64 `json:"magnesium_100g,omitempty"`
-	Phosphorus100g   *float64 `json:"phosphorus_100g,omitempty"`
-	Zinc100g         *float64 `json:"zinc_100g,omitempty"`
-	VitaminA100g     *float64 `json:"vitamin_a_100g,omitempty"`
-	VitaminC100g     *float64 `json:"vitamin_c_100g,omitempty"`
-	VitaminD100g     *float64 `json:"vitamin_d_100g,omitempty"`
-	VitaminB12100g   *float64 `json:"vitamin_b12_100g,omitempty"`
-	VitaminB6100g    *float64 `json:"vitamin_b6_100g,omitempty"`
-	Folate100g       *float64 `json:"folate_100g,omitempty"`
+	// Names per language (de, en, source); a missing one keeps the stored
+	// name on update, an empty one removes it, and source is read-only there.
+	Names            food.Names `json:"names,omitempty"`
+	Source           string     `json:"source,omitempty"`
+	Barcode          *string    `json:"barcode,omitempty"`
+	OffID            *string    `json:"off_id,omitempty"`
+	FdcID            *string    `json:"fdc_id,omitempty"`
+	Kcal100g         *float64   `json:"kcal_100g,omitempty"`
+	Protein100g      *float64   `json:"protein_100g,omitempty"`
+	Fat100g          *float64   `json:"fat_100g,omitempty"`
+	Carbs100g        *float64   `json:"carbs_100g,omitempty"`
+	Fiber100g        *float64   `json:"fiber_100g,omitempty"`
+	Sodium100g       *float64   `json:"sodium_100g,omitempty"`
+	SaturatedFat100g *float64   `json:"saturated_fat_100g,omitempty"`
+	TransFat100g     *float64   `json:"trans_fat_100g,omitempty"`
+	Cholesterol100g  *float64   `json:"cholesterol_100g,omitempty"`
+	Sugar100g        *float64   `json:"sugar_100g,omitempty"`
+	Potassium100g    *float64   `json:"potassium_100g,omitempty"`
+	Calcium100g      *float64   `json:"calcium_100g,omitempty"`
+	Iron100g         *float64   `json:"iron_100g,omitempty"`
+	Magnesium100g    *float64   `json:"magnesium_100g,omitempty"`
+	Phosphorus100g   *float64   `json:"phosphorus_100g,omitempty"`
+	Zinc100g         *float64   `json:"zinc_100g,omitempty"`
+	VitaminA100g     *float64   `json:"vitamin_a_100g,omitempty"`
+	VitaminC100g     *float64   `json:"vitamin_c_100g,omitempty"`
+	VitaminD100g     *float64   `json:"vitamin_d_100g,omitempty"`
+	VitaminB12100g   *float64   `json:"vitamin_b12_100g,omitempty"`
+	VitaminB6100g    *float64   `json:"vitamin_b6_100g,omitempty"`
+	Folate100g       *float64   `json:"folate_100g,omitempty"`
 
 	// COMPOSED
 	Role              string                   `json:"role,omitempty"`
@@ -142,6 +145,7 @@ type foodResponse struct {
 	Kind string `json:"kind"`
 
 	// LEAF fields (nil/zero for composed)
+	Names            food.Names            `json:"names,omitempty"`
 	Source           *string               `json:"source,omitempty"`
 	Barcode          *string               `json:"barcode,omitempty"`
 	OffID            *string               `json:"off_id,omitempty"`
@@ -293,6 +297,7 @@ func requestToFood(req *foodRequest) *food.Food {
 	}
 
 	if req.Kind == string(food.KindLeaf) {
+		f.Names = req.Names
 		if req.Source != "" {
 			src := food.Source(req.Source)
 			f.Source = &src
@@ -390,6 +395,7 @@ func toFoodResponse(f *food.Food) foodResponse {
 	}
 
 	if f.Kind == food.KindLeaf {
+		resp.Names = f.Names
 		if f.Source != nil {
 			s := string(*f.Source)
 			resp.Source = &s
@@ -650,6 +656,7 @@ func (h *FoodHandler) Update(w http.ResponseWriter, r *http.Request) {
 	f := requestToFood(&req)
 	f.ID = id
 	f.Kind = existing.Kind // kind is immutable after creation
+	delete(f.Names, food.LangSource)
 	// image_path managed separately
 	f.ImagePath = existing.ImagePath
 	// Editors unaware of these fields must not wipe them.

@@ -335,6 +335,12 @@ type FoodInstruction struct {
 	Text       string
 }
 
+type FoodName struct {
+	FoodID int64
+	Lang   string
+	Name   string
+}
+
 type FoodOrigin struct {
 	FoodID    int64
 	Kind      string

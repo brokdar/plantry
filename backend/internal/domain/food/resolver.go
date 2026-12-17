@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,6 +142,7 @@ func (r *Resolver) lookupBarcode(ctx context.Context, barcode string, _ int) ([]
 		})
 		if len(results) > 0 {
 			fillMissingKcal(results)
+			nameAsSourced(results)
 			r.enrichFromCatalogue(ctx, results)
 			return results, r.pickRecommended(ctx, barcode, results, trace), nil
 		}
@@ -165,6 +167,7 @@ func (r *Resolver) lookupBarcode(ctx context.Context, barcode string, _ int) ([]
 		})
 		if len(results) > 0 {
 			fillMissingKcal(results)
+			nameAsSourced(results)
 			r.enrichFromCatalogue(ctx, results)
 			return results, r.pickRecommended(ctx, barcode, results, trace), nil
 		}
@@ -264,6 +267,7 @@ func (r *Resolver) lookupQuery(ctx context.Context, query, lang string, limit in
 	}
 
 	fillMissingKcal(external)
+	nameAsSourced(external)
 	enrichExistingIDs(leaves, external)
 	results = dedupeCandidates(append(results, external...))
 
@@ -324,11 +328,20 @@ func (r *Resolver) enrichFromCatalogue(ctx context.Context, candidates []Candida
 	enrichExistingIDs(leaves, candidates)
 }
 
-// catalogueLeaf pairs a local leaf with its normalized name, computed once
-// per lookup.
+// catalogueLeaf pairs a local leaf with its names and their normalized
+// forms, computed once per lookup.
 type catalogueLeaf struct {
-	food *Food
-	norm string
+	food  *Food
+	names []leafName
+	norms []string
+}
+
+func newCatalogueLeaf(f *Food) catalogueLeaf {
+	lf := catalogueLeaf{food: f, names: leafNames(f)}
+	for _, n := range lf.names {
+		lf.norms = append(lf.norms, normalizeName(n.name))
+	}
+	return lf
 }
 
 // listLeaves loads every leaf food in the catalogue, page by page. This
@@ -346,7 +359,7 @@ func listLeavesOf(ctx context.Context, repo Repository) ([]catalogueLeaf, error)
 			return nil, fmt.Errorf("list local leaves (offset %d): %w", offset, err)
 		}
 		for i := range page.Items {
-			out = append(out, catalogueLeaf{food: &page.Items[i], norm: normalizeName(page.Items[i].Name)})
+			out = append(out, newCatalogueLeaf(&page.Items[i]))
 		}
 		if len(page.Items) < leafPageSize {
 			return out, nil
@@ -354,9 +367,9 @@ func listLeavesOf(ctx context.Context, repo Repository) ([]catalogueLeaf, error)
 	}
 }
 
-// localCandidates returns up to maxLocalCandidates leaves whose normalized
-// name equals the normalized query, then those starting with it, then those
-// containing it. exact reports whether the first candidate is an exact match.
+// localCandidates returns up to maxLocalCandidates leaves one of whose
+// normalized names equals the normalized query, then those with one starting
+// with it, then those with one containing it. exact reports whether the first candidate is an exact match.
 func localCandidates(leaves []catalogueLeaf, normQuery string) (cs []Candidate, exact bool) {
 	if normQuery == "" {
 		return []Candidate{}, false
@@ -364,14 +377,14 @@ func localCandidates(leaves []catalogueLeaf, normQuery string) (cs []Candidate, 
 	var exacts, prefix, contains []Candidate
 	for _, l := range leaves {
 		switch {
-		case l.norm == normQuery:
-			c := localCandidate(l.food)
+		case slices.Contains(l.norms, normQuery):
+			c := localCandidate(l)
 			c.Exact = true
 			exacts = append(exacts, c)
-		case strings.HasPrefix(l.norm, normQuery):
-			prefix = append(prefix, localCandidate(l.food))
-		case strings.Contains(l.norm, normQuery):
-			contains = append(contains, localCandidate(l.food))
+		case slices.ContainsFunc(l.norms, func(n string) bool { return strings.HasPrefix(n, normQuery) }):
+			prefix = append(prefix, localCandidate(l))
+		case slices.ContainsFunc(l.norms, func(n string) bool { return strings.Contains(n, normQuery) }):
+			contains = append(contains, localCandidate(l))
 		}
 	}
 	out := append(append(exacts, prefix...), contains...)
@@ -384,7 +397,8 @@ func localCandidates(leaves []catalogueLeaf, normQuery string) (cs []Candidate, 
 	return out, len(exacts) > 0
 }
 
-func localCandidate(f *Food) Candidate {
+func localCandidate(l catalogueLeaf) Candidate {
+	f := l.food
 	id := f.ID
 	c := Candidate{
 		Name:             f.Name,
@@ -412,6 +426,7 @@ func localCandidate(f *Food) Candidate {
 		VitaminB12100g:   f.VitaminB12100g,
 		VitaminB6100g:    f.VitaminB6100g,
 		Folate100g:       f.Folate100g,
+		leafNames:        l.names,
 	}
 	if f.Barcode != nil {
 		c.Barcode = *f.Barcode
@@ -420,14 +435,16 @@ func localCandidate(f *Food) Candidate {
 }
 
 // enrichExistingIDs sets ExistingID on candidates whose normalized display
-// name matches a local leaf. Query lookups call it after FDC results have
+// name matches a name of a local leaf. Query lookups call it after FDC results have
 // been renamed to the original query, so the match is against the query and
 // not the FDC description.
 func enrichExistingIDs(leaves []catalogueLeaf, candidates []Candidate) {
 	byName := make(map[string]int64, len(leaves))
 	for _, l := range leaves {
-		if _, ok := byName[l.norm]; !ok {
-			byName[l.norm] = l.food.ID
+		for _, n := range l.norms {
+			if _, ok := byName[n]; !ok {
+				byName[n] = l.food.ID
+			}
 		}
 	}
 	for i := range candidates {

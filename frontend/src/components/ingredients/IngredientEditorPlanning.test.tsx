@@ -170,3 +170,39 @@ describe("IngredientEditor planning fields", () => {
     expect(setNoCook).not.toHaveBeenCalled()
   })
 })
+
+describe("IngredientEditor names", () => {
+  const onion = {
+    ...mockChickenBreast,
+    name: "Onion",
+    names: { de: "Zwiebel", en: "Onion", source: "Onions, raw" },
+  }
+
+  test("edits the other-language name and only shows the database's", async () => {
+    vi.mocked(updateFood).mockResolvedValue(onion)
+    const user = userEvent.setup()
+    renderWithRouter(<IngredientEditor ingredient={onion} />)
+
+    expect(await screen.findByLabelText("Name")).toHaveValue("Onion")
+    expect(screen.getByTestId("ingredient-source-name")).toHaveTextContent(
+      "Name in the database: Onions, raw"
+    )
+    const german = screen.getByLabelText("German name")
+    expect(german).toHaveValue("Zwiebel")
+    await user.clear(german)
+    await user.type(german, "Küchenzwiebel")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(updateFood).toHaveBeenCalled())
+    expect(vi.mocked(updateFood).mock.calls[0][1]).toMatchObject({
+      name: "Onion",
+      names: { de: "Küchenzwiebel" },
+    })
+  })
+
+  test("a new ingredient has one name field", async () => {
+    renderWithRouter(<IngredientEditor />)
+    expect(await screen.findByLabelText("Name")).toBeInTheDocument()
+    expect(screen.queryByLabelText("German name")).toBeNull()
+  })
+})

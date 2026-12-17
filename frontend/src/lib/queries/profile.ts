@@ -48,7 +48,13 @@ export function usePatchProfile() {
       )
       await cancelled
     },
-    onSuccess: (data) => {
+    onSuccess: (data, patch) => {
+      // Foods are shown by their name in the user's language.
+      if (patch.locale) {
+        void qc.invalidateQueries({
+          predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
+        })
+      }
       // A queued patch is already applied to the cache; writing this
       // response would flash its old value until the patch lands.
       if (qc.isMutating({ mutationKey: PATCH_PROFILE_KEY }) <= 1) {

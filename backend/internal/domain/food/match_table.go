@@ -43,12 +43,14 @@ type Synonym struct {
 	PieceG  float64 `json:"piece_g"`
 
 	names map[string]struct{} // every normalized name, for catalogue matching
+	in    map[leafName]bool   // the normalized names by language
 }
 
 // synonymTable indexes the bundled table by normalized name.
 type synonymTable struct {
 	byName map[string]*Synonym
 	byID   map[string]*Synonym
+	in     map[leafName]bool // every normalized name by language
 }
 
 var synonyms = mustLoadSynonyms()
@@ -58,17 +60,18 @@ func mustLoadSynonyms() *synonymTable {
 	if err := json.Unmarshal(synonymsJSON, &entries); err != nil {
 		panic(fmt.Sprintf("food: synonym table: %v", err))
 	}
-	t := &synonymTable{byName: map[string]*Synonym{}, byID: map[string]*Synonym{}}
+	t := &synonymTable{byName: map[string]*Synonym{}, byID: map[string]*Synonym{}, in: map[leafName]bool{}}
 	for _, e := range entries {
 		if _, ok := kcalBands[e.Group]; !ok && e.Group != "water" {
 			panic(fmt.Sprintf("food: synonym %s: unknown group %q", e.ID, e.Group))
 		}
 		t.byID[e.ID] = e
-		e.names = map[string]struct{}{}
-		for _, list := range [][]string{e.EN, e.DE} {
-			for _, n := range list {
+		e.names, e.in = map[string]struct{}{}, map[leafName]bool{}
+		for _, lang := range []string{LangEN, LangDE} {
+			for _, n := range e.list(lang) {
 				k := matchKey(n)
 				e.names[k] = struct{}{}
+				e.in[leafName{k, lang}], t.in[leafName{k, lang}] = true, true
 				if _, taken := t.byName[k]; !taken {
 					t.byName[k] = e
 				}
@@ -79,6 +82,25 @@ func mustLoadSynonyms() *synonymTable {
 		}
 	}
 	return t
+}
+
+// list returns the entry's names in a language.
+func (e *Synonym) list(lang string) []string {
+	if lang == LangDE {
+		return e.DE
+	}
+	return e.EN
+}
+
+// calls reports whether the entry goes by key in lang ("" when unknown): not
+// when key means only another food there ("Paprika" is the spice in English
+// but a vegetable in German).
+func (e *Synonym) calls(key, lang string) bool {
+	if _, ok := e.names[key]; !ok {
+		return false
+	}
+	k := leafName{key, lang}
+	return e.in[k] || !synonyms.in[k]
 }
 
 // lookup returns the entry of the first key the table knows.
@@ -107,17 +129,64 @@ func (t *synonymTable) suffix(key string) *Synonym {
 	return best
 }
 
-// germanName is the name a new catalogue food gets for a line of a German
-// recipe: the entry's first German name, so "Gemüsezwiebel" and "Zwiebel" are
-// one "Zwiebel"; the line's own name for an entry of several kinds, or a
-// compound the table does not list ("Kokosblütenzucker").
-func germanName(e *Synonym, exact bool, name string) string {
-	if e != nil && exact && !e.Kinds && len(e.DE) > 0 {
-		name = e.DE[0]
+// canonicalName is the entry's name for a new catalogue food in lang, its
+// first one, so "Gemüsezwiebel" and "Zwiebel" are one "Zwiebel"; "" when the
+// table gives that name to another entry first.
+func canonicalName(e *Synonym, lang string) string {
+	if names := e.list(lang); len(names) > 0 && synonyms.byName[matchKey(names[0])] == e {
+		return capitalized(names[0], lang)
 	}
+	return ""
+}
+
+// newNames are the names a food new to the catalogue gets for a line of a
+// recipe in lang: both of an entry found exactly, else the line's own in the
+// recipe's language: for an entry of several kinds, or a compound the table
+// does not list ("Kokosblütenzucker").
+func newNames(e *Synonym, exact bool, name, lang string) Names {
+	names := Names{}
+	if e != nil && exact && !e.Kinds {
+		names.merge(Names{LangDE: canonicalName(e, LangDE), LangEN: canonicalName(e, LangEN)})
+	}
+	if (lang == LangDE || lang == LangEN) && names[lang] == "" {
+		names.merge(Names{lang: capitalized(name, lang)})
+	}
+	return names
+}
+
+// KnownNames are the German and English name of a leaf called name, when the
+// bundled table knows it as the first name of one food and of no other; nil
+// otherwise. The leaf's own spelling stays.
+func KnownNames(name string) Names {
+	key := matchKey(name)
+	e := synonyms.byName[key]
+	if e == nil || e.Kinds {
+		return nil
+	}
+	for _, o := range synonyms.byID {
+		if o != e && (o.in[leafName{key, LangDE}] || o.in[leafName{key, LangEN}]) {
+			return nil
+		}
+	}
+	names := newNames(e, true, name, "")
+	found := false
+	for _, l := range []string{LangDE, LangEN} {
+		if matchKey(names[l]) == key {
+			names[l], found = name, true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return names
+}
+
+// capitalized writes a name as a title: German in its nouns, English in its
+// first word.
+func capitalized(name, lang string) string {
 	words := strings.Fields(name)
 	for i, w := range words {
-		if germanLower[w] {
+		if germanLower[w] || (lang != LangDE && i > 0) {
 			continue
 		}
 		r := []rune(w)
