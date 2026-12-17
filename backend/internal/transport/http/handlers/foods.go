@@ -478,7 +478,7 @@ func toFoodResponse(f *food.Food) foodResponse {
 	return resp
 }
 
-func foodHTTPError(err error) (int, string) { return toHTTPWithResource(err, "food") }
+func foodHTTPError(w http.ResponseWriter, err error) (int, string) { return toHTTPFor(w, err, "food") }
 
 // respond maps foods to responses with their derived fields as of today:
 // history and per-portion summary for recipes, recipe usage for leaves.
@@ -522,7 +522,7 @@ func (h *FoodHandler) respond(ctx context.Context, today time.Time, foods ...*fo
 func (h *FoodHandler) writeFood(w http.ResponseWriter, r *http.Request, status int, today time.Time, f *food.Food) {
 	resp, err := h.respond(r.Context(), today, f)
 	if err != nil {
-		code, key := foodHTTPError(err)
+		code, key := foodHTTPError(w, err)
 		writeError(w, code, key)
 		return
 	}
@@ -543,9 +543,10 @@ func (h *FoodHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	f := requestToFood(&req)
 	if err := h.svc.Create(r.Context(), f); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		if errors.Is(err, domain.ErrDuplicateName) && f.Kind == food.KindLeaf {
 			if existingID, lookupErr := h.svc.LeafIDByName(r.Context(), f.Name); lookupErr == nil {
+				noteKey(w, key)
 				writeJSON(w, status, map[string]any{
 					"message_key": key,
 					"status":      status,
@@ -566,13 +567,13 @@ func (h *FoodHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// Re-load to hydrate child names + portions after create.
 	loaded, err := h.svc.Get(r.Context(), f.ID)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	resp, err := h.respond(r.Context(), today, loaded)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -614,7 +615,7 @@ func (h *FoodHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -638,7 +639,7 @@ func (h *FoodHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -667,13 +668,13 @@ func (h *FoodHandler) Update(w http.ResponseWriter, r *http.Request) {
 		f.VariantGroupID = existing.VariantGroupID
 	}
 	if err := h.svc.Update(r.Context(), f); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	loaded, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -687,7 +688,7 @@ func (h *FoodHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), id); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -766,7 +767,7 @@ func (h *FoodHandler) List(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -790,7 +791,7 @@ func (h *FoodHandler) Nutrition(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := h.resolver.PerPortionDetailed(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -860,7 +861,7 @@ func (h *FoodHandler) BatchMacros(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(err, domain.ErrNotFound) {
 				continue
 			}
-			status, key := foodHTTPError(err)
+			status, key := foodHTTPError(w, err)
 			writeError(w, status, key)
 			return
 		}
@@ -890,7 +891,7 @@ func (h *FoodHandler) SetFavorite(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.SetFavorite(r.Context(), id, req.Favorite)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -920,7 +921,7 @@ func (h *FoodHandler) setArchived(w http.ResponseWriter, r *http.Request, do fun
 	}
 	f, _, err := do(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -950,7 +951,7 @@ func (h *FoodHandler) SetShopSection(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.SetShopSection(r.Context(), id, req.Section)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -980,7 +981,7 @@ func (h *FoodHandler) SetDietClass(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.SetDietClass(r.Context(), id, req.Class)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1034,7 +1035,7 @@ func (h *FoodHandler) SetNoCook(w http.ResponseWriter, r *http.Request) {
 	if !req.servingGSet {
 		cur, err := h.svc.Get(r.Context(), id)
 		if err != nil {
-			status, key := foodHTTPError(err)
+			status, key := foodHTTPError(w, err)
 			writeError(w, status, key)
 			return
 		}
@@ -1042,7 +1043,7 @@ func (h *FoodHandler) SetNoCook(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.SetNoCook(r.Context(), id, req.Value, serving)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1061,7 +1062,7 @@ func (h *FoodHandler) CreateVariant(w http.ResponseWriter, r *http.Request) {
 	}
 	variant, err := h.svc.CreateVariant(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1096,7 +1097,7 @@ func (h *FoodHandler) ListVariants(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1113,7 +1114,7 @@ func (h *FoodHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1129,12 +1130,12 @@ func (h *FoodHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = file.Close() }()
 	imgPath, err := h.store.SaveUpload(r.Context(), file, "foods", id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	f.ImagePath = &imgPath
 	if err := h.svc.Update(r.Context(), f); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1149,17 +1150,17 @@ func (h *FoodHandler) DeleteImage(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	if err := h.store.Delete("foods", id); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	f.ImagePath = nil
 	if err := h.svc.Update(r.Context(), f); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1203,7 +1204,7 @@ func (h *FoodHandler) Scaled(w http.ResponseWriter, r *http.Request) {
 	}
 	sc, err := h.svc.Scaled(r.Context(), id, portions)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1239,7 +1240,7 @@ func (h *FoodHandler) ListPortions(w http.ResponseWriter, r *http.Request) {
 	}
 	portions, err := h.svc.ListPortions(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1263,7 +1264,7 @@ func (h *FoodHandler) UpsertPortion(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &food.Portion{FoodID: id, Unit: req.Unit, Grams: req.Grams}
 	if err := h.svc.UpsertPortion(r.Context(), p); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1282,7 +1283,7 @@ func (h *FoodHandler) DeletePortion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeletePortion(r.Context(), id, unit); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -1297,13 +1298,13 @@ func (h *FoodHandler) SyncPortions(w http.ResponseWriter, r *http.Request) {
 	}
 	count, err := h.svc.SyncPortionsFromFDC(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	portions, err := h.svc.ListPortions(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}

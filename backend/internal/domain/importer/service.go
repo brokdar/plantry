@@ -453,7 +453,7 @@ func (s *Service) ensurePortion(ctx context.Context, foodID int64, unit string, 
 		}
 		grams = units.EstimateCountGrams(unit, leaf.Name)
 		if grams <= 0 {
-			return fmt.Errorf("%w: %s needs a weight per %s", domain.ErrImportInvalidResolution, leaf.Name, unit)
+			return fmt.Errorf("%w: %q needs a weight per %s", domain.ErrImportInvalidResolution, leaf.Name, unit)
 		}
 	}
 	return s.portions.UpsertPortion(ctx, &food.Portion{FoodID: foodID, Unit: unit, Grams: grams})

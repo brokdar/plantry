@@ -36,7 +36,7 @@ func (h *AttributeHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -60,7 +60,7 @@ func (h *AttributeHandler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	v, undo, err := h.svc.Set(r.Context(), id, p)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}

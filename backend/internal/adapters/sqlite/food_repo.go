@@ -80,7 +80,7 @@ func (r *FoodRepo) createWith(ctx context.Context, qtx *sqlcgen.Queries, f *food
 	row, err := qtx.CreateFood(ctx, foodCreateParams(f))
 	if err != nil {
 		if isUniqueViolation(err, "foods.name") {
-			return fmt.Errorf("%w: %s", domain.ErrDuplicateName, f.Name)
+			return fmt.Errorf("%w: %q", domain.ErrDuplicateName, f.Name)
 		}
 		return err
 	}
@@ -143,7 +143,7 @@ func (r *FoodRepo) updateWith(ctx context.Context, qtx *sqlcgen.Queries, f *food
 			return fmt.Errorf("%w: id %d", domain.ErrNotFound, f.ID)
 		}
 		if isUniqueViolation(err, "foods.name") {
-			return fmt.Errorf("%w: %s", domain.ErrDuplicateName, f.Name)
+			return fmt.Errorf("%w: %q", domain.ErrDuplicateName, f.Name)
 		}
 		return err
 	}

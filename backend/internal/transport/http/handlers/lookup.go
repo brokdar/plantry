@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -35,6 +37,15 @@ type lookupResponse struct {
 	UnavailableReason string `json:"unavailable_reason,omitempty"`
 }
 
+// logNoMatch logs a nutrition search that found nothing: a 200 for the
+// browser, but the user has to type the values. Never what was searched.
+func logNoMatch(ctx context.Context, msg, reason, lang string) {
+	if reason == "" {
+		reason = "nothing_found"
+	}
+	slog.WarnContext(ctx, msg, "error_key", reason, "lang", lang)
+}
+
 // Lookup handles GET /api/foods/lookup.
 func (h *LookupHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 	barcode := r.URL.Query().Get("barcode")
@@ -60,7 +71,7 @@ func (h *LookupHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 	ctx, status := food.WithLookupStatus(ctx)
 	results, recommended, err := h.resolver.Lookup(ctx, barcode, query, lang, 5)
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -71,6 +82,7 @@ func (h *LookupHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(results) == 0 {
 		resp.UnavailableReason = status.Reason()
+		logNoMatch(ctx, "lookup.no_match", status.Reason(), lang)
 	}
 	if trace != nil {
 		resp.Trace = trace.Entries()
@@ -157,12 +169,12 @@ func (h *LookupHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 
 	loaded, err := h.svc.CreateFromLookup(r.Context(), f, req.ServingQuantityG, req.ImageURL)
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
 	if err := h.svc.Derive(r.Context(), time.Time{}, loaded); err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -180,7 +192,7 @@ func (h *LookupHandler) Refetch(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -198,7 +210,7 @@ func (h *LookupHandler) Refetch(w http.ResponseWriter, r *http.Request) {
 	case existing.Barcode != nil && *existing.Barcode != "":
 		results, _, err := h.resolver.Lookup(r.Context(), *existing.Barcode, "", lang, 1)
 		if err != nil {
-			status, key := toHTTP(err)
+			status, key := toHTTP(w, err)
 			writeError(w, status, key)
 			return
 		}
@@ -210,13 +222,13 @@ func (h *LookupHandler) Refetch(w http.ResponseWriter, r *http.Request) {
 	case existing.FdcID != nil && *existing.FdcID != "":
 		fdcID, err := strconv.Atoi(*existing.FdcID)
 		if err != nil || fdcID <= 0 {
-			status, key := toHTTP(fmt.Errorf("%w: invalid fdc_id %q", domain.ErrInvalidInput, *existing.FdcID))
+			status, key := toHTTP(w, fmt.Errorf("%w: invalid fdc_id %q", domain.ErrInvalidInput, *existing.FdcID))
 			writeError(w, status, key)
 			return
 		}
 		candidate, err = h.fdc.GetByID(r.Context(), fdcID)
 		if err != nil {
-			status, key := toHTTP(err)
+			status, key := toHTTP(w, err)
 			writeError(w, status, key)
 			return
 		}
@@ -227,12 +239,12 @@ func (h *LookupHandler) Refetch(w http.ResponseWriter, r *http.Request) {
 
 	applyCandidateNutrients(existing, &candidate)
 	if err := h.svc.Update(r.Context(), existing); err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
 	if err := h.svc.Derive(r.Context(), time.Time{}, existing); err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}

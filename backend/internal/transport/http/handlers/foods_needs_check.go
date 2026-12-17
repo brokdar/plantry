@@ -57,7 +57,7 @@ func needsCheckRecipes(in []food.NeedsCheckRecipe, withLines bool) []needsCheckR
 func (h *FoodHandler) NeedsCheck(w http.ResponseWriter, r *http.Request) {
 	nc, err := h.svc.NeedsCheck(r.Context())
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -90,7 +90,7 @@ func (h *FoodHandler) FixNutrition(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -136,7 +136,7 @@ func (h *FoodHandler) FixNutrition(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.svc.Update(r.Context(), f); err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}

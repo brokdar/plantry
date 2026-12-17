@@ -107,7 +107,7 @@ func (h *TipHandler) List(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Sync(r.Context(), date)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "tips.sync", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	resp := tipsViewResponse{On: v.On, Tips: make([]tipResponse, 0, len(v.Tips)), Fit: v.Fit}
@@ -128,7 +128,7 @@ func (h *TipHandler) tipError(w http.ResponseWriter, r *http.Request, err error)
 	case errors.Is(err, tips.ErrStale):
 		writeError(w, http.StatusConflict, "error.tip.stale")
 	default:
-		status, key := toHTTPWithResource(err, "tip")
+		status, key := toHTTPFor(w, err, "tip")
 		if status == http.StatusInternalServerError {
 			slog.ErrorContext(r.Context(), "tips.write", "error", err)
 		}
@@ -198,19 +198,19 @@ func (h *TipHandler) Insights(w http.ResponseWriter, r *http.Request) {
 	on, err := h.svc.On(r.Context())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.insights.on", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	counts, err := h.svc.Counts(r.Context(), *from, to.AddDate(0, 0, 1))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.insights.tips", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	spend, err := h.spend(r.Context(), now)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.insights.spend", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, chefInsightsResponse{
@@ -258,7 +258,7 @@ func (h *TipHandler) TrialExport(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Sync(r.Context(), date)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.export.tips", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	start := v.Start
@@ -269,13 +269,13 @@ func (h *TipHandler) TrialExport(w http.ResponseWriter, r *http.Request) {
 	plates, err := h.plates.Range(r.Context(), start, end)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.export.plates", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	spend, err := h.spend(r.Context(), start)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.export.spend", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	raised := map[int64][]string{}

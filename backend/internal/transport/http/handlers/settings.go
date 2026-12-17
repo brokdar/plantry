@@ -81,7 +81,7 @@ func (h *SettingsHandler) List(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	values, err := h.svc.List(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	items := make([]settingItem, len(values))
@@ -168,6 +168,7 @@ func (e *providerStatusError) Error() string { return fmt.Sprintf("provider stat
 // workspace), anything else (network, 5xx, 429) the provider being
 // unreachable. The key and the provider's body are never logged or echoed.
 func writeKeyCheckError(ctx context.Context, provider string, w http.ResponseWriter, err error) {
+	noteCause(w, err)
 	var status int
 	var se *providerStatusError
 	var ae *anthropic.APIError
@@ -296,7 +297,7 @@ func anthropicModelItems(infos []anthropic.ModelInfo) []modelItem {
 func (h *SettingsHandler) AISummary(w http.ResponseWriter, r *http.Request) {
 	cfg, err := h.svc.EffectiveAI(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -317,7 +318,7 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 	case errors.Is(err, crypto.ErrSecretKeyMissing):
 		writeError(w, http.StatusServiceUnavailable, "error.settings.secret_key_missing")
 	default:
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 	}
 }
 

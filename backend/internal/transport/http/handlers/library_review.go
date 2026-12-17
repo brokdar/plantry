@@ -16,7 +16,7 @@ func NewLibraryReviewHandler(svc *libreview.Service) *LibraryReviewHandler {
 }
 
 func (h *LibraryReviewHandler) fail(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "review")
+	status, key := toHTTPFor(w, err, "review")
 	writeError(w, status, key)
 }
 

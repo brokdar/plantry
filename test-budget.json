@@ -162,8 +162,8 @@
           "tests": 1
         },
         "internal/transport/http": {
-          "cpu_s": 0.3,
-          "tests": 10
+          "cpu_s": 0.5,
+          "tests": 16
         },
         "internal/transport/http/handlers": {
           "cpu_s": 5.1,

@@ -26,7 +26,7 @@ func windowStart(w http.ResponseWriter, r *http.Request) (time.Time, bool) {
 }
 
 func (h *ThemeHandler) fail(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "theme")
+	status, key := toHTTPFor(w, err, "theme")
 	writeError(w, status, key)
 }
 

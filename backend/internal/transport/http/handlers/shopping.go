@@ -85,12 +85,12 @@ func (h *ShoppingHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	rng, err := h.svc.Range(r.Context(), explicit, today)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	list, err := h.svc.List(r.Context(), rng.From, rng.To, includeDrafts)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toShoppingListResponse(rng, list))

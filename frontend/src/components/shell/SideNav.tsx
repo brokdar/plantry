@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { Link, useLocation } from "@tanstack/react-router"
-import { ChevronLeft, Leaf, Settings } from "lucide-react"
+import { ChevronLeft, Leaf, MessageSquareWarning, Settings } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { openProblemReport } from "@/lib/problem-report"
 import { cn } from "@/lib/utils"
 import { GeneratePlanButton } from "./GeneratePlanButton"
 import { usePrimaryNav } from "./primary-nav"
@@ -143,6 +144,26 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
             />
           </div>
         )}
+        <button
+          type="button"
+          onClick={openProblemReport}
+          aria-label={isRail ? t("problem.entry") : undefined}
+          title={isRail ? t("problem.entry") : undefined}
+          className={cn(
+            "flex items-center text-ink-muted transition-colors duration-150 ease-out hover:bg-panel-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+            isRail
+              ? "size-10 justify-center rounded-lg"
+              : "w-full gap-3 rounded-lg py-2 pr-2 pl-4 text-left text-sm"
+          )}
+          data-testid="sidenav-report-problem"
+        >
+          <MessageSquareWarning
+            className="size-5 shrink-0"
+            strokeWidth={1.5}
+            aria-hidden
+          />
+          {!isRail && <span>{t("problem.entry")}</span>}
+        </button>
         {isLg && !panelRail && (
           <button
             type="button"

@@ -235,7 +235,7 @@ func (s *Service) Apply(ctx context.Context, sessionID, fromID, toID int64) (App
 	}
 	ratio, ok := s.tableRatio(ctx, from.Name, to)
 	if !ok || !hasNutrition(to) {
-		return Applied{}, fmt.Errorf("%w: %s is not a substitute for %s", domain.ErrInvalidInput, to.Name, from.Name)
+		return Applied{}, fmt.Errorf("%w: %q is not a substitute for %q", domain.ErrInvalidInput, to.Name, from.Name)
 	}
 	var out Applied
 	undo, err := s.events.Recorded(ctx, func(ctx context.Context) error {
@@ -712,7 +712,7 @@ func (s *Service) line(ctx context.Context, sessionID, fromID int64) (food.FoodC
 			return c, c.Grams * sess.Portions / ref, nil
 		}
 	}
-	return food.FoodComponent{}, 0, fmt.Errorf("%w: %s is not an ingredient of the session's recipe", domain.ErrInvalidInput, r.Name)
+	return food.FoodComponent{}, 0, fmt.Errorf("%w: %q is not an ingredient of the session's recipe", domain.ErrInvalidInput, r.Name)
 }
 
 func (s *Service) leaf(ctx context.Context, id int64) (*food.Food, error) {
@@ -810,7 +810,7 @@ func (s *Service) provision(ctx context.Context, id string) (*food.Food, error) 
 	}
 	res, err := s.matcher.Match(ctx, food.MatchRequest{Lang: "en", Lines: []food.MatchLine{{Name: name, Amount: 100, Unit: "g"}}})
 	if err != nil {
-		return nil, fmt.Errorf("match substitute %s: %w", name, err)
+		return nil, fmt.Errorf("match substitute %q: %w", name, err)
 	}
 	if len(res.Lines) != 1 || res.Lines[0].Pick < 0 {
 		return nil, nil
@@ -818,7 +818,7 @@ func (s *Service) provision(ctx context.Context, id string) (*food.Food, error) 
 	m := res.Lines[0]
 	leafID, created, err := food.EnsureLeaf(ctx, s.foods, s.origins, m.Candidates[m.Pick], substituteOrigin(id))
 	if err != nil {
-		return nil, fmt.Errorf("add substitute %s: %w", name, err)
+		return nil, fmt.Errorf("add substitute %q: %w", name, err)
 	}
 	f, err := s.leaf(ctx, leafID)
 	if err != nil || !hasNutrition(f) || (!created && !food.IsSynonym(id, f.Name)) {

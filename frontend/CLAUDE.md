@@ -79,6 +79,8 @@ src/routes/
 
 - **Import check** (`components/import/ImportCheckSummary.tsx`, Chef B3). `extractRecipe` sends the UI language and returns `{draft, check}`; a Discover add (`SuggestionReview`) first calls `useImportDraftCheck` (`POST /api/import/check`, once, a failed check opens the review as it was) and passes `initialCheck`. The summary shows "Checked: N changes, M to look at" (nothing for a clean or not-run check), each change with Undo (`ImportWizard.undoChange` puts the edit's `before` back into the wizard state: times, steps, rows, name, description, role, keep days), the flags and a finishing touch with "Add as last step". Keep days and freezable ride along to `createFood`. Specs: `import-check` (global-settings).
 
+- **Live signal** (`lib/client-events.ts`, `lib/problem-report.ts`, `components/problem`). Crashes, router errors, unhandled errors and query errors that are not an `ApiError` post to `/api/client-events` (route pattern only, once per error and load). "Something's wrong" (rail, palette, error pages, the phone's Settings list) posts a report with the page and the last 10 failed calls; opened from `/settings` on a phone it names the page before it (`rememberPage`). Spec: `problem-report`.
+
 **Client-only state — an external store.** Only the assistant one (no Zustand); everything else is local state, URL search params or `localStorage`.
 
 - `src/lib/stores/assistant-stream.ts` — the assistant: streaming turn, status line, changes, unlock request, per-line undo state, conversation id and composer draft (open state lives in the URL).

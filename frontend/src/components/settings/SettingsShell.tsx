@@ -8,12 +8,14 @@ import {
   Refrigerator,
   Heart,
   MessageSquareText,
+  MessageSquareWarning,
   Users,
   type LucideIcon,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { openProblemReport } from "@/lib/problem-report"
 import { cn } from "@/lib/utils"
 
 import { AssistantSection } from "./sections/AssistantSection"
@@ -88,6 +90,21 @@ export function SettingsShell({ section }: { section?: SettingsSection }) {
                 />
               ))}
             </ul>
+            {/* Phones have no rail: the settings list is where the report
+                lives (a fixed button would cover the tab bar and content). */}
+            <button
+              type="button"
+              onClick={openProblemReport}
+              data-testid="settings-report-problem"
+              className="flex min-h-14 w-full items-center gap-3 border-t border-line py-3 text-left text-body text-ink md:hidden"
+            >
+              <MessageSquareWarning
+                className="size-5 shrink-0"
+                strokeWidth={1.5}
+                aria-hidden
+              />
+              {t("problem.entry")}
+            </button>
           </nav>
 
           <section

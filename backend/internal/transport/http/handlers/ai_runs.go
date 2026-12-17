@@ -434,6 +434,6 @@ func nilIfEmpty(s string) *string {
 }
 
 func writeRunsError(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "ai_run")
+	status, key := toHTTPFor(w, err, "ai_run")
 	writeError(w, status, key)
 }

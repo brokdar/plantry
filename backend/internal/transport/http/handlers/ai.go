@@ -65,7 +65,7 @@ func (h *AIHandler) DebugSystemPrompt(w http.ResponseWriter, r *http.Request) {
 		Today: dates.today, Start: dates.start,
 	})
 	if err != nil {
-		status, key := toHTTPWithResource(err, "ai")
+		status, key := toHTTPFor(w, err, "ai")
 		writeError(w, status, key)
 		return
 	}
@@ -122,7 +122,7 @@ func (h *AIHandler) Chat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reject a start that is no shopping day before the stream opens.
 	if err := h.svc.CheckStart(r.Context(), dates.start); err != nil {
-		status, key := toHTTPWithResource(err, "ai")
+		status, key := toHTTPFor(w, err, "ai")
 		writeError(w, status, key)
 		return
 	}
@@ -269,7 +269,7 @@ func (h *AIHandler) ListConversations(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.svc.ListConversations(r.Context(), q)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	items := make([]conversationResponse, len(res.Items))
@@ -296,17 +296,17 @@ func (h *AIHandler) GetConversation(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "error.not_found")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	changes, err := h.changes.List(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	steps, err := h.svc.ConversationSteps(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toConversationDetail(conv, changes, steps))
@@ -355,7 +355,7 @@ func (h *AIHandler) UndoChange(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, cells, err := h.changes.UndoGroups(r.Context(), id, keys)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "ai")
+		status, key := toHTTPFor(w, err, "ai")
 		writeError(w, status, key)
 		return
 	}
@@ -378,7 +378,7 @@ func (h *AIHandler) DeleteConversation(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "error.not_found")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

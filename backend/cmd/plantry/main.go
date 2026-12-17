@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
@@ -47,6 +48,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/kitchen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/libreview"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/live"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
@@ -102,7 +104,11 @@ func run() error {
 		return err
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	// Warnings and errors also go to the live signal once its recorder is
+	// attached; the recorder itself logs to plainLogger only.
+	plainLogger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	logHandler := live.NewLogHandler(plainLogger.Handler(), middleware.GetReqID)
+	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
 
 	conn, err := openDB(cfg.DBPath)
@@ -135,6 +141,14 @@ func run() error {
 	if err := migrate(conn); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+
+	liveRepo := sqlite.NewLiveRepo(conn)
+	recorder := live.NewRecorder(liveRepo, plainLogger, appVersion(), time.Now)
+	defer recorder.Close() // after everything below has stopped
+	if err := recorder.Started(context.Background()); err != nil {
+		return fmt.Errorf("live signal: %w", err)
+	}
+	logHandler.Attach(recorder)
 
 	settingsRepo := sqlite.NewAppSettingsRepo(conn)
 	envSnapshot := settingsEnv(cfg)
@@ -738,6 +752,9 @@ func run() error {
 		DevMode:       cfg.DevMode,
 		Dev:           devHandler,
 		Version:       version,
+		Recorder:      recorder,
+		Live: handlers.NewLiveHandler(live.NewService(liveRepo, recorder, time.Now), handlers.Build{Version: version, Commit: commit},
+			func() (int64, error) { return goose.GetDBVersion(conn) }, time.Now),
 
 		TrustedOrigins: cfg.TrustedOrigins,
 	}
