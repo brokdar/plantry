@@ -74,6 +74,10 @@ type Food struct {
 	Kind Kind
 	Name string
 
+	// Names are a leaf's stored names per language (nil for composed). On a
+	// write, a nil map or a missing key keeps what is stored.
+	Names Names
+
 	// LEAF provenance (required for leaf, nil for composed).
 	Source  *Source
 	Barcode *string

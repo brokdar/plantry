@@ -42,6 +42,13 @@ const optionalNutrient = z.preprocess(
 const leafBase = z.object({
   kind: z.literal("leaf"),
   name: z.string().min(1),
+  names: z
+    .object({
+      de: z.string().optional(),
+      en: z.string().optional(),
+      source: z.string().optional(),
+    })
+    .optional(),
   // The role override; null follows the store section.
   role: z.enum(LEAF_ROLES).nullable().default(null),
   // The "needs no cooking" override (null = automatic). Saved through

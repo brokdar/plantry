@@ -77,14 +77,24 @@ func (r *FoodRepo) Create(ctx context.Context, f *food.Food) error {
 }
 
 func (r *FoodRepo) createWith(ctx context.Context, qtx *sqlcgen.Queries, f *food.Food) error {
+	if f.Kind == food.KindLeaf {
+		lang, err := nameLang(ctx, qtx)
+		if err != nil {
+			return err
+		}
+		f.SettleNewNames(lang)
+	}
 	row, err := qtx.CreateFood(ctx, foodCreateParams(f))
 	if err != nil {
-		if isUniqueViolation(err, "foods.name") {
+		if isLeafNameTaken(err) {
 			return fmt.Errorf("%w: %q", domain.ErrDuplicateName, f.Name)
 		}
 		return err
 	}
 	mapFoodToDomain(&row, f)
+	if err := r.saveNewNames(ctx, qtx, f); err != nil {
+		return err
+	}
 
 	// A new leaf named like a basic joins the basics at home (KIT-4).
 	if f.Kind == food.KindLeaf && kitchen.IsBasicName(f.Name) {
@@ -109,18 +119,21 @@ func (r *FoodRepo) Get(ctx context.Context, id int64) (*food.Food, error) {
 	if err := r.loadComposed(ctx, r.queriesFor(ctx), &f); err != nil {
 		return nil, err
 	}
-	if f.Kind == food.KindLeaf {
-		portions, err := r.ListPortions(ctx, f.ID)
-		if err != nil {
-			return nil, err
-		}
-		f.Portions = portions
+	if err := r.loadLeaf(ctx, &f); err != nil {
+		return nil, err
 	}
 	return &f, nil
 }
 
 func (r *FoodRepo) LeafIDByName(ctx context.Context, name string) (int64, error) {
-	id, err := r.queriesFor(ctx).GetLeafFoodIDByName(ctx, name)
+	// The displayed name in the same case wins: older libraries may hold
+	// "onion" and "Onion".
+	var id int64
+	err := r.dbtx(ctx).QueryRowContext(ctx, `SELECT id FROM (
+		SELECT id, name <> ?1 AS ord FROM foods WHERE kind = 'leaf' AND `+foldName("name")+` = `+foldName("?1")+`
+		UNION ALL
+		SELECT food_id, 2 FROM food_names WHERE lang <> 'source' AND `+foldName("name")+` = `+foldName("?1")+`
+	) ORDER BY ord LIMIT 1`, name).Scan(&id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, fmt.Errorf("%w: leaf %q", domain.ErrNotFound, name)
@@ -137,17 +150,25 @@ func (r *FoodRepo) Update(ctx context.Context, f *food.Food) error {
 }
 
 func (r *FoodRepo) updateWith(ctx context.Context, qtx *sqlcgen.Queries, f *food.Food) error {
+	if f.Kind == food.KindLeaf {
+		if err := r.settleNames(ctx, qtx, f); err != nil {
+			return err
+		}
+	}
 	row, err := qtx.UpdateFood(ctx, foodUpdateParams(f))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: id %d", domain.ErrNotFound, f.ID)
 		}
-		if isUniqueViolation(err, "foods.name") {
+		if isLeafNameTaken(err) {
 			return fmt.Errorf("%w: %q", domain.ErrDuplicateName, f.Name)
 		}
 		return err
 	}
 	mapFoodToDomain(&row, f)
+	if err := saveNames(ctx, qtx, f); err != nil {
+		return err
+	}
 
 	if err := qtx.DeleteFoodComponents(ctx, f.ID); err != nil {
 		return err
@@ -221,13 +242,16 @@ func (r *FoodRepo) List(ctx context.Context, q food.ListQuery) (*food.ListResult
 		tokens := strings.Fields(sanitizeFTS5(q.Search))
 		searchTerm := strings.Join(tokens, "* ") + "*"
 		// LIKE fallback catches substrings inside compound words.
-		likeConds := sq.And{}
+		likeConds, named := sq.And{}, sq.And{}
 		for _, t := range strings.Fields(q.Search) {
 			likeConds = append(likeConds, sq.Expr(`name LIKE ? ESCAPE '\'`, "%"+escapeLike(t)+"%"))
+			named = append(named, sq.Expr(foldName("n.name")+` LIKE `+foldName("?")+` ESCAPE '\'`, "%"+escapeLike(t)+"%"))
 		}
 		where := sq.Or{sq.Expr(ftsClause, searchTerm)}
 		if len(likeConds) > 0 {
-			where = append(where, likeConds)
+			// A leaf is found by its name in the other language and by its
+			// original database name too.
+			where = append(where, likeConds, sq.Expr("id IN (SELECT n.food_id FROM food_names n WHERE ?)", named))
 		}
 		builder = builder.Where(where)
 		countBuilder = countBuilder.Where(where)
@@ -296,6 +320,10 @@ func (r *FoodRepo) List(ctx context.Context, q food.ListQuery) (*food.ListResult
 		return nil, err
 	}
 	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := r.attachNames(ctx, items); err != nil {
 		return nil, err
 	}
 
@@ -674,11 +702,9 @@ func (r *FoodRepo) SetShopSection(ctx context.Context, id int64, section *food.S
 	}
 	var f food.Food
 	mapFoodToDomain(&row, &f)
-	portions, err := r.ListPortions(ctx, f.ID)
-	if err != nil {
+	if err := r.loadLeaf(ctx, &f); err != nil {
 		return nil, err
 	}
-	f.Portions = portions
 	return &f, nil
 }
 
@@ -708,10 +734,8 @@ func (r *FoodRepo) SetNoCook(ctx context.Context, id int64, value *bool, serving
 	if err := r.loadComposed(ctx, r.queriesFor(ctx), &f); err != nil {
 		return nil, err
 	}
-	if f.Kind == food.KindLeaf {
-		if f.Portions, err = r.ListPortions(ctx, f.ID); err != nil {
-			return nil, err
-		}
+	if err := r.loadLeaf(ctx, &f); err != nil {
+		return nil, err
 	}
 	return &f, nil
 }
@@ -734,10 +758,8 @@ func (r *FoodRepo) SetDietClass(ctx context.Context, id int64, class *diet.Class
 	if err := r.loadComposed(ctx, r.queriesFor(ctx), &f); err != nil {
 		return nil, err
 	}
-	if f.Kind == food.KindLeaf {
-		if f.Portions, err = r.ListPortions(ctx, f.ID); err != nil {
-			return nil, err
-		}
+	if err := r.loadLeaf(ctx, &f); err != nil {
+		return nil, err
 	}
 	return &f, nil
 }
@@ -804,6 +826,24 @@ func (r *FoodRepo) insertComposedChildren(ctx context.Context, qtx *sqlcgen.Quer
 			return err
 		}
 	}
+	return nil
+}
+
+// loadLeaf loads a leaf's portions and names; a recipe is left alone.
+func (r *FoodRepo) loadLeaf(ctx context.Context, f *food.Food) error {
+	if f.Kind != food.KindLeaf {
+		return nil
+	}
+	portions, err := r.ListPortions(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	f.Portions = portions
+	names, err := namesOf(ctx, r.queriesFor(ctx), f.ID)
+	if err != nil {
+		return err
+	}
+	f.Names = names[f.ID]
 	return nil
 }
 

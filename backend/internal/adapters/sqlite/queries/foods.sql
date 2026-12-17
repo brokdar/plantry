@@ -21,8 +21,20 @@ RETURNING *;
 -- name: GetFood :one
 SELECT * FROM foods WHERE id = ?;
 
--- name: GetLeafFoodIDByName :one
-SELECT id FROM foods WHERE kind = 'leaf' AND name = ?;
+-- name: ListFoodNames :many
+SELECT food_id, lang, name FROM food_names WHERE food_id IN (sqlc.slice(ids));
+
+-- name: CreateFoodName :exec
+INSERT INTO food_names (food_id, lang, name) VALUES (?, ?, ?);
+
+-- name: DeleteFoodNames :exec
+DELETE FROM food_names WHERE food_id = ?;
+
+-- name: ShowLeafNamesIn :exec
+-- Displays every leaf that has a name in lang by that name.
+UPDATE foods SET name = (SELECT n.name FROM food_names n WHERE n.food_id = foods.id AND n.lang = sqlc.arg(lang))
+WHERE kind = 'leaf'
+  AND EXISTS (SELECT 1 FROM food_names n WHERE n.food_id = foods.id AND n.lang = sqlc.arg(lang) AND n.name <> foods.name);
 
 -- name: GetFoodKind :one
 SELECT kind FROM foods WHERE id = ?;

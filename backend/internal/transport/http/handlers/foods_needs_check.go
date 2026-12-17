@@ -75,8 +75,8 @@ func (h *FoodHandler) NeedsCheck(w http.ResponseWriter, r *http.Request) {
 // FixNutrition puts catalogue or hand-entered nutrition on an existing leaf
 // (the "Needs your check" fix). Unlike Update it requires all four core
 // macros (as MATCH-2 does for a match), never replaces a known nutrient
-// with null, and keeps the leaf's name, role and other unsent fields. The
-// source, barcode and catalogue ids follow the new nutrition together.
+// with null, and keeps the leaf's names, role and other unsent fields. The
+// source (with its name), barcode and catalogue ids follow the new nutrition together.
 func (h *FoodHandler) FixNutrition(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
@@ -106,6 +106,10 @@ func (h *FoodHandler) FixNutrition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.ID = id
+	f.Names = nil
+	if src := req.Names[food.LangSource]; src != "" {
+		f.Names = food.Names{food.LangSource: src}
+	}
 	f.ImagePath = existing.ImagePath
 	f.SourceURL = existing.SourceURL
 	f.Description = existing.Description

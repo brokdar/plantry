@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite/sqlcgen"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
@@ -37,7 +38,7 @@ func (r *ProfileRepo) Update(ctx context.Context, p *profile.Profile) (*profile.
 	if goal == "" {
 		goal = profile.GoalMaintain
 	}
-	row, err := r.queriesFor(ctx).UpsertProfile(ctx, sqlcgen.UpsertProfileParams{
+	params := sqlcgen.UpsertProfileParams{
 		KcalTarget:          toNullFloat64(p.KcalTarget),
 		ProteinPct:          toNullFloat64(p.ProteinPct),
 		FatPct:              toNullFloat64(p.FatPct),
@@ -55,6 +56,22 @@ func (r *ProfileRepo) Update(ctx context.Context, p *profile.Profile) (*profile.
 		BirthYear:           toNullInt64FromIntPtr(p.BirthYear),
 		Sex:                 sexToNull(p.Sex),
 		ActivityLevel:       toNullFloat64(p.ActivityLevel),
+	}
+	var row sqlcgen.UserProfile
+	err = r.inTx(ctx, func(ctx context.Context) error {
+		q := r.queriesFor(ctx)
+		before, err := nameLang(ctx, q)
+		if err != nil {
+			return err
+		}
+		if row, err = q.UpsertProfile(ctx, params); err != nil {
+			return err
+		}
+		// Foods are displayed by their name in the user's language.
+		if lang := food.NameLang(p.Locale); lang != before {
+			return q.ShowLeafNamesIn(ctx, lang)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

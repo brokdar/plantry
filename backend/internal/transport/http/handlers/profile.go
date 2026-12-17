@@ -113,10 +113,6 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if restrictions == nil {
 		restrictions = []string{}
 	}
-	locale := req.Locale
-	if locale == "" {
-		locale = "en"
-	}
 
 	in := profile.ReplaceInput{
 		Profile: profile.Profile{
@@ -126,7 +122,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 			CarbsPct:            req.CarbsPct,
 			DietaryRestrictions: restrictions,
 			SystemPrompt:        req.SystemPrompt,
-			Locale:              locale,
+			Locale:              req.Locale,
 			MeatDaysPerWeekMax:  req.MeatDaysPerWeekMax,
 			WeightKg:            req.WeightKg,
 			ProteinGPerKg:       req.ProteinGPerKg,

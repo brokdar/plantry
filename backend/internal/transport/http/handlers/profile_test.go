@@ -150,6 +150,15 @@ func TestProfileHandler_NutritionPolicyFields(t *testing.T) {
 	assert.Nil(t, body["protein_g_per_kg"])
 }
 
+func TestProfileHandler_AbsentLocaleKeepsTheStoredOne(t *testing.T) {
+	r := setupProfileRouter(t)
+	code, body := putProfile(t, r, `{"locale":"de"}`)
+	require.Equal(t, http.StatusOK, code, "%v", body)
+	code, body = putProfile(t, r, `{"kcal_target":1900}`)
+	require.Equal(t, http.StatusOK, code, "%v", body)
+	assert.Equal(t, "de", body["locale"])
+}
+
 func TestProfileHandler_Update_InvalidNutritionPolicyFields(t *testing.T) {
 	cases := []struct {
 		name    string

@@ -19,3 +19,9 @@ func isUniqueViolation(err error, column string) bool {
 func isForeignKeyViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint failed")
 }
+
+// isLeafNameTaken reports a leaf name another leaf has, in any language: the
+// unique index on foods.name or a trigger of migration 00083.
+func isLeafNameTaken(err error) bool {
+	return isUniqueViolation(err, "foods.name") || (err != nil && strings.Contains(err.Error(), "food name taken"))
+}

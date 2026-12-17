@@ -229,6 +229,21 @@ func (q *Queries) CreateFoodInstruction(ctx context.Context, arg CreateFoodInstr
 	return err
 }
 
+const createFoodName = `-- name: CreateFoodName :exec
+INSERT INTO food_names (food_id, lang, name) VALUES (?, ?, ?)
+`
+
+type CreateFoodNameParams struct {
+	FoodID int64
+	Lang   string
+	Name   string
+}
+
+func (q *Queries) CreateFoodName(ctx context.Context, arg CreateFoodNameParams) error {
+	_, err := q.db.ExecContext(ctx, createFoodName, arg.FoodID, arg.Lang, arg.Name)
+	return err
+}
+
 const createFoodTag = `-- name: CreateFoodTag :exec
 INSERT INTO food_tags (food_id, tag) VALUES (?, ?)
 `
@@ -277,6 +292,15 @@ DELETE FROM food_instructions WHERE food_id = ?
 
 func (q *Queries) DeleteFoodInstructions(ctx context.Context, foodID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteFoodInstructions, foodID)
+	return err
+}
+
+const deleteFoodNames = `-- name: DeleteFoodNames :exec
+DELETE FROM food_names WHERE food_id = ?
+`
+
+func (q *Queries) DeleteFoodNames(ctx context.Context, foodID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteFoodNames, foodID)
 	return err
 }
 
@@ -469,17 +493,6 @@ func (q *Queries) GetFoodKind(ctx context.Context, id int64) (string, error) {
 	var kind string
 	err := row.Scan(&kind)
 	return kind, err
-}
-
-const getLeafFoodIDByName = `-- name: GetLeafFoodIDByName :one
-SELECT id FROM foods WHERE kind = 'leaf' AND name = ?
-`
-
-func (q *Queries) GetLeafFoodIDByName(ctx context.Context, name string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getLeafFoodIDByName, name)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }
 
 const hasConfirmedPlate = `-- name: HasConfirmedPlate :one
@@ -677,6 +690,43 @@ func (q *Queries) ListFoodInstructions(ctx context.Context, foodID int64) ([]Foo
 			&i.StepNumber,
 			&i.Text,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodNames = `-- name: ListFoodNames :many
+SELECT food_id, lang, name FROM food_names WHERE food_id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) ListFoodNames(ctx context.Context, ids []int64) ([]FoodName, error) {
+	query := listFoodNames
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodName{}
+	for rows.Next() {
+		var i FoodName
+		if err := rows.Scan(&i.FoodID, &i.Lang, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1405,6 +1455,18 @@ UPDATE foods SET trial_seen = 1 WHERE id = ? AND trial = 1
 // Opening a trial recipe clears its To try badge, not the trial (NEW-3).
 func (q *Queries) SetFoodTrialSeen(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, setFoodTrialSeen, id)
+	return err
+}
+
+const showLeafNamesIn = `-- name: ShowLeafNamesIn :exec
+UPDATE foods SET name = (SELECT n.name FROM food_names n WHERE n.food_id = foods.id AND n.lang = ?1)
+WHERE kind = 'leaf'
+  AND EXISTS (SELECT 1 FROM food_names n WHERE n.food_id = foods.id AND n.lang = ?1 AND n.name <> foods.name)
+`
+
+// Displays every leaf that has a name in lang by that name.
+func (q *Queries) ShowLeafNamesIn(ctx context.Context, lang string) error {
+	_, err := q.db.ExecContext(ctx, showLeafNamesIn, lang)
 	return err
 }
 

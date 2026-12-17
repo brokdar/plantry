@@ -36,7 +36,7 @@ func (s *Service) Update(ctx context.Context, p *Profile) (*Profile, error) {
 }
 
 // ReplaceInput is a full replace of the profile, except that a nil DietType,
-// HouseholdPortions or Goal keeps the stored value. Profile.DietType,
+// HouseholdPortions or Goal and an empty Locale keep the stored value. Profile.DietType,
 // Profile.HouseholdPortions and Profile.Goal are ignored.
 type ReplaceInput struct {
 	Profile           Profile
@@ -48,10 +48,14 @@ type ReplaceInput struct {
 // Replace merges in with the stored profile, then validates and persists it.
 func (s *Service) Replace(ctx context.Context, in ReplaceInput) (*Profile, error) {
 	p := in.Profile
-	if in.DietType == nil || in.HouseholdPortions == nil || in.Goal == nil {
+	if in.DietType == nil || in.HouseholdPortions == nil || in.Goal == nil || p.Locale == "" {
 		stored, err := s.repo.Get(ctx)
 		if err != nil {
 			return nil, err
+		}
+		// The language also names the foods, so leaving it out changes nothing.
+		if p.Locale == "" {
+			p.Locale = stored.Locale
 		}
 		p.DietType = stored.DietType
 		p.HouseholdPortions = stored.HouseholdPortions

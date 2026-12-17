@@ -16,7 +16,7 @@ import { ApiError } from "@/lib/api/client"
 import { updateProfile, type Profile } from "@/lib/api/profile"
 import { toastError } from "@/lib/toast"
 
-import { profileKeys } from "./keys"
+import { foodKeys, profileKeys } from "./keys"
 import { usePatchProfile } from "./profile"
 
 function setup() {
@@ -29,6 +29,20 @@ function setup() {
 
 describe("usePatchProfile", () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it("refetches foods after a language change, as their names follow it", async () => {
+    vi.mocked(updateProfile).mockImplementation(
+      async (input) => ({ ...mockProfile, ...input }) as Profile
+    )
+    const { qc, wrapper } = setup()
+    qc.setQueryData(foodKeys.detail(1), { name: "Onion" })
+    const stale = () => qc.getQueryState(foodKeys.detail(1))?.isInvalidated
+    const { result } = renderHook(() => usePatchProfile(), { wrapper })
+    await act(() => result.current.mutateAsync({ diet_type: "vegan" }))
+    expect(stale()).toBe(false)
+    await act(() => result.current.mutateAsync({ locale: "de" }))
+    expect(stale()).toBe(true)
+  })
 
   it("sends the full profile with the patch on top", async () => {
     vi.mocked(updateProfile).mockImplementation(
