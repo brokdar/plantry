@@ -189,7 +189,8 @@ func TestService_Extract_Paywalled(t *testing.T) {
 		`<html><script type="application/ld+json">{"@type":"Article","isAccessibleForFree": "False"}</script></html>`,
 	} {
 		_, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: page})
-		require.ErrorIs(t, err, domain.ErrImportPaywalled)
+		key, _ := domain.MessageKey(err, "")
+		require.Equal(t, "error.import.paywalled", key)
 	}
 }
 

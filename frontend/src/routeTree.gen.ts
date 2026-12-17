@@ -10,22 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TodayIndexRouteImport } from './routes/today/index'
-import { Route as ShopIndexRouteImport } from './routes/shop/index'
-import { Route as SetupIndexRouteImport } from './routes/setup/index'
-import { Route as SettingsIndexRouteImport } from './routes/settings/index'
-import { Route as RecipesIndexRouteImport } from './routes/recipes/index'
-import { Route as PlanIndexRouteImport } from './routes/plan/index'
-import { Route as SettingsSectionRouteImport } from './routes/settings/$section'
-import { Route as RecipesNewRouteImport } from './routes/recipes/new'
-import { Route as PlanNewRouteImport } from './routes/plan/new'
 import { Route as CookSessionIdRouteImport } from './routes/cook/$sessionId'
-import { Route as RecipesIngredientsIndexRouteImport } from './routes/recipes/ingredients/index'
+import { Route as PlanIndexRouteImport } from './routes/plan/index'
+import { Route as PlanNewRouteImport } from './routes/plan/new'
+import { Route as RecipesIndexRouteImport } from './routes/recipes/index'
+import { Route as RecipesNewRouteImport } from './routes/recipes/new'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SettingsSectionRouteImport } from './routes/settings/$section'
+import { Route as SetupIndexRouteImport } from './routes/setup/index'
+import { Route as ShopIndexRouteImport } from './routes/shop/index'
+import { Route as TodayIndexRouteImport } from './routes/today/index'
 import { Route as RecipesIdIndexRouteImport } from './routes/recipes/$id/index'
-import { Route as SettingsAssistantInsightsRouteImport } from './routes/settings/assistant/insights'
-import { Route as RecipesIngredientsNewRouteImport } from './routes/recipes/ingredients/new'
-import { Route as RecipesIdEditRouteImport } from './routes/recipes/$id/edit'
 import { Route as RecipesIdCookRouteImport } from './routes/recipes/$id/cook'
+import { Route as RecipesIdEditRouteImport } from './routes/recipes/$id/edit'
+import { Route as RecipesIngredientsIndexRouteImport } from './routes/recipes/ingredients/index'
+import { Route as RecipesIngredientsNewRouteImport } from './routes/recipes/ingredients/new'
+import { Route as SettingsAssistantInsightsRouteImport } from './routes/settings/assistant/insights'
 import { Route as RecipesIngredientsIdEditRouteImport } from './routes/recipes/ingredients/$id/edit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -33,29 +33,9 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TodayIndexRoute = TodayIndexRouteImport.update({
-  id: '/today/',
-  path: '/today/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShopIndexRoute = ShopIndexRouteImport.update({
-  id: '/shop/',
-  path: '/shop/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SetupIndexRoute = SetupIndexRouteImport.update({
-  id: '/setup/',
-  path: '/setup/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesIndexRoute = RecipesIndexRouteImport.update({
-  id: '/recipes/',
-  path: '/recipes/',
+const CookSessionIdRoute = CookSessionIdRouteImport.update({
+  id: '/cook/$sessionId',
+  path: '/cook/$sessionId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlanIndexRoute = PlanIndexRouteImport.update({
@@ -63,9 +43,14 @@ const PlanIndexRoute = PlanIndexRouteImport.update({
   path: '/plan/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsSectionRoute = SettingsSectionRouteImport.update({
-  id: '/settings/$section',
-  path: '/settings/$section',
+const PlanNewRoute = PlanNewRouteImport.update({
+  id: '/plan/new',
+  path: '/plan/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecipesIndexRoute = RecipesIndexRouteImport.update({
+  id: '/recipes/',
+  path: '/recipes/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecipesNewRoute = RecipesNewRouteImport.update({
@@ -73,14 +58,44 @@ const RecipesNewRoute = RecipesNewRouteImport.update({
   path: '/recipes/new',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PlanNewRoute = PlanNewRouteImport.update({
-  id: '/plan/new',
-  path: '/plan/new',
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CookSessionIdRoute = CookSessionIdRouteImport.update({
-  id: '/cook/$sessionId',
-  path: '/cook/$sessionId',
+const SettingsSectionRoute = SettingsSectionRouteImport.update({
+  id: '/settings/$section',
+  path: '/settings/$section',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupIndexRoute = SetupIndexRouteImport.update({
+  id: '/setup/',
+  path: '/setup/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopIndexRoute = ShopIndexRouteImport.update({
+  id: '/shop/',
+  path: '/shop/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TodayIndexRoute = TodayIndexRouteImport.update({
+  id: '/today/',
+  path: '/today/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecipesIdIndexRoute = RecipesIdIndexRouteImport.update({
+  id: '/recipes/$id/',
+  path: '/recipes/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecipesIdCookRoute = RecipesIdCookRouteImport.update({
+  id: '/recipes/$id/cook',
+  path: '/recipes/$id/cook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecipesIdEditRoute = RecipesIdEditRouteImport.update({
+  id: '/recipes/$id/edit',
+  path: '/recipes/$id/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecipesIngredientsIndexRoute = RecipesIngredientsIndexRouteImport.update({
@@ -88,9 +103,9 @@ const RecipesIngredientsIndexRoute = RecipesIngredientsIndexRouteImport.update({
   path: '/recipes/ingredients/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RecipesIdIndexRoute = RecipesIdIndexRouteImport.update({
-  id: '/recipes/$id/',
-  path: '/recipes/$id/',
+const RecipesIngredientsNewRoute = RecipesIngredientsNewRouteImport.update({
+  id: '/recipes/ingredients/new',
+  path: '/recipes/ingredients/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsAssistantInsightsRoute =
@@ -99,21 +114,6 @@ const SettingsAssistantInsightsRoute =
     path: '/settings/assistant/insights',
     getParentRoute: () => rootRouteImport,
   } as any)
-const RecipesIngredientsNewRoute = RecipesIngredientsNewRouteImport.update({
-  id: '/recipes/ingredients/new',
-  path: '/recipes/ingredients/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesIdEditRoute = RecipesIdEditRouteImport.update({
-  id: '/recipes/$id/edit',
-  path: '/recipes/$id/edit',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesIdCookRoute = RecipesIdCookRouteImport.update({
-  id: '/recipes/$id/cook',
-  path: '/recipes/$id/cook',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const RecipesIngredientsIdEditRoute =
   RecipesIngredientsIdEditRouteImport.update({
     id: '/recipes/ingredients/$id/edit',
@@ -275,39 +275,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/today/': {
-      id: '/today/'
-      path: '/today'
-      fullPath: '/today/'
-      preLoaderRoute: typeof TodayIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/shop/': {
-      id: '/shop/'
-      path: '/shop'
-      fullPath: '/shop/'
-      preLoaderRoute: typeof ShopIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/setup/': {
-      id: '/setup/'
-      path: '/setup'
-      fullPath: '/setup/'
-      preLoaderRoute: typeof SetupIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/': {
-      id: '/settings/'
-      path: '/settings'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/': {
-      id: '/recipes/'
-      path: '/recipes'
-      fullPath: '/recipes/'
-      preLoaderRoute: typeof RecipesIndexRouteImport
+    '/cook/$sessionId': {
+      id: '/cook/$sessionId'
+      path: '/cook/$sessionId'
+      fullPath: '/cook/$sessionId'
+      preLoaderRoute: typeof CookSessionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/plan/': {
@@ -317,11 +289,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/$section': {
-      id: '/settings/$section'
-      path: '/settings/$section'
-      fullPath: '/settings/$section'
-      preLoaderRoute: typeof SettingsSectionRouteImport
+    '/plan/new': {
+      id: '/plan/new'
+      path: '/plan/new'
+      fullPath: '/plan/new'
+      preLoaderRoute: typeof PlanNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recipes/': {
+      id: '/recipes/'
+      path: '/recipes'
+      fullPath: '/recipes/'
+      preLoaderRoute: typeof RecipesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recipes/new': {
@@ -331,25 +310,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/plan/new': {
-      id: '/plan/new'
-      path: '/plan/new'
-      fullPath: '/plan/new'
-      preLoaderRoute: typeof PlanNewRouteImport
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cook/$sessionId': {
-      id: '/cook/$sessionId'
-      path: '/cook/$sessionId'
-      fullPath: '/cook/$sessionId'
-      preLoaderRoute: typeof CookSessionIdRouteImport
+    '/settings/$section': {
+      id: '/settings/$section'
+      path: '/settings/$section'
+      fullPath: '/settings/$section'
+      preLoaderRoute: typeof SettingsSectionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/recipes/ingredients/': {
-      id: '/recipes/ingredients/'
-      path: '/recipes/ingredients'
-      fullPath: '/recipes/ingredients/'
-      preLoaderRoute: typeof RecipesIngredientsIndexRouteImport
+    '/setup/': {
+      id: '/setup/'
+      path: '/setup'
+      fullPath: '/setup/'
+      preLoaderRoute: typeof SetupIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop/': {
+      id: '/shop/'
+      path: '/shop'
+      fullPath: '/shop/'
+      preLoaderRoute: typeof ShopIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/today/': {
+      id: '/today/'
+      path: '/today'
+      fullPath: '/today/'
+      preLoaderRoute: typeof TodayIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recipes/$id/': {
@@ -359,18 +352,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/assistant/insights': {
-      id: '/settings/assistant/insights'
-      path: '/settings/assistant/insights'
-      fullPath: '/settings/assistant/insights'
-      preLoaderRoute: typeof SettingsAssistantInsightsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/ingredients/new': {
-      id: '/recipes/ingredients/new'
-      path: '/recipes/ingredients/new'
-      fullPath: '/recipes/ingredients/new'
-      preLoaderRoute: typeof RecipesIngredientsNewRouteImport
+    '/recipes/$id/cook': {
+      id: '/recipes/$id/cook'
+      path: '/recipes/$id/cook'
+      fullPath: '/recipes/$id/cook'
+      preLoaderRoute: typeof RecipesIdCookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recipes/$id/edit': {
@@ -380,11 +366,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/recipes/$id/cook': {
-      id: '/recipes/$id/cook'
-      path: '/recipes/$id/cook'
-      fullPath: '/recipes/$id/cook'
-      preLoaderRoute: typeof RecipesIdCookRouteImport
+    '/recipes/ingredients/': {
+      id: '/recipes/ingredients/'
+      path: '/recipes/ingredients'
+      fullPath: '/recipes/ingredients/'
+      preLoaderRoute: typeof RecipesIngredientsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recipes/ingredients/new': {
+      id: '/recipes/ingredients/new'
+      path: '/recipes/ingredients/new'
+      fullPath: '/recipes/ingredients/new'
+      preLoaderRoute: typeof RecipesIngredientsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/assistant/insights': {
+      id: '/settings/assistant/insights'
+      path: '/settings/assistant/insights'
+      fullPath: '/settings/assistant/insights'
+      preLoaderRoute: typeof SettingsAssistantInsightsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recipes/ingredients/$id/edit': {
