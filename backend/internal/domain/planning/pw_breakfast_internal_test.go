@@ -52,6 +52,9 @@ func TestCheck_StandaloneRepeatIsRelaxedMainRepeatIsNot(t *testing.T) {
 			in.Target.Cells = append(in.Target.Cells, plate.CellKey{Date: pl.Date, SlotID: pl.SlotID})
 		}
 		out := map[string]string{}
+		for _, ss := range p.Sessions {
+			in.Target.Cells = append(in.Target.Cells, plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID})
+		}
 		for _, is := range Check(Merge(in.State, in.Target, p), in.Target) {
 			if is.Rule == "H8" {
 				out[is.Code] = string(is.Severity)
@@ -72,4 +75,21 @@ func TestCheck_StandaloneRepeatIsRelaxedMainRepeatIsNot(t *testing.T) {
 		main.Sessions, main.Plates = append(main.Sessions, s), append(main.Plates, p)
 	}
 	assert.Equal(t, map[string]string{CodeVarietyRepeat: string(SeverityViolation)}, codes(main))
+
+	// Oats on a dinner plate are no breakfast: the hard rule holds.
+	var dinnerOats Proposal
+	for i, d := range []int{0, 3} {
+		s, p := cook("d"+string(rune('a'+i)), pwOats, d, pwDinner)
+		dinnerOats.Sessions, dinnerOats.Plates = append(dinnerOats.Sessions, s), append(dinnerOats.Plates, p)
+	}
+	assert.Equal(t, map[string]string{CodeVarietyRepeat: string(SeverityViolation)}, codes(dinnerOats))
+
+	// Oats cooked beside a dinner but eaten at breakfast stay a light choice.
+	var ahead Proposal
+	for i, d := range []int{0, 3} {
+		s, _ := cook("h"+string(rune('a'+i)), pwOats, d, pwDinner)
+		_, p := cook("h"+string(rune('a'+i)), pwOats, d+1, pwBreakfast)
+		ahead.Sessions, ahead.Plates = append(ahead.Sessions, s), append(ahead.Plates, p)
+	}
+	assert.Equal(t, map[string]string{CodeVarietyRelaxed: string(SeverityWarning)}, codes(ahead))
 }

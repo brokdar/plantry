@@ -265,9 +265,18 @@ export function buildBoard(
                 ...(batch.session.links.some((l) => l.kind === "fresh")
                   ? {}
                   : {
-                      cookedOn: formatDate(batch.session.cook_date, f, {
-                        weekday: "long",
-                      }),
+                      // A day outside the shown week carries its date too.
+                      cookedOn: formatDate(
+                        batch.session.cook_date,
+                        f,
+                        dates.includes(batch.session.cook_date)
+                          ? { weekday: "long" }
+                          : {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "numeric",
+                            }
+                      ),
                     }),
               }
       }

@@ -24,7 +24,15 @@ func TestFinish_SwappedCookPlateMovesTheBatchCook(t *testing.T) {
 		for _, ss := range prop.Sessions {
 			// Cooked ahead beside another dish on purpose: a swap's cook_at batch
 			// and the oats of the next breakfast, cooked the evening before.
-			if strings.HasPrefix(ss.Key, "swap-") || in.State.Foods[ss.FoodID].Role == food.RoleStandalone {
+			eaten := func(match func(ProposedPlate) bool) bool {
+				return slices.ContainsFunc(prop.Plates, func(p ProposedPlate) bool {
+					return match(p) && slices.ContainsFunc(p.Components, func(c ProposedComponent) bool { return c.SessionKey == ss.Key })
+				})
+			}
+			breakfastOnly := in.State.Foods[ss.FoodID].Role == food.RoleStandalone &&
+				eaten(func(p ProposedPlate) bool { return p.SlotID == pwBreakfast }) &&
+				!eaten(func(p ProposedPlate) bool { return p.SlotID != pwBreakfast })
+			if strings.HasPrefix(ss.Key, "swap-") || breakfastOnly {
 				continue
 			}
 			fresh := slices.ContainsFunc(prop.Plates, func(p ProposedPlate) bool {

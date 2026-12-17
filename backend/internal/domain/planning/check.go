@@ -527,7 +527,7 @@ func (x *index) h8() []Issue {
 		}
 		if x.s.Window.Contains(ev.cell.Date) {
 			needed++
-			if f.Role == food.RoleStandalone {
+			if x.lightCook(ev) {
 				neededLight++
 			}
 		}
@@ -542,8 +542,8 @@ func (x *index) h8() []Issue {
 	if x.eligibleRecipes(weeks) < needed {
 		code, sev = CodeVarietyRelaxed, SeverityWarning
 	}
-	// A standalone recipe is a choice of the light slots only: when the window
-	// cooks it more often than the library has such recipes, its repeats are
+	// A standalone recipe eaten at light slots only is a choice of those slots:
+	// when the window cooks it more often than the library has such recipes, its repeats are
 	// relaxed on their own, whatever the mains have (lunch and dinner keep
 	// the rule above).
 	lightRelaxed := neededLight > x.eligibleStandalone(weeks)
@@ -562,7 +562,7 @@ func (x *index) h8() []Issue {
 			continue
 		}
 		code, sev := code, sev
-		if lightRelaxed && x.s.Foods[ev.foodID].Role == food.RoleStandalone {
+		if lightRelaxed && x.lightCook(ev) {
 			code, sev = CodeVarietyRelaxed, SeverityWarning
 		}
 		if !x.merged && code == CodeVarietyRepeat && x.s.Window.Contains(prev) {
@@ -796,4 +796,25 @@ func (x *index) meatCookCap() int {
 		perDay = len(x.s.SlotOrder)
 	}
 	return max(*limit, 0) * perDay
+}
+
+// lightCook reports whether the cook is a standalone recipe whose plates all
+// sit in light slots (a batch of oats cooked beside a dinner but eaten at
+// breakfast counts; oats on a dinner plate do not). Without plates yet it
+// goes by the cook cell.
+func (x *index) lightCook(ev cookEvent) bool {
+	if f, ok := x.food(ev.foodID); !ok || f.Role != food.RoleStandalone {
+		return false
+	}
+	if ev.session >= 0 {
+		if links := x.links[x.s.Sessions[ev.session].ref()]; len(links) > 0 {
+			for _, l := range links {
+				if x.mealOf(l.Cell.SlotID) != mealLight {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return x.mealOf(ev.cell.SlotID) == mealLight
 }
