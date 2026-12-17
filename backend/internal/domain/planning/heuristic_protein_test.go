@@ -198,7 +198,7 @@ func TestHeuristic_ProteinGapClosing(t *testing.T) {
 
 	t.Run("a week already above its band takes no protein adds", func(t *testing.T) {
 		s := proteinState(profile.DietOmnivore)
-		s.Profile.KcalTarget = f64(1800) // the week starts at 109 %
+		s.Profile.KcalTarget = f64(1500) // the week starts at 108 % (at 1800 the sides now keep to their plate's share and it starts at 100 %)
 		p := choose(t, planning.ChooseInput{State: s, Target: windowTarget(s)})
 		assert.Zero(t, foodsAdded(p, skyr)+foodsAdded(p, tofu))
 	})
