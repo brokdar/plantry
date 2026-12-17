@@ -208,15 +208,17 @@ def check_food(f):
 
 
 ALCOHOL_WORDS = {"wine", "beer", "ale", "lager", "cider", "liqueur", "rum", "vodka", "whisky", "whiskey", "gin", "brandy", "cognac",
-                 "sherry", "port", "champagne", "prosecco", "spirits", "alcoholic", "sekt", "bier", "likör", "schnaps", "weinbrand"}
+                 "sherry", "port", "champagne", "prosecco", "spirits", "alcoholic", "sekt", "bier", "likör", "schnaps", "weinbrand",
+                 "wodka", "grappa", "sake", "tequila", "mezcal", "ouzo", "absinth", "absinthe", "aperol", "campari", "vermouth", "wermut"}
 
 
 def alcoholic(f):
     """Whether a food's names call it an alcoholic drink: a word of
-    ALCOHOL_WORDS or a German word ending in -wein or -bier (not Schwein)."""
+    ALCOHOL_WORDS or a German word ending in -wein, -bier or -likör (not
+    Schwein)."""
     names = [f.get("name") or "", *(f.get("names") or {}).values()]
     for w in re.findall(r"[^\W\d_]+", " ".join(names).lower()):
-        if w in ALCOHOL_WORDS or w.endswith("bier") or (w.endswith("wein") and not w.endswith("schwein")):
+        if w in ALCOHOL_WORDS or w.endswith(("bier", "likör")) or (w.endswith("wein") and not w.endswith("schwein")):
             return True
     return False
 

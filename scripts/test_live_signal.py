@@ -200,6 +200,8 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.codes(name="Weißwein", **wine), [])
         self.assertEqual(self.codes(name="Vin blanc", names={"en": "White wine"}, **wine), [])
         self.assertEqual(self.codes(name="Rum", kcal_100g=231), [])
+        self.assertEqual(self.codes(name="Wodka", kcal_100g=231), [])
+        self.assertEqual(self.codes(name="Eierlikör", kcal_100g=280, protein_100g=4, fat_100g=6, carbs_100g=20), [])
         self.assertEqual(self.codes(name="Zorbel", **wine), ["kcal_vs_macros"])
         self.assertEqual(self.codes(name="Schwein", kcal_100g=300, protein_100g=20, fat_100g=5), ["kcal_vs_macros"])
 
