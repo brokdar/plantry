@@ -52,12 +52,12 @@ type siteView struct {
 func (h *SitesHandler) List(w http.ResponseWriter, r *http.Request) {
 	sites, err := h.sites.ChefSites(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	blocks, err := h.blocks.SearchBlocks(r.Context(), h.now())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	items := make([]siteView, 0, len(sites))
@@ -72,7 +72,7 @@ func (h *SitesHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SitesHandler) fail(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "site")
+	status, key := toHTTPFor(w, err, "site")
 	writeError(w, status, key)
 }
 
@@ -131,7 +131,7 @@ func (h *SitesHandler) Remove(w http.ResponseWriter, r *http.Request) {
 // so the next find tries the site again.
 func (h *SitesHandler) Retry(w http.ResponseWriter, r *http.Request) {
 	if err := h.blocks.ClearSearchBlock(r.Context(), siteParam(r)); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	h.List(w, r)

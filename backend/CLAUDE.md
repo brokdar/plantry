@@ -348,6 +348,16 @@ The app sends nothing off the server; feedback is what the DB holds. Two tables 
 
 `plantry report -out <file> [-days N]` (`cmd/plantry/report.go`) opens the DB with `mode=ro` and writes Markdown: `sqlite.ReportRepo.Collect` (queries in `queries/report.sql`, percentiles and the closing `plan.evaluation` issue counts in Go) fills `report.Data`, `internal/report` renders it and picks the Problems. Counts, rates, durations and dish names only: never keys, prompts or typed text. Golden: `cmd/plantry/testdata/report.golden.md` (`go test ./cmd/plantry -run TestReportGolden -update`) over `testhelper.SeedReport`.
 
+## Live signal
+
+What goes wrong on a server is kept in its database and read over `GET /api/diagnostics?since=&reports_since=&stats_days=` (read-only; `scripts/live-signal.py` polls it). Package `domain/live`, repo `adapters/sqlite/live_repo.go`, migration 00082 (`live_events`, `live_request_stats`, `problem_reports`, `live_meta`).
+
+- **Events** come from: the request middleware (`transport/http/observe.go`: every 4xx and 5xx with route pattern, message key, cause and handler function; `slow` over 2 s, 45 s for `externalRoutes`; panics), every `slog` line at WARN or above (`live.LogHandler`, so a new warning needs no extra code), the browser (`POST /api/client-events`), the user (`POST /api/problem-reports`) and the server itself (`start`, `stop`, `unclean_stop`).
+- **A handler that fails** answers through `toHTTPFor(w, err, resource)` / `toHTTP(w, err)` + `writeError`, or `writeServerError(w, err)`: they note the cause for the event. A plain `writeError(w, 500, ...)` loses it.
+- **Privacy.** An event never holds typed text: `live.Scrub` drops quoted strings, URL paths and queries, mail addresses and long tokens, so **quote user text in an error (`%q`, never `%s`)**; log attributes pass only through the `logAttrs` allowlist; a 4xx keeps no detail. Only `problem_reports.note` is the user's text. `TestLive_CanaryStaysOutOfEvents` guards it.
+- **Fingerprint** = source, step, class (message key or `live.Template` of the error) and function. Change it or `Template` only with a new `FPVersion`.
+- Writing is asynchronous (one writer, buffer 1024), at most 50 events per fingerprint and hour; what was not stored is in `recorder.dropped` / `suppressed`. Kept 90 days and 20,000 events. `live_request_stats` is the denominator: requests per hour, build, route and status class.
+
 ## Setup
 
 Package `domain/setup`. `GET /api/setup` returns `{completed, recipe_count, recipe_target}` (`setup.completed` and the count of composed foods against `setup.RecipeTarget` = 10); `POST /api/setup/complete` sets `setup.completed` and returns the same. Migration 00023 marks existing installs (any time slots) as completed.

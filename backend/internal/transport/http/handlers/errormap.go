@@ -111,6 +111,13 @@ func toHTTPWithResource(err error, resource string) (int, string) {
 	return status, key
 }
 
-func toHTTP(err error) (int, string) {
-	return toHTTPWithResource(err, "food")
+// toHTTPFor is toHTTPWithResource for the request w answers: it notes err
+// as the cause, so the live signal knows why the request failed.
+func toHTTPFor(w http.ResponseWriter, err error, resource string) (int, string) {
+	noteCause(w, err)
+	return toHTTPWithResource(err, resource)
+}
+
+func toHTTP(w http.ResponseWriter, err error) (int, string) {
+	return toHTTPFor(w, err, "food")
 }

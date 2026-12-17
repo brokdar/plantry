@@ -120,6 +120,20 @@ docker compose cp plantry:/data/report.md ./report.md
 
 The target file must not exist yet. When the report is not enough, `plantry backup` (above) carries the data itself.
 
+### Watching a running server
+
+Plantry keeps its own record of what goes wrong: failed and slow requests with their cause, warnings, browser crashes, restarts that were not clean, and what you send with **Something's wrong** in the app. It stays in the database (so it survives a new container) and is never sent anywhere; `GET /api/diagnostics` shows it to anyone who can open the app. Events hold no typed text; the note of a problem report is kept as you wrote it.
+
+From a checkout on another machine, `scripts/live-signal.py` collects it (read-only), groups it by cause, checks foods and recipes for values that cannot be right, and prints only what is new:
+
+```bash
+export PLANTRY_LIVE_URL=http://my-server:8080
+python3 -I scripts/live-signal.py pull      # what is new since the last pull
+python3 -I scripts/live-signal.py report    # the whole picture
+```
+
+Its state, the raw log and `inbox.md` are in `~/.local/share/plantry-live`.
+
 ## Run on a server
 
 `docker-compose.server.yml` runs the published image (`ghcr.io/brokdar/plantry`, multi-arch: amd64, arm64, arm/v7) instead of building one. It restarts on boot, rotates the log (5 files of 10 MB) and takes the time zone from `TZ`.

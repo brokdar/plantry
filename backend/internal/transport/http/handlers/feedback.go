@@ -70,7 +70,7 @@ func (h *FeedbackHandler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	fb, err := h.svc.RecordFeedback(r.Context(), plateID, feedback.Status(req.Status), req.Note)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "plate")
+		status, key := toHTTPFor(w, err, "plate")
 		writeError(w, status, key)
 		return
 	}
@@ -85,7 +85,7 @@ func (h *FeedbackHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteFeedback(r.Context(), plateID); err != nil {
-		status, key := toHTTPWithResource(err, "plate")
+		status, key := toHTTPFor(w, err, "plate")
 		writeError(w, status, key)
 		return
 	}

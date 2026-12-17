@@ -82,7 +82,7 @@ func bandsOut(bands []slot.Band) bandsResponse {
 func (h *SlotHandler) Bands(w http.ResponseWriter, r *http.Request) {
 	bands, err := h.svc.Bands(r.Context())
 	if err != nil {
-		status, key := slotError(err)
+		status, key := slotError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -129,7 +129,7 @@ func (h *SlotHandler) ApplyPreset(w http.ResponseWriter, r *http.Request) {
 // bandsError is slotError plus the refusal's numbers, which the settings form
 // shows as they are.
 func (h *SlotHandler) bandsError(w http.ResponseWriter, err error) {
-	status, key := slotError(err)
+	status, key := slotError(w, err)
 	if errors.Is(err, domain.ErrInvalidSlotBands) {
 		writeErrorParams(w, status, key, map[string]string{"detail": err.Error()})
 		return
@@ -137,8 +137,8 @@ func (h *SlotHandler) bandsError(w http.ResponseWriter, err error) {
 	writeError(w, status, key)
 }
 
-func slotError(err error) (int, string) {
-	return toHTTPWithResource(err, "slot")
+func slotError(w http.ResponseWriter, err error) (int, string) {
+	return toHTTPFor(w, err, "slot")
 }
 
 // List handles GET /api/settings/slots.
@@ -146,7 +146,7 @@ func (h *SlotHandler) List(w http.ResponseWriter, r *http.Request) {
 	activeOnly := r.URL.Query().Get("active") == "true"
 	items, err := h.svc.List(r.Context(), activeOnly)
 	if err != nil {
-		status, key := slotError(err)
+		status, key := slotError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -169,7 +169,7 @@ func (h *SlotHandler) Create(w http.ResponseWriter, r *http.Request) {
 		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind),
 	}
 	if err := h.svc.Create(r.Context(), s); err != nil {
-		status, key := slotError(err)
+		status, key := slotError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -193,7 +193,7 @@ func (h *SlotHandler) Update(w http.ResponseWriter, r *http.Request) {
 		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind),
 	}
 	if err := h.svc.Update(r.Context(), s); err != nil {
-		status, key := slotError(err)
+		status, key := slotError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -208,7 +208,7 @@ func (h *SlotHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), id); err != nil {
-		status, key := slotError(err)
+		status, key := slotError(w, err)
 		writeError(w, status, key)
 		return
 	}

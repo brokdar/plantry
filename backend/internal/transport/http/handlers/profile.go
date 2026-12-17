@@ -95,7 +95,7 @@ func toProfileResponse(p *profile.Profile) profileResponse {
 func (h *ProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
 	p, err := h.svc.Get(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toProfileResponse(p))
@@ -142,7 +142,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.svc.Replace(r.Context(), in)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "profile")
+		status, key := toHTTPFor(w, err, "profile")
 		writeError(w, status, key)
 		return
 	}

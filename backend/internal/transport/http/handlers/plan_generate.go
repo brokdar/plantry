@@ -297,7 +297,7 @@ func nonEmpty(s string) *string {
 }
 
 func writePlanError(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "plan")
+	status, key := toHTTPFor(w, err, "plan")
 	writeError(w, status, key)
 }
 
@@ -441,7 +441,7 @@ func (h *PlanGenerateHandler) Replan(w http.ResponseWriter, r *http.Request) {
 	})
 	var ce *planning.ConfirmedAffectedError
 	if errors.As(err, &ce) {
-		status, key := toHTTPWithResource(err, "plan")
+		status, key := toHTTPFor(w, err, "plan")
 		writeJSON(w, status, confirmedAffectedResponse{MessageKey: key, Status: status, ConfirmedAffected: affectedJSON(ce.Plates)})
 		return
 	}

@@ -53,6 +53,7 @@ func plateError(err error) (int, string) {
 }
 
 func writePlateError(w http.ResponseWriter, err error) {
+	noteCause(w, err)
 	status, key := plateError(err)
 	writeError(w, status, key)
 }

@@ -17,6 +17,7 @@ type Querier interface {
 	AIRunCorrections(ctx context.Context, arg AIRunCorrectionsParams) ([]AIRunCorrectionsRow, error)
 	AddBasicAtHome(ctx context.Context, foodID int64) error
 	AddLibraryGap(ctx context.Context, arg AddLibraryGapParams) error
+	AddLiveRequestStat(ctx context.Context, arg AddLiveRequestStatParams) error
 	AddNeverItem(ctx context.Context, foodID int64) error
 	AddPresetTag(ctx context.Context, arg AddPresetTagParams) error
 	// D11: the agent runs that wrote to the given plates or sessions since the
@@ -26,6 +27,7 @@ type Querier interface {
 	AgentRunsOfRows(ctx context.Context, arg AgentRunsOfRowsParams) ([]int64, error)
 	AppendMessage(ctx context.Context, arg AppendMessageParams) (AiMessage, error)
 	BlockSearchDomain(ctx context.Context, arg BlockSearchDomainParams) error
+	CapLiveEvents(ctx context.Context, arg CapLiveEventsParams) error
 	ClaimChefJob(ctx context.Context, now string) (ClaimChefJobRow, error)
 	ClearDoneLibraryGaps(ctx context.Context) error
 	// Frees the session's slot for another variant.
@@ -177,10 +179,13 @@ type Querier interface {
 	HasTasteSignal(ctx context.Context, arg HasTasteSignalParams) (int64, error)
 	InsertAvailabilityDefault(ctx context.Context, arg InsertAvailabilityDefaultParams) error
 	InsertFoodOrigin(ctx context.Context, arg InsertFoodOriginParams) error
+	InsertLiveEvent(ctx context.Context, arg InsertLiveEventParams) error
+	InsertProblemReport(ctx context.Context, arg InsertProblemReportParams) (int64, error)
 	InsertThemeSuggestion(ctx context.Context, arg InsertThemeSuggestionParams) error
 	InsertWeekTheme(ctx context.Context, arg InsertWeekThemeParams) (WeekTheme, error)
 	LastFoodEventID(ctx context.Context) (int64, error)
 	LastPlateEventID(ctx context.Context) (int64, error)
+	LastServerEvent(ctx context.Context) (string, error)
 	// Which of the given leaves at least one active (not archived) composed
 	// food uses.
 	LeafIDsUsedInRecipes(ctx context.Context, ids []int64) ([]int64, error)
@@ -237,6 +242,8 @@ type Querier interface {
 	// most recipes first.
 	ListLibraryCuisines(ctx context.Context) ([]string, error)
 	ListLibraryGaps(ctx context.Context) ([]ListLibraryGapsRow, error)
+	ListLiveEvents(ctx context.Context, arg ListLiveEventsParams) ([]LiveEvent, error)
+	ListLiveRequestStats(ctx context.Context, hour string) ([]LiveRequestStat, error)
 	ListMessages(ctx context.Context, conversationID int64) ([]AiMessage, error)
 	// Recipe lines whose leaf lacks a core macro (legacy data, B2b). A to-taste
 	// line counts no nutrition, so it is not a problem.
@@ -260,6 +267,7 @@ type Querier interface {
 	ListPresetComponentsByPlate(ctx context.Context, presetPlateID int64) ([]PresetComponent, error)
 	ListPresetPlatesByPreset(ctx context.Context, presetID int64) ([]PresetPlate, error)
 	ListPresetTagsByPreset(ctx context.Context, presetID int64) ([]string, error)
+	ListProblemReports(ctx context.Context, id int64) ([]ProblemReport, error)
 	ListRecentFoodEvents(ctx context.Context, arg ListRecentFoodEventsParams) ([]FoodEvent, error)
 	// The newest recipe names, for the discovery prompt (D8).
 	ListRecipeNames(ctx context.Context, limit int64) ([]string, error)
@@ -307,6 +315,8 @@ type Querier interface {
 	// table. Newest first so the cap drops the oldest rows.
 	ListUserPlateUpdates(ctx context.Context, arg ListUserPlateUpdatesParams) ([]ListUserPlateUpdatesRow, error)
 	ListWeekThemes(ctx context.Context, windowStart string) ([]WeekTheme, error)
+	LiveCounts(ctx context.Context) (LiveCountsRow, error)
+	LiveLog(ctx context.Context) (LiveLogRow, error)
 	MarkAIChangeUndone(ctx context.Context, arg MarkAIChangeUndoneParams) (sql.Result, error)
 	// KIT-2/3: a question is asked once.
 	MarkKitchenQuestionAsked(ctx context.Context, question string) error
@@ -325,6 +335,8 @@ type Querier interface {
 	// prompts and tool schemas stay. The repo repeats it until nothing is left,
 	// so no single statement holds the write lock for long.
 	PruneAIRunSteps(ctx context.Context, before string) (sql.Result, error)
+	PruneLiveEvents(ctx context.Context, at string) error
+	PruneLiveRequestStats(ctx context.Context, hour string) error
 	PutFoodChanges(ctx context.Context, arg PutFoodChangesParams) error
 	PutTasteItem(ctx context.Context, arg PutTasteItemParams) error
 	RecentThemeDecisions(ctx context.Context) ([]RecentThemeDecisionsRow, error)

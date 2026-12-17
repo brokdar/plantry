@@ -98,7 +98,7 @@ type awayResponse struct {
 }
 
 func availabilityError(w http.ResponseWriter, err error) {
-	status, key := toHTTPWithResource(err, "availability")
+	status, key := toHTTPFor(w, err, "availability")
 	writeError(w, status, key)
 }
 

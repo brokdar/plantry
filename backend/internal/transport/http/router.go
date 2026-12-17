@@ -5,13 +5,16 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/imagestore"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/live"
 	"github.com/jaltszeimer/plantry/backend/internal/transport/http/handlers"
 	plantrymw "github.com/jaltszeimer/plantry/backend/internal/transport/http/middleware"
 )
@@ -56,6 +59,8 @@ type Handlers struct {
 	RecipeChanges *handlers.RecipeChangeHandler
 	Attributes    *handlers.AttributeHandler
 	Setup         *handlers.SetupHandler
+	Live          *handlers.LiveHandler
+	Recorder      *live.Recorder       // the live signal; nil records nothing
 	Version       string               // build version shown by /api/health
 	DevMode       bool                 // gates dev-only debug endpoints
 	Dev           *handlers.DevHandler // /api/dev/*; set only in dev mode
@@ -72,7 +77,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 	// X-Forwarded-For, which would let a caller dodge the per-IP rate limits.
 	r.Use(plantrymw.SecurityHeaders())
 	r.Use(plantrymw.Actor())
-	r.Use(requestLogger(logger))
+	r.Use(requestLogger(logger, h.Recorder))
 	// Inside the request logger, so a panic still gets its 500 request line.
 	r.Use(recoverer(logger))
 
@@ -86,6 +91,12 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 		api.Use(plantrymw.RequireBodyType(logger, isUpload))
 		api.Get("/health", handlers.Health(h.Version))
 		api.Get("/units", handlers.Units)
+
+		if h.Live != nil {
+			api.Get("/diagnostics", h.Live.Diagnostics)
+			api.Post("/client-events", h.Live.ClientEvent)
+			api.Post("/problem-reports", h.Live.Report)
+		}
 
 		if h.Foods != nil {
 			api.Route("/foods", func(r chi.Router) {
@@ -440,12 +451,16 @@ var uploadPath = regexp.MustCompile(`^/api/foods/[^/]+/image$`)
 
 func isUpload(r *http.Request) bool { return uploadPath.MatchString(r.URL.Path) }
 
-func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+// requestLogger logs each request, records it for the live signal and names
+// it to the client in X-Request-Id.
+func requestLogger(logger *slog.Logger, rec *live.Recorder) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			w.Header().Set("X-Request-Id", middleware.GetReqID(r.Context()))
+			ww := &observedWriter{WrapResponseWriter: middleware.NewWrapResponseWriter(w, r.ProtoMajor)}
 			next.ServeHTTP(ww, r)
+			took := time.Since(start)
 			level := slog.LevelInfo
 			if ww.Status() >= http.StatusInternalServerError {
 				level = slog.LevelError
@@ -455,11 +470,31 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"status", ww.Status(),
 				"bytes", ww.BytesWritten(),
-				"duration_ms", time.Since(start).Milliseconds(),
+				"duration_ms", took.Milliseconds(),
 				"request_id", middleware.GetReqID(r.Context()),
 			)
+			observe(rec, r, ww, took)
 		})
 	}
+}
+
+// panicFrame is the app's function that panicked: the first one below the
+// runtime's panic machinery, called from the deferred recover.
+func panicFrame() string {
+	var pcs [32]uintptr
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(1, pcs[:])])
+	panicked := false
+	for more := true; more; {
+		var f runtime.Frame
+		f, more = frames.Next()
+		switch {
+		case f.Function == "runtime.gopanic":
+			panicked = true
+		case panicked && strings.Contains(f.Function, "/plantry/backend/"):
+			return live.FuncName(f.Function)
+		}
+	}
+	return ""
 }
 
 // recoverer turns a panic into a 500 and one JSON error line (request id,
@@ -474,6 +509,9 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 				}
 				if v == http.ErrAbortHandler {
 					panic(v)
+				}
+				if o, ok := w.(*observedWriter); ok {
+					o.outcome = handlers.Outcome{Cause: fmt.Errorf("panic: %v", v), Frame: panicFrame()}
 				}
 				logger.ErrorContext(r.Context(), "http.panic",
 					"method", r.Method,

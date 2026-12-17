@@ -1,5 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
+import { ProblemReportDialog } from "@/components/problem/ProblemReportDialog"
+import { Toaster } from "@/components/ui/sonner"
+import { reportClientError } from "@/lib/client-events"
 import i18n from "@/lib/i18n"
+import { openProblemReport } from "@/lib/problem-report"
 
 interface Props {
   children: ReactNode
@@ -18,6 +22,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack)
+    reportClientError("crash", error)
   }
 
   render() {
@@ -58,6 +63,22 @@ export class ErrorBoundary extends Component<Props, State> {
           >
             {i18n.t("error.reload")}
           </button>
+          <button
+            onClick={openProblemReport}
+            style={{
+              padding: "0.5rem 1.25rem",
+              background: "transparent",
+              color: "#424842",
+              border: "1px solid #c1c8c2",
+              borderRadius: "0.5rem",
+              cursor: "pointer",
+              fontSize: "0.875rem",
+            }}
+          >
+            {i18n.t("problem.entry")}
+          </button>
+          <ProblemReportDialog />
+          <Toaster />
         </div>
       )
     }

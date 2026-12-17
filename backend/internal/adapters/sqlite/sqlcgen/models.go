@@ -394,6 +394,43 @@ type LibraryReview struct {
 	CardDismissed int64
 }
 
+type LiveEvent struct {
+	ID          int64
+	At          string
+	Source      string
+	Level       string
+	Step        string
+	Class       string
+	FpVersion   int64
+	Fingerprint string
+	Build       string
+	RequestID   string
+	Status      int64
+	DurationMs  int64
+	Detail      string
+	AttrsJson   string
+}
+
+type LiveMetum struct {
+	ID    int64
+	LogID string
+}
+
+type LiveRequestStat struct {
+	Hour        string
+	Build       string
+	Method      string
+	Route       string
+	StatusClass int64
+	Requests    int64
+	SumMs       int64
+	MaxMs       int64
+	Le100       int64
+	Le300       int64
+	Le1000      int64
+	Le3000      int64
+}
+
 type NeverItem struct {
 	FoodID int64
 }
@@ -489,6 +526,19 @@ type PresetTag struct {
 
 type PresetsFt struct {
 	Name string
+}
+
+type ProblemReport struct {
+	ID         int64
+	At         string
+	Build      string
+	Category   string
+	Note       string
+	Path       string
+	Route      string
+	Viewport   string
+	Bundle     string
+	ErrorsJson string
 }
 
 type RecipeSuggestion struct {

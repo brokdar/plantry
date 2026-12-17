@@ -11,8 +11,11 @@ configureZodI18n(i18n)
 
 import { ErrorBoundary } from "@/components/ErrorBoundary"
 import { ThemeProvider } from "@/components/theme-provider"
+import { installClientErrorHandlers } from "@/lib/client-events"
 import { queryClient } from "@/lib/query-client"
 import { router } from "./router"
+
+installClientErrorHandlers()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

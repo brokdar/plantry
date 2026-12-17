@@ -40,7 +40,7 @@ type kitchenResponse struct {
 func (h *KitchenHandler) respond(w http.ResponseWriter, r *http.Request, p *profile.Profile) {
 	basics, err := h.basics.Basics(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	k := p.Kitchen
@@ -61,7 +61,7 @@ func (h *KitchenHandler) respond(w http.ResponseWriter, r *http.Request, p *prof
 func (h *KitchenHandler) Get(w http.ResponseWriter, r *http.Request) {
 	p, err := h.profile.Get(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	h.respond(w, r, p)
@@ -80,7 +80,7 @@ func (h *KitchenHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Skill: profile.Skill(req.Skill), Equipment: req.Equipment, Heat: profile.Heat(req.Heat),
 	})
 	if err != nil {
-		status, key := toHTTPWithResource(err, "kitchen")
+		status, key := toHTTPFor(w, err, "kitchen")
 		writeError(w, status, key)
 		return
 	}
@@ -94,7 +94,7 @@ func (h *KitchenHandler) AddBasic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.basics.AddBasic(r.Context(), id); err != nil {
-		status, key := toHTTPWithResource(err, "food")
+		status, key := toHTTPFor(w, err, "food")
 		writeError(w, status, key)
 		return
 	}
@@ -108,7 +108,7 @@ func (h *KitchenHandler) RemoveBasic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.basics.RemoveBasic(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

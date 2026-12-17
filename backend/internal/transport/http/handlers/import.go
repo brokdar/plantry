@@ -108,7 +108,7 @@ func (h *ImportHandler) Extract(w http.ResponseWriter, r *http.Request) {
 	draft, err := h.svc.Extract(r.Context(), importer.ExtractInput{URL: req.URL, HTML: req.HTML, Options: importer.Options{Match: true}})
 	reqID := middleware.GetReqID(r.Context())
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		attrs := []any{"request_id", reqID, "outcome", "error", "message_key", key}
 		var xe *importer.ExtractError
 		if errors.As(err, &xe) {
@@ -184,7 +184,7 @@ func (h *ImportHandler) CheckOutcome(w http.ResponseWriter, r *http.Request) {
 		RunID: req.RunID, FoodID: req.FoodID, Kept: req.Kept, Undone: req.Undone, Touch: req.Touch, Flags: req.Flags,
 	}, time.Now().UTC())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -211,11 +211,12 @@ func (h *ImportHandler) LookupLine(w http.ResponseWriter, r *http.Request) {
 	ctx, status := food.WithLookupStatus(r.Context())
 	results, err := h.svc.ResolveLine(ctx, q, lang)
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}
 	if len(results) == 0 {
+		logNoMatch(ctx, "import.line.no_match", status.Reason(), lang)
 		writeJSON(w, http.StatusOK, importLookupResponse{
 			Results: []food.Candidate{}, RecommendedIndex: -1, UnavailableReason: status.Reason(),
 		})
@@ -253,7 +254,7 @@ func (h *ImportHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.svc.Finalize(r.Context(), input)
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		var le *importer.LineError
 		if errors.As(err, &le) {
 			writeErrorParams(w, status, key, map[string]string{"food": le.Food})

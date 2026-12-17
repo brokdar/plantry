@@ -102,6 +102,6 @@ func writeRecipeChangeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, "error.ai.provider_missing")
 		return
 	}
-	status, key := toHTTPWithResource(err, "food")
+	status, key := toHTTPFor(w, err, "food")
 	writeError(w, status, key)
 }

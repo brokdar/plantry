@@ -2998,7 +2998,8 @@
     "open_library": "Manage routines",
     "target_title": "Apply to which day?",
     "slot_filter": "Only these meals",
-    "hint": "Enter applies · Shift+Enter replaces existing plates"
+    "hint": "Enter applies · Shift+Enter replaces existing plates",
+    "report_problem": "Something's wrong"
   },
   "cook": {
     "cooking": "Cooking × {{portions}}",
@@ -3301,5 +3302,22 @@
       "burnt": "Burnt",
       "not_cooking_through": "Not cooking through"
     }
+  },
+  "problem": {
+    "entry": "Something's wrong",
+    "title": "Something's wrong",
+    "sent_along": "We send this page and the last errors along, and keep it on this Plantry server only.",
+    "category_label": "What kind of problem is it?",
+    "categories": {
+      "wrong_data": "Something is wrong in my recipes or food",
+      "wrong_plan": "The plan doesn't look right",
+      "not_working": "Something doesn't work",
+      "confusing": "I can't tell how to do something",
+      "other": "Something else"
+    },
+    "note_label": "Tell us more (optional)",
+    "send": "Send",
+    "sent": "Thanks, your note was sent.",
+    "failed": "Couldn't send your note. Try again in a moment."
   }
 }
