@@ -181,3 +181,13 @@ func TestExtract_DropsBlindBakingWeights(t *testing.T) {
 		}
 	}
 }
+
+// Food for a blind-baked case is food, whatever letters its name holds.
+func TestExtract_KeepsFoodForABlindBakedCase(t *testing.T) {
+	lines := []string{"2 pears, sliced, for the blind-baked case", "100 g Preiselbeeren für den blind gebackenen Boden", "3 peaches for the blind-baked case"}
+	svc := importer.NewService(nil, stubExtractor{rec: &importer.RawRecipe{Name: "Tarte", RecipeIngredient: lines}}, nil, nil, nil)
+	d, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: "<html></html>"})
+	require.NoError(t, err)
+	assert.Len(t, d.Ingredients, len(lines))
+	assert.Empty(t, d.Warnings)
+}

@@ -1,6 +1,7 @@
 package shopping
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,11 +53,15 @@ var aromatics = []string{
 }
 
 // seasoningProduce reports whether a produce leaf is a seasoning, not a
-// vegetable: an aromatic, a herb, or anything dried ("Getrocknete
-// Chilischote", dried fruit). Such a leaf has no derived role.
+// vegetable: its head noun is an aromatic or a herb ("Knoblauchzehe", but not
+// "Knoblauchkartoffeln"), or the pod or pepper of a chili ("Chilischote").
 func seasoningProduce(name string) bool {
-	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
-	return anyWordMatches(words, aromatics) || anyWordMatches(words, herbs) || anyWordMatches(words, driedMarkers)
+	words := nameWords(name)
+	_, head := headNoun(words)
+	if slices.Contains(aromatics, head) || slices.Contains(herbs, head) {
+		return true
+	}
+	return slices.Contains([]string{"schote", "schoten", "=peppers"}, head) && anyWordMatches(words, []string{"chili"})
 }
 
 // RoleOf is EffectiveRole without the source, for plate.Deps.EffectiveRole.
@@ -255,7 +260,7 @@ var sections = []rule{
 		"birne", "pfirsich", "pflaume", "mango", "ananas", "melone", "=kiwi",
 		"spinat", "brokkoli", "kohl", "kohlrabi", "lauch", "sellerie", "fenchel",
 		"spargel", "radieschen", "rettich", "pastinake", "mangold", "pilz", "pilze",
-		"champignon", "avocado", "petersilie", "basilikum", "koriander",
+		"champignon", "seitling", "avocado", "petersilienwurzel", "petersilie", "basilikum", "koriander",
 		"schnittlauch", "kräuter", "salbei", "thymian", "rosmarin", "minze", "=dill",
 		"obst", "gemüse", "kürbis", "erbsen", "schote", "schoten",
 		"onion", "onions", "shallot", "shallots", "scallion", "scallions",
@@ -279,7 +284,7 @@ var sections = []rule{
 // en/de keyword table, falling back to other: packaging markers first, then
 // the phrase table, then the head noun.
 func Classify(name string) food.ShopSection {
-	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
+	words := nameWords(name)
 	for _, m := range markers {
 		for _, w := range words {
 			for _, kw := range m.keywords {
@@ -302,19 +307,32 @@ func Classify(name string) food.ShopSection {
 			return p.section
 		}
 	}
-	best, bestScore := food.SectionOther, -1
+	section, _ := headNoun(words)
+	return section
+}
+
+func nameWords(name string) []string {
+	return strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
+}
+
+// headNoun returns the section and the keyword of the name's head noun:
+// other and "" when the table knows none.
+func headNoun(words []string) (food.ShopSection, string) {
+	best, keyword, bestScore := food.SectionOther, "", -1
 	for i, w := range words {
 		for _, r := range sections {
 			for _, kw := range r.keywords {
 				if end := matchEnd(w, kw); end >= 0 {
-					if score := i<<16 + end; score > bestScore {
-						best, bestScore = r.section, score
+					score := i<<16 + end
+					// "Knoblauch" also ends in "lauch": the longer keyword names it.
+					if score > bestScore || (score == bestScore && r.section == best && len(kw) > len(keyword)) {
+						best, keyword, bestScore = r.section, kw, score
 					}
 				}
 			}
 		}
 	}
-	return best
+	return best, keyword
 }
 
 func anyWordMatches(words, keywords []string) bool {

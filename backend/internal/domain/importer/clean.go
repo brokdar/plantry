@@ -25,10 +25,10 @@ const (
 
 var (
 	// blindBakeRE is the cue of a blind-baking line; bakeWeightRE the beans,
-	// pulses or weights it names. Both must match, so "egg yolk to brush the
+	// pulses or weights it names, as whole words. Both must match, so "egg yolk to brush the
 	// blind-baked case" stays an ingredient.
-	blindBakeRE  = regexp.MustCompile(`(?i)blind[\s-]?back|blind[\s-]?bak|baking beans|backbohnen`)
-	bakeWeightRE = regexp.MustCompile(`(?i)hülsenfrücht|bohne|bean|erbse|pea|linse|lentil|reis|rice|gewicht|weight|kugel|ceramic`)
+	blindBakeRE  = regexp.MustCompile(`(?i)blind[\s-]?back|blind gebacken|blind[\s-]?bak|baking beans|backbohnen`)
+	bakeWeightRE = regexp.MustCompile(`(?i)(^|[^\pL])(hülsenfrüchte?|(back|kidney)?bohnen?|beans?|erbsen|kichererbsen|chickpeas|peas|linsen|lentils|pulses|(back)?gewichte?|weights|(back)?kugeln|reis|rice)([^\pL]|$)`)
 	htmlBreakRE  = regexp.MustCompile(`(?i)<\s*(br|/p|/li|/div)\s*/?>`)
 	htmlTagRE    = regexp.MustCompile(`<[^>]*>`)
 )
