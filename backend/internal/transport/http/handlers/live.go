@@ -104,7 +104,7 @@ func (h *LiveHandler) Diagnostics(w http.ResponseWriter, r *http.Request) {
 		vals[k] = v
 	}
 	now := h.now().UTC()
-	page, status, err := h.svc.Read(r.Context(), vals["since"], vals["reports_since"], now.AddDate(0, 0, -int(vals["stats_days"])), diagnosticsPage)
+	page, status, err := h.svc.Read(r.Context(), vals["since"], vals["reports_since"], now.Add(-time.Duration(vals["stats_days"])*24*time.Hour), diagnosticsPage)
 	if err != nil {
 		writeServerError(w, err)
 		return

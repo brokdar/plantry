@@ -153,7 +153,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
             "flex items-center text-ink-muted transition-colors duration-150 ease-out hover:bg-panel-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
             isRail
               ? "size-10 justify-center rounded-lg"
-              : "w-full gap-3 rounded-lg px-4 py-2 text-sm"
+              : "w-full gap-3 rounded-lg py-2 pr-2 pl-4 text-left text-sm"
           )}
           data-testid="sidenav-report-problem"
         >
