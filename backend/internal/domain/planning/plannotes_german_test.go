@@ -35,3 +35,17 @@ func TestSavedPlanNotes_NewDishGerman(t *testing.T) {
 	require.NotEmpty(t, notes)
 	assert.Contains(t, strings.Join(notes, "\n"), "Das neue Gericht Mild chicken curry passte diese Woche nicht: es enthält etwas, das du nie isst.")
 }
+
+// The energy lines use German weekdays and group thousands with a dot.
+func TestSavedPlanNotes_GermanNumbers(t *testing.T) {
+	s, tgt, p := sameDishDay()
+	kcal := 2000.0
+	s.Profile.KcalTarget = &kcal
+	for id, f := range s.Foods {
+		f.Macros.Kcal *= 5
+		s.Foods[id] = f
+	}
+	de := strings.Join(planning.SavedPlanNotes(planning.ChooseInput{State: s, Target: tgt, Locale: "de"}, p, p), "\n")
+	assert.Regexp(t, `Tage mit mehr Essen als geplant: [A-Z][a-z]+tag etwa \d\.\d{3} kcal`, de)
+	assert.NotContains(t, de, "Heavy days")
+}

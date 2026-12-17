@@ -123,7 +123,11 @@ export function ImportNutritionSummary({
         )}
       </div>
       {kcal != null && kcal > MAX_PORTION_KCAL && (
-        <p role="note" className="text-small text-warning">
+        <p
+          id="import-portions-big"
+          role="note"
+          className="text-small text-warning"
+        >
           {t("import.review.portion_too_big")}
         </p>
       )}

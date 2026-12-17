@@ -82,10 +82,10 @@ var noteTexts = map[string]noteWords{
 	},
 }
 
-// noteLang is the language of the notes: German for a German locale, else
-// English.
+// noteLang is the language of the notes: German for the locale "de", else
+// English (as planner.lang).
 func noteLang(locale string) string {
-	if strings.HasPrefix(strings.ToLower(locale), "de") {
+	if locale == "de" {
 		return "de"
 	}
 	return "en"
