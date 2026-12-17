@@ -276,16 +276,16 @@ func (h *planner) plan() (Proposal, error) {
 	if note := lightNote(h.s.Light, h.in.Locale); note != "" {
 		h.notes = append(h.notes, note)
 	}
-	if note := kcalNote(Merge(h.s, h.in.Target, h.prop), h.in.Target); note != "" {
+	if note := kcalNote(Merge(h.s, h.in.Target, h.prop), h.in.Target, h.in.Locale); note != "" {
 		h.notes = append(h.notes, note)
 	}
-	if note := floorNote(Merge(h.s, h.in.Target, h.prop), h.in.Target); note != "" {
+	if note := floorNote(Merge(h.s, h.in.Target, h.prop), h.in.Target, h.in.Locale); note != "" {
 		h.notes = append(h.notes, note)
 	}
-	if note := mealNote(Merge(h.s, h.in.Target, h.prop), h.in.Target); note != "" {
+	if note := mealNote(Merge(h.s, h.in.Target, h.prop), h.in.Target, h.in.Locale); note != "" {
 		h.notes = append(h.notes, note)
 	}
-	if note := proteinNote(Merge(h.s, h.in.Target, h.prop), h.in.Target); note != "" {
+	if note := proteinNote(Merge(h.s, h.in.Target, h.prop), h.in.Target, h.in.Locale); note != "" {
 		h.notes = append(h.notes, note)
 	}
 	h.prop.Notes = strings.Join(append([]string{h.exploreNote()}, h.notes...), "\n")

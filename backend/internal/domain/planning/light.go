@@ -476,7 +476,9 @@ func (x *index) markIntent(pe *PlateEval, p Plate) {
 // not meet ("" when it meets all): "Not light: Mon dinner 684 kcal (max 550)".
 // The notes then say what the plan is, even when the model's own notes call
 // the meal light.
-func mealNote(s State, t Target) string {
+func mealNote(s State, t Target, locale string) string {
+	lang := noteLang(locale)
+	w := noteTexts[lang]
 	var light, hearty []string
 	for _, is := range Evaluate(s, t).Issues {
 		if is.SlotID == nil || (is.Code != CodeMealNotLight && is.Code != CodeMealNotHearty) {
@@ -484,21 +486,21 @@ func mealNote(s State, t Target) string {
 		}
 		day, _ := time.Parse(time.DateOnly, is.Date)
 		kcal, _ := is.Params["kcal"].(float64)
-		part := fmt.Sprintf("%s %s %.0f kcal", day.Weekday().String()[:3], slotName(s, *is.SlotID), kcal)
+		part := fmt.Sprintf(w.mealPart, noteDay(day, lang), slotWord(s, *is.SlotID, lang), kcalNum(kcal, lang))
 		if is.Code == CodeMealNotLight {
 			limit, _ := is.Params["max_kcal"].(float64)
-			light = append(light, fmt.Sprintf("%s (max %.0f)", part, limit))
+			light = append(light, fmt.Sprintf(w.maxP, part, kcalNum(limit, lang)))
 		} else {
 			least, _ := is.Params["min_kcal"].(float64)
-			hearty = append(hearty, fmt.Sprintf("%s (min %.0f)", part, least))
+			hearty = append(hearty, fmt.Sprintf(w.minP, part, kcalNum(least, lang)))
 		}
 	}
 	var out []string
 	if len(light) > 0 {
-		out = append(out, "Not light: "+strings.Join(light, ", "))
+		out = append(out, w.notLight+strings.Join(light, ", "))
 	}
 	if len(hearty) > 0 {
-		out = append(out, "Not hearty: "+strings.Join(hearty, ", "))
+		out = append(out, w.notHearty+strings.Join(hearty, ", "))
 	}
 	return strings.Join(out, "\n")
 }
