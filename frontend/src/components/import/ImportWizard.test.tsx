@@ -692,6 +692,42 @@ describe("ImportWizard", () => {
     expect(lookupImportLine).not.toHaveBeenCalled()
   })
 
+  it("saves the weight per piece the recipe states for a new food", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [
+          {
+            ...draft.ingredients[0]!,
+            amount: 2,
+            unit: "piece",
+            portion_grams: 200,
+            match: {
+              status: "matched",
+              tried: ["catalogue", "fdc:wheat flour"],
+              candidates: [externalMehl],
+              pick: 0,
+              grams: 400,
+              name: "Mehl",
+            },
+          },
+        ],
+      },
+    })
+    vi.mocked(createFood)
+      .mockResolvedValueOnce(createdLeaf)
+      .mockResolvedValue({ ...finalized, id: 99 } as unknown as ComposedFood)
+    vi.mocked(resolveImport).mockResolvedValue({ food: finalized })
+    const user = await openReview()
+    await screen.findByText("New")
+
+    await user.click(screen.getByRole("button", { name: /save recipe/i }))
+    await waitFor(() => expect(resolveImport).toHaveBeenCalled())
+    expect(vi.mocked(resolveImport).mock.calls[0][0].children[0]).toMatchObject(
+      { food_id: 31, amount: 2, unit: "piece", portion_grams: 200 }
+    )
+  })
+
   it("offers the import's own candidates and looks up only a new search", async () => {
     mockLookup([])
     vi.mocked(extractRecipe).mockResolvedValue({

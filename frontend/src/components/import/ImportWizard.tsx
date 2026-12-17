@@ -237,6 +237,10 @@ export function ImportWizard({
             resolution: "new" as const,
             foodId: ids.get(r.newFood.name)!,
             newFood: null,
+            // A new food has no stored weight per piece: save the shown one.
+            portionEdited:
+              r.portionEdited ||
+              (r.unit === r.countUnit && (r.portionGrams ?? 0) > 0),
           }
         : r
     )
