@@ -219,7 +219,7 @@ var sections = []rule{
 		"majoran", "=marjoram", "mayonnaise", "=mayo", "sauce", "soße", "sambal", "sriracha", "tabasco", "masala", "ghee",
 		"=oil", "vinegar", "=salt", "=pepper", "peppercorn", "cayenne", "powder",
 		"spice", "cinnamon", "cumin", "turmeric", "nutmeg", "vanilla", "mustard",
-		"broth", "=stock", "bouillon", "paprika edelsüß",
+		"broth", "=stock", "bouillon", "paprika edelsüß", "safran", "safranfäden", "saffron",
 	}},
 	{food.SectionDairyEggs, []string{
 		"milch", "käse", "joghurt", "jogurt", "quark", "sahne", "rahm", "butter",
