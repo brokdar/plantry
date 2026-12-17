@@ -693,7 +693,7 @@ func run() error {
 		Finds:        handlers.NewFindsHandler(findSvc, settingsSvc.ChefEnabled),
 		Sites:        handlers.NewSitesHandler(settingsSvc, findRepo),
 		LibraryReview: handlers.NewLibraryReviewHandler(libreview.NewService(libreview.Deps{
-			Store: reviewRepo, Tx: txRunner, Now: time.Now,
+			Store: reviewRepo, Tx: txRunner, Now: clock.Now,
 			Enabled: func(ctx context.Context) (bool, error) {
 				on, err := settingsSvc.ChefEnabled(ctx)
 				if err != nil || !on {

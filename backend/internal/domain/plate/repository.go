@@ -39,6 +39,13 @@ type Repository interface {
 	// undo brings a plate back (Phase 4 D13).
 	Reinsert(ctx context.Context, p *Plate) error
 
+	// HoldTips returns which chef tip rows point at the plates, before an
+	// undo deletes and reinserts them: the delete would null the link
+	// (ON DELETE SET NULL) and orphan the tip. RelinkTips puts the links
+	// back on the plates that were reinserted.
+	HoldTips(ctx context.Context, plateIDs []int64) ([]TipLink, error)
+	RelinkTips(ctx context.Context, links []TipLink) error
+
 	// RestoreFeedback writes a plate's feedback row as it was, rated_at
 	// included.
 	RestoreFeedback(ctx context.Context, plateID int64, fb Feedback) error
@@ -107,3 +114,6 @@ type RunOutcomes interface {
 	// generator's own run), so they follow those runs' outcomes.
 	ChatRuns(ctx context.Context, runIDs []int64) ([]int64, error)
 }
+
+// TipLink is a chef tip row and the plate it belongs to.
+type TipLink struct{ TipID, PlateID int64 }

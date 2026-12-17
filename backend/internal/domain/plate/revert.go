@@ -66,6 +66,10 @@ func (s *Service) Revert(ctx context.Context, events []Event) (RowSet, error) {
 		}
 		// Every touched plate goes, then the ones that existed come back, so
 		// a cell the change filled is free for the plate it replaced.
+		held, err := s.plates.HoldTips(ctx, plateIDs)
+		if err != nil {
+			return err
+		}
 		for _, id := range plateIDs {
 			cur, ok := curPlates[id]
 			if !ok {
@@ -95,6 +99,16 @@ func (s *Service) Revert(ctx context.Context, events []Event) (RowSet, error) {
 					return err
 				}
 			}
+		}
+		// The plates that came back keep their chef tips.
+		back := held[:0:0]
+		for _, l := range held {
+			if plateBefore[l.PlateID] != nil {
+				back = append(back, l)
+			}
+		}
+		if err := s.plates.RelinkTips(ctx, back); err != nil {
+			return err
 		}
 		// Sessions the change created go once nothing eats from them.
 		for _, id := range sessionIDs {
