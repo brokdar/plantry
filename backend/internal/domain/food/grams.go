@@ -91,3 +91,41 @@ func ResolveGrams(
 	}
 	return 0, "", fmt.Errorf("%w: unknown unit %q", domain.ErrInvalidInput, normalized)
 }
+
+// GramsPerML is the density of a leaf of this name: its "ml" portion, else
+// one it has for another volume unit, else the bundled table's. False when
+// none is known, so a volume counts as water.
+func GramsPerML(portions []Portion, name string) (float64, bool) {
+	other := 0.0
+	for _, p := range portions {
+		unit := units.Normalize(p.Unit)
+		if unit == "ml" {
+			return p.Grams, true
+		}
+		if def, ok := units.LookupDefault(unit); ok && def.Kind == units.KindVolume && other == 0 {
+			other = p.Grams / def.Grams
+		}
+	}
+	if other > 0 {
+		return other, true
+	}
+	return LineDensity(name, "")
+}
+
+// GramsPerML is the density of food id (see the function), 0 when it is a
+// recipe or none is known.
+func (s *Service) GramsPerML(ctx context.Context, id int64) (float64, error) {
+	f, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if f.Kind != KindLeaf {
+		return 0, nil
+	}
+	ps, err := s.repo.ListPortions(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("list portions of food %d: %w", id, err)
+	}
+	d, _ := GramsPerML(ps, f.Name)
+	return d, nil
+}

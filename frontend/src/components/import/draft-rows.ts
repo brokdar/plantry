@@ -1,4 +1,5 @@
 import type { Draft, DraftIngredient } from "@/lib/api/import"
+import { normalizeUnit, UNIT_DEFAULTS } from "@/lib/domain/units"
 
 import type { RowState } from "./IngredientResolveRow"
 
@@ -21,6 +22,15 @@ function acceptedFood(
   }
 }
 
+/** What one unit of an accepted new food weighs by the match, for a volume
+ *  line. A food of the library has its own density. */
+function newFoodUnitGrams(ing: DraftIngredient): RowState["unitGrams"] {
+  const m = ing.match
+  if (!acceptedFood(ing).newFood || !m?.grams || !(ing.amount > 0)) return null
+  if (UNIT_DEFAULTS[normalizeUnit(ing.unit)]?.kind !== "volume") return null
+  return { unit: ing.unit, grams: m.grams / ing.amount }
+}
+
 /** The review's starting rows for a draft: a line starts linked to the
  *  backend's accepted match, otherwise it waits for one (P3: nothing is
  *  skipped; a line is matched or removed). */
@@ -33,10 +43,7 @@ export function draftRows(d: Draft): RowState[] {
     countUnit: ing.portion_grams !== null || ing.needs_weight ? ing.unit : null,
     portionGrams: ing.portion_grams,
     portionEdited: false,
-    unitGrams:
-      ing.match && ing.match.pick >= 0 && ing.match.grams && ing.amount > 0
-        ? { unit: ing.unit, grams: ing.match.grams / ing.amount }
-        : null,
+    unitGrams: newFoodUnitGrams(ing),
     toTaste: !!ing.to_taste,
     proposed: !!ing.proposed,
     removed: false,

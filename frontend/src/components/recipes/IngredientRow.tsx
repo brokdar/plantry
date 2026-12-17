@@ -133,7 +133,7 @@ function IngredientRowImpl({ index, form, onRemove }: IngredientRowProps) {
   const showProactivePortionHint =
     foodId > 0 &&
     portionsLoaded &&
-    portions.length === 0 &&
+    portions.every((p) => normalizeUnit(p.unit) === "ml") &&
     !canAddPortion &&
     !proactiveHintDismissed
 

@@ -104,3 +104,40 @@ func TestFinalize_UnknownCountNeedsWeight(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrImportInvalidResolution)
 	assert.Empty(t, e.portions(t, id))
 }
+
+// The weight the review showed for a new food is the one saved, and a cup
+// weight the leaf already has beats both it and the table.
+func TestFinalize_VolumePrefersTheLeafThenTheReview(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cup      float64
+		reviewed *float64
+		grams    float64
+	}{
+		{"the leaf's cup", 120, ptr(9), 15},
+		{"the review", 0, ptr(9), 18},
+		{"the table", 0, nil, 15.9},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newFinalizeEnv(t)
+			id := e.leaf(t, "Mehl")
+			if tc.cup > 0 {
+				require.NoError(t, e.foods.UpsertPortion(context.Background(), &food.Portion{FoodID: id, Unit: "cup", Grams: tc.cup}))
+			}
+			shown, err := e.foods.GramsPerML(context.Background(), id)
+			require.NoError(t, err)
+			out, err := e.importer.Finalize(context.Background(), importer.FinalizeInput{
+				Name: "R", Role: "main", ReferencePortions: 2,
+				Children: []importer.FinalizedChild{{
+					Resolution: importer.ResolutionExisting, FoodID: id,
+					Amount: 2, Unit: "tbsp", PortionGrams: tc.reviewed,
+				}},
+			})
+			require.NoError(t, err)
+			assert.InDelta(t, tc.grams, out.Children[0].Grams, 1e-9)
+			if tc.reviewed == nil || tc.cup > 0 {
+				assert.InDelta(t, tc.grams, 30*shown, 1e-9, "the review shows what is saved")
+			}
+		})
+	}
+}

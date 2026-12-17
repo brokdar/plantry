@@ -45,8 +45,9 @@ export type RowState = {
   /** True once the user typed a weight; only then is it sent to the
    *  backend, which writes it to the leaf's portion. */
   portionEdited: boolean
-  /** Grams per unit the import computed for the accepted food, for a line in
-   *  ml or another volume: oil and flour do not weigh what water does. */
+  /** Grams per unit the import computed for an accepted new food, for a line
+   *  in ml or another volume: oil and flour do not weigh what water does.
+   *  Saved as the new food's density. */
   unitGrams: { unit: string; grams: number } | null
   /** A to-taste seasoning line (MATCH-6): saved without an amount. */
   toTaste: boolean

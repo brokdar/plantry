@@ -387,6 +387,8 @@ export interface MissingNutritionLeaf {
 export interface FoodNutritionDetail extends FoodNutrition {
   complete: boolean
   missing: MissingNutritionLeaf[]
+  /** A leaf's density; absent when unknown (a volume then counts as water). */
+  grams_per_ml?: number
 }
 
 export function getFoodNutrition(id: number): Promise<FoodNutritionDetail> {

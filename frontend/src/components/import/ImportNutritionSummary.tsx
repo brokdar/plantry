@@ -21,12 +21,16 @@ interface ImportNutritionSummaryProps {
 /** Grams of a row as it will be saved: a count unit goes through its
  *  grams per unit, a volume through the food's density, anything else
  *  through the shared unit defaults. */
-function rowGrams(row: RowState): number {
+function rowGrams(row: RowState, gramsPerMl?: number): number {
   if (row.countUnit !== null && row.unit === row.countUnit) {
     return row.amount * (row.portionGrams ?? 0)
   }
   if (row.unitGrams?.unit === row.unit) return row.amount * row.unitGrams.grams
-  return resolveGrams(row.amount, row.unit).grams
+  return resolveGrams(
+    row.amount,
+    row.unit,
+    gramsPerMl ? [{ unit: "ml", grams: gramsPerMl }] : []
+  ).grams
 }
 
 /** Per-100 g macros of a food that Save will add. */
@@ -79,7 +83,8 @@ export function ImportNutritionSummary({
         const per_100g = r.newFood
           ? candidateMacros(r.newFood)
           : nutrition.get(r.foodId!)
-        return per_100g ? [{ per_100g, grams: rowGrams(r) }] : []
+        const density = nutrition.get(r.foodId ?? 0)?.grams_per_ml
+        return per_100g ? [{ per_100g, grams: rowGrams(r, density) }] : []
       }),
       reference_portions: referencePortions,
     }).kcal

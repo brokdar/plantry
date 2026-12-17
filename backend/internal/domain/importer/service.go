@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"regexp"
 	"time"
@@ -275,7 +276,9 @@ type FinalizedChild struct {
 	Unit    string
 	// PortionGrams is the grams per count unit the user confirmed in the
 	// review ("1 piece ≈ 120 g"). nil keeps the leaf's portion, or seeds a
-	// missing one from units.EstimateCountGrams. Ignored for mass and volume.
+	// missing one from units.EstimateCountGrams. For a volume unit it is the
+	// weight shown for a food new to the library, used while the leaf has no
+	// volume portion. Ignored for mass.
 	PortionGrams *float64
 }
 
@@ -367,7 +370,7 @@ func (s *Service) Finalize(ctx context.Context, in FinalizeInput) (*FinalizedFoo
 			if err := s.ensurePortion(ctx, row.FoodID, normalizedUnit, row.PortionGrams); err != nil {
 				return nil, err
 			}
-		} else if err := s.ensureDensity(ctx, row.FoodID, normalizedUnit); err != nil {
+		} else if err := s.ensureDensity(ctx, row.FoodID, normalizedUnit, row.PortionGrams); err != nil {
 			return nil, err
 		}
 		grams, source, err := food.ResolveGrams(ctx, s.portions, row.FoodID, row.Amount, normalizedUnit, 0)
@@ -472,10 +475,12 @@ func (s *Service) ensurePortion(ctx context.Context, foodID int64, unit string, 
 }
 
 // ensureDensity gives leaf foodID an "ml" portion when the line measures it by
-// volume, it has no portion for that yet and the bundled table knows its
-// density: a spoon of flour is not a spoon of water.
-func (s *Service) ensureDensity(ctx context.Context, foodID int64, unit string) error {
-	if def, ok := units.LookupDefault(unit); !ok || def.Kind != units.KindVolume {
+// volume and it has none: a spoon of flour is not a spoon of water. Its other
+// volume portions decide first, then the grams per unit the review showed for
+// a new food, then the bundled table.
+func (s *Service) ensureDensity(ctx context.Context, foodID int64, unit string, reviewed *float64) error {
+	def, ok := units.LookupDefault(unit)
+	if !ok || def.Kind != units.KindVolume {
 		return nil
 	}
 	ps, err := s.portions.ListPortions(ctx, foodID)
@@ -487,12 +492,18 @@ func (s *Service) ensureDensity(ctx context.Context, foodID int64, unit string) 
 			return nil
 		}
 	}
-	leaf, err := s.portions.Get(ctx, foodID)
-	if err != nil {
-		return fmt.Errorf("load food %d for its density: %w", foodID, err)
+	density, ok := food.GramsPerML(ps, "")
+	if !ok && reviewed != nil && *reviewed > 0 {
+		density, ok = *reviewed/def.Grams, true
 	}
-	density, ok := food.LineDensity(leaf.Name, "")
-	if !ok || density == 1 {
+	if !ok {
+		leaf, err := s.portions.Get(ctx, foodID)
+		if err != nil {
+			return fmt.Errorf("load food %d for its density: %w", foodID, err)
+		}
+		density, ok = food.GramsPerML(nil, leaf.Name)
+	}
+	if !ok || math.Abs(density-1) < 1e-6 {
 		return nil
 	}
 	return s.portions.UpsertPortion(ctx, &food.Portion{FoodID: foodID, Unit: "ml", Grams: density})
