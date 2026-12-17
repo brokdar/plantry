@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
@@ -242,6 +243,11 @@ func (s *Service) List(ctx context.Context, from, to time.Time, includeDrafts bo
 	for _, sl := range slots {
 		order[sl.ID] = sl.SortOrder
 	}
+	for id, a := range accs {
+		if tapWater(a.leaf.Name) {
+			delete(accs, id)
+		}
+	}
 	l := group(accs, order)
 	l.HasDrafts = hasDrafts
 	return l, nil
@@ -316,6 +322,38 @@ func group(accs map[int64]*acc, order plate.SlotOrder) *List {
 		out.Count += len(items)
 	}
 	return out
+}
+
+// waterModifiers are the words that leave water plain: its temperature and
+// salt ("boiling water", "Salzwasser", "kaltes Wasser").
+var waterModifiers = []string{
+	"kochend", "heiß", "kalt", "lauwarm", "kochendes", "heißes", "heisses", "warmes", "kaltes", "lauwarmes", "gesalzenes", "frisches",
+	"boiling", "hot", "warm", "cold", "lukewarm", "salted", "salt", "tap", "ice", "plain", "fresh", "cooking",
+	"leitungs", "salz", "eis", "koch", "nudel", "pasta",
+}
+
+// tapWater reports whether a food is water from the tap, plain or salted:
+// it is not bought, so it stays off the shopping list (it still counts in
+// the recipe and its nutrition). Mineral, sparkling or coconut water is
+// bought; any word beside "water" and its modifiers keeps it listed.
+func tapWater(name string) bool {
+	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
+	found := false
+	for _, w := range words {
+		switch {
+		case w == "water" || w == "wasser":
+			found = true
+		case slices.Contains(waterModifiers, w):
+		default:
+			// A compound ("Leitungswasser", "Salzwasser"): a modifier, then water.
+			rest, ok := strings.CutSuffix(w, "wasser")
+			if !ok || !slices.Contains(waterModifiers, rest) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
 
 // liquidWords mark a food in a dry or spice section that is a liquid.
