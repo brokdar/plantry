@@ -261,6 +261,23 @@ export function buildBoard(
                 variant: link.kind,
                 position: link.position,
                 meals: batch.session.meals,
+                // No plate of the plan cooks the batch fresh: say when it is.
+                ...(batch.session.links.some((l) => l.kind === "fresh")
+                  ? {}
+                  : {
+                      // A day outside the shown week carries its date too.
+                      cookedOn: formatDate(
+                        batch.session.cook_date,
+                        f,
+                        dates.includes(batch.session.cook_date)
+                          ? { weekday: "long" }
+                          : {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "numeric",
+                            }
+                      ),
+                    }),
               }
       }
     }
@@ -578,10 +595,16 @@ function badgeSpeech(badge: CellBadge, f: Formatter): string {
         portions: formatAmount(badge.portions, f),
       })
     case "leftover":
-      return f.t("plan.cell.speech_leftover", {
-        position: badge.position,
-        meals: badge.meals,
-      })
+      return f.t(
+        badge.cookedOn
+          ? "plan.cell.speech_leftover_cooked"
+          : "plan.cell.speech_leftover",
+        {
+          position: badge.position,
+          meals: badge.meals,
+          weekday: badge.cookedOn,
+        }
+      )
     case "frozen":
       return f.t("plan.cell.speech_frozen", {
         position: badge.position,

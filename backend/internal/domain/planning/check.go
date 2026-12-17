@@ -519,7 +519,7 @@ func (x *index) h8() []Issue {
 	}
 	span := 7 * weeks
 	var subject []int
-	needed := 0
+	needed, neededLight := 0, 0
 	for i, ev := range x.cooks {
 		f, ok := x.food(ev.foodID)
 		if ev.confirmed || !ok || !f.Composed() || !varietyRole(f.Role) || x.routine(ev.cell) {
@@ -527,6 +527,9 @@ func (x *index) h8() []Issue {
 		}
 		if x.s.Window.Contains(ev.cell.Date) {
 			needed++
+			if x.lightCook(ev) {
+				neededLight++
+			}
 		}
 		if x.inTarget(ev.cell) && (ev.proposed || !x.merged) {
 			subject = append(subject, i)
@@ -539,6 +542,11 @@ func (x *index) h8() []Issue {
 	if x.eligibleRecipes(weeks) < needed {
 		code, sev = CodeVarietyRelaxed, SeverityWarning
 	}
+	// A standalone recipe eaten at light slots only is a choice of those slots:
+	// when the window cooks it more often than the library has such recipes, its repeats are
+	// relaxed on their own, whatever the mains have (lunch and dinner keep
+	// the rule above).
+	lightRelaxed := neededLight > x.eligibleStandalone(weeks)
 	var out []Issue
 	for _, i := range subject {
 		ev := x.cooks[i]
@@ -554,6 +562,9 @@ func (x *index) h8() []Issue {
 			continue
 		}
 		code, sev := code, sev
+		if lightRelaxed && x.lightCook(ev) {
+			code, sev = CodeVarietyRelaxed, SeverityWarning
+		}
 		if !x.merged && code == CodeVarietyRepeat && x.s.Window.Contains(prev) {
 			code, sev = CodeVarietyRepeatWeek, SeverityWarning
 		}
@@ -678,7 +689,12 @@ func VarietyNeedsDiet(p Profile) bool {
 // window cook (meatCookCap). With the Chef on, a recipe GATE-2 blocks on
 // weekdays (over the weekday time allowance) is a choice only for the
 // window's weekend cooks (weekendCookCap).
-func (x *index) eligibleRecipes(weeks int) int {
+func (x *index) eligibleRecipes(weeks int) int { return x.eligible(weeks, false) }
+
+// eligibleStandalone is eligibleRecipes for the standalone recipes alone.
+func (x *index) eligibleStandalone(weeks int) int { return x.eligible(weeks, true) }
+
+func (x *index) eligible(weeks int, standaloneOnly bool) int {
 	since := VarietySince(x.s.Window.Start, weeks)
 	t := diet.Class(x.s.Profile.DietType)
 	n, meat := 0, 0
@@ -700,7 +716,7 @@ func (x *index) eligibleRecipes(weeks int) int {
 	slow, slowMeat := 0, 0
 	for _, id := range slices.Sorted(maps.Keys(x.s.Foods)) {
 		f := x.s.Foods[id]
-		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || routine[f.ID] || (!light && !isMain(f.Role, mealFull)) {
+		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || routine[f.ID] || (!light && !isMain(f.Role, mealFull)) || (standaloneOnly && f.Role != food.RoleStandalone) {
 			continue
 		}
 		// An unknown class is only a warning (H5), so it stays eligible.
@@ -780,4 +796,25 @@ func (x *index) meatCookCap() int {
 		perDay = len(x.s.SlotOrder)
 	}
 	return max(*limit, 0) * perDay
+}
+
+// lightCook reports whether the cook is a standalone recipe whose plates all
+// sit in light slots (a batch of oats cooked beside a dinner but eaten at
+// breakfast counts; oats on a dinner plate do not). Without plates yet it
+// goes by the cook cell.
+func (x *index) lightCook(ev cookEvent) bool {
+	if f, ok := x.food(ev.foodID); !ok || f.Role != food.RoleStandalone {
+		return false
+	}
+	if ev.session >= 0 {
+		if links := x.links[x.s.Sessions[ev.session].ref()]; len(links) > 0 {
+			for _, l := range links {
+				if x.mealOf(l.Cell.SlotID) != mealLight {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return x.mealOf(ev.cell.SlotID) == mealLight
 }

@@ -89,6 +89,36 @@ describe("buildBoard", () => {
     expect(lunch.sessionIds).toEqual([7])
   })
 
+  it("says when a batch is cooked that no plate of the plan cooks fresh", () => {
+    const plan: Plan = {
+      ...mockPlan,
+      sessions: mockPlan.sessions.map((x) => ({
+        ...x,
+        links: x.links.filter((l) => l.kind !== "fresh"),
+      })),
+    }
+    const lunch = cellAt(buildBoard(plan, i18n), "2026-11-02", 2)
+    expect(lunch.badge).toMatchObject({
+      variant: "leftover",
+      cookedOn: "Sunday",
+    })
+    expect(batchBadgeText(lunch.badge!, i18n)).toMatch(/· Sunday$/)
+    expect(lunch.ariaLabel).toContain("cooked Sunday")
+  })
+
+  it("names the date of a cooking day outside the shown week", () => {
+    const plan: Plan = {
+      ...mockPlan,
+      sessions: mockPlan.sessions.map((x) => ({
+        ...x,
+        cook_date: "2026-10-30",
+        links: x.links.filter((l) => l.kind !== "fresh"),
+      })),
+    }
+    const lunch = cellAt(buildBoard(plan, i18n), "2026-11-02", 2)
+    expect(lunch.badge).toMatchObject({ cookedOn: "Friday, 10/30" })
+  })
+
   it("lays out 7 days from the window start, each with its slots and meter", () => {
     const board = buildBoard(mockPlan, i18n)
     expect(board.days.map((d) => d.date)).toEqual([

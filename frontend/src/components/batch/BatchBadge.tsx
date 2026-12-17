@@ -49,8 +49,14 @@ export function BatchBadge({
       ? t(
           content.variant === "frozen"
             ? "plan.cell.speech_frozen"
-            : "plan.cell.speech_leftover",
-          { position: content.position, meals: content.meals }
+            : content.cookedOn
+              ? "plan.cell.speech_leftover_cooked"
+              : "plan.cell.speech_leftover",
+          {
+            position: content.position,
+            meals: content.meals,
+            weekday: content.cookedOn,
+          }
         )
       : null
 
