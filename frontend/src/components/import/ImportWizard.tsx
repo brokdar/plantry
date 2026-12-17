@@ -448,7 +448,11 @@ export function ImportWizard({
               {aiFailure === "key_rejected" ? (
                 <>
                   {t("import.ai_failure.key_rejected")}{" "}
-                  <Link to="/settings/assistant" className="underline">
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "assistant" }}
+                    className="underline"
+                  >
                     {t("import.ai_failure.settings_link")}
                   </Link>
                 </>

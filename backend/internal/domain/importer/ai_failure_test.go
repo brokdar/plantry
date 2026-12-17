@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
-	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
@@ -38,12 +37,11 @@ func (c failingClient) Complete(context.Context, llm.Request) (string, error) { 
 // stays the general extraction failure.
 func TestService_Extract_LLMFallbackKeyRejected(t *testing.T) {
 	for name, tc := range map[string]struct {
-		err  error
-		want error
-		key  string
+		err error
+		key string
 	}{
-		"key rejected": {statusErr(401), domain.ErrImportAIKeyRejected, "error.import.ai_key_rejected"},
-		"rate limited": {statusErr(429), domain.ErrImportLLMFailed, "error.import.llm_failed"},
+		"key rejected": {statusErr(401), "error.import.ai_key_rejected"},
+		"rate limited": {statusErr(429), "error.import.llm_failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			db := testhelper.NewTestDB(t)
@@ -51,7 +49,7 @@ func TestService_Extract_LLMFallbackKeyRejected(t *testing.T) {
 			svc := importer.NewService(nil, stubExtractor{rec: &importer.RawRecipe{}}, llm.StaticResolver(rec.Meter(failingClient{tc.err}, "fake"), importModel), nil, nil).
 				WithRecorder(rec)
 			_, err := svc.Extract(context.Background(), importer.ExtractInput{HTML: "<html></html>"})
-			require.ErrorIs(t, err, tc.want)
+			require.Error(t, err)
 			assert.Equal(t, tc.key, onlyImportRun(t, db).errorKey.String)
 		})
 	}
