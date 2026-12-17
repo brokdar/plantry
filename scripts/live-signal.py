@@ -20,6 +20,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
@@ -178,6 +179,10 @@ def check_food(f):
             out.append(("macros_over_100", f"{p + fat + c:g} g of macros in 100 g"))
         # Carbs may or may not include fibre; alcohol and polyols also differ.
         low, high = 4 * p + 9 * fat + 4 * max(c - fib, 0), 4 * p + 9 * fat + 4 * c + 2 * fib
+        # Alcohol (7 kcal/g) is in no macro (and not in the food data): up to a
+        # spirit's 35 g per 100 g for a drink named as alcoholic.
+        if alcoholic(f):
+            high += 7 * 35
         if kcal > high * 1.25 + 30 or kcal < low * 0.75 - 30:
             out.append(("kcal_vs_macros", f"{kcal:g} kcal, but its macros give {low:.0f} to {high:.0f}"))
         return out
@@ -200,6 +205,20 @@ def check_food(f):
         elif portions and ln["grams"] / portions > 1000:
             out.append((f"heavy_line:{ln['child_id']}", f"{ln['child_name']}: {ln['grams'] / portions:.0f} g per portion"))
     return out
+
+
+ALCOHOL_WORDS = {"wine", "beer", "ale", "lager", "cider", "liqueur", "rum", "vodka", "whisky", "whiskey", "gin", "brandy", "cognac",
+                 "sherry", "port", "champagne", "prosecco", "spirits", "alcoholic", "sekt", "bier", "likör", "schnaps", "weinbrand"}
+
+
+def alcoholic(f):
+    """Whether a food's names call it an alcoholic drink: a word of
+    ALCOHOL_WORDS or a German word ending in -wein or -bier (not Schwein)."""
+    names = [f.get("name") or "", *(f.get("names") or {}).values()]
+    for w in re.findall(r"[^\W\d_]+", " ".join(names).lower()):
+        if w in ALCOHOL_WORDS or w.endswith("bier") or (w.endswith("wein") and not w.endswith("schwein")):
+            return True
+    return False
 
 
 def pull_foods(db, inst, log_id):
@@ -288,7 +307,22 @@ def bug_line(db, bug):
 
 
 def bug_lines(db, bugs):
-    """One entry per cause. A failure is logged at several levels: entries
+    """One entry per cause (group_bugs), its lead first."""
+    lines = []
+    for lead, *rest in group_bugs(db, bugs):
+        text = bug_line(db, lead)
+        if lead["note"]:
+            text += f"\n  - note: {lead['note']}"
+        for b in rest:
+            text += f"\n  - also logged as `{b['fingerprint']}` {b['step']} {b['class']} ({b['hits']}x)"
+            if b["note"]:
+                text += f", note: {b['note']}"
+        lines.append(text)
+    return lines
+
+
+def group_bugs(db, bugs):
+    """Groups bugs by cause. A failure is logged at several levels: entries
     whose error text holds the other's are one cause, and an entry without a
     text belongs to one of the same request. Two different texts stay apart
     even in one request, so a second failure is never hidden."""
@@ -309,17 +343,22 @@ def bug_lines(db, bugs):
             groups.append([b])
     order = [b["fingerprint"] for b in bugs]
     groups.sort(key=lambda g: min(order.index(b["fingerprint"]) for b in g))
-    lines = []
-    for lead, *rest in groups:
-        text = bug_line(db, lead)
-        if lead["note"]:
-            text += f"\n  - note: {lead['note']}"
-        for b in rest:
-            text += f"\n  - also logged as `{b['fingerprint']}` {b['step']} {b['class']} ({b['hits']}x)"
-            if b["note"]:
-                text += f", note: {b['note']}"
-        lines.append(text)
-    return lines
+    return groups
+
+
+def cause_of(db, fingerprint):
+    """The fingerprints of one cause: the group fingerprint belongs to among
+    the bugs of its own status, as the report groups them per status section.
+    A status is set on the whole cause, so a member never comes back as new on
+    its own; a bug in another status (a fixed one being watched) is left as it
+    is, and a later failure with another text is another cause and stays new."""
+    bugs = db.execute("SELECT * FROM bugs WHERE status = (SELECT status FROM bugs WHERE fingerprint = ?)",
+                      (fingerprint,)).fetchall()
+    for g in group_bugs(db, bugs):
+        fps = [b["fingerprint"] for b in g]
+        if fingerprint in fps:
+            return fps
+    return []
 
 
 def failed_runs(failed):
@@ -421,11 +460,15 @@ def main(argv=None):
     if a.cmd == "set":
         if a.status == "fixed" and not a.commit:
             ap.error("fixed needs --commit, or a comeback cannot be noticed")
-        n = db.execute("UPDATE bugs SET status = ?, fix_commit = COALESCE(?, fix_commit), note = COALESCE(?, note) WHERE fingerprint = ?",
-                       (a.status, a.commit, a.note, a.fingerprint)).rowcount
-        db.commit()
-        if not n:
+        cause = cause_of(db, a.fingerprint)
+        if not cause:
             sys.exit(f"unknown fingerprint {a.fingerprint}")
+        for fp in cause:
+            db.execute("UPDATE bugs SET status = ?, fix_commit = COALESCE(?, fix_commit), note = COALESCE(?, note) WHERE fingerprint = ?",
+                       (a.status, a.commit, a.note if fp == a.fingerprint else None, fp))
+        db.commit()
+        if len(cause) > 1:
+            print("also set: " + ", ".join(fp for fp in cause if fp != a.fingerprint))
         return 0
     try:
         text = pull(db, Instance(instance_url(directory), directory / "log"))
