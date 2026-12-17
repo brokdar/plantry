@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 )
 
 // A batch whose cook plate a guard swap replaced must not stay cooked on a
@@ -20,7 +22,9 @@ func TestFinish_SwappedCookPlateMovesTheBatchCook(t *testing.T) {
 		require.NoError(t, err)
 		prop, _ = finishProposal(in, prop)
 		for _, ss := range prop.Sessions {
-			if strings.HasPrefix(ss.Key, "swap-") { // cooked ahead beside another dish on purpose
+			// Cooked ahead beside another dish on purpose: a swap's cook_at batch
+			// and the oats of the next breakfast, cooked the evening before.
+			if strings.HasPrefix(ss.Key, "swap-") || in.State.Foods[ss.FoodID].Role == food.RoleStandalone {
 				continue
 			}
 			fresh := slices.ContainsFunc(prop.Plates, func(p ProposedPlate) bool {

@@ -141,6 +141,10 @@ type planner struct {
 	// can eat their leftovers; the recipes cooked there must keep that long.
 	stranded []plate.CellKey
 	forced   map[cellID]plate.CellKey
+	// relaxLight lets a light cell eat a main's leftover although a standalone
+	// recipe is in the library (no standalone batch could feed it); aheadPick
+	// marks the pick of a standalone recipe that is cooked ahead.
+	relaxLight, aheadPick bool
 }
 
 func newPlanner(in ChooseInput) *planner {
@@ -224,7 +228,16 @@ func (h *planner) plan() (Proposal, error) {
 			}
 			continue
 		}
-		if sup := h.supplyFor(c, eaters); sup != nil {
+		h.relaxLight = false
+		sup := h.supplyFor(c, eaters)
+		if sup == nil && h.lightAhead(c, eaters) {
+			continue
+		}
+		if sup == nil && h.x.mealOf(c.SlotID) == mealLight {
+			h.relaxLight = true
+			sup = h.supplyFor(c, eaters)
+		}
+		if sup != nil {
 			h.eat(sup, c, eaters, false)
 			continue
 		}
@@ -450,6 +463,9 @@ func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) 
 		if skipAvoided && sup.proposed < 0 && h.avoidBatch[sup.food] {
 			continue
 		}
+		if !h.supplySuits(sup, c) {
+			continue
+		}
 		// An excluded food (a replaced plate) feeds the cell only as the last
 		// resort of eatAnyway: an empty cell (H1) weighs more.
 		if h.supplyOverMeat(sup, c) || (h.exclude[sup.food] && !h.allowMeat) {
@@ -483,7 +499,7 @@ func (h *planner) cookRepeats(c plate.CellKey) bool {
 func (h *planner) growable(c plate.CellKey) *supply {
 	var best *supply
 	for _, sup := range h.supplies {
-		if sup.proposed < 0 {
+		if sup.proposed < 0 || !h.supplySuits(sup, c) {
 			continue
 		}
 		if k, ok := h.kindAt(sup, c); !ok || k != plate.KindLeftover || h.supplyOverMeat(sup, c) || h.supplyAtDishCap(sup, c) || h.supplyAtFishCap(sup) || h.exclude[sup.food] {
@@ -494,6 +510,94 @@ func (h *planner) growable(c plate.CellKey) *supply {
 		}
 	}
 	return best
+}
+
+// supplySuits reports whether the dish of sup is a meal for cell c: a lunch or
+// dinner takes a main, never a standalone recipe (a batch of oats), and a
+// light cell takes a standalone recipe of the plan before the leftover of a
+// main while the library has one to cook (a breakfast is not last night's
+// dinner), unless the last-resort fill of eatAnyway is at work.
+func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
+	role := h.s.Foods[sup.food].Role
+	if h.x.mealOf(c.SlotID) == mealFull {
+		return isMain(role, mealFull)
+	}
+	return role == food.RoleStandalone || sup.proposed < 0 || h.allowMeat || h.relaxLight || !h.hasLightRecipe(c)
+}
+
+// lightAhead fills the light cell c (breakfast) with a standalone recipe
+// without a cooking time of its own: it eats a standalone batch that can grow,
+// else a new batch of one is cooked at the latest cooking time of the plan
+// before c that still reaches c within its keep days (oats the evening
+// before, beside the dinner). Without such a time it fills nothing and the
+// cell takes the usual way.
+func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
+	if !h.s.Settings.BatchCooking || h.x.mealOf(c.SlotID) != mealLight || h.x.routine(c) || !h.hasLightRecipe(c) {
+		return false
+	}
+	if sup := h.growable(c); sup != nil {
+		h.eat(sup, c, eaters, true)
+		return true
+	}
+	h.aheadPick = true
+	id, ok := h.pickMain(c)
+	h.aheadPick = false
+	if !ok || h.s.Foods[id].Role != food.RoleStandalone {
+		return false
+	}
+	f := h.s.Foods[id]
+	var at *ProposedSession
+	for i := range h.prop.Sessions {
+		ps := h.prop.Sessions[i]
+		o := plate.CellKey{Date: ps.CookDate, SlotID: ps.CookSlotID}
+		if !plate.Before(o, c, h.order) || !reaches(f, o, c, h.s.Settings) || h.x.routine(o) {
+			continue
+		}
+		if at == nil || plate.Before(plate.CellKey{Date: at.CookDate, SlotID: at.CookSlotID}, o, h.order) {
+			at = &h.prop.Sessions[i]
+		}
+	}
+	if at == nil {
+		return false
+	}
+	cook := plate.CookSession{FoodID: id, CookDate: at.CookDate, CookSlotID: at.CookSlotID}
+	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: id, CookDate: cook.CookDate, CookSlotID: cook.CookSlotID, Portions: eaters, Reason: h.recipeReason(f)}
+	h.prop.Sessions = append(h.prop.Sessions, ps)
+	h.supplies = append(h.supplies, &supply{proposed: len(h.prop.Sessions) - 1, side: -1, sideFrac: 1, food: id, cook: cook, keep: h.s.Settings.KeepDays(f.KeepDays)})
+	h.used[id]++
+	h.usedDish[h.s.dish(id)]++
+	h.cooks++
+	h.place(ProposedPlate{
+		Date: c.Date, SlotID: c.SlotID, Eaters: eaters, Reason: h.leftoverReason(cook.CookDate),
+		Components: []ProposedComponent{{FoodID: id, Portions: 1, SessionKey: ps.Key}},
+	}, "cook_ahead_light")
+	return true
+}
+
+// lightCookFree reports whether a cook on the light cell c leaves the day a
+// cooking time for its lunch and dinner (or has none left to feed).
+func (h *planner) lightCookFree(c plate.CellKey) bool {
+	limit := h.s.Settings.MaxCookOccasionsPerDay
+	if limit <= 0 || len(h.occasions[dayOf(c.Date)])+1 < limit {
+		return true
+	}
+	for _, o := range h.open {
+		if dayOf(o.Date) == dayOf(c.Date) && !o.Equal(c) && !h.done[idOf(o)] && h.x.mealOf(o.SlotID) == mealFull {
+			return false
+		}
+	}
+	return true
+}
+
+// hasLightRecipe reports whether a standalone recipe may be cooked on light
+// cell c.
+func (h *planner) hasLightRecipe(c plate.CellKey) bool {
+	for _, f := range h.s.Foods {
+		if f.Role == food.RoleStandalone && h.mainCandidate(f, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // supplyAtDishCap reports whether growing sup for a lunch or dinner on c
@@ -712,6 +816,12 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 			continue
 		}
 		full := h.x.mealOf(o.SlotID) == mealFull
+		if full && !isMain(h.s.Foods[cook.FoodID].Role, mealFull) {
+			continue // a standalone recipe is no lunch or dinner
+		}
+		if !full && h.s.Foods[cook.FoodID].Role != food.RoleStandalone && h.hasLightRecipe(o) {
+			continue // a breakfast takes the standalone recipe, not last night's dinner
+		}
 		if full && dishes >= h.s.Settings.MaxDishMeals() {
 			continue
 		}
@@ -760,6 +870,8 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	span := 7 * h.s.Settings.VarietyWeeks
 	share := h.kcalShare(c)
 	light := h.s.lightMeal(c.Date, c.SlotID) || h.s.lightDay(c.Date)
+	// A light slot (breakfast) takes a standalone recipe before a main.
+	lightFirst := h.x.mealOf(c.SlotID) == mealLight && (h.aheadPick || h.lightCookFree(c))
 	var cands []candidate
 	dge := h.dgeState()
 	expo := h.exposureAt(c)
@@ -800,7 +912,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 			themeKey = b2f(f.Theme != wantTheme)
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
-			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
+			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
