@@ -9,9 +9,12 @@ import { useTranslation } from "react-i18next"
 
 import { CommandPalette } from "@/components/command/CommandPalette"
 import { CopyFromWeekDialog } from "@/components/plan/CopyFromWeekDialog"
+import { ProblemReportDialog } from "@/components/problem/ProblemReportDialog"
 import { AppShell } from "@/components/shell/AppShell"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
+import { reportClientError } from "@/lib/client-events"
+import { openProblemReport } from "@/lib/problem-report"
 import { useCommandPaletteHotkey } from "@/lib/use-command-palette-hotkey"
 import { usePageTitle } from "@/lib/use-page-title"
 import { initUnitsVocabulary } from "@/lib/domain/units"
@@ -56,6 +59,7 @@ function RootComponent() {
   return (
     <AppShell>
       <Outlet />
+      <ProblemReportDialog />
       <CommandPaletteHost
         paletteOpen={paletteOpen}
         setPaletteOpen={setPaletteOpen}
@@ -124,8 +128,11 @@ function NotFoundPage() {
   )
 }
 
-function ErrorPage() {
+function ErrorPage({ error }: { error: unknown }) {
   const { t } = useTranslation()
+  useEffect(() => {
+    reportClientError("route_error", error)
+  }, [error])
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
       <h1 className="text-h1 text-ink">{t("error.server")}</h1>
@@ -144,7 +151,16 @@ function ErrorPage() {
         >
           <Link to="/today">{t("error.go_today")}</Link>
         </Button>
+        <Button
+          variant="outline"
+          className="h-11 px-4 md:pointer-fine:h-9"
+          onClick={openProblemReport}
+        >
+          {t("problem.entry")}
+        </Button>
       </div>
+      <ProblemReportDialog />
+      <Toaster />
     </div>
   )
 }

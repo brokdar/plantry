@@ -31,7 +31,7 @@ func (h *FindsHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.svc.List(r.Context(), state)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -46,7 +46,7 @@ func (h *FindsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -65,7 +65,7 @@ func (h *FindsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	on, err := h.chefOn(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	if !on {
@@ -78,7 +78,7 @@ func (h *FindsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -101,7 +101,7 @@ func (h *FindsHandler) Keep(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Keep(r.Context(), id, req.FoodID)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -126,7 +126,7 @@ func (h *FindsHandler) Discard(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.Discard(r.Context(), id, req.Reason, req.Ingredients)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -138,7 +138,7 @@ func (h *FindsHandler) Discard(w http.ResponseWriter, r *http.Request) {
 func (h *FindsHandler) FillLibrary(w http.ResponseWriter, r *http.Request) {
 	on, err := h.chefOn(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	if !on {
@@ -151,7 +151,7 @@ func (h *FindsHandler) FillLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}

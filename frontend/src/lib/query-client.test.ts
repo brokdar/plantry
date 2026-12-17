@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/lib/api/client"
 
@@ -27,5 +27,31 @@ describe("retryTransient", () => {
     expect(queryClient.getDefaultOptions().mutations?.networkMode).toBe(
       "always"
     )
+  })
+})
+
+describe("queryClient failure reporting", () => {
+  it("reports a non-ApiError query failure and not an ApiError", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const run = (error: Error) =>
+      queryClient
+        .fetchQuery({
+          queryKey: ["report-test", error.message],
+          queryFn: () => Promise.reject(error),
+          retry: false,
+        })
+        .catch(() => {})
+    await run(new ApiError(500, "error.server"))
+    expect(fetchMock).not.toHaveBeenCalled()
+    await run(new TypeError("wrong shape"))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      kind: "query",
+      name: "TypeError",
+    })
+    vi.unstubAllGlobals()
   })
 })

@@ -56,6 +56,7 @@ func (h *HelpHandler) Help(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, llm.ErrProviderMissing):
 		writeError(w, http.StatusServiceUnavailable, "error.ai.provider_missing")
 	case errors.Is(err, chefhelp.ErrModel):
+		noteCause(w, err)
 		writeError(w, http.StatusBadGateway, "error.ai.provider_error")
 	default:
 		writePlateError(w, err)

@@ -69,13 +69,13 @@ func (h *ChefPlanHandler) Opened(w http.ResponseWriter, r *http.Request) {
 	}
 	sd, err := h.d.ShoppingDay(ctx)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	next := window.Containing(today, sd).Start.AddDate(0, 0, 7).Equal(start)
 	plates, err := h.d.Plates.Range(ctx, start, start.AddDate(0, 0, 6))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	drafts := false
@@ -83,7 +83,7 @@ func (h *ChefPlanHandler) Opened(w http.ResponseWriter, r *http.Request) {
 		drafts = drafts || p.State == plate.StateDraft
 	}
 	if err := h.d.Finds.Opened(ctx, start, drafts, next); err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}
@@ -92,7 +92,7 @@ func (h *ChefPlanHandler) Opened(w http.ResponseWriter, r *http.Request) {
 
 func writeErrorOrNoContent(w http.ResponseWriter, err error) {
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -114,7 +114,7 @@ func (h *ChefPlanHandler) Assistant(w http.ResponseWriter, r *http.Request) {
 	}{Items: []finds.Activity{}}
 	on, err := h.d.ChefOn(ctx)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	if !on {
@@ -123,13 +123,13 @@ func (h *ChefPlanHandler) Assistant(w http.ResponseWriter, r *http.Request) {
 	}
 	shown, err := h.d.LiveTips(ctx, start)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	if h.d.Suggested != nil {
 		sg, err := h.d.Suggested(ctx, start)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "error.server")
+			writeServerError(w, err)
 			return
 		}
 		if sg {
@@ -138,7 +138,7 @@ func (h *ChefPlanHandler) Assistant(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.Items, resp.More, err = h.d.Finds.Activities(ctx, start, tips.NoiseBudget-shown)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -152,7 +152,7 @@ func (h *ChefPlanHandler) UndoPlaced(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.d.Finds.UndoPlaced(r.Context(), id); err != nil {
-		status, key := toHTTPWithResource(err, "find")
+		status, key := toHTTPFor(w, err, "find")
 		writeError(w, status, key)
 		return
 	}

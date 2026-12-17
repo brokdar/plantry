@@ -1,3 +1,5 @@
+import { recordFailedCall } from "./failed-calls"
+
 const BASE = "/api"
 
 export class ApiError extends Error {
@@ -39,6 +41,12 @@ export async function apiFetch<T>(
   } catch (err) {
     // An abort is the caller's own doing; anything else is the network.
     if (err instanceof DOMException && err.name === "AbortError") throw err
+    recordFailedCall({
+      method: init?.method,
+      path,
+      status: 0,
+      messageKey: "error.network",
+    })
     throw new ApiError(0, "error.network")
   }
   if (!res.ok) {
@@ -46,6 +54,13 @@ export async function apiFetch<T>(
       message_key: "error.server",
       status: res.status,
     }))
+    recordFailedCall({
+      method: init?.method,
+      path,
+      status: res.status,
+      messageKey: body.message_key ?? "error.server",
+      requestId: res.headers.get("X-Request-Id"),
+    })
     throw new ApiError(
       body.status,
       body.message_key,

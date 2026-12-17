@@ -217,7 +217,11 @@ func (s *Service) Sync(ctx context.Context, date time.Time) (View, error) {
 	used := map[string]int{}    // kind/food tipped in this window, in any state
 	var live, ended []Tip
 	for _, t := range stored {
-		used[foodKey(t.Kind, t.Op.FoodID)]++
+		// A tip whose plate is gone repeats nothing on the plates left (and
+		// its food id may be another food's by now).
+		if t.PlateID != nil {
+			used[foodKey(t.Kind, t.Op.FoodID)]++
+		}
 		pp, ok := y.plateOf(t.PlateID)
 		switch t.State {
 		case StateDismissed:
@@ -230,6 +234,10 @@ func (s *Service) Sync(ctx context.Context, date time.Time) (View, error) {
 			ended = append(ended, t)
 			continue
 		case StateApplied:
+			if t.PlateID == nil { // its plate was deleted: history only
+				ended = append(ended, t)
+				continue
+			}
 			if !ok || onState(pp.p, t.Op.FoodID) {
 				live = append(live, t)
 				continue

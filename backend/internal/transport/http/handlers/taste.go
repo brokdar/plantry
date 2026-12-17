@@ -61,7 +61,7 @@ func (h *TasteHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := h.svc.View(r.Context(), window)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	// TASTE-11: items that say nothing about the household stay off the page.
@@ -70,13 +70,13 @@ func (h *TasteHandler) Get(w http.ResponseWriter, r *http.Request) {
 	v.Recent = slices.DeleteFunc(v.Recent, func(l taste.Learned) bool { return trivial(l.Item) })
 	out := page{View: v, Never: []kitchenFood{}}
 	if out.Staples, err = h.svc.StapleList(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	if h.kitchen != nil {
 		never, err := h.kitchen.NeverItems(r.Context())
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "error.server")
+			writeServerError(w, err)
 			return
 		}
 		for _, f := range never {
@@ -114,7 +114,7 @@ func (h *TasteHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.makeNever(r.Context(), word, true); err != nil {
-			status, key := toHTTPWithResource(err, "taste_item")
+			status, key := toHTTPFor(w, err, "taste_item")
 			writeError(w, status, key)
 			return
 		}
@@ -127,7 +127,7 @@ func (h *TasteHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 		}
 		it, undo, err := h.svc.ConfirmStatement(r.Context(), taste.Ref{Level: req.Level, Key: req.Key}, req.Polarity, req.Scope, window)
 		if err != nil {
-			status, key := toHTTPWithResource(err, "taste_item")
+			status, key := toHTTPFor(w, err, "taste_item")
 			writeError(w, status, key)
 			return
 		}
@@ -173,7 +173,7 @@ func (h *TasteHandler) MakeNever(w http.ResponseWriter, r *http.Request) {
 	}
 	it, err := h.svc.Item(r.Context(), id)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "taste_item")
+		status, key := toHTTPFor(w, err, "taste_item")
 		writeError(w, status, key)
 		return
 	}
@@ -182,7 +182,7 @@ func (h *TasteHandler) MakeNever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.makeNever(r.Context(), strings.ReplaceAll(it.Key, "_", " "), false); err != nil {
-		status, key := toHTTPWithResource(err, "food")
+		status, key := toHTTPFor(w, err, "food")
 		writeError(w, status, key)
 		return
 	}
@@ -196,7 +196,7 @@ func (h *TasteHandler) AddNever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.kitchen.AddNeverItem(r.Context(), id); err != nil {
-		status, key := toHTTPWithResource(err, "food")
+		status, key := toHTTPFor(w, err, "food")
 		writeError(w, status, key)
 		return
 	}
@@ -210,7 +210,7 @@ func (h *TasteHandler) RemoveNever(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.kitchen.RemoveNeverItem(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -224,7 +224,7 @@ func (h *TasteHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	undo, err := h.svc.Remove(r.Context(), id)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "taste_item")
+		status, key := toHTTPFor(w, err, "taste_item")
 		writeError(w, status, key)
 		return
 	}
@@ -248,7 +248,7 @@ func (h *TasteHandler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	it, undo, err := h.svc.SetPolarity(r.Context(), id, req.Polarity)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "taste_item")
+		status, key := toHTTPFor(w, err, "taste_item")
 		writeError(w, status, key)
 		return
 	}
@@ -269,7 +269,7 @@ func (h *TasteHandler) PutCuisine(w http.ResponseWriter, r *http.Request) {
 	}
 	it, undo, err := h.svc.SetCuisine(r.Context(), req.Name, req.Polarity)
 	if err != nil {
-		status, key := toHTTPWithResource(err, "taste_item")
+		status, key := toHTTPFor(w, err, "taste_item")
 		writeError(w, status, key)
 		return
 	}

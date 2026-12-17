@@ -136,8 +136,8 @@ func formatRFC(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05Z")
 }
 
-func presetError(err error) (int, string) {
-	return toHTTPWithResource(err, "preset")
+func presetError(w http.ResponseWriter, err error) (int, string) {
+	return toHTTPFor(w, err, "preset")
 }
 
 // List handles GET /api/presets. Query params: search, slot_id (repeatable),
@@ -176,13 +176,13 @@ func (h *PresetHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.svc.List(r.Context(), filter)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	tags, err := h.svc.KnownTags(r.Context(), 25)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -212,7 +212,7 @@ func (h *PresetHandler) KnownTags(w http.ResponseWriter, r *http.Request) {
 	}
 	tags, err := h.svc.KnownTags(r.Context(), limit)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -231,7 +231,7 @@ func (h *PresetHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.svc.Get(r.Context(), id)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -275,7 +275,7 @@ func (h *PresetHandler) Create(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -290,7 +290,7 @@ func (h *PresetHandler) Duplicate(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.svc.Duplicate(r.Context(), id)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -334,7 +334,7 @@ func (h *PresetHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.svc.Update(r.Context(), id, in)
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -382,7 +382,7 @@ func (h *PresetHandler) Patch(w http.ResponseWriter, r *http.Request) {
 		RemoveTags: req.RemoveTags,
 	})
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -396,7 +396,7 @@ func (h *PresetHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), id); err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -488,7 +488,7 @@ func (h *PresetHandler) Apply(w http.ResponseWriter, r *http.Request) {
 		SlotIDsFilter: req.SlotIDsFilter,
 	})
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
@@ -524,7 +524,7 @@ func (h *PresetHandler) CopyWeek(w http.ResponseWriter, r *http.Request) {
 		OnConflict:  preset.ConflictMode(req.OnConflict),
 	})
 	if err != nil {
-		status, key := presetError(err)
+		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}

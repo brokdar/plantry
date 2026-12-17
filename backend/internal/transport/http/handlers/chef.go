@@ -34,7 +34,7 @@ func (h *ChefHandler) Spend(w http.ResponseWriter, r *http.Request) {
 	s, err := h.spend(r.Context())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.spend", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, s)
@@ -46,7 +46,7 @@ func (h *ChefHandler) LabellingEstimate(w http.ResponseWriter, r *http.Request) 
 	est, err := h.labelling.Estimate(r.Context())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "chef.labelling.estimate", "error", err)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, est)
@@ -62,7 +62,7 @@ func (h *ChefHandler) LabelLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		slog.ErrorContext(r.Context(), "chef.labelling.start", "error", err, "queued", jobs)
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]int{"jobs": jobs})

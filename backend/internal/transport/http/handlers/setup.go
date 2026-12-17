@@ -24,7 +24,7 @@ type setupStatusJSON struct {
 
 func writeSetupStatus(w http.ResponseWriter, st setup.Status, err error) {
 	if err != nil {
-		status, key := toHTTP(err)
+		status, key := toHTTP(w, err)
 		writeError(w, status, key)
 		return
 	}

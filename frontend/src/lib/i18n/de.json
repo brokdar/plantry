@@ -2998,7 +2998,8 @@
     "open_library": "Routinen verwalten",
     "target_title": "Auf welchen Tag anwenden?",
     "slot_filter": "Nur diese Mahlzeiten",
-    "hint": "Enter wendet an · Umschalt+Enter ersetzt Geplantes"
+    "hint": "Enter wendet an · Umschalt+Enter ersetzt Geplantes",
+    "report_problem": "Etwas stimmt nicht"
   },
   "cook": {
     "cooking": "Kochen × {{portions}}",
@@ -3301,5 +3302,22 @@
       "burnt": "Angebrannt",
       "not_cooking_through": "Wird nicht gar"
     }
+  },
+  "problem": {
+    "entry": "Etwas stimmt nicht",
+    "title": "Etwas stimmt nicht",
+    "sent_along": "Wir senden die Seite, auf der du warst, und die letzten Fehler mit. Alles bleibt auf diesem Plantry-Server.",
+    "category_label": "Um was für ein Problem geht es?",
+    "categories": {
+      "wrong_data": "In meinen Rezepten oder Lebensmitteln stimmt etwas nicht",
+      "wrong_plan": "Der Plan sieht nicht richtig aus",
+      "not_working": "Etwas funktioniert nicht",
+      "confusing": "Ich finde nicht heraus, wie es geht",
+      "other": "Etwas anderes"
+    },
+    "note_label": "Erzähl uns mehr (optional)",
+    "send": "Senden",
+    "sent": "Danke, deine Nachricht ist angekommen.",
+    "failed": "Die Nachricht konnte nicht gesendet werden. Versuch es gleich noch einmal."
   }
 }

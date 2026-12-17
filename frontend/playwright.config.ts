@@ -73,6 +73,7 @@ const GLOBAL_SETTINGS_SPECS = [
   "profile.spec.ts",
   "settings-chef.spec.ts",
   "settings-insights-generate.spec.ts",
+  "settings-kitchen.spec.ts",
   "settings-preferences.spec.ts",
   "today-freezer.spec.ts",
   "today-rate.spec.ts",

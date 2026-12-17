@@ -1,6 +1,12 @@
 import { useNavigate } from "@tanstack/react-router"
 import { Command } from "cmdk"
-import { CalendarRange, LayoutList, Repeat, Search } from "lucide-react"
+import {
+  CalendarRange,
+  LayoutList,
+  MessageSquareWarning,
+  Repeat,
+  Search,
+} from "lucide-react"
 import { useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -18,6 +24,7 @@ import {
   useApplyResultToasts,
   usePresets,
 } from "@/lib/queries/presets"
+import { openProblemReport } from "@/lib/problem-report"
 import { useTimeSlots } from "@/lib/queries/slots"
 import { slotLabel } from "@/lib/slot-label"
 import { cn } from "@/lib/utils"
@@ -98,6 +105,10 @@ export function CommandPalette({
               closeAndLeave()
               onOpenCopyWeek()
             }}
+            onReportProblem={() => {
+              closeAndLeave()
+              openProblemReport()
+            }}
             onDone={close}
           />
         )}
@@ -111,12 +122,14 @@ function PaletteBody({
   onNavigate,
   onOpenLibrary,
   onOpenCopyWeek,
+  onReportProblem,
   onDone,
 }: {
   defaultTargetDate: string
   onNavigate: (to: string) => void
   onOpenLibrary: () => void
   onOpenCopyWeek: () => void
+  onReportProblem: () => void
   onDone: () => void
 }) {
   const { t } = useTranslation()
@@ -209,6 +222,18 @@ function PaletteBody({
               aria-hidden
             />
             {t("palette.open_library")}
+          </Command.Item>
+          <Command.Item
+            value="action-report-problem"
+            onSelect={onReportProblem}
+            className={itemClass}
+          >
+            <MessageSquareWarning
+              className="size-4 text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden
+            />
+            {t("palette.report_problem")}
           </Command.Item>
         </Command.Group>
 

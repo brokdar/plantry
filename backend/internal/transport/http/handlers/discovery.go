@@ -186,7 +186,7 @@ func writeDaily(w http.ResponseWriter, d discovery.Daily) {
 // writeDiscoveryError answers err; a 5xx is logged (the daily popup hides
 // errors from the user).
 func writeDiscoveryError(w http.ResponseWriter, r *http.Request, err error) {
-	status, key := toHTTPWithResource(err, "discovery")
+	status, key := toHTTPFor(w, err, "discovery")
 	if status >= http.StatusInternalServerError {
 		slog.ErrorContext(r.Context(), "discovery request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}

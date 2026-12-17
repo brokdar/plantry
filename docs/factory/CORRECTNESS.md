@@ -17,7 +17,7 @@ specs, not into each PR.
 | Importer, shopping list, units | **Examples:** the package tests and their fixtures; `units.Display` rounding table. | Exact |
 | Migrations | **Rule:** data shape before and after (`migration_000XX_test.go`), the safe table rebuild in `backend/CLAUDE.md`. | Exact |
 | UI | **Examples:** Playwright specs (`frontend/e2e`) against the built app; vitest for logic. | The asserted texts and states |
-| Real use | **Production signal:** the dev instance (`~/.local/share/plantry-dev`) and the owner's bug reports as GitHub issues. The owner's hosted instance is never read. | — |
+| Real use | **Production signal:** the live signal of the owner's hosted instance (`scripts/live-signal.py`: failures with their rate, the user's reports, data that cannot be right), the dev instance and GitHub issues. | One fingerprint per cause; a hit on a build that contains the fix reopens it |
 
 The household-judge persona (an LLM comparing two weeks) is **advisory**: it
 helps choose between prompt versions and never passes or fails a change.
@@ -48,6 +48,10 @@ runs the new or edited Go tests on the merge-base: at least one must fail
 there (a test failure, not a build failure) and all must pass on HEAD. A bug
 no test can reproduce needs `Regression-test: none — <why>`. The issue closes
 when that PR merges.
+
+The live signal does not close bugs; it reopens them. Reading it is GET only,
+its output (the household's data) stays out of the repo, issues and PRs, and
+agents never write to the hosted instance.
 
 ## Who approves what
 

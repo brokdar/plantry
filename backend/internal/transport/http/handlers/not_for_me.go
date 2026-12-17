@@ -43,12 +43,12 @@ func (h *NotForMeHandler) Post(w http.ResponseWriter, r *http.Request) {
 	}
 	_, undo, err := h.foods.Archive(r.Context(), id)
 	if err != nil {
-		status, key := foodHTTPError(err)
+		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)
 		return
 	}
 	if err := h.taste.NotForMe(r.Context(), id, req.Reason, nil); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]foodevent.Undo{"undo": undo})
@@ -62,7 +62,7 @@ func (h *NotForMeHandler) TrialSeen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.foods.MarkTrialSeen(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, "error.server")
+		writeServerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

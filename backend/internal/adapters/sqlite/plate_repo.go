@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite/sqlcgen"
@@ -97,6 +98,43 @@ func (r *PlateRepo) Reinsert(ctx context.Context, p *plate.Plate) error {
 		}
 		return nil
 	})
+}
+
+// HoldTips lists the chef tip rows that point at the plates.
+func (r *PlateRepo) HoldTips(ctx context.Context, plateIDs []int64) ([]plate.TipLink, error) {
+	if len(plateIDs) == 0 {
+		return nil, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(plateIDs)), ",")
+	args := make([]any, len(plateIDs))
+	for i, id := range plateIDs {
+		args[i] = id
+	}
+	rows, err := r.dbtx(ctx).QueryContext(ctx, "SELECT id, plate_id FROM chef_tips WHERE plate_id IN ("+marks+")", args...)
+	if err != nil {
+		return nil, fmt.Errorf("hold chef tips: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []plate.TipLink
+	for rows.Next() {
+		var l plate.TipLink
+		if err := rows.Scan(&l.TipID, &l.PlateID); err != nil {
+			return nil, fmt.Errorf("hold chef tips: %w", err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// RelinkTips points the chef tip rows back at their plates (a plate an undo
+// deleted and reinserted).
+func (r *PlateRepo) RelinkTips(ctx context.Context, links []plate.TipLink) error {
+	for _, l := range links {
+		if _, err := r.dbtx(ctx).ExecContext(ctx, "UPDATE chef_tips SET plate_id = ? WHERE id = ? AND plate_id IS NULL", l.PlateID, l.TipID); err != nil {
+			return fmt.Errorf("relink chef tip: %w", err)
+		}
+	}
+	return nil
 }
 
 func (r *PlateRepo) Get(ctx context.Context, id int64) (*plate.Plate, error) {

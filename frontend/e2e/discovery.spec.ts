@@ -17,8 +17,13 @@ import { API, expect, mockSettingValues, setSetting, test } from "./helpers"
 // Fesenjan would make Sumac "known" for the ranking test).
 test.describe.configure({ mode: "serial" })
 
-const DAY1 = localDay(0)
-const DAY2 = localDay(1)
+// The daily idea is remembered per day and stays silent once acted on, so
+// each repetition (and retry) of this serial walk gets days of its own, set
+// in beforeAll.
+let DAY1 = localDay(0)
+let DAY2 = localDay(1)
+// Discovery runs of earlier repetitions are not this walk's.
+let firstRunId = 0
 
 let explorer: Awaited<ReturnType<typeof seedExplorer>>
 let script: Awaited<ReturnType<typeof useDiscoveryScript>>
@@ -26,7 +31,13 @@ let script: Awaited<ReturnType<typeof useDiscoveryScript>>
 let persianID = 0
 const extraScripts: { remove: () => Promise<void> }[] = []
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ request }, testInfo) => {
+  const slot = 2 * (2 * testInfo.repeatEachIndex + testInfo.retry)
+  DAY1 = localDay(slot)
+  DAY2 = localDay(slot + 1)
+  const old = await request.get(`${API}/api/ai/runs?kind=discovery&limit=1`)
+  const { items } = (await old.json()) as { items: { id: number }[] }
+  firstRunId = items[0]?.id ?? 0
   await clearPendingSuggestions()
   explorer = await seedExplorer()
   const res = await fetch(`${API}/api/taste/cuisines`, {
@@ -79,14 +90,28 @@ interface SuggestionRow {
   per_portion: { kcal: number; protein: number; fat: number; carbs: number }
 }
 
-async function discoveryRuns(request: APIRequestContext): Promise<Run[]> {
-  const res = await request.get(`${API}/api/ai/runs?kind=discovery&limit=50`)
-  const { items } = (await res.json()) as { items: { id: number }[] }
+async function discoveryRuns(
+  request: APIRequestContext,
+  allTime = false
+): Promise<Run[]> {
   const runs: Run[] = []
-  for (const { id } of items) {
-    runs.push(await (await request.get(`${API}/api/ai/runs/${id}`)).json())
-  }
-  return runs.sort((a, b) => b.id - a.id)
+  let cursor = ""
+  do {
+    const res = await request.get(
+      `${API}/api/ai/runs?kind=discovery&limit=${allTime ? 200 : 50}${cursor}`
+    )
+    const page = (await res.json()) as {
+      items: { id: number }[]
+      next_cursor?: number | null
+    }
+    for (const { id } of page.items) {
+      runs.push(await (await request.get(`${API}/api/ai/runs/${id}`)).json())
+    }
+    cursor = allTime && page.next_cursor ? `&cursor=${page.next_cursor}` : ""
+  } while (cursor)
+  return runs
+    .filter((r) => allTime || r.id > firstRunId)
+    .sort((a, b) => b.id - a.id)
 }
 
 async function suggestions(
@@ -441,18 +466,21 @@ test("AC-2: Add to my recipes opens a prefilled review; saving adds the recipe a
   ).json()) as Run
   expect(run.outcome).toBe("accepted")
 
-  // Insights: the discovery block counts the accepted recipe.
+  // Insights: the discovery block counts every accepted recipe and run of
+  // the install, earlier repetitions' included.
   await page.goto("/settings/assistant/insights")
   const block = page.getByTestId("insights-discovery")
   await expect(block).toBeVisible()
-  await expect(block.getByTestId("discovery-accepted")).toContainText("1")
-  const runs = await discoveryRuns(request)
+  const runs = await discoveryRuns(request, true)
   const shown = [
     ...(await suggestions(request, "pending")),
     ...(await suggestions(request, "accepted")),
     ...(await suggestions(request, "rejected")),
   ]
   const accepted = shown.filter((s) => s.status === "accepted").length
+  await expect(block.getByTestId("discovery-accepted")).toContainText(
+    String(accepted)
+  )
   await expect(block.getByTestId("discovery-rate")).toContainText(
     `${Math.round((accepted / shown.length) * 100)}%`
   )
