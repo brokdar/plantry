@@ -168,6 +168,9 @@ func TestExtract_DropsBlindBakingWeights(t *testing.T) {
 		"500 g Hülsenfrüchte (zum Blindbacken)",
 		"dried beans, for blind baking",
 		"1 cup baking beans",
+		"Blindbackkugeln",
+		"Keramikkugeln zum Blindbacken",
+		"ceramic beads for blind baking",
 	} {
 		rec := &importer.RawRecipe{Name: "Tarte", RecipeIngredient: []string{"250 g Mehl", line, "1 Eigelb zum Bestreichen beim Blindbacken"}}
 		svc := importer.NewService(nil, stubExtractor{rec: rec}, nil, nil, nil)

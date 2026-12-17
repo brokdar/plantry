@@ -28,7 +28,7 @@ var (
 	// pulses or weights it names, as whole words. Both must match, so "egg yolk to brush the
 	// blind-baked case" stays an ingredient.
 	blindBakeRE  = regexp.MustCompile(`(?i)blind[\s-]?back|blind gebacken|blind[\s-]?bak|baking beans|backbohnen`)
-	bakeWeightRE = regexp.MustCompile(`(?i)(^|[^\pL])(hülsenfrüchte?|(back|kidney)?bohnen?|beans?|erbsen|kichererbsen|chickpeas|peas|linsen|lentils|pulses|(back)?gewichte?|weights|(back)?kugeln|reis|rice)([^\pL]|$)`)
+	bakeWeightRE = regexp.MustCompile(`(?i)(^|[^\pL])(hülsenfrüchte?|((blind)?back|kidney)?bohnen?|beans?|erbsen|kichererbsen|chickpeas|peas|linsen|lentils|pulses|(back)?gewichte?|weights?|ceramic|keramik\pL*|((blind)?back)?kugeln|reis|rice)([^\pL]|$)`)
 	htmlBreakRE  = regexp.MustCompile(`(?i)<\s*(br|/p|/li|/div)\s*/?>`)
 	htmlTagRE    = regexp.MustCompile(`<[^>]*>`)
 )

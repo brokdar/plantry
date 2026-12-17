@@ -58,7 +58,9 @@ var aromatics = []string{
 func seasoningProduce(name string) bool {
 	words := nameWords(name)
 	_, head := headNoun(words)
-	if slices.Contains(aromatics, head) || slices.Contains(herbs, head) {
+	// The tables mark exact words with "=", not always the same ones.
+	bare := strings.TrimPrefix(head, "=")
+	if slices.Contains(aromatics, head) || slices.Contains(herbs, bare) || slices.Contains(herbs, "="+bare) {
 		return true
 	}
 	return slices.Contains([]string{"schote", "schoten", "=peppers"}, head) && anyWordMatches(words, []string{"chili"})
@@ -186,7 +188,7 @@ var (
 	herbs        = []string{
 		"basilikum", "=basil", "thymian", "=thyme", "oregano", "rosmarin", "=rosemary",
 		"petersilie", "=parsley", "=dill", "minze", "=mint", "salbei", "=sage",
-		"koriander", "=coriander", "schnittlauch", "=chives", "majoran", "=marjoram",
+		"koriander", "=coriander", "=cilantro", "schnittlauch", "=chives", "majoran", "=marjoram",
 		"kräuter", "=herbs",
 	}
 )
