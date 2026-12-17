@@ -19,11 +19,13 @@ interface ImportNutritionSummaryProps {
 }
 
 /** Grams of a row as it will be saved: a count unit goes through its
- *  grams per unit, anything else through the shared unit defaults. */
+ *  grams per unit, a volume through the food's density, anything else
+ *  through the shared unit defaults. */
 function rowGrams(row: RowState): number {
   if (row.countUnit !== null && row.unit === row.countUnit) {
     return row.amount * (row.portionGrams ?? 0)
   }
+  if (row.unitGrams?.unit === row.unit) return row.amount * row.unitGrams.grams
   return resolveGrams(row.amount, row.unit).grams
 }
 

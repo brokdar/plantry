@@ -61,6 +61,18 @@ func TestResolveGrams(t *testing.T) {
 			want: want{grams: 180, source: food.GramsSourcePortion},
 		},
 		{
+			name:     "volume_unit_uses_the_ml_portion",
+			portions: map[int64][]food.Portion{1: {{Unit: "ml", Grams: 0.53}}},
+			amount:   2, unit: "tbsp",
+			want: want{grams: 15.9, source: food.GramsSourcePortion},
+		},
+		{
+			name:     "own_portion_of_the_unit_beats_the_ml_portion",
+			portions: map[int64][]food.Portion{1: {{Unit: "ml", Grams: 0.53}, {Unit: "tbsp", Grams: 10}}},
+			amount:   2, unit: "tbsp",
+			want: want{grams: 20, source: food.GramsSourcePortion},
+		},
+		{
 			name:   "unknown_unit_errors",
 			amount: 1, unit: "blarg",
 			wantErr: true,

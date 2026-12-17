@@ -728,6 +728,32 @@ describe("ImportWizard", () => {
     )
   })
 
+  it("counts a spoon of flour by its density, not as water", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft: {
+        ...draft,
+        ingredients: [
+          {
+            ...draft.ingredients[0]!,
+            amount: 200,
+            unit: "ml",
+            match: {
+              status: "matched",
+              tried: ["catalogue", "fdc:wheat flour"],
+              candidates: [externalMehl],
+              pick: 0,
+              grams: 106,
+              name: "Mehl",
+            },
+          },
+        ],
+      },
+    })
+    await openReview()
+    // 106 g × 364 kcal / 4 portions; 200 g of water's weight would be 182.
+    expect(await screen.findByText(/96 kcal per portion/i)).toBeInTheDocument()
+  })
+
   it("offers the import's own candidates and looks up only a new search", async () => {
     mockLookup([])
     vi.mocked(extractRecipe).mockResolvedValue({

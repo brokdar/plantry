@@ -19,9 +19,11 @@ type PortionLookup interface {
 // shared layered fallback chain:
 //
 //  1. Food-specific portion override (FDC/OFF-sourced or user-added) — exact.
-//  2. Universal default (mass direct, volume water-density) — exact for mass,
+//  2. For any volume unit, the food's "ml" portion (its density) times the
+//     unit's millilitres.
+//  3. Universal default (mass direct, volume water-density) — exact for mass,
 //     approximate for volume.
-//  3. Manual grams (only when caller passed an explicit manualGrams > 0) —
+//  4. Manual grams (only when caller passed an explicit manualGrams > 0) —
 //     used for count/unknown units that didn't match a portion.
 //
 // Returns the resolved grams and the matching GramsSource* label. Bare mass
@@ -43,7 +45,9 @@ func ResolveGrams(
 		return 0, "", fmt.Errorf("%w: unit required", domain.ErrInvalidInput)
 	}
 
-	// 1. Food-specific portion lookup (skip bare mass units — they're direct).
+	// 1. Food-specific portion lookup (skip bare mass units — they're direct),
+	// 2. and its density for another volume unit.
+	def, known := units.LookupDefault(normalized)
 	if normalized != "g" && normalized != "kg" && normalized != "mg" {
 		ps, err := portions.ListPortions(ctx, foodID)
 		if err != nil {
@@ -54,10 +58,17 @@ func ResolveGrams(
 				return amount * p.Grams, GramsSourcePortion, nil
 			}
 		}
+		if known && def.Kind == units.KindVolume {
+			for _, p := range ps {
+				if units.Normalize(p.Unit) == "ml" {
+					return amount * def.Grams * p.Grams, GramsSourcePortion, nil
+				}
+			}
+		}
 	}
 
-	// 2. Universal default.
-	if def, ok := units.LookupDefault(normalized); ok {
+	// 3. Universal default.
+	if known {
 		g := amount * def.Grams
 		switch {
 		case def.Kind == units.KindMass && normalized == "g":
@@ -69,7 +80,7 @@ func ResolveGrams(
 		}
 	}
 
-	// 3. Manual fallback.
+	// 4. Manual fallback.
 	if manualGrams > 0 {
 		return manualGrams, GramsSourceManual, nil
 	}

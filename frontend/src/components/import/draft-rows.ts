@@ -33,6 +33,10 @@ export function draftRows(d: Draft): RowState[] {
     countUnit: ing.portion_grams !== null || ing.needs_weight ? ing.unit : null,
     portionGrams: ing.portion_grams,
     portionEdited: false,
+    unitGrams:
+      ing.match && ing.match.pick >= 0 && ing.match.grams && ing.amount > 0
+        ? { unit: ing.unit, grams: ing.match.grams / ing.amount }
+        : null,
     toTaste: !!ing.to_taste,
     proposed: !!ing.proposed,
     removed: false,

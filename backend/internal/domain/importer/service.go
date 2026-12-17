@@ -367,6 +367,8 @@ func (s *Service) Finalize(ctx context.Context, in FinalizeInput) (*FinalizedFoo
 			if err := s.ensurePortion(ctx, row.FoodID, normalizedUnit, row.PortionGrams); err != nil {
 				return nil, err
 			}
+		} else if err := s.ensureDensity(ctx, row.FoodID, normalizedUnit); err != nil {
+			return nil, err
 		}
 		grams, source, err := food.ResolveGrams(ctx, s.portions, row.FoodID, row.Amount, normalizedUnit, 0)
 		if err != nil {
@@ -467,6 +469,33 @@ func (s *Service) ensurePortion(ctx context.Context, foodID int64, unit string, 
 		}
 	}
 	return s.portions.UpsertPortion(ctx, &food.Portion{FoodID: foodID, Unit: unit, Grams: grams})
+}
+
+// ensureDensity gives leaf foodID an "ml" portion when the line measures it by
+// volume, it has no portion for that yet and the bundled table knows its
+// density: a spoon of flour is not a spoon of water.
+func (s *Service) ensureDensity(ctx context.Context, foodID int64, unit string) error {
+	if def, ok := units.LookupDefault(unit); !ok || def.Kind != units.KindVolume {
+		return nil
+	}
+	ps, err := s.portions.ListPortions(ctx, foodID)
+	if err != nil {
+		return fmt.Errorf("list portions of food %d: %w", foodID, err)
+	}
+	for _, p := range ps {
+		if u := units.Normalize(p.Unit); u == unit || u == "ml" {
+			return nil
+		}
+	}
+	leaf, err := s.portions.Get(ctx, foodID)
+	if err != nil {
+		return fmt.Errorf("load food %d for its density: %w", foodID, err)
+	}
+	density, ok := food.LineDensity(leaf.Name, "")
+	if !ok || density == 1 {
+		return nil
+	}
+	return s.portions.UpsertPortion(ctx, &food.Portion{FoodID: foodID, Unit: "ml", Grams: density})
 }
 
 func (s *Service) recipeToDraft(ctx context.Context, rec *RawRecipe, sourceURL, method string, warnings []string) *Draft {

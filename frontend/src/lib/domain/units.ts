@@ -249,8 +249,20 @@ export function resolveGrams(
     }
   }
 
-  // 2. Universal default.
+  // 2. Another volume unit goes through the food's "ml" portion, its density.
   const def = UNIT_DEFAULTS[unit]
+  if (def?.kind === "volume") {
+    const ml = portions.find((p) => normalizeUnit(p.unit) === "ml")
+    if (ml)
+      return {
+        grams: amount * def.grams * ml.grams,
+        source: "portion",
+        approximate: false,
+        unit,
+      }
+  }
+
+  // 3. Universal default.
   if (def) {
     let source: GramsSource
     if (def.kind === "mass" && unit === "g") source = "direct"
@@ -264,7 +276,7 @@ export function resolveGrams(
     }
   }
 
-  // 3. Manual override for count/unknown units.
+  // 4. Manual override for count/unknown units.
   if (manualGrams !== undefined && manualGrams > 0) {
     return {
       grams: manualGrams,
@@ -274,7 +286,7 @@ export function resolveGrams(
     }
   }
 
-  // 4. Unresolved.
+  // 5. Unresolved.
   return {
     grams: 0,
     source: "unresolved",
