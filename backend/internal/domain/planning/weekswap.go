@@ -342,7 +342,7 @@ func (x *index) swapsFor(t Target, base Evaluation, pis []int, mode swapMode, sk
 					continue
 				}
 				try := func(s State) (Alternative, bool) {
-					a, why, _ := s.tryAlt(t, pi, old, nil, c, base, hard, soft, len(x.occasions[dayOf(p.Date)]), cookedInWindow, false, false)
+					a, why, _ := s.tryAlt(t, pi, old, nil, c, base, hard, soft, len(x.occasions[dayOf(p.Date)]), cookedInWindow, false)
 					return a, why == "" && len(a.NewIssues) == 0 && (!a.rank.addsCook || mode == swapDistinct) && x.dayHolds(a, dayPct[p.Date.Format(time.DateOnly)])
 				}
 				sw := weekSwap{pi: pi, old: old, c: c, oldMeatG: oldMeat, newMeatG: newMeat, plateMeat: plateMeat}

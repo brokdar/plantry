@@ -74,9 +74,6 @@ type AltRequest struct {
 	// floor (the compound ways of Ways make that up on another meal; their
 	// own check drops the ones that do not).
 	TolerateFloor bool
-	// KeepMeat keeps a candidate that raises the week's meat over its limit: the
-	// user named the dish, so it is listed (with the warning) instead of dropped.
-	KeepMeat bool
 	// NoLimit lists every verified candidate (Ways picks among them itself).
 	NoLimit bool
 }
@@ -153,6 +150,8 @@ type Alternative struct {
 
 // altRank is the ranking key, compared field by field (lower first).
 type altRank struct {
+	// meatOver: the candidate raises the week's meat over its limit (last).
+	meatOver  bool
 	newIssues int
 	addsCook  bool
 	// sideFit puts a composed side of the replaced side's role (0) before
@@ -201,8 +200,8 @@ const MeatStepG = 25.0
 
 // MeatOverStep reports whether the change from before to after raises the
 // week's meat by a real step while the week is over its meat limit: such a
-// change is never offered by a tool; one the user names is saved and its
-// week effect told.
+// change is listed by Alternatives after the others, with the warning; one the
+// user names is saved and its week effect told.
 func MeatOverStep(before, after Evaluation) bool {
 	a, b := before.Week, after.Week
 	return a != nil && b != nil && b.MeatG >= a.MeatG+MeatStepG &&
@@ -272,7 +271,7 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 	blocked := map[string]Issue{} // per drop key the blocking issue that came closest
 	lightBest := math.NaN()       // the plate kcal closest to the light cap or minimum
 	for _, c := range cands {
-		a, why, by := s.tryAlt(t, pi, old, drop, c, base, hard, soft, len(baseCooks), cookedInWindow, req.TolerateFloor, req.KeepMeat)
+		a, why, by := s.tryAlt(t, pi, old, drop, c, base, hard, soft, len(baseCooks), cookedInWindow, req.TolerateFloor)
 		if why != "" {
 			dropped[why]++
 			if by != nil && closer(why, *by, blocked[why]) {
@@ -292,6 +291,7 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 	slices.SortStableFunc(out, func(a, b Alternative) int {
 		ra, rb := a.rank, b.rank
 		return cmp.Or(
+			boolCmp(ra.meatOver, rb.meatOver),
 			cmp.Compare(ra.newIssues, rb.newIssues),
 			boolCmp(ra.addsCook, rb.addsCook),
 			cmp.Compare(ra.sideFit, rb.sideFit),
@@ -807,7 +807,7 @@ func (c AltConstraints) matches(f FoodFacts, words [][]diet.Alt) bool {
 
 // tryAlt applies c to a copy of s, re-evaluates it and builds the result;
 // false when the change adds a hard issue.
-func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluation, hard, soft map[string]bool, baseCooks int, cookedInWindow map[int64]bool, tolerateFloor, keepMeat bool) (Alternative, string, *Issue) {
+func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluation, hard, soft map[string]bool, baseCooks int, cookedInWindow map[int64]bool, tolerateFloor bool) (Alternative, string, *Issue) {
 	p := s.Plates[pi]
 	next := s
 	next.Plates = slices.Clone(s.Plates)
@@ -847,15 +847,15 @@ func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluat
 	if why := newNutritionGap(base, ev, p); why != "" {
 		return Alternative{}, why, nil
 	}
-	if !keepMeat && MeatOverStep(base, ev) {
-		return Alternative{}, "S7." + CodeWeekMeatAboveDGE, nil
-	}
+	// A soft rule never drops a candidate: one that raises the week's meat over
+	// its limit is listed after the others, with the S7 issue named.
+	meatOver := MeatOverStep(base, ev)
 	var newIssues []Issue
 	for _, is := range ev.Issues {
 		if is.Severity == SeverityViolation && !hard[issueID(is)] && (!tolerateFloor || is.Code != CodeKcalBelowFloor) {
 			return Alternative{}, is.Rule + "." + is.Code, &is
 		}
-		if is.Severity == SeveritySoft && !soft[softKey(is)] {
+		if is.Severity == SeveritySoft && (!soft[softKey(is)] || (meatOver && is.Code == CodeWeekMeatAboveDGE)) {
 			is.Options = nil
 			newIssues = append(newIssues, is)
 		}
@@ -900,6 +900,7 @@ func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluat
 	a.next = next
 	y := newIndex(next, t)
 	a.rank = altRank{
+		meatOver:  meatOver,
 		newIssues: len(newIssues),
 		addsCook:  len(y.occasions[dayOf(p.Date)]) > baseCooks,
 		source:    sourceRank(a.Source),
