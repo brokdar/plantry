@@ -251,7 +251,7 @@
       },
       "system": {
         "title": "Daten & System",
-        "summary": "Sprache, Design, Einrichtung und Version"
+        "summary": "Sprache, Design, Kopien deiner Daten, Einrichtung und Version"
       },
       "kitchen": {
         "title": "Küche",
@@ -842,6 +842,27 @@
         "submit": "Vorschlagen",
         "none": "Ich konnte nichts herauslesen. Nenne ein paar Gerichte, Küchen oder Zutaten."
       }
+    },
+    "data_transfer": {
+      "export_label": "Kopie herunterladen",
+      "export_effect": "Eine ZIP-Datei mit allen Rezepten, Zutaten, Plänen, Verläufen, Einstellungen und Bildern. API-Schlüssel bleiben auf diesem Server.",
+      "export_button": "Kopie herunterladen",
+      "import_label": "Kopie laden",
+      "import_effect": "Ersetzt alle Daten auf diesem Server durch eine heruntergeladene Kopie. Die aktuellen Daten werden vorher auf dem Server gesichert.",
+      "import_button": "Kopie auswählen",
+      "confirm_title": "Alle Daten durch diese Kopie ersetzen?",
+      "confirm_body": "Alles auf diesem Server wird durch {{name}} ({{size}}) ersetzt: Rezepte, Zutaten, Pläne, Verläufe, Einstellungen und Bilder. Plantry startet neu, das dauert ein paar Sekunden.",
+      "keeps_title": "Dieser Server behält:",
+      "keeps_keys": "seine API-Schlüssel",
+      "keeps_ai": "seinen KI-Anbieter und sein Modell, den Chef-Schalter und dessen Monatslimit",
+      "keeps_log": "sein Fehlerprotokoll und seine Problemberichte",
+      "backup_note": "Chef-Aufgaben, die in der Kopie noch warten, werden übersprungen.",
+      "confirm_button": "Daten ersetzen",
+      "stage_upload": "Kopie wird hochgeladen und geprüft…",
+      "stage_restart": "Neustart mit den neuen Daten…",
+      "stage_done": "Fertig. Seite wird neu geladen…",
+      "failed": "Die Kopie konnte nicht übernommen werden. Deine Daten sind unverändert.",
+      "timeout": "Plantry ist noch nicht zurück. Lade die Seite in einer Minute neu."
     }
   },
   "settings": {
@@ -1493,6 +1514,12 @@
     "site": {
       "duplicate_name": "Diese Seite steht schon in der Liste.",
       "in_use": "Eine mitgelieferte Seite kann nur ausgeschaltet werden."
+    },
+    "data_import": {
+      "invalid": "Diese Datei ist keine Plantry-Kopie.",
+      "newer": "Diese Kopie stammt aus einer neueren Plantry-Version. Aktualisiere zuerst diesen Server.",
+      "too_large": "Diese Kopie ist zu groß (höchstens 2 GB).",
+      "busy": "Es wird schon eine Kopie geladen. Warte, bis sie fertig ist."
     }
   },
   "common": {

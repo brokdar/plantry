@@ -15,6 +15,7 @@ import type { SystemInfo } from "@/lib/api/settings"
 import { useDebugWorkflow } from "@/lib/debugWorkflow"
 import { useSystemInfo } from "@/lib/queries/settings"
 
+import { DataTransferRows } from "../DataTransfer"
 import { DisplayPreferences } from "../DisplayPreferences"
 import { LanguagePreference } from "../LanguagePreference"
 import { SettingRow } from "../SettingRow"
@@ -32,6 +33,7 @@ export function SystemSection() {
 
       <SettingsGroup title={t("settings_page.system_section.data_group")}>
         <FDCKeyRow />
+        <DataTransferRows />
         <SettingRow
           label={t("settings_page.system_section.setup_label")}
           description={t("settings_page.system_section.setup_effect")}

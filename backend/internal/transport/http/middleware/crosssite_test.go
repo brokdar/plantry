@@ -105,7 +105,15 @@ func TestCrossSite_Decisions(t *testing.T) {
 	}
 }
 
-func isUpload(r *http.Request) bool { return r.URL.Path == "/api/upload" }
+func bodyType(r *http.Request) string {
+	switch r.URL.Path {
+	case "/api/upload":
+		return "multipart/form-data"
+	case "/api/zip":
+		return "application/zip"
+	}
+	return "application/json"
+}
 
 func TestContentType_Decisions(t *testing.T) {
 	const body = `{"url":"x","a":"="}`
@@ -129,11 +137,14 @@ func TestContentType_Decisions(t *testing.T) {
 		{"upload as text/plain", reqSpec{"POST", "/api/upload", "x", map[string]string{"Content-Type": "text/plain"}}, false},
 		{"upload as json", reqSpec{"POST", "/api/upload", body, map[string]string{"Content-Type": "application/json"}}, false},
 		{"upload delete, no body", reqSpec{"DELETE", "/api/upload", "", nil}, true},
+		{"zip on a zip route", reqSpec{"POST", "/api/zip", "PK", map[string]string{"Content-Type": "application/zip"}}, true},
+		{"json on a zip route", reqSpec{"POST", "/api/zip", body, map[string]string{"Content-Type": "application/json"}}, false},
+		{"zip on a JSON route", reqSpec{"POST", "/api/x", "PK", map[string]string{"Content-Type": "application/zip"}}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
-			mw := middleware.RequireBodyType(slog.New(slog.NewJSONHandler(&logs, nil)), isUpload)
+			mw := middleware.RequireBodyType(slog.New(slog.NewJSONHandler(&logs, nil)), bodyType)
 			rec, reached := run(t, mw, tc.spec)
 			assert.Equal(t, tc.allow, reached)
 			if tc.allow {
@@ -190,7 +201,7 @@ func TestCrossSite_TrustedOrigins(t *testing.T) {
 
 func TestContentType_ChunkedBodyless(t *testing.T) {
 	var logs bytes.Buffer
-	mw := middleware.RequireBodyType(slog.New(slog.NewJSONHandler(&logs, nil)), isUpload)
+	mw := middleware.RequireBodyType(slog.New(slog.NewJSONHandler(&logs, nil)), bodyType)
 	serve := func(body string, ct string) (int, string) {
 		var got string
 		h := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

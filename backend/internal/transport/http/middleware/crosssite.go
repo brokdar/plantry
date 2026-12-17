@@ -42,16 +42,17 @@ func CrossSiteGuard(logger *slog.Logger, trusted []string) func(http.Handler) ht
 	return cop.Handler
 }
 
-// RequireBodyType rejects a state-changing request whose body is not JSON,
-// or not multipart/form-data where isUpload says the route takes an upload,
-// with 415 error.request.content_type and one warn line. A request without a
-// body and without a Content-Type passes. A browser sends text/plain,
-// urlencoded and multipart bodies across sites without asking first; a JSON
-// body needs a CORS preflight, which this server never grants.
-func RequireBodyType(logger *slog.Logger, isUpload func(*http.Request) bool) func(http.Handler) http.Handler {
+// RequireBodyType rejects a state-changing request whose body is not of the
+// media type bodyType names for its route (application/json for most,
+// multipart/form-data for an upload), with 415 error.request.content_type
+// and one warn line. A request without a body and without a Content-Type
+// passes. A browser sends text/plain, urlencoded and multipart bodies across
+// sites without asking first; any other type needs a CORS preflight, which
+// this server never grants.
+func RequireBodyType(logger *slog.Logger, bodyType func(*http.Request) string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !unsafeMethod(r.Method) || bodyTypeOK(r, isUpload(r)) || (r.Header.Get("Content-Type") == "" && bodyless(r)) {
+			if !unsafeMethod(r.Method) || bodyTypeOK(r, bodyType(r)) || (r.Header.Get("Content-Type") == "" && bodyless(r)) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -95,7 +96,7 @@ func bodyless(r *http.Request) bool {
 	return false
 }
 
-func bodyTypeOK(r *http.Request, upload bool) bool {
+func bodyTypeOK(r *http.Request, want string) bool {
 	ct := r.Header.Get("Content-Type")
 	if ct == "" {
 		return false
@@ -104,10 +105,7 @@ func bodyTypeOK(r *http.Request, upload bool) bool {
 	if err != nil {
 		return false
 	}
-	if upload {
-		return mt == "multipart/form-data"
-	}
-	return mt == "application/json"
+	return mt == want
 }
 
 func writeKey(w http.ResponseWriter, status int, key string) {
