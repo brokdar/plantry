@@ -152,7 +152,7 @@ function RowStatus({ state }: { state: RowState }) {
     <span className="shrink-0 text-xs text-ink-muted tabular-nums">
       {state.toTaste
         ? t("ingredient.to_taste")
-        : formatQuantity(state.amount, state.unit, i18n)}
+        : formatQuantity(state.amount, state.unit, i18n, 3)}
     </span>
   )
 }
@@ -176,7 +176,7 @@ function LineInfo({ ing, state }: { ing: DraftIngredient; state: RowState }) {
     <div className="min-w-0">
       <div className="text-sm font-medium">
         {ing.amount > 0 && !ing.proposed
-          ? `${formatQuantity(ing.amount, ing.unit || ing.original_unit, i18n)} `
+          ? `${formatQuantity(ing.amount, ing.unit || ing.original_unit, i18n, 3)} `
           : ""}
         {ing.name || ing.raw_text}
         {ing.note && (

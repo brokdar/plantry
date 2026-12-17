@@ -59,6 +59,8 @@ describe("an import line on a phone, in German", () => {
     ["piece", 2, 100, "2 Stk."],
     ["tbsp", 0.5, null, "½ EL"],
     ["g", 200, null, "200 g"],
+    ["l", 0.25, null, "0,25 l"],
+    ["g", 125.55, null, "125,55 g"],
   ])("shows %s by its German name", (unit, amount, portion_grams, want) => {
     renderLine(line({ unit, amount, portion_grams }))
     expect(screen.getByText(want)).toBeInTheDocument()
