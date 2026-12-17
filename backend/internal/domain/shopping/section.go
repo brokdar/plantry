@@ -30,6 +30,9 @@ func EffectiveRole(f *food.Food) (*food.Role, string) {
 	var r food.Role
 	switch SectionOf(f) {
 	case food.SectionProduce:
+		if seasoningProduce(f.Name) {
+			return nil, ""
+		}
 		r = food.RoleSideVeg
 	case food.SectionBakery:
 		r = food.RoleSideStarch
@@ -39,6 +42,21 @@ func EffectiveRole(f *food.Food) (*food.Role, string) {
 		return nil, ""
 	}
 	return &r, RoleSourceDerived
+}
+
+// aromatics are produce used as seasoning: garlic, ginger and chili. They
+// are produce for the store (Classify, which adds them to the produce
+// keywords) but never a side.
+var aromatics = []string{
+	"knoblauch", "garlic", "ingwer", "ginger", "chili", "jalapeño", "jalapeno", "peperoni",
+}
+
+// seasoningProduce reports whether a produce leaf is a seasoning, not a
+// vegetable: an aromatic, a herb, or anything dried ("Getrocknete
+// Chilischote", dried fruit). Such a leaf has no derived role.
+func seasoningProduce(name string) bool {
+	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) })
+	return anyWordMatches(words, aromatics) || anyWordMatches(words, herbs) || anyWordMatches(words, driedMarkers)
 }
 
 // RoleOf is EffectiveRole without the source, for plate.Deps.EffectiveRole.
@@ -229,29 +247,29 @@ var sections = []rule{
 		"cornstarch", "breadcrumbs", "honey", "syrup", "yeast", "granola",
 		"raisins", "chocolate", "=chia", "sunflower", "flaxseed",
 	}},
-	{food.SectionProduce, []string{
-		"zwiebel", "schalotte", "knoblauch", "tomate", "tomaten", "kartoffel",
+	{food.SectionProduce, append([]string{
+		"zwiebel", "schalotte", "tomate", "tomaten", "kartoffel",
 		"karotte", "möhre", "möhren", "paprika", "salat", "rucola", "gurke",
 		"zucchini", "aubergine", "apfel", "äpfel", "banane", "zitrone", "limette",
 		"orange", "beere", "beeren", "kirsche", "kirschen", "kirsch-", "trauben",
 		"birne", "pfirsich", "pflaume", "mango", "ananas", "melone", "=kiwi",
 		"spinat", "brokkoli", "kohl", "kohlrabi", "lauch", "sellerie", "fenchel",
 		"spargel", "radieschen", "rettich", "pastinake", "mangold", "pilz", "pilze",
-		"champignon", "avocado", "ingwer", "petersilie", "basilikum", "koriander",
+		"champignon", "avocado", "petersilie", "basilikum", "koriander",
 		"schnittlauch", "kräuter", "salbei", "thymian", "rosmarin", "minze", "=dill",
-		"obst", "gemüse", "kürbis", "erbsen", "chili", "schote", "schoten", "peperoni",
-		"onion", "onions", "shallot", "shallots", "scallion", "scallions", "garlic",
+		"obst", "gemüse", "kürbis", "erbsen", "schote", "schoten",
+		"onion", "onions", "shallot", "shallots", "scallion", "scallions",
 		"tomato", "tomatoes", "potato", "potatoes", "carrot", "carrots", "lettuce",
 		"arugula", "cucumber", "zucchini", "eggplant", "apple", "apples", "banana",
 		"bananas", "lemon", "lemons", "=lime", "=limes", "berry", "berries",
 		"spinach", "broccoli", "cabbage", "=kale", "cauliflower", "=leek", "=leeks",
-		"celery", "fennel", "asparagus", "radish", "mushroom", "mushrooms", "ginger",
+		"celery", "fennel", "asparagus", "radish", "mushroom", "mushrooms",
 		"parsley", "=basil", "cilantro", "=coriander", "chives", "herbs", "=sage", "thyme",
 		"rosemary", "=mint", "fruit", "vegetable", "vegetables", "=pear", "=pears",
-		"pumpkin", "=peas", "=peppers", "jalapeño", "jalapeno", "avocados", "grapes",
+		"pumpkin", "=peas", "=peppers", "avocados", "grapes",
 		"peaches", "melon", "courgette", "courgettes", "sprouts", "squash", "butternut",
 		"feige", "feigen", "figs",
-	}},
+	}, aromatics...)},
 	// Head nouns with no section of their own: "Zitronensaft" is a juice,
 	// not a lemon.
 	{food.SectionOther, []string{"saft", "juice", "wasser", "water", "wein", "wine"}},
