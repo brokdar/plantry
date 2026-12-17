@@ -38,6 +38,9 @@ func (m *memStore) InsertEvent(_ context.Context, e live.Event) error {
 func (m *memStore) AddRequestStats(_ context.Context, s []live.RequestStat) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail {
+		return errors.New("disk full")
+	}
 	m.stats = append(m.stats, s...)
 	return nil
 }
@@ -157,6 +160,21 @@ func TestRecorder_CountsRequests(t *testing.T) {
 			Requests: 4, SumMS: 6200, MaxMS: 5000, LE100: 1, LE300: 2, LE1000: 3, LE3000: 3,
 		}, s)
 	}
+}
+
+// Counts that could not be stored are added to the next try.
+func TestRecorder_KeepsCountsWhenTheStoreFails(t *testing.T) {
+	m := &memStore{fail: true}
+	rec := newRec(m)
+	rec.CountRequest("GET", "/a", 200, time.Millisecond)
+	require.NoError(t, rec.Flush(t.Context()))
+	m.mu.Lock()
+	m.fail = false
+	m.mu.Unlock()
+	rec.CountRequest("GET", "/a", 200, 200*time.Millisecond)
+	rec.Close()
+	require.Len(t, m.stats, 1)
+	assert.Equal(t, []int64{2, 201, 200, 1, 2}, []int64{m.stats[0].Requests, m.stats[0].SumMS, m.stats[0].MaxMS, m.stats[0].LE100, m.stats[0].LE300})
 }
 
 func TestRecorder_StartedNamesAnUncleanStop(t *testing.T) {

@@ -32,8 +32,7 @@ var externalRoutes = []string{
 // quietRoutes are polled by machines and would drown the counts.
 var quietRoutes = map[string]bool{"/api/health": true, "/api/diagnostics": true, "/api/client-events": true}
 
-// collectorAgent is scripts/live-signal.py, whose reads are not the
-// household's traffic.
+// collectorAgent is scripts/live-signal.py.
 const collectorAgent = "plantry-live-signal"
 
 // observedWriter lets a handler tell the middleware why its request failed.
@@ -53,7 +52,7 @@ func (w *observedWriter) Flush() {
 // observe records a served request: always in the counts, and as an event
 // when it failed or was slow.
 func observe(rec *live.Recorder, r *http.Request, w *observedWriter, d time.Duration) {
-	if rec == nil || r.UserAgent() == collectorAgent {
+	if rec == nil {
 		return
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
@@ -62,14 +61,16 @@ func observe(rec *live.Recorder, r *http.Request, w *observedWriter, d time.Dura
 		status = http.StatusOK
 	}
 	api := strings.HasPrefix(route, "/api")
-	if quietRoutes[route] && status < http.StatusBadRequest {
+	// Neither polled routes nor the app's own files are traffic worth a rate.
+	failed := status >= http.StatusBadRequest || w.outcome.Panicked
+	if !failed && (quietRoutes[route] || !api) {
 		return
 	}
-	// Serving the app's own files is not traffic worth a rate.
-	if !api && status < http.StatusBadRequest {
-		return
+	// The collector's reads are not the household's traffic, its failures are
+	// still failures.
+	if r.UserAgent() != collectorAgent {
+		rec.CountRequest(r.Method, route, status, d)
 	}
-	rec.CountRequest(r.Method, route, status, d)
 
 	e := live.Event{
 		Source: live.SourceHTTP, Step: r.Method + " " + route, RequestID: middleware.GetReqID(r.Context()),
@@ -78,7 +79,7 @@ func observe(rec *live.Recorder, r *http.Request, w *observedWriter, d time.Dura
 	if w.outcome.Frame != "" {
 		e.Attrs["frame"] = w.outcome.Frame
 	}
-	if status < http.StatusBadRequest {
+	if !failed {
 		limit := slowAfter
 		for _, p := range externalRoutes {
 			if strings.HasPrefix(route, p) {
@@ -99,7 +100,7 @@ func observe(rec *live.Recorder, r *http.Request, w *observedWriter, d time.Dura
 	switch {
 	case errors.Is(cause, context.Canceled) && r.Context().Err() != nil:
 		e.Level, e.Class = live.LevelInfo, "client_gone"
-	case status >= http.StatusInternalServerError:
+	case status >= http.StatusInternalServerError || w.outcome.Panicked: // a panic may come after a 200 was sent
 		e.Level = live.LevelError
 		if cause != nil && (e.Class == "" || e.Class == "error.server") {
 			e.Class = live.Template(e.Detail)

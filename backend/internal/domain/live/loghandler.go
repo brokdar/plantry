@@ -18,7 +18,7 @@ var logAttrs = map[string]bool{
 	"kind": true, "stage": true, "host": true, "site": true, "status": true, "outcome": true,
 	"message_key": true, "error_key": true, "run_id": true, "conversation_id": true, "food_id": true,
 	"find_id": true, "find": true, "job": true, "tool": true, "field": true, "lang": true, "key": true,
-	"provider": true, "model": true, "provider_error_type": true, "provider_request_id": true,
+	"provider": true, "provider_status": true, "model": true, "provider_error_type": true, "provider_request_id": true,
 	"attempt": true, "requests": true, "duration_ms": true, "reason": true, "results": true,
 }
 

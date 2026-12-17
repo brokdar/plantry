@@ -122,6 +122,19 @@ func TestLive_PanicIsOneEventWithItsFunction(t *testing.T) {
 	assert.Contains(t, d.Events[0].Attrs["frame"], "TestLive_PanicIsOneEventWithItsFunction")
 }
 
+// A panic in the middle of a streamed reply keeps its 200, and is still an error.
+func TestLive_PanicAfterTheReplyStartedIsRecorded(t *testing.T) {
+	a := newLiveApp(t, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		_, _ = w.Write([]byte("partial"))
+		panic("late")
+	})
+	require.Equal(t, 200, a.do("GET", "/x", "").Code)
+	d := a.diagnostics("")
+	require.Len(t, d.Events, 1)
+	assert.Equal(t, "panic: late", d.Events[0].Class)
+	assert.Equal(t, live.LevelError, d.Events[0].Level)
+}
+
 // Guide V7: what the user types never reaches an event; only the report
 // table holds their note.
 func TestLive_CanaryStaysOutOfEvents(t *testing.T) {

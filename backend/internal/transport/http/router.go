@@ -511,7 +511,7 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 					panic(v)
 				}
 				if o, ok := w.(*observedWriter); ok {
-					o.outcome = handlers.Outcome{Cause: fmt.Errorf("panic: %v", v), Frame: panicFrame()}
+					o.outcome = handlers.Outcome{Cause: fmt.Errorf("panic: %v", v), Frame: panicFrame(), Panicked: true}
 				}
 				logger.ErrorContext(r.Context(), "http.panic",
 					"method", r.Method,

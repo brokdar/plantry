@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS reports (log_id TEXT, id INTEGER, at TEXT, json TEXT,
 CREATE TABLE IF NOT EXISTS stats (
     log_id TEXT, hour TEXT, build TEXT, method TEXT, route TEXT, status_class INTEGER, json TEXT,
     PRIMARY KEY (log_id, hour, build, method, route, status_class));
-CREATE TABLE IF NOT EXISTS foods (log_id TEXT, id INTEGER, updated_at TEXT, json TEXT, PRIMARY KEY (log_id, id));
+CREATE TABLE IF NOT EXISTS foods (log_id TEXT, id INTEGER, listed TEXT, json TEXT, PRIMARY KEY (log_id, id));
 CREATE TABLE IF NOT EXISTS findings (
     log_id TEXT, food_id INTEGER, code TEXT, text TEXT, first_seen TEXT, PRIMARY KEY (log_id, food_id, code));
 CREATE TABLE IF NOT EXISTS runs (log_id TEXT, id INTEGER, status TEXT, json TEXT, PRIMARY KEY (log_id, id));
@@ -205,18 +205,20 @@ def check_food(f):
 def pull_foods(db, inst, log_id):
     """Checks every new or changed food. Returns the new findings."""
     seen, offset = set(), 0
-    known = {r["id"]: r["updated_at"] for r in db.execute("SELECT id, updated_at FROM foods WHERE log_id = ?", (log_id,))}
+    known = {r["id"]: r["listed"] for r in db.execute("SELECT id, listed FROM foods WHERE log_id = ?", (log_id,))}
     new = []
     while True:
         page = inst.get(f"/api/foods?limit=200&offset={offset}")
         for item in page["items"]:
             fid = item["id"]
             seen.add(fid)
-            if known.get(fid) == item["updated_at"] and item["kind"] == "leaf":
+            # The list entry holds a recipe's nutrition, so it also changes
+            # when one of its ingredients does.
+            listed = json.dumps(item, sort_keys=True)
+            if known.get(fid) == listed:
                 continue
-            # A recipe changes with its ingredients, so it is always read again.
             f = {**inst.get(f"/api/foods/{fid}"), "per_portion": item.get("per_portion")} if item["kind"] != "leaf" else item
-            db.execute("INSERT OR REPLACE INTO foods VALUES (?, ?, ?, ?)", (log_id, fid, item["updated_at"], json.dumps(f, ensure_ascii=False)))
+            db.execute("INSERT OR REPLACE INTO foods VALUES (?, ?, ?, ?)", (log_id, fid, listed, json.dumps(f, ensure_ascii=False)))
             had = {r["code"] for r in db.execute("SELECT code FROM findings WHERE log_id = ? AND food_id = ?", (log_id, fid))}
             found = dict(check_food(f))
             for code in had - set(found):

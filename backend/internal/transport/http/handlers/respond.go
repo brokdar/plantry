@@ -47,6 +47,7 @@ type Outcome struct {
 	Cause      error
 	Frame      string
 	MessageKey string
+	Panicked   bool
 }
 
 // outcomeHolder is the middleware's response writer.

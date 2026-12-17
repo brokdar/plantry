@@ -41,6 +41,7 @@ const (
 	keepFor       = 90 * 24 * time.Hour
 	queueSize     = 1024
 	flushEvery    = time.Minute
+	closeWait     = 3 * time.Second
 )
 
 // Event is one normalised record.
@@ -240,7 +241,11 @@ func (r *Recorder) Close() {
 	r.closed = true
 	close(r.queue)
 	r.mu.Unlock()
-	<-r.done
+	select {
+	case <-r.done:
+	case <-time.After(closeWait): // a stuck database must not stop the stop
+		r.log.Error("live.close gave up", "queued", len(r.queue))
+	}
 }
 
 // Status is the recorder's own health.
@@ -307,7 +312,27 @@ func (r *Recorder) flushStats(ctx context.Context) {
 		return
 	}
 	if err := r.store.AddRequestStats(ctx, stats); err != nil {
+		r.restoreStats(stats)
 		r.log.ErrorContext(ctx, "live.stats not stored", "rows", len(stats), "error", err)
+	}
+}
+
+// restoreStats puts counts that could not be stored back for the next try.
+func (r *Recorder) restoreStats(stats []RequestStat) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range stats {
+		k := statKey{hour: s.Hour, method: s.Method, route: s.Route, class: s.StatusClass}
+		if n := r.stats[k]; n != nil {
+			s.Requests += n.Requests
+			s.SumMS += n.SumMS
+			s.MaxMS = max(s.MaxMS, n.MaxMS)
+			s.LE100 += n.LE100
+			s.LE300 += n.LE300
+			s.LE1000 += n.LE1000
+			s.LE3000 += n.LE3000
+		}
+		r.stats[k] = &s
 	}
 }
 

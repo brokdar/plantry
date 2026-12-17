@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -72,12 +73,14 @@ func (h *ImageProxyHandler) Fetch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, string(errBlockedURL))
 			return
 		}
+		noteCause(w, err)
 		writeError(w, http.StatusBadGateway, "error.image.url_fetch_failed")
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
+		noteCause(w, fmt.Errorf("image host answered status %d", resp.StatusCode))
 		writeError(w, http.StatusBadGateway, "error.image.url_fetch_failed")
 		return
 	}
@@ -85,6 +88,7 @@ func (h *ImageProxyHandler) Fetch(w http.ResponseWriter, r *http.Request) {
 	// One byte past the cap tells an oversized body from one at the limit.
 	data, err := io.ReadAll(io.LimitReader(resp.Body, proxyMaxBytes+1))
 	if err != nil {
+		noteCause(w, err)
 		writeError(w, http.StatusBadGateway, "error.image.url_fetch_failed")
 		return
 	}

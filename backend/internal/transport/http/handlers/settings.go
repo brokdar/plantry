@@ -168,6 +168,7 @@ func (e *providerStatusError) Error() string { return fmt.Sprintf("provider stat
 // workspace), anything else (network, 5xx, 429) the provider being
 // unreachable. The key and the provider's body are never logged or echoed.
 func writeKeyCheckError(ctx context.Context, provider string, w http.ResponseWriter, err error) {
+	noteCause(w, err)
 	var status int
 	var se *providerStatusError
 	var ae *anthropic.APIError
