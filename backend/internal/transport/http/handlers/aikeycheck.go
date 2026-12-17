@@ -44,8 +44,11 @@ func (c keyChecker) check(ctx context.Context, provider, apiKey string) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, aiKeyCheckTimeout)
 	defer cancel()
+	// Logged below: a fixed word, never a value from the settings.
+	name := "anthropic"
 	var err error
 	if provider == "openai" {
+		name = "openai"
 		_, err = fetchOpenAIModels(ctx, c.client, c.openaiURL, apiKey)
 	} else {
 		opts := []anthropic.Option{anthropic.WithHTTPClient(c.client)}
@@ -66,8 +69,8 @@ func (c keyChecker) check(ctx context.Context, provider, apiKey string) {
 	// Only the provider's own refusal is a finding; a network error or a busy
 	// provider says nothing about the key.
 	if kind == string(llm.FailureKeyRejected) {
-		slog.WarnContext(ctx, "ai key check failed", "kind", kind, "provider", provider, "provider_status", status)
+		slog.WarnContext(ctx, "ai key check failed", "kind", kind, "provider", name, "provider_status", status)
 		return
 	}
-	slog.InfoContext(ctx, "ai key check inconclusive", "kind", kind, "provider", provider, "provider_status", status)
+	slog.InfoContext(ctx, "ai key check inconclusive", "kind", kind, "provider", name, "provider_status", status)
 }
