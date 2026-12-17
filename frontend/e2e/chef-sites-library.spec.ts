@@ -33,7 +33,11 @@ async function storedSites(): Promise<
   }[]
 }
 
+let restoreClock: (() => Promise<void>) | undefined
+
 test.afterEach(async () => {
+  await restoreClock?.()
+  restoreClock = undefined
   const ctx = await ctxFor()
   for (const key of [
     "chef.enabled",
@@ -112,7 +116,7 @@ async function reviewMonth(year: number) {
 test("the review switch shows a card on Recipes that can be dismissed", async ({
   page,
 }, testInfo) => {
-  const restoreClock = await reviewMonth(
+  restoreClock = await reviewMonth(
     2100 + 2 * testInfo.repeatEachIndex + testInfo.retry
   )
   await setSetting("chef.enabled", "true")
@@ -153,7 +157,6 @@ test("the review switch shows a card on Recipes that can be dismissed", async ({
     await page.reload()
     await expect(page.getByTestId("library-review")).toHaveCount(0)
   } finally {
-    await restoreClock()
     await cleanupFood(recipe.id)
     await cleanupFood(leaf.id)
   }
