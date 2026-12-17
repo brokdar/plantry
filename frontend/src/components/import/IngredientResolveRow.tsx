@@ -24,6 +24,7 @@ import type { DraftIngredient, Resolution } from "@/lib/api/import"
 import type { LookupCandidate } from "@/lib/api/lookup"
 import { leafInputFromCandidate } from "@/lib/api/foods"
 import { normalizeUnit } from "@/lib/domain/units"
+import { formatQuantity } from "@/lib/plan/format"
 import { useEnsureLeaf, usePortions } from "@/lib/queries/foods"
 import { useImportLineLookup } from "@/lib/queries/import"
 
@@ -142,7 +143,7 @@ export function IngredientResolveRow({ ing, state, lang, onChange }: RowProps) {
 }
 
 function RowStatus({ state }: { state: RowState }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const problem = rowProblem(state)
   if (problem) {
     return (
@@ -155,7 +156,7 @@ function RowStatus({ state }: { state: RowState }) {
     <span className="shrink-0 text-xs text-ink-muted tabular-nums">
       {state.toTaste
         ? t("ingredient.to_taste")
-        : `${state.amount} ${state.unit}`}
+        : formatQuantity(state.amount, state.unit, i18n, 3)}
     </span>
   )
 }
@@ -173,17 +174,13 @@ function triedLine(tried: string[], t: (k: string) => string): string {
 }
 
 function LineInfo({ ing, state }: { ing: DraftIngredient; state: RowState }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const m = ing.match
   return (
     <div className="min-w-0">
       <div className="text-sm font-medium">
         {ing.amount > 0 && !ing.proposed
-          ? `${ing.amount} ${
-              ing.portion_grams !== null || ing.needs_weight
-                ? t(`unit.${ing.unit}.name`, { count: ing.amount })
-                : ing.unit || ing.original_unit
-            } `
+          ? `${formatQuantity(ing.amount, ing.unit || ing.original_unit, i18n, 3)} `
           : ""}
         {ing.name || ing.raw_text}
         {ing.note && (

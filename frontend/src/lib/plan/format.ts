@@ -52,16 +52,19 @@ export function formatAmount(n: number, f: Formatter): string {
  * An amount with its unit: "1½ pcs", "½ EL", "600 g". Count units and
  * spoons use fractions; mass and volume stay decimal. The short label comes
  * from `units.<unit>`, else the unit's name (`unit.<unit>.name`, plural-aware).
+ * `maxFractionDigits` applies to mass and volume: raise it where the user
+ * checks what is saved.
  */
 export function formatQuantity(
   amount: number,
   unit: string,
-  f: Formatter
+  f: Formatter,
+  maxFractionDigits = 1
 ): string {
   const value =
     isCountUnit(unit) || FRACTION_UNITS.has(unit)
       ? formatAmount(amount, f)
-      : numberFormat(f).format(amount)
+      : numberFormat(f, maxFractionDigits).format(amount)
   const label = f.t(`units.${unit}`, {
     defaultValue: f.t(`unit.${unit}.name`, {
       count: amount,
