@@ -345,14 +345,14 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 	if len(keys) > 0 {
 		// The line's own name beats another name of the same entry: "Sea salt"
 		// is the library's "Sea salt", not its "Salt".
-		own := func(i int) bool { return matchKey(confident[i].Name) == keys[0] }
+		own := func(i int) bool { return confident[i].hasName(keys[0]) }
 		sort.SliceStable(confident, func(i, j int) bool { return own(i) && !own(j) })
 	}
 	lm.Candidates = dedupeCandidates(confident)
 	// Exact marks a catalogue leaf that is safe to link without asking: the
 	// same name, or the confident match below.
 	for i := range lm.Candidates {
-		if len(keys) > 0 && slices.ContainsFunc(lm.Candidates[i].leafNames, func(n leafName) bool { return matchKey(n.name) == keys[0] }) {
+		if len(keys) > 0 && lm.Candidates[i].hasName(keys[0]) {
 			lm.Candidates[i].Exact = true
 		}
 	}
@@ -622,6 +622,11 @@ func lineGrams(l MatchLine, e *Synonym) (grams, perUnit *float64) {
 // (400 g)"), which beats the table; the importer's guess does not.
 func statedWeight(l MatchLine, unit string) bool {
 	return l.PortionGrams != nil && *l.PortionGrams > 0 && *l.PortionGrams != units.EstimateCountGrams(unit, l.Name)
+}
+
+// hasName: one of the catalogue leaf's names has this key.
+func (c Candidate) hasName(key string) bool {
+	return slices.ContainsFunc(c.leafNames, func(n leafName) bool { return matchKey(n.name) == key })
 }
 
 // catalogueIdentity: a leaf of these names is the line's food, by the
