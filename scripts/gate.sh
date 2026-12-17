@@ -61,9 +61,11 @@ log_run() {
 
 # Pass cache, keyed on content: HEAD's tree, the uncommitted diff and every
 # untracked, non-ignored file (Go compiles an untracked .go file, so it must
-# count), plus mode, specs and skips, the branch (fix/* runs fails-before) and
-# the merge-base (test-integrity and the secret scan read base..HEAD). A rerun
-# on the same content is free.
+# count), plus mode, specs and skips, the branch (fix/* runs fails-before),
+# the merge-base (test-integrity and the secret scan read base..HEAD) and the
+# messages of base..HEAD (their trailers decide test-integrity and
+# fails-before, so a trailer fix is new content, not a flake). A rerun on the
+# same content is free.
 PASS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/plantry-gate"
 mkdir -p "$PASS_DIR"
 content_key() {
@@ -73,6 +75,7 @@ content_key() {
     (cd "$ROOT" && git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum)
     printf '%s|%s|%s|%s|%s' "$MODE" "${SPECS[*]:-}" "$SKIPS" "$(git -C "$ROOT" branch --show-current)" \
       "$(git -C "$ROOT" merge-base origin/main HEAD 2>/dev/null)"
+    git -C "$ROOT" log --format=%B origin/main..HEAD 2>/dev/null
   } | sha256sum | cut -c1-40
 }
 KEY="$(content_key)"
