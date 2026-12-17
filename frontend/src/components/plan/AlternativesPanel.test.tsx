@@ -227,12 +227,13 @@ describe("AlternativesPanel", () => {
           "H8.variety_repeat": 2,
           "H9.kcal_below_floor": 1,
           "H1.missing_plate": 1,
+          "S7.week_meat_above_dge": 3,
         },
       },
     })
     renderPanel()
     expect(await screen.findByTestId("alt-empty")).toHaveTextContent(
-      "Nothing fits. Of 9 matching dishes: would add a cooking over your limit (5), eaten recently (2), H1 (1), day would fall under its minimum (1)."
+      "Nothing fits. Of 9 matching dishes: would add a cooking over your limit (5), would put the week over the recommended meat amount (3), eaten recently (2), would leave a meal with no plate or too many (1), day would fall under its minimum (1)."
     )
   })
 
