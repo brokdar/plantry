@@ -61,7 +61,7 @@ var noteTexts = map[string]noteWords{
 	},
 	"de": {
 		lightDays: "Leichte Tage (weniger Essen als geplant): %s.", heavyDays: "Tage mit mehr Essen als geplant: %s.",
-		dayPart: "%s etwa %s kcal", cookCap: " Mit den Kochtagen geht nicht mehr.",
+		dayPart: "%s etwa %s kcal", cookCap: " Mehr geht mit den Kochtagen dieser Woche nicht.",
 		sidesAdded: "Beilagen ergänzt: %s%s.", sidesMore: "; und %d weitere Mahlzeiten", dishesChanged: "Gerichte getauscht: %s.",
 		instead: "statt %s: %s (%s)", coldPlate: "%s ist ein kalter Teller, nichts zu kochen: %s (etwa %s kcal).",
 		newDish: "Das neue Gericht %s passte diese Woche nicht: %s.", newDishNoRoom: "keine Mahlzeit dieser Woche hatte Platz dafür",
@@ -77,7 +77,7 @@ var noteTexts = map[string]noteWords{
 			excludeSlotTime: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",
 			excludeTrial:    "du kochst es schon zur Probe",
 		},
-		sameWhy: [5]string{"jeder Vorrat der Woche ist voll", "kein Hauptgericht braucht keinen Herd", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal"},
+		sameWhy: [5]string{"jeder Vorrat der Woche ist voll", "jedes Hauptgericht muss gekocht werden", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal"},
 		slots:   map[string]string{"breakfast": "Frühstück", "lunch": "Mittagessen", "dinner": "Abendessen", "snack": "Snack"},
 	},
 }
