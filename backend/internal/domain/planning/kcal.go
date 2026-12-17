@@ -351,34 +351,36 @@ func writeDayBudgets(b *strings.Builder, x *index) {
 // kcalNote is the run-notes line of the proposed days that land below the
 // S2 band ("" when none does). The gaps are offered to the user afterwards;
 // the chooser is never asked to close them.
-func kcalNote(s State, t Target) string {
+func kcalNote(s State, t Target, locale string) string {
+	lang := noteLang(locale)
 	var parts []string
 	pol := PolicyOf(s.Profile)
 	for _, d := range DayKcals(s, t) {
 		if d.Complete && d.Proposed && !d.NutritionMissing && !s.lightDay(d.Date) && d.Kcal < d.Adjusted*pol.DayLow {
-			parts = append(parts, fmt.Sprintf("%s −%.0f kcal", d.Date.Weekday().String()[:3], d.Gap))
+			parts = append(parts, fmt.Sprintf(noteTexts[lang].belowPart, noteDay(d.Date, lang), kcalNum(d.Gap, lang)))
 		}
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return "Below target: " + strings.Join(parts, ", ")
+	return noteTexts[lang].belowTarget + strings.Join(parts, ", ")
 }
 
 // floorNote is the run-notes line of the days left below the safety floor
 // (H9) after the repairs ("" when none is).
-func floorNote(s State, t Target) string {
+func floorNote(s State, t Target, locale string) string {
+	lang := noteLang(locale)
 	var parts []string
 	for _, is := range newIndex(s, t).h9() {
 		day, _ := time.Parse(time.DateOnly, is.Date)
 		kcal, _ := is.Params["kcal"].(float64)
 		floor, _ := is.Params["floor_kcal"].(float64)
-		parts = append(parts, fmt.Sprintf("%s %.0f of %.0f kcal", day.Weekday().String()[:3], kcal, floor))
+		parts = append(parts, fmt.Sprintf(noteTexts[lang].floorP, noteDay(day, lang), kcalNum(kcal, lang), kcalNum(floor, lang)))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return "Below the daily minimum (the plan could not reach it, please add food to these days): " + strings.Join(parts, ", ")
+	return noteTexts[lang].floor + strings.Join(parts, ", ")
 }
 
 // daySlotShares are the expected shares of the slots of one day's cells as the

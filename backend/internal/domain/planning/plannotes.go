@@ -20,6 +20,116 @@ import (
 // chooser: portion cap, guards, balancing, and the chooser's own appended notes.
 const FinishStep = "plan.finish"
 
+// noteWords are the words of the code-written note lines, per language (the
+// pattern of texts and lightWords). English is the reference wording; the
+// lines of the same kind in kcal.go, light.go and heuristic_floor.go read
+// from it too.
+type noteWords struct {
+	lightDays, heavyDays, dayPart, cookCap string
+	sidesAdded, sidesMore, dishesChanged   string
+	instead, coldPlate                     string
+	newDish, newDishNoRoom, sameDish       string
+	belowTarget, belowPart, floor, floorP  string
+	protein, proteinP                      string
+	notLight, notHearty, mealPart          string
+	maxP, minP                             string
+	why                                    map[string]string
+	sameWhy                                [5]string
+	slots                                  map[string]string
+}
+
+var noteTexts = map[string]noteWords{
+	"en": {
+		lightDays: "Light days (less food than planned for): %s.", heavyDays: "Heavy days (more food than planned for): %s.",
+		dayPart: "%s about %s kcal", cookCap: " %s cooking days cannot carry more.",
+		sidesAdded: "Sides added: %s%s.", sidesMore: "; and %d more meals", dishesChanged: "Dishes changed: %s.",
+		instead: "instead of %s: %s (%s)", coldPlate: "%s is a cold plate, nothing to cook: %s (about %s kcal).",
+		newDish: "The new dish %s did not fit this week: %s.", newDishNoRoom: "no meal this week had room for it",
+		sameDish:    "%s: %s and %s are both %s. No other dish fits: %s.",
+		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
+		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
+		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
+		notLight: "Not light: ", notHearty: "Not hearty: ", mealPart: "%s %s %s kcal", maxP: "%s (max %s)", minP: "%s (min %s)",
+		why: map[string]string{
+			excludeNever:    "it holds something you never eat",
+			excludeDiet:     "it does not suit your diet",
+			excludeReplaced: "you asked for something else in its place",
+			excludeSlotTime: "it takes longer than any meal this week has time for",
+			excludeTrial:    "you already cook it on trial",
+		},
+		sameWhy: [5]string{"every batch of the week is full", "no main is a no-cook dish", "another dish would mean cooking more than %s a day", "there are no suitable no-cook foods for a cold plate", "once|%d times"},
+	},
+	"de": {
+		lightDays: "Leichte Tage (weniger Essen als geplant): %s.", heavyDays: "Tage mit mehr Essen als geplant: %s.",
+		dayPart: "%s etwa %s kcal", cookCap: " Mehr geht mit den Kochtagen dieser Woche nicht.",
+		sidesAdded: "Beilagen ergänzt: %s%s.", sidesMore: "; und %d weitere Mahlzeiten", dishesChanged: "Gerichte getauscht: %s.",
+		instead: "statt %s: %s (%s)", coldPlate: "%s ist ein kalter Teller, nichts zu kochen: %s (etwa %s kcal).",
+		newDish: "Das neue Gericht %s passte diese Woche nicht: %s.", newDishNoRoom: "keine Mahlzeit dieser Woche hatte Platz dafür",
+		sameDish:    "%s: %s und %s sind beide %s. Kein anderes Gericht passt: %s.",
+		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
+		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
+		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
+		notLight: "Nicht leicht: ", notHearty: "Nicht deftig: ", mealPart: "%s %s %s kcal", maxP: "%s (höchstens %s)", minP: "%s (mindestens %s)",
+		why: map[string]string{
+			excludeNever:    "es enthält etwas, das du nie isst",
+			excludeDiet:     "es passt nicht zu deiner Ernährung",
+			excludeReplaced: "du hast darum gebeten, es zu ersetzen",
+			excludeSlotTime: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",
+			excludeTrial:    "du kochst es schon zur Probe",
+		},
+		sameWhy: [5]string{"jeder Vorrat der Woche ist voll", "jedes Hauptgericht muss gekocht werden", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal"},
+		slots:   map[string]string{"breakfast": "Frühstück", "lunch": "Mittagessen", "dinner": "Abendessen", "snack": "Snack"},
+	},
+}
+
+// noteLang is the language of the notes: German for the locale "de", else
+// English (as planner.lang).
+func noteLang(locale string) string {
+	if locale == "de" {
+		return "de"
+	}
+	return "en"
+}
+
+// kcalNum is a whole kcal or gram figure in the notes' number format
+// (German groups thousands with a dot).
+func kcalNum(v float64, lang string) string {
+	n := fmt.Sprintf("%.0f", v)
+	if lang != "de" {
+		return n
+	}
+	neg := strings.HasPrefix(n, "-")
+	n = strings.TrimPrefix(n, "-")
+	for i := len(n) - 3; i > 0; i -= 3 {
+		n = n[:i] + "." + n[i:]
+	}
+	if neg {
+		n = "-" + n
+	}
+	return n
+}
+
+// numL is num in the notes' number format (a German decimal comma).
+func numL(v float64, lang string) string {
+	if lang == "de" {
+		return strings.Replace(num(v), ".", ",", 1)
+	}
+	return num(v)
+}
+
+// noteDay is a short weekday name in the notes' language ("Mon", "Mo").
+func noteDay(d time.Time, lang string) string { return lightWords[lang].weekdays[d.Weekday()] }
+
+// slotWord is a slot's name in the notes' language; an unknown one stays as
+// stored.
+func slotWord(s State, id int64, lang string) string {
+	n := slotName(s, id)
+	if w, ok := noteTexts[lang].slots[n]; ok {
+		return w
+	}
+	return n
+}
+
 // maxSideGroups bounds the plates the sides line names.
 const maxSideGroups = 3
 
@@ -37,30 +147,25 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 			}
 		}
 	}
+	lang := noteLang(in.Locale)
 	add(lightNote(merged.Light, in.Locale))
-	add(dishChangeLines(merged, orig, final)...)
-	add(sidesLine(merged, orig, final))
-	add(dayGapLines(in, ev, final)...)
-	add(sameDishLines(x, merged)...)
-	add(newDishLines(in, merged)...)
-	add(floorNote(merged, in.Target), mealNote(merged, in.Target), proteinNote(merged, in.Target))
+	add(dishChangeLines(merged, orig, final, lang)...)
+	add(sidesLine(merged, orig, final, lang))
+	add(dayGapLines(in, ev, final, lang)...)
+	add(sameDishLines(x, merged, lang)...)
+	add(newDishLines(in, merged, lang)...)
+	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
 	return out
 }
 
 // newDishWhy says in kitchen words why a recipe the chooser never saw is out
 // (excludedFood reasons).
-var newDishWhy = map[string]string{
-	excludeNever:    "it holds something you never eat",
-	excludeDiet:     "it does not suit your diet",
-	excludeReplaced: "you asked for something else in its place",
-	excludeSlotTime: "it takes longer than any meal this week has time for",
-	excludeTrial:    "you already cook it on trial",
-}
+// They live in noteTexts.why.
 
 // newDishLines name the week's new dishes (untried explore recipes, placed
 // ready finds among them) the plan merged leaves out while it holds fewer
 // than New dishes (FIND-3), newest first, each with why it did not fit.
-func newDishLines(in ChooseInput, merged State) []string {
+func newDishLines(in ChooseInput, merged State, lang string) []string {
 	if in.ExploreQuota <= 0 {
 		return nil
 	}
@@ -90,18 +195,22 @@ func newDishLines(in ChooseInput, merged State) []string {
 	_, excluded := candidateSplit(in)
 	var out []string
 	for _, f := range left[:min(len(left), in.ExploreQuota-placed)] {
-		why := "no meal this week had room for it"
-		if i := slices.IndexFunc(excluded, func(e excludedFood) bool { return e.ID == f.ID }); i >= 0 && newDishWhy[excluded[i].Reason] != "" {
-			why = newDishWhy[excluded[i].Reason]
+		w := noteTexts[lang]
+		why := w.newDishNoRoom
+		if i := slices.IndexFunc(excluded, func(e excludedFood) bool { return e.ID == f.ID }); i >= 0 && w.why[excluded[i].Reason] != "" {
+			why = w.why[excluded[i].Reason]
 		}
-		out = append(out, fmt.Sprintf("The new dish %s did not fit this week: %s.", f.Name, why))
+		out = append(out, fmt.Sprintf(w.newDish, f.Name, why))
 	}
 	return out
 }
 
 // cellShort names a cell the way a cook says it ("Thu dinner").
-func cellShort(s State, d time.Time, slot int64) string {
-	return d.Weekday().String()[:3] + " " + slotName(s, slot)
+func cellShort(s State, d time.Time, slot int64) string { return cellIn(s, d, slot, "en") }
+
+// cellIn is cellShort in the notes' language ("Do Abendessen").
+func cellIn(s State, d time.Time, slot int64, lang string) string {
+	return noteDay(d, lang) + " " + slotWord(s, slot, lang)
 }
 
 // mainID is the id of the composed main a proposed plate holds (0: none).
@@ -117,7 +226,8 @@ func mainID(s State, p ProposedPlate) int64 {
 // dishChangeLines say which dishes the code swapped in place of the chooser's
 // ("Instead of Beef ragù: Egg fried rice (Sat dinner)") and which meals it
 // made a cold plate.
-func dishChangeLines(s State, orig, final Proposal) []string {
+func dishChangeLines(s State, orig, final Proposal, lang string) []string {
+	w := noteTexts[lang]
 	type change struct{ from, to int64 }
 	cells := map[change][]string{}
 	var order []change
@@ -127,10 +237,10 @@ func dishChangeLines(s State, orig, final Proposal) []string {
 		kcal := 0.0
 		for _, c := range fp.Components {
 			f := s.Foods[c.FoodID]
-			parts = append(parts, fmt.Sprintf("%s %s g", strings.ToLower(f.Name), num(c.Grams)))
+			parts = append(parts, fmt.Sprintf("%s %s g", lowerName(f.Name, lang), numL(c.Grams, lang)))
 			kcal += f.Macros.Kcal * c.Grams / 100
 		}
-		return fmt.Sprintf("%s is a cold plate, nothing to cook: %s (about %.0f kcal).", cellShort(s, fp.Date, fp.SlotID), strings.Join(parts, ", "), math.Round(kcal/10)*10)
+		return fmt.Sprintf(w.coldPlate, cellIn(s, fp.Date, fp.SlotID, lang), strings.Join(parts, ", "), kcalNum(math.Round(kcal/10)*10, lang))
 	}
 	for i, fp := range final.Plates {
 		if fp.PlateID != 0 {
@@ -158,21 +268,22 @@ func dishChangeLines(s State, orig, final Proposal) []string {
 		if _, ok := cells[k]; !ok {
 			order = append(order, k)
 		}
-		cells[k] = append(cells[k], cellShort(s, fp.Date, fp.SlotID))
+		cells[k] = append(cells[k], cellIn(s, fp.Date, fp.SlotID, lang))
 	}
 	var out []string
 	var parts []string
 	for _, k := range order {
-		parts = append(parts, fmt.Sprintf("instead of %s: %s (%s)", plainName(s, k.from), plainName(s, k.to), strings.Join(cells[k], ", ")))
+		parts = append(parts, fmt.Sprintf(w.instead, plainName(s, k.from), plainName(s, k.to), strings.Join(cells[k], ", ")))
 	}
 	if len(parts) > 0 {
-		out = append(out, "Dishes changed: "+strings.Join(parts, "; ")+".")
+		out = append(out, fmt.Sprintf(w.dishesChanged, strings.Join(parts, "; ")))
 	}
 	return append(out, cold...)
 }
 
 // sidesLine is one line of what was added to plates as sides, by plate.
-func sidesLine(s State, orig, final Proposal) string {
+func sidesLine(s State, orig, final Proposal, lang string) string {
+	w := noteTexts[lang]
 	var groups []string
 	for i, fp := range final.Plates {
 		if i >= len(orig.Plates) || fp.PlateID != 0 || !orig.Plates[i].Date.Equal(fp.Date) || orig.Plates[i].SlotID != fp.SlotID || mainID(s, fp) == 0 {
@@ -183,10 +294,10 @@ func sidesLine(s State, orig, final Proposal) string {
 			if c.FoodID == mainID(s, fp) || slices.ContainsFunc(orig.Plates[i].Components, func(o ProposedComponent) bool { return o.FoodID == c.FoodID }) {
 				continue
 			}
-			names = append(names, strings.ToLower(plainName(s, c.FoodID)))
+			names = append(names, lowerName(plainName(s, c.FoodID), lang))
 		}
 		if len(names) > 0 {
-			groups = append(groups, cellShort(s, fp.Date, fp.SlotID)+" "+strings.Join(names, ", "))
+			groups = append(groups, cellIn(s, fp.Date, fp.SlotID, lang)+" "+strings.Join(names, ", "))
 		}
 	}
 	if len(groups) == 0 {
@@ -194,15 +305,16 @@ func sidesLine(s State, orig, final Proposal) string {
 	}
 	more := ""
 	if len(groups) > maxSideGroups {
-		more = fmt.Sprintf("; and %d more meals", len(groups)-maxSideGroups)
+		more = fmt.Sprintf(w.sidesMore, len(groups)-maxSideGroups)
 		groups = groups[:maxSideGroups]
 	}
-	return "Sides added: " + strings.Join(groups, "; ") + more + "."
+	return fmt.Sprintf(w.sidesAdded, strings.Join(groups, "; "), more)
 }
 
 // dayGapLines name the days of the run that are light or heavy, and by how
 // much (about, to ten kcal), when they sit outside their range.
-func dayGapLines(in ChooseInput, ev Evaluation, final Proposal) []string {
+func dayGapLines(in ChooseInput, ev Evaluation, final Proposal, lang string) []string {
+	w := noteTexts[lang]
 	inTarget := map[string]bool{}
 	for _, c := range in.Target.Cells {
 		inTarget[c.Date.Format(time.DateOnly)] = true
@@ -213,7 +325,7 @@ func dayGapLines(in ChooseInput, ev Evaluation, final Proposal) []string {
 			continue
 		}
 		part := func() string {
-			return fmt.Sprintf("%s about %.0f kcal", dateOf(d.Date).Weekday(), math.Round(math.Abs(d.Kcal-*d.TargetKcal)/10)*10)
+			return fmt.Sprintf(w.dayPart, weekdays[lang][dateOf(d.Date).Weekday()], kcalNum(math.Round(math.Abs(d.Kcal-*d.TargetKcal)/10)*10, lang))
 		}
 		switch {
 		case d.Kcal < d.BandLow-0.5:
@@ -224,26 +336,30 @@ func dayGapLines(in ChooseInput, ev Evaluation, final Proposal) []string {
 	}
 	var out []string
 	if len(light) > 0 {
-		line := "Light days (less food than planned for): " + strings.Join(light, ", ") + "."
+		line := fmt.Sprintf(w.lightDays, strings.Join(light, ", "))
 		if limitBinds(ev, final) {
 			n := cookDays(ev)
 			word := fmt.Sprint(n)
 			if n < len(countWords) {
 				word = countWords[n]
 			}
-			line += " " + strings.ToUpper(word[:1]) + word[1:] + " cooking days cannot carry more."
+			if lang == "en" {
+				line += fmt.Sprintf(w.cookCap, strings.ToUpper(word[:1])+word[1:])
+			} else {
+				line += w.cookCap
+			}
 		}
 		out = append(out, line)
 	}
 	if len(heavy) > 0 {
-		out = append(out, "Heavy days (more food than planned for): "+strings.Join(heavy, ", ")+".")
+		out = append(out, fmt.Sprintf(w.heavyDays, strings.Join(heavy, ", ")))
 	}
 	return out
 }
 
 // sameDishLines name the days of a short run whose lunch and dinner still hold
 // the same dish, with the reason in kitchen words.
-func sameDishLines(x *index, merged State) []string {
+func sameDishLines(x *index, merged State, lang string) []string {
 	if distinctDays(x.t) >= minDGEDays {
 		return nil
 	}
@@ -260,7 +376,7 @@ func sameDishLines(x *index, merged State) []string {
 			for _, b := range cells[i+1:] {
 				ma, mb := a.Components[x.mainIndex(a)].FoodID, b.Components[x.mainIndex(b)].FoodID
 				if ma == mb {
-					out = append(out, fmt.Sprintf("%s: %s and %s are both %s. No other dish fits: %s.", d.Weekday(), slotName(merged, a.SlotID), slotName(merged, b.SlotID), plainName(merged, ma), x.kitchenSameDishReason()))
+					out = append(out, fmt.Sprintf(noteTexts[lang].sameDish, weekdays[lang][d.Weekday()], slotWord(merged, a.SlotID, lang), slotWord(merged, b.SlotID, lang), plainName(merged, ma), x.kitchenSameDishReason(lang)))
 				}
 			}
 		}
@@ -269,15 +385,26 @@ func sameDishLines(x *index, merged State) []string {
 }
 
 // kitchenSameDishReason says in kitchen words why a day keeps one dish twice.
-func (x *index) kitchenSameDishReason() string {
-	why := []string{"every batch of the week is full", "no main is a no-cook dish"}
+func (x *index) kitchenSameDishReason(lang string) string {
+	r := noteTexts[lang].sameWhy
+	why := []string{r[0], r[1]}
 	if n := x.s.Settings.MaxCookOccasionsPerDay; n > 0 {
-		why = append(why, fmt.Sprintf("another dish would mean cooking more than %s a day", map[bool]string{true: "once", false: fmt.Sprintf("%d times", n)}[n == 1]))
+		once, times, _ := strings.Cut(r[4], "|")
+		why = append(why, fmt.Sprintf(r[2], map[bool]string{true: once, false: fmt.Sprintf(times, n)}[n == 1]))
 	}
 	if _, ok := x.s.composeColdPlate(nil, 1, 0); !ok {
-		why = append(why, "there are no suitable no-cook foods for a cold plate")
+		why = append(why, r[3])
 	}
 	return strings.Join(why, ", ")
+}
+
+// lowerName lowercases a food name inside a sentence in English; German
+// nouns keep their capital.
+func lowerName(name, lang string) string {
+	if lang == "de" {
+		return name
+	}
+	return strings.ToLower(name)
 }
 
 // plainName is a food's name for the user: as stored, not marked as data.

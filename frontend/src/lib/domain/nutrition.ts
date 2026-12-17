@@ -50,3 +50,8 @@ export function perPortion(c: ComponentInput): Macros {
     sodium: total.sodium / c.reference_portions,
   }
 }
+
+/** Above this, a portion of a main dish is not plausible: the recipe feeds
+ *  more people than its portions say. The same bound as the live signal's
+ *  "kcal per portion for a main dish" check (scripts/live-signal.py). */
+export const MAX_PORTION_KCAL = 1500

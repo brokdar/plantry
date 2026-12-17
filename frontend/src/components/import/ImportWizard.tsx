@@ -537,7 +537,9 @@ export function ImportWizard({
                   }}
                   aria-invalid={portionsError || undefined}
                   aria-describedby={
-                    portionsError ? "import-portions-error" : undefined
+                    portionsError
+                      ? "import-portions-error"
+                      : "import-portions-big"
                   }
                 />
                 {portionsError && (

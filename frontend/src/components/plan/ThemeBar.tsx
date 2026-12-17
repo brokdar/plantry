@@ -73,7 +73,7 @@ export function ThemeBar({
           key={th.id}
           className="inline-flex items-center gap-1 rounded-tag bg-panel-sunken py-0.5 pr-1 pl-2.5 text-ink"
         >
-          {themeLabel(th.value)}
+          {themeLabel(th.value, t)}
           {th.whole_week && (
             <span className="text-ink-muted">
               {t("plan.themes.whole_week")}
@@ -83,7 +83,7 @@ export function ThemeBar({
             type="button"
             className="rounded-full p-0.5 text-ink-muted hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
             aria-label={t("plan.themes.remove", {
-              name: themeLabel(th.value),
+              name: themeLabel(th.value, t),
             })}
             disabled={actions.remove.isPending}
             onClick={() => actions.remove.mutate(th.id)}
@@ -101,7 +101,7 @@ export function ThemeBar({
       {themes.length === 0 && again.length > 0 && (
         <span className="inline-flex flex-wrap items-center gap-1 text-ink-muted">
           {t("plan.themes.last_week", {
-            names: again.map((a) => themeLabel(a.value)).join(", "),
+            names: again.map((a) => themeLabel(a.value, t)).join(", "),
           })}
           <Button
             variant="ghost"
@@ -124,7 +124,9 @@ export function ThemeBar({
       {themes.length === 0 && suggestion && (
         <span className="inline-flex flex-wrap items-center gap-1 text-ink-muted">
           <Sparkles className="size-3.5" aria-hidden />
-          {t("plan.themes.suggestion", { name: themeLabel(suggestion.value) })}
+          {t("plan.themes.suggestion", {
+            name: themeLabel(suggestion.value, t),
+          })}
           <Button
             variant="ghost"
             size="sm"

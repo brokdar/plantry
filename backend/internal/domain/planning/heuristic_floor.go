@@ -16,7 +16,8 @@ import (
 // proteinNote is the run-notes line of the days left under their protein
 // target after the gap closing ("" when none is, or no g/kg target is
 // active): no verified food could lift them.
-func proteinNote(s State, t Target) string {
+func proteinNote(s State, t Target, locale string) string {
+	lang := noteLang(locale)
 	if PolicyOf(s.Profile).ProteinGPerKg <= 0 {
 		return ""
 	}
@@ -28,12 +29,12 @@ func proteinNote(s State, t Target) string {
 		day, _ := time.Parse(time.DateOnly, is.Date)
 		g, _ := is.Params["protein_g"].(float64)
 		target, _ := is.Params["target_g"].(float64)
-		parts = append(parts, fmt.Sprintf("%s %.0f of %.0f g", day.Weekday().String()[:3], g, target))
+		parts = append(parts, fmt.Sprintf(noteTexts[lang].proteinP, noteDay(day, lang), kcalNum(g, lang), kcalNum(target, lang)))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return "Protein below target (no suitable food fit these days): " + strings.Join(parts, ", ")
+	return noteTexts[lang].protein + strings.Join(parts, ", ")
 }
 
 // maxTopUp caps how far the floor pass raises a component's portions: 1.5

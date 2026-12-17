@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next"
 import { NutritionCompletenessWarning } from "@/components/recipes/NutritionCompletenessWarning"
 import { getFoodNutrition, type MissingNutritionLeaf } from "@/lib/api/foods"
 import type { LookupCandidate } from "@/lib/api/lookup"
-import { perPortion, type Macros } from "@/lib/domain/nutrition"
+import {
+  MAX_PORTION_KCAL,
+  perPortion,
+  type Macros,
+} from "@/lib/domain/nutrition"
 import { resolveGrams } from "@/lib/domain/units"
 import { foodKeys } from "@/lib/queries/keys"
 
@@ -118,6 +122,15 @@ export function ImportNutritionSummary({
           </p>
         )}
       </div>
+      {kcal != null && kcal > MAX_PORTION_KCAL && (
+        <p
+          id="import-portions-big"
+          role="note"
+          className="text-small text-warning"
+        >
+          {t("import.review.portion_too_big")}
+        </p>
+      )}
       <NutritionCompletenessWarning missing={missing} openInNewTab />
     </div>
   )
