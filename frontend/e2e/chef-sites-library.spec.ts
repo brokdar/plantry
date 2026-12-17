@@ -82,9 +82,39 @@ test("a site is switched off, one is added and removed", async ({ page }) => {
   expect((await storedSites()).some((s) => s.domain === domain)).toBe(false)
 })
 
+/**
+ * The review is computed once a month and remembers what was dismissed, so a
+ * repetition (or retry) needs a month of its own: the backend's dev clock goes
+ * to a year no other run uses, then back to where it was.
+ */
+async function reviewMonth(year: number) {
+  const ctx = await ctxFor()
+  const before = (await (await ctx.get("/api/dev/clock")).json()) as {
+    now: string
+  }
+  const t0 = Date.now()
+  const res = await ctx.put("/api/dev/clock", {
+    data: { now: `${year}-06-15` },
+  })
+  expect(res.ok(), await res.text()).toBeTruthy()
+  await ctx.dispose()
+  return async () => {
+    const back = await ctxFor()
+    await back.put("/api/dev/clock", {
+      data: {
+        now: new Date(Date.parse(before.now) + Date.now() - t0).toISOString(),
+      },
+    })
+    await back.dispose()
+  }
+}
+
 test("the review switch shows a card on Recipes that can be dismissed", async ({
   page,
-}) => {
+}, testInfo) => {
+  const restoreClock = await reviewMonth(
+    2100 + 2 * testInfo.repeatEachIndex + testInfo.retry
+  )
   await setSetting("chef.enabled", "true")
   // A recipe with no times and no steps: the review has data to ask for.
   const leaf = await seedLeafFood({ name: uid("Flour"), kcal_100g: 350 })
@@ -123,6 +153,7 @@ test("the review switch shows a card on Recipes that can be dismissed", async ({
     await page.reload()
     await expect(page.getByTestId("library-review")).toHaveCount(0)
   } finally {
+    await restoreClock()
     await cleanupFood(recipe.id)
     await cleanupFood(leaf.id)
   }

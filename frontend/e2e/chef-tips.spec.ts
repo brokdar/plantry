@@ -149,10 +149,11 @@ test("apply a garnish tip, see it in cook mode, undo", async ({ page }) => {
     )
   } finally {
     await ctx.dispose()
+    // The plate first, so the foods it uses are free to delete.
+    await cleanupSlot(slot.id)
     await cleanupFood(main.id)
     await cleanupFood(lemon.id)
     await cleanupFood(cream.id)
     await cleanupFood(pasta.id)
-    await cleanupSlot(slot.id)
   }
 })

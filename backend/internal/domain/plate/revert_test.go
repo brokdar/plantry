@@ -1,6 +1,7 @@
 package plate_test
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,4 +165,27 @@ func TestRevert_DeletedPlateRestoresFeedback(t *testing.T) {
 	assert.Equal(t, "loved", back.Feedback.Status)
 	require.NotNil(t, back.Feedback.Note)
 	assert.Equal(t, "great", *back.Feedback.Note)
+}
+
+// A chef tip on a plate survives an Undo of a change to that plate: the
+// revert deletes and reinserts the plate, which must not null the tip's link
+// (the tip would be orphaned and count against its window for good).
+func TestRevert_PlateKeepsItsChefTip(t *testing.T) {
+	e := newEnv(t)
+	gen := e.run(actor.Generator, 7)
+	p, err := e.svc.Create(gen, plate.PlateInput{Date: day(sun), SlotID: e.dinner, Components: []plate.PlateComponent{grams(e.rice, 80)}})
+	require.NoError(t, err)
+	e.exec(`INSERT INTO chef_tips (plate_id, window_start, kind, dimension, change, state, created_at, updated_at)
+		VALUES (?, '2026-01-01', 'finishing_acid', 'taste_balance', '{}', 'applied', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, p.ID)
+	agent := e.run(actor.Agent, 8)
+	n := len(e.events())
+	_, err = e.svc.AddComponent(agent, p.ID, grams(e.rice, 20))
+	require.NoError(t, err)
+
+	_, err = e.svc.Revert(e.ctx, e.eventsSince(n))
+	require.NoError(t, err)
+
+	var got sql.NullInt64
+	require.NoError(t, e.db.QueryRow(`SELECT plate_id FROM chef_tips`).Scan(&got))
+	assert.Equal(t, sql.NullInt64{Int64: p.ID, Valid: true}, got)
 }

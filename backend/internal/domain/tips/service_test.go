@@ -860,3 +860,29 @@ func TestSync_NoBoldGarnishForRefusingHousehold(t *testing.T) {
 		}
 	}
 }
+
+// A tip applied to a plate that was deleted since is history: it neither
+// holds one of the window's live slots nor counts as a repeat of its food.
+func TestSync_AppliedTipOfDeletedPlateIsHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	ctx := context.Background()
+	svc := f.svc()
+	v, _ := svc.Sync(ctx, start)
+	if len(v.Tips) == 0 {
+		t.Fatal("fixture gives no tip")
+	}
+	for i := range f.store.tips {
+		f.store.tips[i].State, f.store.tips[i].PlateID = tips.StateApplied, nil
+	}
+	n := len(f.store.tips)
+	v, _ = svc.Sync(ctx, start)
+	for _, tp := range v.Tips {
+		if tp.PlateID == nil {
+			t.Fatalf("an orphaned applied tip is live: %+v", tp)
+		}
+	}
+	if len(v.Tips) != n || len(v.Ended) < n {
+		t.Fatalf("%d live tips and %d ended after %d orphaned, want fresh tips on the plates", len(v.Tips), len(v.Ended), n)
+	}
+}
