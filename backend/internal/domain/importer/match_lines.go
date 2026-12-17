@@ -432,6 +432,7 @@ func (s *Service) matchDraft(ctx context.Context, d *Draft) {
 			ing.PortionGrams, ing.NeedsWeight = m.PortionGrams, false
 		}
 	}
+	d.AIFailure = res.AIFailure
 	if res.CapWarning {
 		d.Warnings = append(d.Warnings, WarningChefCap)
 	}

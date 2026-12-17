@@ -38,3 +38,33 @@ func FailureOf(err error) Failure {
 	}
 	return FailureOther
 }
+
+// FailureKind names the failure err stands for, for a response or a log:
+// "other" when it is none of the specific ones.
+func FailureKind(err error) string {
+	if f := FailureOf(err); f != FailureOther {
+		return string(f)
+	}
+	return "other"
+}
+
+// MoreSpecific returns the more telling of two failure kinds: a rejected key
+// before any other, any named kind before "other", and "" (no failure) last.
+func MoreSpecific(a, b string) string {
+	rank := func(k string) int {
+		switch k {
+		case "":
+			return 0
+		case "other":
+			return 1
+		case string(FailureKeyRejected):
+			return 3
+		default:
+			return 2
+		}
+	}
+	if rank(b) > rank(a) {
+		return b
+	}
+	return a
+}

@@ -75,6 +75,7 @@ export function SuggestionReview({
       initialDraft={draft}
       initialRows={suggestionRows(suggestion, draft)}
       initialCheck={checked.data?.check}
+      initialAiFailure={checked.data?.ai_failure}
       extraTags={[EXPLORE_TAG]}
       onSaved={(foodId) => accept.mutate({ id: suggestion.id, foodId })}
     />

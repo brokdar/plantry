@@ -174,6 +174,7 @@ func TestImportCheck_NoChefIsNoCheck(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	assert.False(t, res.Check.Ran, "no checker, no check")
+	assert.NotContains(t, rec.Body.String(), "ai_failure", "no provider is no failure")
 	assert.Empty(t, res.Check.Changes)
 
 	// The same over a draft the client holds (a Discover add).

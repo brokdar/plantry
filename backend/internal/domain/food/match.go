@@ -100,6 +100,10 @@ type MatchResult struct {
 	Lines []LineMatch
 	// CapWarning: the month's Chef cap is reached; the requested match ran.
 	CapWarning bool
+	// AIFailure is the kind of the failure of the recipe's AI work
+	// (llm.FailureKind), "" when it ran or did not run: no provider and a
+	// Chef that is off are no failure.
+	AIFailure string
 }
 
 // MatchPermit is the answer of a MatchGuard for one recipe's AI work.
@@ -196,9 +200,9 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 		switch {
 		case permit.Run:
 			res.CapWarning = permit.Warn
-			picks = m.aiPass(ctx, req, lines, airun.KindChefMatch)
+			picks, res.AIFailure = m.aiPass(ctx, req, lines, airun.KindChefMatch)
 		case permit.Uncapped:
-			picks = m.aiPass(ctx, req, lines, airun.KindLookup)
+			picks, res.AIFailure = m.aiPass(ctx, req, lines, airun.KindLookup)
 		}
 	}
 	for i := range lines {

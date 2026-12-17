@@ -73,6 +73,9 @@ type Draft struct {
 	// Source is the page's author and rating (FIND-9, REV-1 source line);
 	// nil when the page names neither.
 	Source *DraftSource `json:"source,omitempty"`
+	// AIFailure is the kind of the failure of the matcher's AI work
+	// (llm.FailureKind); the response reports it, it is never stored.
+	AIFailure string `json:"-"`
 }
 
 // DraftSource is what the page says about itself: author, rating (1..5),

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/anthropic"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/crypto"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/settings"
 	plantrymw "github.com/jaltszeimer/plantry/backend/internal/transport/http/middleware"
 )
@@ -162,6 +163,12 @@ type modelsResponse struct {
 type providerStatusError struct{ status int }
 
 func (e *providerStatusError) Error() string { return fmt.Sprintf("provider status %d", e.status) }
+
+// ProviderStatus, ProviderErrorType and ProviderInfo make it an
+// llm.ProviderError, so llm.FailureOf reads its status.
+func (e *providerStatusError) ProviderStatus() int                 { return e.status }
+func (e *providerStatusError) ProviderErrorType() string           { return "" }
+func (e *providerStatusError) ProviderInfo() llm.ProviderErrorInfo { return llm.ProviderErrorInfo{} }
 
 // writeKeyCheckError maps a failed models call to the key-test message: 401
 // is a rejected key, 403 a valid key that is not permitted (billing, a

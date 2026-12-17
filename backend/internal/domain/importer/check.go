@@ -125,6 +125,9 @@ type Check struct {
 	// RunID is the chef_import_check run; the client sends it back with the
 	// outcome when the recipe is saved.
 	RunID int64 `json:"run_id,omitempty"`
+	// AIFailure is the kind of the failure of the check's provider call
+	// (llm.FailureKind); the response reports it, it is never stored.
+	AIFailure string `json:"-"`
 }
 
 // CheckOutcome is what the user did with a check's findings when the recipe
@@ -209,11 +212,13 @@ func (c *Checker) run(ctx context.Context, d *Draft, lang string) (*Check, error
 			errKey = "error.ai.provider_missing"
 			return none, nil
 		}
+		none.AIFailure = llm.FailureKind(err)
 		return none, fmt.Errorf("import check: provider: %w", err)
 	}
 	resp, err := checkComplete(runCtx, client, checkRequest(model, d, lang))
 	if err != nil {
 		errKey = "error.ai.provider_error"
+		none.AIFailure = llm.FailureKind(err)
 		return none, fmt.Errorf("import check: call: %w", err)
 	}
 	var input json.RawMessage

@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -19,6 +19,7 @@ import {
 import {
   postImportCheckOutcome,
   type Draft,
+  type ExtractResponse,
   type ImportCheck,
   type ImportChange,
   type IngredientEditValue,
@@ -46,6 +47,8 @@ export interface ImportWizardProps {
   /** The import check of `initialDraft` (a Discover add, IMP-1); its
    *  changes are already in the draft. */
   initialCheck?: ImportCheck
+  /** Why the assistant could not help with that check. */
+  initialAiFailure?: ExtractResponse["ai_failure"]
   /** Tags added to the draft's own on save. */
   extraTags?: string[]
   /** Called with the new recipe's id after it is saved, before the recipe
@@ -57,6 +60,7 @@ export function ImportWizard({
   initialDraft,
   initialRows,
   initialCheck,
+  initialAiFailure,
   extraTags = [],
   onSaved,
 }: ImportWizardProps = {}) {
@@ -98,6 +102,7 @@ export function ImportWizard({
     initialDraft?.freezable ?? null
   )
   const [check, setCheck] = useState<ImportCheck | null>(initialCheck ?? null)
+  const [aiFailure, setAiFailure] = useState(initialAiFailure ?? null)
   const [undone, setUndone] = useState<ReadonlySet<string>>(new Set())
   const [touchAdded, setTouchAdded] = useState(false)
   // Kept as the raw input string so the field can be cleared while typing;
@@ -141,6 +146,7 @@ export function ImportWizard({
       setKeepDays(d.keep_days ?? null)
       setFreezable(d.freezable ?? null)
       setCheck(res.check ?? null)
+      setAiFailure(res.ai_failure ?? null)
       setUndone(new Set())
       setTouchAdded(false)
       setStep(2)
@@ -438,6 +444,27 @@ export function ImportWizard({
               {t(`import.warning.${w}`)}
             </p>
           ))}
+          {aiFailure && (
+            <p
+              data-testid="import-ai-failure"
+              className="rounded border border-amber-400 bg-amber-50 p-2 text-sm text-amber-900"
+            >
+              {aiFailure === "key_rejected" ? (
+                <>
+                  {t("import.ai_failure.key_rejected")}{" "}
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "assistant" }}
+                    className="underline"
+                  >
+                    {t("import.ai_failure.settings_link")}
+                  </Link>
+                </>
+              ) : (
+                t("import.ai_failure.other")
+              )}
+            </p>
+          )}
           {draft.extract_method === "llm" && (
             <p className="rounded border border-amber-400 bg-amber-50 p-2 text-sm text-amber-900">
               {t("import.step2.llm_warning")}

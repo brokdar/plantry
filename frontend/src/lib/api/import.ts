@@ -164,6 +164,8 @@ export interface ExtractRequest {
 export interface ExtractResponse {
   draft: Draft
   check?: ImportCheck
+  /** Why the assistant could not help; absent when nothing failed. */
+  ai_failure?: "key_rejected" | "rate_limited" | "timeout" | "other"
 }
 
 export function extractRecipe(req: ExtractRequest): Promise<ExtractResponse> {

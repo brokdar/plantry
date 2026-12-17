@@ -129,6 +129,11 @@
       "via_llm": "Extracted with AI"
     },
     "prefilled_subtitle": "Plantry matched the ingredients it knows. Check the rest, then save the recipe.",
+    "ai_failure": {
+      "key_rejected": "The assistant could not help because its API key was rejected. The matches below come without it.",
+      "settings_link": "Check the key in the settings.",
+      "other": "The assistant could not help this time. The matches below come without it."
+    },
     "warning": {
       "redirected_other_recipe": "The site sent us to a different page than the link. Check that this is the recipe you wanted.",
       "times_from_steps": "The page lists no times. The cooking time is the sum of the times in the steps."
@@ -1399,6 +1404,7 @@
       "not_html": "The URL did not return an HTML page.",
       "no_recipe": "No recipe was found on this page.",
       "llm_failed": "AI could not extract the recipe.",
+      "ai_key_rejected": "AI could not extract the recipe. Its API key was rejected. Check it in the assistant settings.",
       "invalid_url": "That isn't a web address. Enter a link starting with http:// or https://.",
       "invalid_resolution": "Invalid ingredient resolution.",
       "not_found": "Couldn't load {{host}} (page not found). Check the link or paste the recipe text instead.",
