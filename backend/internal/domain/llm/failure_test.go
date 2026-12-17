@@ -43,3 +43,16 @@ func TestFailureOf(t *testing.T) {
 		t.Run(name, func(t *testing.T) { assert.Equal(t, tc.want, llm.FailureOf(tc.err)) })
 	}
 }
+
+func TestFailureKindAndMoreSpecific(t *testing.T) {
+	assert.Equal(t, "key_rejected", llm.FailureKind(statusErr(401)))
+	assert.Equal(t, "rate_limited", llm.FailureKind(statusErr(429)))
+	assert.Equal(t, "timeout", llm.FailureKind(context.DeadlineExceeded))
+	assert.Equal(t, "other", llm.FailureKind(errors.New("boom")))
+
+	assert.Equal(t, "key_rejected", llm.MoreSpecific("other", "key_rejected"))
+	assert.Equal(t, "key_rejected", llm.MoreSpecific("key_rejected", "timeout"))
+	assert.Equal(t, "timeout", llm.MoreSpecific("other", "timeout"))
+	assert.Equal(t, "other", llm.MoreSpecific("", "other"))
+	assert.Equal(t, "", llm.MoreSpecific("", ""))
+}

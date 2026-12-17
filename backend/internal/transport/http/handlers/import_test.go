@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/httpfetch"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/jsonld"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
@@ -174,6 +176,7 @@ func TestImportCheck_NoChefIsNoCheck(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	assert.False(t, res.Check.Ran, "no checker, no check")
+	assert.NotContains(t, rec.Body.String(), "ai_failure", "no provider is no failure")
 	assert.Empty(t, res.Check.Changes)
 
 	// The same over a draft the client holds (a Discover add).
@@ -187,4 +190,37 @@ func TestImportCheck_NoChefIsNoCheck(t *testing.T) {
 	bad := httptest.NewRecorder()
 	h.ServeHTTP(bad, httptest.NewRequest(http.MethodPost, "/api/import/check", bytes.NewBufferString(`{}`)))
 	assert.Equal(t, http.StatusBadRequest, bad.Code)
+}
+
+// A rejected provider key is reported in the extract and the check response.
+func TestImport_RejectedKeyIsReported(t *testing.T) {
+	db := testhelper.NewTestDB(t)
+	repo := sqlite.NewFoodRepo(db)
+	rec := airun.NewRecorder(sqlite.NewAIRunRepo(db), slog.New(slog.DiscardHandler), time.Now)
+	checker := importer.NewChecker(llm.StaticResolver(rejectingClient{}, "m"), rec,
+		func(context.Context, bool) (importer.CheckPermit, error) { return importer.CheckPermit{Run: true}, nil })
+	svc := importer.NewService(httpfetch.New(), jsonld.Extractor{}, noAI{}, food.NewResolver(repo, nil, offlineFDC{}, nil), food.NewService(repo)).
+		WithChecker(checker)
+	h := handlers.NewImportHandler(svc)
+	r := chi.NewRouter()
+	r.Post("/api/import/extract", h.Extract)
+	r.Post("/api/import/check", h.Check)
+
+	html := `<script type="application/ld+json">{"@type":"Recipe","name":"Salat","recipeIngredient":["100 g Salat"],"recipeInstructions":["Mischen."]}</script>`
+	body, err := json.Marshal(map[string]string{"html": html})
+	require.NoError(t, err)
+	out, _ := postExtract(t, r, context.Background(), string(body))
+	require.Equal(t, http.StatusOK, out.Code)
+	var res struct {
+		Draft     json.RawMessage `json:"draft"`
+		AIFailure string          `json:"ai_failure"`
+	}
+	require.NoError(t, json.Unmarshal(out.Body.Bytes(), &res))
+	assert.Equal(t, "key_rejected", res.AIFailure)
+
+	again := httptest.NewRecorder()
+	r.ServeHTTP(again, httptest.NewRequest(http.MethodPost, "/api/import/check",
+		bytes.NewBufferString(`{"draft":`+string(res.Draft)+`,"lang":"en"}`)))
+	require.Equal(t, http.StatusOK, again.Code)
+	assert.Contains(t, again.Body.String(), `"ai_failure":"key_rejected"`)
 }

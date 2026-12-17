@@ -785,6 +785,10 @@ func run() error {
 		}
 	}()
 
+	// Once, in the background: a key the provider rejects is logged (and so
+	// reaches the live signal) at start-up, not when a feature first uses it.
+	go handlers.CheckAIKey(ctx, settingsSvc)
+
 	select {
 	case err := <-errCh:
 		return err

@@ -70,6 +70,7 @@ var (
 	ErrImportNoRecipe          = errors.New("import no recipe found")
 	ErrImportPaywalled         = errors.New("import recipe behind a paywall")
 	ErrImportLLMFailed         = errors.New("import llm extraction failed")
+	ErrImportAIKeyRejected     = errors.New("import ai key rejected")
 	ErrImportInvalidResolution = errors.New("import invalid resolution")
 	// ErrImportUnmatchedLine: a reviewed line has no food (P3, MATCH-5).
 	ErrImportUnmatchedLine = errors.New("import line not matched")
@@ -228,6 +229,7 @@ var messageKeys = []struct {
 	{ErrImportPaywalled, "error.import.paywalled"},
 	{ErrImportNoRecipeNoAI, "error.import.no_recipe_no_ai"},
 	{ErrImportLLMFailed, "error.import.llm_failed"},
+	{ErrImportAIKeyRejected, "error.import.ai_key_rejected"},
 	{ErrImportInvalidResolution, "error.import.invalid_resolution"},
 	{ErrImportUnmatchedLine, "error.import.unmatched_line"},
 	{ErrImportNoNutrition, "error.import.no_nutrition"},

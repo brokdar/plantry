@@ -13,6 +13,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 )
 
 // ImportService is the port the ImportHandler calls.
@@ -47,6 +48,10 @@ type extractResponse struct {
 	// Check is the import check (IMP): its applied changes are already in
 	// the draft. Ran is false with the Chef off or no key.
 	Check *importer.Check `json:"check"`
+	// AIFailure says why the assistant could not help (llm.FailureKind:
+	// key_rejected, rate_limited, timeout or other); absent when nothing
+	// failed or no provider is configured.
+	AIFailure string `json:"ai_failure,omitempty"`
 }
 
 type checkRequest struct {
@@ -124,10 +129,11 @@ func (h *ImportHandler) Extract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	check := h.check(r.Context(), draft, req.Lang)
+	failure := llm.MoreSpecific(draft.AIFailure, checkFailure(check))
 	slog.InfoContext(r.Context(), "import extract", "request_id", reqID, "outcome", "ok",
 		"host", hostOf(req.URL), "method", draft.ExtractMethod, "ingredients", len(draft.Ingredients),
 		"warnings", draft.Warnings)
-	writeJSON(w, http.StatusOK, extractResponse{Draft: draft, Check: check})
+	writeJSON(w, http.StatusOK, extractResponse{Draft: draft, Check: check, AIFailure: failure})
 }
 
 // check runs the import check over draft. A failed check is no check: the
@@ -143,6 +149,13 @@ func (h *ImportHandler) check(ctx context.Context, draft *importer.Draft, lang s
 	return check
 }
 
+func checkFailure(c *importer.Check) string {
+	if c == nil {
+		return ""
+	}
+	return c.AIFailure
+}
+
 // Check handles POST /api/import/check: the import check over a draft the
 // client already holds (a Discover add), answered like extract.
 func (h *ImportHandler) Check(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +165,7 @@ func (h *ImportHandler) Check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	check := h.check(r.Context(), req.Draft, req.Lang)
-	writeJSON(w, http.StatusOK, extractResponse{Draft: req.Draft, Check: check})
+	writeJSON(w, http.StatusOK, extractResponse{Draft: req.Draft, Check: check, AIFailure: checkFailure(check)})
 }
 
 // WithOutcomes sets the store of import-check outcomes.

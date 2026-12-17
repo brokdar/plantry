@@ -30,11 +30,12 @@ const (
 // synonym table does not know (their FDC and OFF candidates are then fetched
 // and added to the line), then the pick among the fetched candidates. The
 // model never supplies nutrition. A failed call leaves the ladder's result;
-// it returns the pick per line, -1 for none (nil when no pick ran).
-func (m *Matcher) aiPass(ctx context.Context, req MatchRequest, lines []LineMatch, kind airun.Kind) []int {
+// it returns the pick per line, -1 for none (nil when no pick ran), and the
+// kind of the failure of a provider call ("" when none failed).
+func (m *Matcher) aiPass(ctx context.Context, req MatchRequest, lines []LineMatch, kind airun.Kind) (picks []int, failure string) {
 	unknown := m.unknownLines(req, lines)
 	if len(unknown) == 0 && !hasCandidates(lines) {
-		return nil
+		return nil, ""
 	}
 	scope, _ := json.Marshal(struct {
 		Ref   string `json:"ref,omitempty"`
@@ -50,18 +51,24 @@ func (m *Matcher) aiPass(ctx context.Context, req MatchRequest, lines []LineMatc
 			errKey = "error.ai.provider_missing"
 		}
 		slog.WarnContext(ctx, "match: provider", "error", err)
-		return nil
+		if errors.Is(err, llm.ErrProviderMissing) {
+			return nil, ""
+		}
+		return nil, llm.FailureKind(err)
 	}
 	if len(unknown) > 0 {
-		m.translateLines(runCtx, run, client, model, req, lines, unknown)
+		failure = m.translateLines(runCtx, run, client, model, req, lines, unknown)
 	}
 	if !hasCandidates(lines) {
 		status, errKey = airun.StatusOK, ""
-		return nil
+		return nil, failure
 	}
-	input, ok := callTool(runCtx, client, matchRequest(model, req, lines), MatchTool)
+	input, ok, callErr := callTool(runCtx, client, matchRequest(model, req, lines), MatchTool)
 	if !ok {
-		return nil
+		if callErr != nil {
+			failure = llm.MoreSpecific(failure, llm.FailureKind(callErr))
+		}
+		return nil, failure
 	}
 	start := time.Now()
 	var got struct {
@@ -72,9 +79,9 @@ func (m *Matcher) aiPass(ctx context.Context, req MatchRequest, lines []LineMatc
 	}
 	if err := json.Unmarshal(input, &got); err != nil {
 		slog.WarnContext(ctx, "match: tool input", "error", err)
-		return nil
+		return nil, failure
 	}
-	picks := make([]int, len(lines))
+	picks = make([]int, len(lines))
 	for i := range picks {
 		picks[i] = -1
 	}
@@ -89,23 +96,24 @@ func (m *Matcher) aiPass(ctx context.Context, req MatchRequest, lines []LineMatc
 	}{picks})
 	run.ToolStep(runCtx, matchStep, input, result, false, time.Since(start))
 	status, errKey = airun.StatusOK, ""
-	return picks
+	return picks, failure
 }
 
-// callTool makes one forced-tool call and returns the tool's input.
-func callTool(ctx context.Context, client llm.Client, req llm.Request, tool string) (json.RawMessage, bool) {
+// callTool makes one forced-tool call and returns the tool's input. err is
+// the provider's error; a reply without the tool call is not ok, with no err.
+func callTool(ctx context.Context, client llm.Client, req llm.Request, tool string) (input json.RawMessage, ok bool, err error) {
 	resp, err := completeOnce(ctx, client, req)
 	if err != nil {
 		slog.WarnContext(ctx, "match: call", "tool", tool, "error", err)
-		return nil, false
+		return nil, false, err
 	}
 	for _, b := range resp.Message.Content {
 		if b.Type == llm.ContentTypeToolUse && b.ToolUseName == tool {
-			return b.ToolUseInput, true
+			return b.ToolUseInput, true, nil
 		}
 	}
 	slog.WarnContext(ctx, "match: the reply did not call "+tool)
-	return nil, false
+	return nil, false, nil
 }
 
 // unknownLines are the lines of a non-English recipe with no synonym and no
@@ -124,17 +132,21 @@ func (m *Matcher) unknownLines(req MatchRequest, lines []LineMatch) []int {
 }
 
 // translateLines asks, in one call, for the English FDC search term of each
-// unknown line and re-runs the ladder's external steps with it.
-func (m *Matcher) translateLines(ctx context.Context, run *airun.Run, client llm.Client, model string, req MatchRequest, lines []LineMatch, unknown []int) {
+// unknown line and re-runs the ladder's external steps with it. It returns the
+// kind of the failure of the provider call ("" when it did not fail).
+func (m *Matcher) translateLines(ctx context.Context, run *airun.Run, client llm.Client, model string, req MatchRequest, lines []LineMatch, unknown []int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Recipe language: %s\n", req.Lang)
 	for _, i := range unknown {
 		fmt.Fprintf(&sb, "l%d: %q\n", i+1, req.Lines[i].Name)
 	}
 	start := time.Now()
-	input, ok := callTool(ctx, client, translateRequest(model, sb.String()), TranslateTool)
+	input, ok, callErr := callTool(ctx, client, translateRequest(model, sb.String()), TranslateTool)
 	if !ok {
-		return
+		if callErr != nil {
+			return llm.FailureKind(callErr)
+		}
+		return ""
 	}
 	var got struct {
 		Terms []struct {
@@ -144,13 +156,13 @@ func (m *Matcher) translateLines(ctx context.Context, run *airun.Run, client llm
 	}
 	if err := json.Unmarshal(input, &got); err != nil {
 		slog.WarnContext(ctx, "match: translate input", "error", err)
-		return
+		return ""
 	}
 	run.ToolStep(ctx, translateStep, input, input, false, time.Since(start))
 	leaves, err := listLeavesOf(ctx, m.repo)
 	if err != nil {
 		slog.WarnContext(ctx, "match: leaves", "error", err)
-		return
+		return ""
 	}
 	for _, g := range got.Terms {
 		var i int
@@ -163,6 +175,7 @@ func (m *Matcher) translateLines(ctx context.Context, run *airun.Run, client llm
 		lm.Tried = append(tried, lm.Tried[1:]...) // the catalogue step already ran
 		lines[i-1] = lm
 	}
+	return ""
 }
 
 func translateRequest(model, prompt string) llm.Request {

@@ -52,6 +52,7 @@ var sentinelStatus = map[error]int{
 	domain.ErrImportNoRecipeNoAI:        http.StatusUnprocessableEntity,
 	domain.ErrImportPaywalled:           http.StatusUnprocessableEntity,
 	domain.ErrImportLLMFailed:           http.StatusBadGateway,
+	domain.ErrImportAIKeyRejected:       http.StatusBadGateway,
 	domain.ErrImportInvalidResolution:   http.StatusUnprocessableEntity,
 	domain.ErrImportUnmatchedLine:       http.StatusUnprocessableEntity,
 	domain.ErrImportNoNutrition:         http.StatusUnprocessableEntity,

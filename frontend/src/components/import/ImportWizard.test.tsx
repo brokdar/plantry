@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import { renderWithRouter } from "@/test/render"
@@ -244,6 +244,36 @@ describe("ImportWizard", () => {
     vi.mocked(extractRecipe).mockResolvedValue({ draft })
     vi.mocked(getFoodNutrition).mockResolvedValue(mehlNutrition)
     vi.mocked(listPortions).mockResolvedValue({ items: [] })
+  })
+
+  it("tells the user a rejected assistant key and links to its settings", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft,
+      ai_failure: "key_rejected",
+    })
+    await openReview()
+    const notice = screen.getByTestId("import-ai-failure")
+    expect(notice).toHaveTextContent(/API key was rejected/)
+    expect(within(notice).getByRole("link")).toHaveAttribute(
+      "href",
+      "/settings/assistant"
+    )
+  })
+
+  it("says the assistant was not reachable for any other failure", async () => {
+    vi.mocked(extractRecipe).mockResolvedValue({
+      draft,
+      ai_failure: "timeout",
+    })
+    await openReview()
+    const notice = screen.getByTestId("import-ai-failure")
+    expect(notice).toHaveTextContent(/not reachable/)
+    expect(within(notice).queryByRole("link")).not.toBeInTheDocument()
+  })
+
+  it("shows no assistant notice when nothing failed", async () => {
+    await openReview()
+    expect(screen.queryByTestId("import-ai-failure")).not.toBeInTheDocument()
   })
 
   it("shows the import check's one line, undoes a change and saves what is kept (IMP-5)", async () => {

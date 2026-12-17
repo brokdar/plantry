@@ -129,6 +129,11 @@
       "via_llm": "Mit KI extrahiert"
     },
     "prefilled_subtitle": "Plantry hat die bekannten Zutaten schon zugeordnet. Prüf den Rest und speichere dann das Rezept.",
+    "ai_failure": {
+      "key_rejected": "Der Assistent konnte nicht helfen, weil sein API-Schlüssel abgelehnt wurde. Die Treffer unten kommen ohne ihn.",
+      "settings_link": "Prüfe den Schlüssel in den Einstellungen.",
+      "unreachable": "Der Assistent war nicht erreichbar. Die Treffer unten kommen ohne ihn."
+    },
     "warning": {
       "redirected_other_recipe": "Die Seite hat auf eine andere Adresse weitergeleitet als dein Link. Prüfe, ob es das gewünschte Rezept ist.",
       "times_from_steps": "Die Seite nennt keine Zeiten. Die Kochzeit ist die Summe der Zeiten aus den Schritten."
@@ -1426,6 +1431,7 @@
       "not_html": "Die URL liefert keine HTML-Seite.",
       "no_recipe": "Auf dieser Seite wurde kein Rezept gefunden.",
       "llm_failed": "Die KI konnte das Rezept nicht extrahieren.",
+      "ai_key_rejected": "Die KI konnte das Rezept nicht extrahieren. Ihr API-Schlüssel wurde abgelehnt. Prüfe ihn in den Assistent-Einstellungen.",
       "invalid_url": "Das ist keine Webadresse. Gib einen Link ein, der mit http:// oder https:// beginnt.",
       "invalid_resolution": "Ungültige Zutatenauswahl.",
       "not_found": "{{host}} konnte nicht geladen werden (Seite nicht gefunden). Prüfe den Link oder füge den Rezepttext ein.",

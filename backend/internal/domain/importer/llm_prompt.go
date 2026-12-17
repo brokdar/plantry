@@ -67,7 +67,7 @@ func (s *Service) llmExtract(ctx context.Context, htmlBody string) (_ *RawRecipe
 	text, err := client.Complete(ctx, req)
 	if err != nil {
 		logStage(ctx, StageFallback, "attempt", 1, "outcome", "call_failed", "error", errText(err))
-		return nil, fmt.Errorf("%w: %v", domain.ErrImportLLMFailed, err)
+		return nil, callFailed(err)
 	}
 
 	rec, parseErr := parseLLMResponse(text)
@@ -91,7 +91,7 @@ func (s *Service) llmExtract(ctx context.Context, htmlBody string) (_ *RawRecipe
 	text2, err := client.Complete(ctx, req)
 	if err != nil {
 		logStage(ctx, StageFallback, "attempt", 2, "outcome", "call_failed", "error", errText(err))
-		return nil, fmt.Errorf("%w: %v", domain.ErrImportLLMFailed, err)
+		return nil, callFailed(err)
 	}
 	firstErr := parseErr
 	rec, parseErr = parseLLMResponse(text2)
@@ -108,6 +108,15 @@ func (s *Service) llmExtract(ctx context.Context, htmlBody string) (_ *RawRecipe
 	return rec, nil
 }
 
+// callFailed is the error of a failed provider call: the key's own error when
+// the provider rejected the key, else the general extraction failure.
+func callFailed(err error) error {
+	if llm.FailureOf(err) == llm.FailureKeyRejected {
+		return fmt.Errorf("%w: %v", domain.ErrImportAIKeyRejected, err)
+	}
+	return fmt.Errorf("%w: %v", domain.ErrImportLLMFailed, err)
+}
+
 // importOutcome maps the result of llmExtract to the run status and the i18n
 // key the import handler shows for it.
 func importOutcome(ctx context.Context, err error) (airun.Status, string) {
@@ -120,6 +129,8 @@ func importOutcome(ctx context.Context, err error) (airun.Status, string) {
 		return airun.StatusError, "error.import.no_recipe"
 	case errors.Is(err, domain.ErrImportLLMFailed):
 		return airun.StatusError, "error.import.llm_failed"
+	case errors.Is(err, domain.ErrImportAIKeyRejected):
+		return airun.StatusError, "error.import.ai_key_rejected"
 	default:
 		return airun.StatusError, "error.server"
 	}
