@@ -114,7 +114,7 @@ class Collector(unittest.TestCase):
     def test_one_cause_is_one_entry(self):
         self.app.events = [
             event(1, "call", source="log", step="ai.llm.call", detail="401 bad key", request_id="r1"),
-            event(2, "end", source="log", step="ai.run.end", request_id="r1"),
+            event(2, "end", source="log", step="ai.run.end", detail="", request_id="r1"),
             event(3, "other", source="log", step="off search", detail="status 503", request_id="r1"),
             event(4, "http", step="POST /extract", detail="extract: 401 bad key", request_id="r2"),
         ]
