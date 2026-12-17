@@ -282,14 +282,52 @@ def bug_line(db, bug):
     where = [f"{k}={v}" for k, v in sorted((e["attrs"] or {}).items())]
     if e["request_id"]:
         where.append(f"request_id={e['request_id']}")
-        twins = db.execute(
-            "SELECT DISTINCT fingerprint FROM events WHERE request_id = ? AND fingerprint != ? AND level != 'info'",
-            (e["request_id"], bug["fingerprint"])).fetchall()
-        if twins:
-            where.append("same request as " + ", ".join(f"`{t['fingerprint']}`" for t in twins))
     if where:
         text += "\n  - " + "; ".join(where)
     return text
+
+
+def bug_lines(db, bugs):
+    """One entry per cause. A failure is logged at several levels: entries
+    whose error text holds the other's are one cause, and an entry without a
+    text belongs to one of the same request. Two different texts stay apart
+    even in one request, so a second failure is never hidden."""
+    seen = {}  # fingerprint -> (error text, request ids)
+    for b in bugs:
+        rows = db.execute("SELECT request_id, json FROM events WHERE fingerprint = ? ORDER BY at, id", (b["fingerprint"],)).fetchall()
+        seen[b["fingerprint"]] = (json.loads(rows[-1]["json"])["detail"], {r["request_id"] for r in rows} - {""})
+    groups = []
+    for b in sorted(bugs, key=lambda b: -len(seen[b["fingerprint"]][0])):
+        text, requests = seen[b["fingerprint"]]
+        for g in groups:
+            lead = seen[g[0]["fingerprint"]][0]
+            if (text and text in lead) or (not text and any(requests & seen[x["fingerprint"]][1] for x in g)):
+                g.append(b)
+                break
+        else:
+            groups.append([b])
+    order = [b["fingerprint"] for b in bugs]
+    groups.sort(key=lambda g: min(order.index(b["fingerprint"]) for b in g))
+    lines = []
+    for lead, *rest in groups:
+        text = bug_line(db, lead)
+        if lead["note"]:
+            text += f"\n  - note: {lead['note']}"
+        for b in rest:
+            text += f"\n  - also logged as `{b['fingerprint']}` {b['step']} {b['class']} ({b['hits']}x)"
+            if b["note"]:
+                text += f", note: {b['note']}"
+        lines.append(text)
+    return lines
+
+
+def failed_runs(failed):
+    """Failed AI runs, one line per kind and error."""
+    groups = {}
+    for r in failed:
+        groups.setdefault((r["kind"], r["detail"].get("error_key") or r["status"]), []).append(r["id"])
+    return [f"{len(ids)}x {kind}: {err} (run {min(ids)}" + (f" to {max(ids)})" if len(ids) > 1 else ")")
+            for (kind, err), ids in groups.items()]
 
 
 def report_line(r):
@@ -309,9 +347,9 @@ def render_news(db, news, reports, findings, failed):
     bugs = [db.execute("SELECT * FROM bugs WHERE fingerprint = ?", (fp,)).fetchone() for fp in news]
     bugs.sort(key=lambda b: (b["level"] != "error", -b["hits"]))
     return (section("Reported by the user", [report_line(r) for r in reports])
-            + section("Reopened: back on a build that has the fix", [bug_line(db, b) for b in bugs if news[b["fingerprint"]] == "reopened"])
-            + section("New problems", [bug_line(db, b) for b in bugs if news[b["fingerprint"]] == "new"])
-            + section("Failed AI runs", [f"run {r['id']} {r['kind']}: {r['detail'].get('error_key') or r['status']}" for r in failed])
+            + section("Reopened: back on a build that has the fix", bug_lines(db, [b for b in bugs if news[b["fingerprint"]] == "reopened"]))
+            + section("New problems", bug_lines(db, [b for b in bugs if news[b["fingerprint"]] == "new"]))
+            + section("Failed AI runs", failed_runs(failed))
             + section("Data that looks wrong", [f"{name}: {text}" for name, text in findings]))
 
 
@@ -326,7 +364,7 @@ def render_report(db):
         out.append(f"\nNot stored since the start: {rec['dropped']} dropped, {rec['suppressed']} repeats over the hourly cap.\n")
     for status, title in (("reopened", "Reopened"), ("new", "New"), ("assigned", "In work"), ("fixed", "Fixed, watching"), ("known", "Known")):
         bugs = db.execute("SELECT * FROM bugs WHERE status = ? ORDER BY level = 'error' DESC, hits DESC", (status,)).fetchall()
-        out.append(section(title, [bug_line(db, b) + (f"\n  - note: {b['note']}" if b["note"] else "") for b in bugs]))
+        out.append(section(title, bug_lines(db, bugs)))
     out.append(section("Refusals and lifecycle (not problems by themselves)", [
         f"{b['step']} {b['class']}: {b['hits']}x" for b in db.execute("SELECT * FROM bugs WHERE status = 'watch' AND source != 'report' ORDER BY hits DESC LIMIT 20")]))
     out.append(section("User reports", [report_line(json.loads(r["json"])) for r in db.execute("SELECT json FROM reports ORDER BY at DESC LIMIT 30")]))
