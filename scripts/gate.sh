@@ -107,7 +107,7 @@ step() { # step NAME CMD... : run, time, log
 checks_backend() {
   cd "$ROOT/backend" &&
     step vet go vet ./... &&
-    step golangci-lint golangci-lint run &&
+    step golangci-lint golangci-lint run --allow-serial-runners &&
     step build-arm64 env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step build-armv7 env GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step sqlc-usage bash scripts/check-sqlc-usage.sh &&
