@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -87,6 +88,7 @@ type LineMatch struct {
 	Name string `json:"name"`
 
 	entry   *Synonym
+	newName string // a German line's name for a food new to the catalogue
 	state   string
 	toTaste bool
 	// best is the ladder's confident candidate index, -1 when none.
@@ -210,6 +212,7 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 		l := &lines[i]
 		if l.Pick >= 0 {
 			l.Status, l.Reason = MatchMatched, ""
+			l.nameNewFood()
 			if c := l.Candidates[l.Pick]; c.Kcal100g != nil && l.Grams != nil {
 				recipeKcal += *c.Kcal100g * *l.Grams / 100
 			}
@@ -222,6 +225,19 @@ func (m *Matcher) Decide(ctx context.Context, req MatchRequest, lines []LineMatc
 		}
 	}
 	return res, nil
+}
+
+// nameNewFood gives a picked food that is new to the catalogue its German
+// name; SourceName keeps the database's own.
+func (lm *LineMatch) nameNewFood() {
+	c := &lm.Candidates[lm.Pick]
+	if lm.newName == "" || c.ExistingID != nil || c.Source == SourceLocal {
+		return
+	}
+	if c.SourceName == "" {
+		c.SourceName = c.Name
+	}
+	c.Name = lm.newName
 }
 
 func hasCandidates(lines []LineMatch) bool {
@@ -272,10 +288,14 @@ func (m *Matcher) gatherLine(ctx context.Context, req MatchRequest, leaves []cat
 func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []catalogueLeaf, l MatchLine, name, term string) LineMatch {
 	keys := lineKeys(name, l.Note)
 	e := synonyms.lookup(keys)
+	exact := e != nil
 	if e == nil && len(keys) > 0 {
 		e = synonyms.suffix(keys[0])
 	}
 	lm := LineMatch{Name: name, entry: e, best: -1, Pick: -1, Tried: []string{}, Candidates: []Candidate{}, toTaste: l.ToTaste}
+	if req.Lang == "de" {
+		lm.newName = germanName(e, exact, name)
+	}
 	lm.state = lineState(e, name, l)
 	lm.Grams, lm.PortionGrams = lineGrams(l, e)
 	reason := ReasonNoCandidate
@@ -292,6 +312,12 @@ func (m *Matcher) gatherName(ctx context.Context, req MatchRequest, leaves []cat
 	if len(keys) > 0 {
 		fuzzy, _ := localCandidates(leaves, keys[0])
 		confident = append(confident, fuzzy...)
+	}
+	if len(keys) > 0 {
+		// The line's own name beats another name of the same entry: "Sea salt"
+		// is the library's "Sea salt", not its "Salt".
+		own := func(i int) bool { return matchKey(confident[i].Name) == keys[0] }
+		sort.SliceStable(confident, func(i, j int) bool { return own(i) && !own(j) })
 	}
 	lm.Candidates = dedupeCandidates(confident)
 	// Exact marks a catalogue leaf that is safe to link without asking: the
@@ -499,6 +525,10 @@ func lineKeys(name, note string) []string {
 // can, else the entry's default.
 func lineState(e *Synonym, name string, l MatchLine) string {
 	if s := stateOf(name + " " + l.Note); s != "" {
+		// "getrocknete Kichererbsen" are the dry ones, not a dried fresh food.
+		if s == StateDried && e != nil && e.State == StateDry {
+			return StateDry
+		}
 		return s
 	}
 	if u := units.Normalize(l.Unit); u == "can" {
@@ -545,7 +575,7 @@ func lineGrams(l MatchLine, e *Synonym) (grams, perUnit *float64) {
 	}
 	per := 0.0
 	switch {
-	case u == "piece" && e != nil && e.PieceG > 0:
+	case u == "piece" && e != nil && e.PieceG > 0 && !statedWeight(l, u):
 		per = e.PieceG
 	case l.PortionGrams != nil && *l.PortionGrams > 0:
 		per = *l.PortionGrams
@@ -559,6 +589,12 @@ func lineGrams(l MatchLine, e *Synonym) (grams, perUnit *float64) {
 	return &g, &per
 }
 
+// statedWeight: the line itself says what a piece weighs ("2 Fleischtomaten
+// (400 g)"), which beats the table; the importer's guess does not.
+func statedWeight(l MatchLine, unit string) bool {
+	return l.PortionGrams != nil && *l.PortionGrams > 0 && *l.PortionGrams != units.EstimateCountGrams(unit, l.Name)
+}
+
 // catalogueIdentity: the leaf is the line's food, by the entry's names or
 // the exact key.
 func catalogueIdentity(lf catalogueLeaf, e *Synonym, keys []string) bool {
@@ -567,6 +603,9 @@ func catalogueIdentity(lf catalogueLeaf, e *Synonym, keys []string) bool {
 
 func catalogueIdentityName(leafName string, e *Synonym, keys []string) bool {
 	full, base := matchKey(leafName), baseKey(leafName)
+	if e != nil && e.Kinds {
+		return slices.Contains(keys, full) || slices.Contains(keys, base)
+	}
 	if e != nil {
 		_, a := e.names[full]
 		_, b := e.names[base]

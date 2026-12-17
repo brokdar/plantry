@@ -33,6 +33,8 @@ export type RowState = {
   resolution: Resolution
   foodId: number | null
   foodName: string | null
+  /** The accepted food when the library does not have it yet: Save adds it. */
+  newFood: LookupCandidate | null
   amount: number
   unit: string
   /** The draft's count unit ("piece", "clove"), or null for mass/volume. */
@@ -198,7 +200,7 @@ function LineInfo({ ing, state }: { ing: DraftIngredient; state: RowState }) {
           {t(`import.step2.warning_${ing.warning}`)}
         </Badge>
       )}
-      {!state.foodId && m && m.status === "unmatched" && (
+      {!state.foodId && !state.newFood && m && m.status === "unmatched" && (
         <p className="mt-1 text-xs text-ink-muted">
           {m.reason && t(`import.step2.reason_${m.reason}`)}
           {m.tried.length > 0 &&
@@ -224,13 +226,23 @@ function RowEditor({ ing, state, lang, onChange }: RowProps) {
     return {
       foodId,
       foodName,
+      newFood: null,
       portionGrams: ing.portion_grams,
       portionEdited: false,
     } satisfies Partial<RowState>
   }
 
-  const lookup = useImportLineLookup(state.query, lang)
-  const results = lookup.data?.results ?? []
+  // The import already searched every source for the line's own name, so its
+  // candidates are offered as they are; only a name the user searches for (or
+  // a draft matched against the library alone) costs another lookup.
+  const [searched, setSearched] = useState(false)
+  const open = !state.foodId && !state.newFood
+  const known =
+    !searched && ing.match?.tried.some((s) => s !== "catalogue")
+      ? ing.match.candidates
+      : null
+  const lookup = useImportLineLookup(state.query, lang, open && !known)
+  const results = known ?? lookup.data?.results ?? []
 
   const isCountRow = state.countUnit !== null && state.unit === state.countUnit
   // The linked leaf's own weight for the count unit beats the estimate.
@@ -263,10 +275,28 @@ function RowEditor({ ing, state, lang, onChange }: RowProps) {
 
   return (
     <div className="space-y-2">
-      {state.foodId ? (
-        <div className="flex items-center gap-2 text-sm">
-          <Badge>{t("import.step2.resolved_label")}</Badge>
+      {!open ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {state.newFood ? (
+            <Badge variant="secondary">{t("import.step2.new_label")}</Badge>
+          ) : (
+            <Badge>{t("import.step2.resolved_label")}</Badge>
+          )}
           <span>{state.foodName}</span>
+          {state.newFood && (
+            <span className="text-xs text-ink-muted tabular-nums">
+              {[
+                state.newFood.source_name !== state.foodName &&
+                  state.newFood.source_name,
+                state.newFood.kcal_100g != null &&
+                  t("import.step2.kcal_100g", {
+                    kcal: Math.round(state.newFood.kcal_100g),
+                  }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
           <button
             className="text-xs text-muted-foreground underline underline-offset-2"
             onClick={() => onChange(relink(null, null))}
@@ -280,6 +310,7 @@ function RowEditor({ ing, state, lang, onChange }: RowProps) {
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault()
+              setSearched(true)
               onChange({ query: search.trim() })
             }}
           >

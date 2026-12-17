@@ -256,7 +256,13 @@ test.describe("Recipe Import", () => {
       const added = body.children.filter(
         (c) => !c.to_taste && !seeded.includes(c.child_id)
       )
-      cleanup.push(...added.map((c) => c.child_id))
+      // Salt may be new to the library too; a leaf left behind would be
+      // matched by the specs that run beside this one.
+      cleanup.push(
+        ...body.children
+          .map((c) => c.child_id)
+          .filter((id) => !seeded.includes(id))
+      )
       expect(body.children).toHaveLength(5)
       expect(toTaste).toHaveLength(1)
       expect(added).toHaveLength(1)

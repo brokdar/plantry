@@ -24,8 +24,8 @@ import {
   type IngredientEditValue,
 } from "@/lib/api/import"
 import { useExtractRecipe, useResolveImport } from "@/lib/queries/import"
-import type { FoodRole } from "@/lib/api/foods"
-import { useCreateFood } from "@/lib/queries/foods"
+import { leafInputFromCandidate, type FoodRole } from "@/lib/api/foods"
+import { useCreateFood, useEnsureLeaf } from "@/lib/queries/foods"
 import { FOOD_ROLES } from "@/lib/schemas/food"
 import { ApiError } from "@/lib/api/client"
 import { toast } from "@/lib/toast"
@@ -117,6 +117,7 @@ export function ImportWizard({
   const extract = useExtractRecipe()
   const resolve = useResolveImport()
   const createComp = useCreateFood()
+  const ensureLeaf = useEnsureLeaf()
 
   async function onSubmitStep1(e: React.FormEvent) {
     e.preventDefault()
@@ -218,6 +219,35 @@ export function ImportWizard({
     setUndone((prev) => new Set(prev).add(change.id))
   }
 
+  /** Adds the kept rows' new foods to the library and links the rows to
+   *  them. Rows of one food share it (a name that exists is reused). */
+  async function addNewFoods(): Promise<RowState[]> {
+    const ids = new Map<string, number>()
+    for (const r of rows) {
+      if (r.removed || !r.newFood || ids.has(r.newFood.name)) continue
+      const leaf = await ensureLeaf.mutateAsync(
+        leafInputFromCandidate(r.newFood)
+      )
+      ids.set(r.newFood.name, leaf.id)
+    }
+    const linked = rows.map((r) =>
+      r.newFood && !r.removed
+        ? {
+            ...r,
+            resolution: "new" as const,
+            foodId: ids.get(r.newFood.name)!,
+            newFood: null,
+            // A new food has no stored weight per piece: save the shown one.
+            portionEdited:
+              r.portionEdited ||
+              (r.unit === r.countUnit && (r.portionGrams ?? 0) > 0),
+          }
+        : r
+    )
+    setRows(linked)
+    return linked
+  }
+
   async function onSave() {
     if (!draft) return
     if (!portionsValid) {
@@ -225,6 +255,7 @@ export function ImportWizard({
       return
     }
     try {
+      const saved = await addNewFoods()
       const resolveRes = await resolve.mutateAsync({
         name: recipeName,
         role,
@@ -237,7 +268,7 @@ export function ImportWizard({
           .map((text) => text.trim())
           .filter((text) => text !== "")
           .map((text, i) => ({ step_number: i + 1, text })),
-        children: rows
+        children: saved
           .filter((row) => !row.removed)
           .map((row) => ({
             resolution: row.resolution,
@@ -310,7 +341,8 @@ export function ImportWizard({
   const noLines = rows.every((r) => r.removed)
   const blocked =
     unresolvedCount + missingAmountCount + missingWeightCount > 0 || noLines
-  const saving = resolve.isPending || createComp.isPending
+  const saving =
+    ensureLeaf.isPending || resolve.isPending || createComp.isPending
 
   return (
     <div className="flex flex-col gap-6">

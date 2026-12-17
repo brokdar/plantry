@@ -193,6 +193,8 @@ var aliases = map[string]string{
 	"pod":      "pod",
 	"pods":     "pod",
 	"head":     "head",
+	"kopf":     "head",
+	"köpfe":    "head",
 	"heads":    "head",
 	"leaf":     "leaf",
 	"leaves":   "leaves",

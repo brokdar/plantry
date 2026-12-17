@@ -41,7 +41,8 @@ var pieceWeights = []struct {
 	{119, []string{"piece"}, []string{"paprika", "bell pepper"}},
 	{15, []string{"piece"}, []string{"peperoni", "chili", "chilli"}},
 	{196, []string{"piece"}, []string{"zucchini", "courgette"}},
-	{500, []string{"piece"}, []string{"brokkoli", "broccoli"}}, // one head, like CountGrams["head"]
+	{500, []string{"piece"}, []string{"brokkoli", "broccoli"}},                // one head, like CountGrams["head"]
+	{400, []string{"piece", "bunch"}, []string{"suppengrün", "suppengemüse"}}, // carrots, leek, celeriac and parsley
 	{0.6, []string{"piece", "leaf"}, []string{"lorbeer", "bay leaf", "bay leaves"}},
 }
 

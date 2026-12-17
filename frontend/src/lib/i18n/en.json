@@ -32,6 +32,7 @@
       "amount": "Amount",
       "unit": "Unit",
       "resolved_label": "Linked",
+      "new_label": "New",
       "pick_match": "Pick a match",
       "searching": "Searching…",
       "no_match": "No match in library.",
@@ -1405,6 +1406,7 @@
       "timeout": "Couldn't load {{host}} (no answer in time). Try again or paste the recipe text instead.",
       "unreachable": "Couldn't reach {{host}}. Check the address and your connection, or paste the recipe text instead.",
       "no_recipe_no_ai": "No recipe found on this page. Paste the recipe text or set up the assistant.",
+      "paywalled": "This recipe is behind {{host}}'s paywall, so Plantry cannot read it. Pick another one or type it in yourself.",
       "unmatched_line": "Every ingredient needs a match before the recipe can be saved.",
       "no_nutrition": "“{{food}}” has no nutrition per 100 g. Pick another match for it or enter its values."
     },

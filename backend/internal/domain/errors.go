@@ -68,6 +68,7 @@ var (
 	ErrImportBodyTooLarge      = errors.New("import body too large")
 	ErrImportNotHTML           = errors.New("import not html")
 	ErrImportNoRecipe          = errors.New("import no recipe found")
+	ErrImportPaywalled         = errors.New("import recipe behind a paywall")
 	ErrImportLLMFailed         = errors.New("import llm extraction failed")
 	ErrImportInvalidResolution = errors.New("import invalid resolution")
 	// ErrImportUnmatchedLine: a reviewed line has no food (P3, MATCH-5).
@@ -224,6 +225,7 @@ var messageKeys = []struct {
 	{ErrImportBlocked, "error.import.blocked"},
 	{ErrImportTimeout, "error.import.timeout"},
 	{ErrImportUnreachable, "error.import.unreachable"},
+	{ErrImportPaywalled, "error.import.paywalled"},
 	{ErrImportNoRecipeNoAI, "error.import.no_recipe_no_ai"},
 	{ErrImportLLMFailed, "error.import.llm_failed"},
 	{ErrImportInvalidResolution, "error.import.invalid_resolution"},

@@ -85,6 +85,22 @@ func TestMatch_Confidence(t *testing.T) {
 	}
 }
 
+// TestMatch_ExactNameBeatsSynonym: with "Salt" and "Sea salt" in the library,
+// a "Sea salt" line is the latter, whichever was added first.
+func TestMatch_ExactNameBeatsSynonym(t *testing.T) {
+	repo := sqlite.NewFoodRepo(testhelper.NewTestDB(t))
+	addLeaf(t, repo, "Salt", 0)
+	addLeaf(t, repo, "Sea salt", 0)
+	m := food.NewMatcher(repo, nil, nil)
+	for _, name := range []string{"Sea salt", "Salt"} {
+		res, err := m.Match(context.Background(), food.MatchRequest{Lang: "en", LocalOnly: true, Lines: []food.MatchLine{{Name: name, Amount: 5, Unit: "g"}}})
+		require.NoError(t, err)
+		l := res.Lines[0]
+		require.GreaterOrEqual(t, l.Pick, 0)
+		assert.Equal(t, name, l.Candidates[l.Pick].Name)
+	}
+}
+
 // TestMatch_DryRiceBlocksCookedLeaf: "Reis" in a recipe is dry rice; the
 // catalogue's only rice is cooked (3x fewer kcal), so the line is unmatched.
 func TestMatch_DryRiceBlocksCookedLeaf(t *testing.T) {
