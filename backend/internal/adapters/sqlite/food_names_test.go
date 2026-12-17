@@ -173,3 +173,18 @@ func TestMigration00084_FoodNames(t *testing.T) {
 	require.NoError(t, goose.DownTo(conn, "migrations", 82))
 	require.NoError(t, goose.UpTo(conn, "migrations", 84), "down and up again")
 }
+
+// TestFoodNames_LookupByIDsCarriesTheNames: the batch lookup the tree and the
+// planner load leaves with carries their names, which the diet class reads
+// (a German name that says nothing, a database name that does).
+func TestFoodNames_LookupByIDsCarriesTheNames(t *testing.T) {
+	ctx := context.Background()
+	repo := sqlite.NewFoodRepo(testhelper.NewTestDB(t))
+	leaf := namedLeaf(t, repo, "Zorbelbrust", food.Names{"de": "Zorbelbrust", "source": "Pork, cured, bacon, unprepared"})
+	got, err := repo.LookupByIDs(ctx, []int64{leaf.ID})
+	require.NoError(t, err)
+	assert.Equal(t, "Pork, cured, bacon, unprepared", got[leaf.ID].Names["source"])
+	nodes := map[int64]*food.Food{leaf.ID: got[leaf.ID]}
+	food.SetDietClasses(nodes)
+	assert.Equal(t, "omnivore", string(nodes[leaf.ID].DietClass))
+}

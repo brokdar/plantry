@@ -125,3 +125,32 @@ func TestService_List_InvalidDiet(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrInvalidDietClass, d)
 	}
 }
+
+// A leaf is classified by all its names: the German name may say nothing
+// ("Zorbel") while the English or the database's name does; the strictest
+// known class wins, a stored override beats them, and a recipe follows.
+func TestSetDietClasses_ReadsEveryName(t *testing.T) {
+	named := func(id int64, name string, names food.Names) *food.Food {
+		f := dietLeaf(id, name)
+		f.Names = names
+		return f
+	}
+	bacon := named(1, "Zorbelbrust", food.Names{food.LangDE: "Zorbelbrust", food.LangSource: "Pork, cured, bacon, unprepared"})
+	cheese := named(2, "Quarbel", food.Names{food.LangDE: "Quarbel", food.LangEN: "Cheese, swiss"})
+	nameless := named(3, "Xyzzy", food.Names{food.LangEN: "Xyzzy"})
+	mixed := named(4, "Linsen", food.Names{food.LangDE: "Linsen", food.LangEN: "Lentils with bacon"})
+	overridden := named(5, "Zorbelbrust", food.Names{food.LangSource: "Pork, cured, bacon"})
+	overridden.DietOverride = ptrDiet(diet.Vegan)
+	recipe := dietRecipe(6, 1, 2)
+	veg := dietRecipe(7, 5, 2)
+	nodes := dietNodes(bacon, cheese, nameless, mixed, overridden, recipe, veg)
+	food.SetDietClasses(nodes)
+	assert.Equal(t, diet.Omnivore, bacon.DietClass)
+	assert.Equal(t, diet.Vegetarian, cheese.DietClass)
+	assert.Equal(t, diet.Unknown, nameless.DietClass)
+	assert.Equal(t, diet.Omnivore, mixed.DietClass, "any omnivore name makes it omnivore")
+	assert.Equal(t, diet.Vegan, overridden.DietClass)
+	assert.Equal(t, food.DietSourceUser, overridden.DietClassSource)
+	assert.Equal(t, diet.Omnivore, recipe.DietClass)
+	assert.Equal(t, diet.Vegetarian, veg.DietClass, "a recipe follows its children, an override included")
+}
