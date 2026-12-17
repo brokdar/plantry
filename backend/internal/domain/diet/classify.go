@@ -92,6 +92,16 @@ var phrases = []struct {
 	{"peanut butter", Vegan},
 	{"almond butter", Vegan},
 	{"cocoa butter", Vegan},
+	// Database names of plant spreads and substitutes: an English or source
+	// name must not make a vegan food vegetarian (food.nameVariants).
+	{"cashew butter", Vegan},
+	{"seed butter", Vegan},
+	{"nut butter", Vegan},
+	{"non-dairy", Vegan},
+	{"non dairy", Vegan},
+	{"nondairy", Vegan},
+	{"dairy-free", Vegan},
+	{"dairy free", Vegan},
 	{"cream of tartar", Vegan},
 	{"puff pastry", Vegetarian}, // often made with butter
 	{"gekörnte brühe", Vegan},
@@ -138,6 +148,7 @@ var animal = []rule{
 		"meat-", "chicken", "turkey", "beef", "pork", "bacon", "=ham", "lamb",
 		"=veal", "duck", "sausage", "pepperoni", "prosciutto", "=lard",
 		"venison", "=goose", "krakauer", "bockwurst", "leberkäse",
+		"bauch",
 	}},
 	{Pescetarian, []string{
 		"fisch-", "lachs", "thunfisch", "kabeljau", "forelle", "garnele",
@@ -156,6 +167,9 @@ var animal = []rule{
 		"mayonnaise", "pesto", "croissant", "schokolade", "molke",
 		"milk", "cream", "cheese", "yogurt", "yoghurt", "=egg", "=eggs", "yolk",
 		"honey", "whey", "cheddar", "=feta", "=brie",
+		"gruyère", "romadur", "camembert", "tilsiter", "appenzeller", "raclette",
+		"edamer", "pecorino", "gorgonzola", "limburger", "manchego", "provolone",
+		"taleggio", "burrata", "comté",
 	}},
 }
 
@@ -180,7 +194,7 @@ var plant = []string{
 	"tomatenmark", "passata", "oliven", "kapern", "brot", "brötchen",
 	"tortilla", "hefe", "sirup", "datteln", "rosinen", "saft", "wasser",
 	"wein", "leinsamen", "backpulver", "natron", "vanille", "stärke", "liebstöckel",
-	"ciabatta",
+	"ciabatta", "safran", "brösel", "paniermehl", "suppengrün", "sambal", "hülsenfrüchte", "meerrettich", "horseradish", "mus", "tahin", "tahini",
 	// Dried herbs and spices are neutral: plant foods, never a reason to
 	// raise a recipe's class or leave it unknown.
 	"lorbeer", "oregano", "majoran", "salbei", "bohnenkraut", "muskat",
@@ -298,4 +312,30 @@ func match(word, kw string) bool {
 	default:
 		return utf8.RuneCountInString(stem) >= 5 && strings.Contains(word, stem)
 	}
+}
+
+// ClassifyNames derives one class from every name a food has: the one it is
+// shown by first, then its other names (the other language, the database's
+// original). The shown name decides when it classifies; the others fill in
+// when it does not, and any of them names meat or fish ("Lentils with
+// bacon") raises the class, since any animal part decides it. A dairy word in
+// a database name ("cashew butter", "non-dairy creamer") cannot make a plant
+// food vegetarian. Unknown only when no name classifies.
+func ClassifyNames(shown string, others ...string) Class {
+	c := Classify(shown)
+	var fill []Class
+	for _, n := range others {
+		o := Classify(n)
+		switch {
+		case o == Unknown:
+		case c != Unknown && (o == Omnivore || o == Pescetarian):
+			c = Max(c, o)
+		default:
+			fill = append(fill, o)
+		}
+	}
+	if c == Unknown {
+		return Max(fill...)
+	}
+	return c
 }

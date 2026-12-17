@@ -361,3 +361,12 @@ func TestClassify(t *testing.T) {
 		})
 	}
 }
+
+func TestClassify_GermanWordsOfTheLiveLibrary(t *testing.T) {
+	for name, want := range map[string]diet.Class{
+		"Räucherbauch": omn, "Gruyère": vgt, "Romadur": vgt,
+		"Safran": vgn, "Semmelbrösel": vgn, "Meerrettich": vgn, "Cashewmus": vgn, "Erdnussmus": vgn, "Hummus": vgn, "Tahin": vgn, "Lachsmus": psc, "Suppengrün": vgn, "Sambal Oelek": vgn, "Hülsenfrüchte": vgn,
+	} {
+		assert.Equal(t, want, diet.Classify(name), name)
+	}
+}

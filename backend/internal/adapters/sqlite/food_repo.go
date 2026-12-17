@@ -424,6 +424,22 @@ func (r *FoodRepo) LookupByIDs(ctx context.Context, ids []int64) (map[int64]*foo
 			f.HiddenBaseID = b.BaseFoodID.Int64
 		}
 	}
+	// A leaf's diet class reads all its names (food.SetDietClasses).
+	var leaves []int64
+	for id, f := range result {
+		if f.Kind == food.KindLeaf {
+			leaves = append(leaves, id)
+		}
+	}
+	if len(leaves) > 0 {
+		names, err := namesOf(ctx, r.queriesFor(ctx), leaves...)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range leaves {
+			result[id].Names = names[id]
+		}
+	}
 	return result, nil
 }
 

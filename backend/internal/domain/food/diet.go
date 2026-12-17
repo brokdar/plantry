@@ -24,16 +24,29 @@ const (
 )
 
 // ownDiet is the class a food has without looking at its children: its
-// override, or a leaf's classification. ok is false for a recipe without an
+// override, or a leaf's classification from all its names. ok is false for a recipe without an
 // override.
 func ownDiet(f *Food) (diet.Class, DietSource, bool) {
 	switch {
 	case f.DietOverride != nil:
 		return *f.DietOverride, DietSourceUser, true
 	case f.Kind == KindLeaf:
-		return diet.Classify(f.Name), DietSourceAuto, true
+		names := f.nameVariants()
+		return diet.ClassifyNames(names[0], names[1:]...), DietSourceAuto, true
 	}
 	return diet.Unknown, DietSourceDerived, false
+}
+
+// nameVariants are the names a leaf is classified by: the one it shows and
+// every stored one (German, English, the database's original), each once.
+func (f *Food) nameVariants() []string {
+	out := []string{f.Name}
+	for _, l := range []string{LangDE, LangEN, LangSource} {
+		if n := f.Names[l]; n != "" && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // SetDietClasses sets DietClass and DietClassSource on every food of nodes,
