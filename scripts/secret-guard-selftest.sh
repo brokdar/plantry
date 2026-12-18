@@ -232,7 +232,9 @@ expect_blocked "9 CI refuses a skip-ci commit message" "skip-ci marker" run_ci n
 # marker (found only by the ranged skip-ci check).
 GONE=1111111111111111111111111111111111111111
 ci_env() { local br=$1; shift; env "$@" bash -c 'cd "$1" && git checkout -q "$3" && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED" "$br"; }
-( cd "$R" && git checkout -q main && git checkout -q -b hidden main && head -c 600 /dev/urandom > blob.dat && git add blob.dat && git commit -qm "add blob" && git rm -q blob.dat && git commit -qm "drop blob" )
+# The blob starts with a NUL: check-db-secrets.py calls a file binary by a NUL
+# in its first 8000 bytes, and 600 random bytes have none about one time in ten.
+( cd "$R" && git checkout -q main && git checkout -q -b hidden main && { printf '\0'; head -c 599 /dev/urandom; } > blob.dat && git add blob.dat && git commit -qm "add blob" && git rm -q blob.dat && git commit -qm "drop blob" )
 expect_blocked "9 force-pushed range: a missing CI_BASE still checks every commit not on main (blob in the middle)" "blob.dat" ci_env hidden CI_BASE=$GONE
 expect_blocked "9 branch push: an earlier push's blob stays in the range (CI_BASE = tip does not narrow it)" "blob.dat" ci_env hidden CI_BASE="$(git -C "$R" rev-parse hidden)"
 expect_blocked "9 branch push: CI_BASE = origin/main finds the same blob" "blob.dat" ci_env hidden CI_BASE=origin/main
