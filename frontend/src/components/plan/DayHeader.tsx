@@ -89,6 +89,7 @@ export function DayHeader({
       role="columnheader"
       aria-label={label}
       data-testid="day-header"
+      data-date={day.date}
       data-today={day.isToday ? "" : undefined}
       className="group/day relative flex snap-start flex-col gap-0.5 px-0.5 pb-1"
     >

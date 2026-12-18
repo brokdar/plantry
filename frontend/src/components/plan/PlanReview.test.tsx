@@ -123,6 +123,15 @@ const sidedPlan: Plan = {
 
 const cellButton = (name: RegExp) => screen.findByRole("button", { name })
 const MONDAY_DINNER = /^Monday dinner, Chili/
+/** Monday's day menu (D16): Regenerate day lives there. */
+async function regenerateMonday(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole("button", { name: /^Actions for Mon\w* \d+$/ })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Regenerate day" })
+  )
+}
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -248,7 +257,7 @@ describe("plate sheet review actions", () => {
     await waitFor(() => expect(confirmPlate).toHaveBeenCalledWith(3))
   })
 
-  it("shows Why this? and the cell's issues", async () => {
+  it("shows the reason line and the cell's issues", async () => {
     const user = userEvent.setup()
     vi.mocked(getPlan).mockResolvedValue({
       ...mockDraftPlan,
@@ -276,7 +285,7 @@ describe("plate sheet review actions", () => {
     renderWithRouter(<PlanPage />)
     await user.click(await cellButton(/^Sunday dinner, Chili/))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
-    expect(within(sheet).getByTestId("sheet-why")).toHaveTextContent(
+    expect(within(sheet).getByTestId("detail-reason")).toHaveTextContent(
       "Leftovers from the cook day"
     )
     const issues = within(sheet).getByTestId("sheet-issues")
@@ -300,21 +309,13 @@ describe("plate sheet review actions", () => {
     const scopes = [
       ["Regenerate day", { kind: "day", date: "2026-11-02" }],
     ] as const
-    for (const [action, scope] of scopes) {
-      await user.click(await cellButton(MONDAY_DINNER))
-      const sheet = await screen.findByRole("dialog", { name: "Chili" })
-      await user.click(within(sheet).getByRole("button", { name: action }))
+    for (const [, scope] of scopes) {
+      await regenerateMonday(user)
       await waitFor(() =>
         expect(regeneratePlan).toHaveBeenLastCalledWith({
           scope,
           start: WINDOW.from,
         })
-      )
-      // Regenerating closes the sheet; the board follows the run.
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: "Chili" })
-        ).not.toBeInTheDocument()
       )
     }
     expect(navigateMock).toHaveBeenCalledWith({
@@ -331,9 +332,7 @@ describe("plate sheet review actions", () => {
     expect(
       within(sheet).queryByRole("button", { name: "Something else" })
     ).not.toBeInTheDocument()
-    expect(
-      within(sheet).getByRole("button", { name: "Regenerate day" })
-    ).toBeInTheDocument()
+    expect(within(sheet).getByRole("button", { name: "Unpin" })).toBeVisible()
   })
 })
 
@@ -504,9 +503,11 @@ describe("generation progress (D35)", () => {
 
     await user.click(await cellButton(MONDAY_DINNER))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
-    for (const name of ["Something else", "Regenerate day"]) {
-      expect(within(sheet).getByRole("button", { name })).toBeDisabled()
-    }
+    expect(
+      within(sheet).getByRole("button", { name: "Something else" })
+    ).toBeDisabled()
+    // The day menu (Regenerate day) waits for the run too.
+    expect(screen.queryByTestId("day-menu")).not.toBeInTheDocument()
   })
 })
 
@@ -514,11 +515,7 @@ describe("on the anchored board", () => {
   it("a regenerate keeps the board on screen and the URL without start", async () => {
     const user = userEvent.setup()
     renderWithRouter(<PlanPage />, "/plan")
-    await user.click(await cellButton(MONDAY_DINNER))
-    const sheet = await screen.findByRole("dialog", { name: "Chili" })
-    await user.click(
-      within(sheet).getByRole("button", { name: "Regenerate day" })
-    )
+    await regenerateMonday(user)
     await waitFor(() => expect(navigateMock).toHaveBeenCalled())
     const [{ to, search }] = navigateMock.mock.calls.at(-1) as [
       { to: string; search: (prev: object) => object },
@@ -626,12 +623,11 @@ describe("re-plan (F4)", () => {
     const user = userEvent.setup()
     vi.mocked(getPlan).mockResolvedValue(confirmedPlan)
     renderWithRouter(<PlanPage />)
-    await user.click(await cellButton(MONDAY_DINNER))
     await user.click(
-      await within(await screen.findByTestId("plan-sheet")).findByRole(
-        "button",
-        { name: "Mark as No plate" }
-      )
+      await screen.findByRole("button", { name: "Actions for Mon Dinner" })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Not eating" })
     )
     const sheet = await screen.findByTestId("replan-sheet")
     expect(within(sheet).getByLabelText("Monday dinner")).toBeChecked()
@@ -640,7 +636,7 @@ describe("re-plan (F4)", () => {
         { date: "2026-11-02", slot_id: 3 },
       ])
     )
-    // The plate sheet that opened it is gone: focus goes back to the cell.
+    // Closing the re-plan returns focus to the cell.
     await user.click(within(sheet).getByRole("button", { name: "Cancel" }))
     await waitFor(() =>
       expect(document.activeElement).toHaveAccessibleName(MONDAY_DINNER)

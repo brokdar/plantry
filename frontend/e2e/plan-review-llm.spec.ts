@@ -165,10 +165,10 @@ test.describe("generated week on the LLM", () => {
       // board shows no planner notes any more, plan redesign D10).
       expect(run.notes).toMatch(/Light:.*dinner/)
 
-      // "Why this?" shows the plate's reason (the heuristic's).
+      // The detail's reason line words the plate's reason (the heuristic's,
+      // D19).
       const sheet = await openCellSheet(page, days[0], slots[0])
-      await expect(sheet.getByText("Why this?")).toBeVisible()
-      await expect(sheet.getByTestId("sheet-why")).not.toBeEmpty()
+      await expect(sheet.getByTestId("detail-reason")).not.toBeEmpty()
     } finally {
       // Never leave a held turn behind, then back to the env's script
       // (plan-dinner.json).

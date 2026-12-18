@@ -45,7 +45,6 @@ vi.mock("@/lib/api/sessions", () => ({
   addLeftovers: vi.fn(),
   deleteSession: vi.fn(),
 }))
-vi.mock("@/lib/api/presets", () => ({ createPreset: vi.fn() }))
 vi.mock("@/lib/api/availability", () => ({
   setAvailabilityOverride: vi.fn(),
   clearAvailabilityOverride: vi.fn(),
@@ -65,7 +64,7 @@ const toastMock = vi.hoisted(() =>
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { setAvailabilityOverride } from "@/lib/api/availability"
-import { copyPlate, getAlternatives, movePlate } from "@/lib/api/meal"
+import { getAlternatives } from "@/lib/api/meal"
 import { deleteFeedback, putFeedback } from "@/lib/api/feedback"
 import { getFood, listFoodMacros } from "@/lib/api/foods"
 import {
@@ -74,9 +73,9 @@ import {
   updatePlate,
   updatePlateComponent,
 } from "@/lib/api/plates"
-import { createPreset } from "@/lib/api/presets"
 import { updateSession } from "@/lib/api/sessions"
 
+import { PlanCommandsProvider, type PlanCommands } from "./plan-commands"
 import { PlateSheet } from "./PlateSheet"
 
 const apple: LeafFood = {
@@ -107,29 +106,29 @@ function cellOf(plan: Plan, key: string): BoardCell & { plate: Plate } {
 async function renderSheet(
   plan: Plan = mockPlan,
   key = SUNDAY,
-  readOnly = false
+  readOnly = false,
+  commands: PlanCommands | null = null
 ) {
   const onPick = vi.fn()
   const onOpenCell = vi.fn()
   const onClose = vi.fn()
-  const onMarkNoPlate = vi.fn()
   const view = renderWithRouter(
-    <PlateSheet
-      cell={cellOf(plan, key)}
-      plan={plan}
-      readOnly={readOnly}
-      running={false}
-      onRegenerateDay={vi.fn()}
-      freezing={false}
-      slotName={(id) => ["", "Breakfast", "Lunch", "Dinner"][id]}
-      onPick={onPick}
-      onOpenCell={onOpenCell}
-      onMarkNoPlate={onMarkNoPlate}
-      onClose={onClose}
-    />
+    <PlanCommandsProvider value={commands}>
+      <PlateSheet
+        cell={cellOf(plan, key)}
+        plan={plan}
+        readOnly={readOnly}
+        running={false}
+        freezing={false}
+        slotName={(id) => ["", "Breakfast", "Lunch", "Dinner"][id]}
+        onPick={onPick}
+        onOpenCell={onOpenCell}
+        onClose={onClose}
+      />
+    </PlanCommandsProvider>
   )
   await screen.findAllByTestId("sheet-component")
-  return { onPick, onOpenCell, onClose, onMarkNoPlate, unmount: view.unmount }
+  return { onPick, onOpenCell, onClose, unmount: view.unmount }
 }
 
 beforeEach(async () => {
@@ -378,20 +377,12 @@ describe("PlateSheet", () => {
     ).toBeInTheDocument()
   })
 
-  it("Mark as No plate closes the sheet and hands the cell to the board", async () => {
-    const { onClose, onMarkNoPlate } = await renderSheet()
-    await userEvent.click(
-      screen.getByRole("button", { name: "Mark as No plate" })
-    )
-    expect(onClose).toHaveBeenCalled()
-    expect(onMarkNoPlate).toHaveBeenCalledWith(
-      expect.objectContaining({ key: SUNDAY })
-    )
-  })
-
   it("deletes the plate and offers Undo", async () => {
     const { onClose } = await renderSheet()
-    await userEvent.click(screen.getByRole("button", { name: "Delete plate" }))
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }))
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Remove from the plan" })
+    )
     await waitFor(() => expect(deletePlate).toHaveBeenCalledWith(1))
     expect(onClose).toHaveBeenCalled()
     await waitFor(() =>
@@ -402,37 +393,35 @@ describe("PlateSheet", () => {
     )
   })
 
-  it("saves the plate as a routine", async () => {
-    vi.mocked(createPreset).mockResolvedValue({
-      id: 4,
-      name: "Chili night",
-      tags: [],
-      plates: [],
-      created_at: "",
-      updated_at: "",
+  it("hands move, copy and save as routine to the page, closing first", async () => {
+    const run = vi.fn()
+    const plan = mockPlan
+    const { onClose } = await renderSheet(plan, SUNDAY, false, {
+      run,
+      canAsk: true,
     })
-    await renderSheet()
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save as routine" })
-    )
-    const name = screen.getByTestId("sheet-routine-name")
-    expect(name).toHaveValue("Chili")
-    await userEvent.clear(name)
-    await userEvent.type(name, "Chili night")
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save as routine" })
-    )
-    await waitFor(() =>
-      expect(createPreset).toHaveBeenCalledWith({
-        name: "Chili night",
-        plate_ids: [1],
-      })
-    )
-    await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith(
-        "Saved as routine “Chili night”"
+    for (const [name, command] of [
+      ["Move to…", "move"],
+      ["Copy to…", "copy"],
+      ["Save as routine", "routine"],
+    ] as const) {
+      await userEvent.click(
+        screen.getByRole("button", { name: "More actions" })
       )
+      await userEvent.click(await screen.findByRole("menuitem", { name }))
+      expect(run).toHaveBeenLastCalledWith(
+        expect.objectContaining({ key: SUNDAY }),
+        command
+      )
+    }
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ask the assistant" })
     )
+    expect(run).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: SUNDAY }),
+      "ask"
+    )
+    expect(onClose).toHaveBeenCalledTimes(4)
   })
 
   it("allows only feedback in a past window", async () => {
@@ -473,72 +462,10 @@ describe("PlateSheet", () => {
 
 describe("PlateSheet: meal actions", () => {
   const MONDAY_LUNCH = "2026-11-02|2"
-  const ok = () => edited({ plates: [mockAc1Plates[0]], session_ids: [] })
 
   beforeEach(() => {
     today.iso = "2026-10-31"
-    vi.mocked(movePlate).mockResolvedValue(ok())
-    vi.mocked(copyPlate).mockResolvedValue(ok())
     vi.mocked(getAlternatives).mockResolvedValue({ alternatives: [] })
-  })
-
-  it("Move to… lists the week's cells; a free cell moves with a dry run first", async () => {
-    const { onClose } = await renderSheet(mockPlan, MONDAY_LUNCH)
-    await userEvent.click(screen.getByRole("button", { name: "Move to…" }))
-    const dialog = await screen.findByTestId("cell-choice")
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: /^Sat lunch/ })
-    )
-    await waitFor(() => expect(movePlate).toHaveBeenCalledTimes(2))
-    expect(movePlate).toHaveBeenNthCalledWith(
-      1,
-      2,
-      { date: "2026-10-31", slot_id: 2, occupant: undefined },
-      true
-    )
-    expect(movePlate).toHaveBeenNthCalledWith(2, 2, {
-      date: "2026-10-31",
-      slot_id: 2,
-      occupant: undefined,
-    })
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-  })
-
-  it("Move to… a taken cell asks Swap or Replace", async () => {
-    await renderSheet(mockPlan, MONDAY_LUNCH)
-    await userEvent.click(screen.getByRole("button", { name: "Move to…" }))
-    const dialog = await screen.findByTestId("cell-choice")
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: /^Sun dinner/ })
-    )
-    await userEvent.click(within(dialog).getByRole("button", { name: "Swap" }))
-    await waitFor(() =>
-      expect(movePlate).toHaveBeenLastCalledWith(2, {
-        date: "2026-11-01",
-        slot_id: 3,
-        occupant: "swap",
-      })
-    )
-  })
-
-  it("Copy to… copies the plate to a free cell, as a fresh meal", async () => {
-    await renderSheet(mockPlan, MONDAY_LUNCH)
-    await userEvent.click(screen.getByRole("button", { name: "Copy to…" }))
-    const dialog = await screen.findByTestId("cell-choice")
-    // Copy targets free cells only.
-    expect(
-      within(dialog).queryByRole("button", { name: /^Sun dinner/ })
-    ).not.toBeInTheDocument()
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: /^Sat lunch/ })
-    )
-    await waitFor(() =>
-      expect(copyPlate).toHaveBeenCalledWith(
-        2,
-        [{ date: "2026-10-31", slot_id: 2 }],
-        "fresh"
-      )
-    )
   })
 
   it("Something else opens the meal's alternatives, not a planner run", async () => {
@@ -566,12 +493,10 @@ describe("PlateSheet: meal actions", () => {
         plan={plan}
         readOnly={false}
         running={false}
-        onRegenerateDay={vi.fn()}
         freezing={false}
         slotName={(id) => ["", "Breakfast", "Lunch", "Dinner"][id]}
         onPick={vi.fn()}
         onOpenCell={vi.fn()}
-        onMarkNoPlate={vi.fn()}
         initialAlt="meal"
         onClose={onClose}
       />

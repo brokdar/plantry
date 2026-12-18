@@ -2111,7 +2111,6 @@
       "update_amount": "Menge übernehmen",
       "eaters": "Personen",
       "macros": "Pro Person",
-      "macro_line": "Eiweiß {{protein}} · Fett {{fat}} · Kohlenhydrate {{carbs}}",
       "note": "Notiz",
       "note_placeholder": "Was du dir zu dieser Mahlzeit merken willst",
       "feedback": "Wie war's?",
@@ -2119,10 +2118,13 @@
       "save_routine": "Als Routine speichern",
       "routine_name": "Name der Routine",
       "routine_saved": "Als Routine „{{name}}“ gespeichert",
-      "delete": "Mahlzeit löschen",
       "changed_banner": "Der Assistent hat diesen Teller geändert. Vorher: {{before}}.",
       "changed_banner_new": "Der Assistent hat diesen Teller hinzugefügt.",
-      "changed_banner_cook": "Der Assistent hat festgelegt, dass hier {{food}} gekocht wird."
+      "changed_banner_cook": "Der Assistent hat festgelegt, dass hier {{food}} gekocht wird.",
+      "protein": "Eiweiß",
+      "carbs": "Kohlenhydrate",
+      "fat": "Fett",
+      "energy": "Energie"
     },
     "feedback": {
       "loved": "Lecker",
@@ -2196,7 +2198,6 @@
     "review": {
       "regenerate_day": "Tag neu planen",
       "regenerate_week": "Woche neu planen",
-      "why": "Warum das?",
       "pin": "Festhalten",
       "unpin": "Nicht mehr festhalten",
       "pin_closure_one": "Hält diese Mahlzeit fest.",
@@ -2707,6 +2708,19 @@
       "body_move": "Wohin verschieben? Ist das Ziel belegt, tauschen die beiden Mahlzeiten. Am Computer geht das auch per Ziehen.",
       "body_copy": "Wohin kopieren? Die Kopie kommt in ein freies Feld. Am Computer geht das auch per Ziehen mit gedrückter Strg-Taste.",
       "free": "frei"
+    },
+    "detail": {
+      "pinned": "Festgehalten",
+      "ingredients_one": "Zutaten für {{portions}} Portion",
+      "ingredients_other": "Zutaten für {{portions}} Portionen",
+      "steps_time": "Zubereitung · {{minutes}} Min. insgesamt",
+      "open_recipe": "Rezept öffnen",
+      "original": "Originalrezept",
+      "rate_later": "Bewerten kannst du ab dem Tag, an dem es geplant ist.",
+      "ask": "Assistent fragen",
+      "more": "Weitere Aktionen",
+      "remove": "Aus dem Plan entfernen",
+      "not_mine": "Nicht mein Ding …"
     },
     "reason": {
       "new": "Neu: noch nie gegessen",

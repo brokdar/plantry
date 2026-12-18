@@ -474,6 +474,30 @@ export async function openCellSheet(
   return sheet
 }
 
+/** Picks `item` (its `menu-<item>` test id) from a cell's ⋯ menu (D13). */
+export async function tileMenu(
+  page: Page,
+  date: string,
+  slotId: number,
+  item: string
+): Promise<void> {
+  await planCell(page, date, slotId).getByTestId("tile-menu").click()
+  await page.getByTestId(`menu-${item}`).click()
+}
+
+/** Picks `name` from a day's ⋯ menu (D16). */
+export async function dayMenu(
+  page: Page,
+  date: string,
+  name: string
+): Promise<void> {
+  await page
+    .locator(`[data-testid="day-header"][data-date="${date}"]`)
+    .getByTestId("day-menu")
+    .click()
+  await page.getByRole("menuitem", { name }).click()
+}
+
 /** In the food picker: searches `name` on `tab` and stages the food. */
 export async function stageFood(
   sheet: Locator,
