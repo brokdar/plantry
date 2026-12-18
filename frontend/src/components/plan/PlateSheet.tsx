@@ -1,7 +1,11 @@
 import { FitPhrase } from "@/components/tips/Tips"
 import {
   ArrowLeftRight,
-  CalendarSync,
+  Bookmark,
+  MoreHorizontal,
+  Sparkles,
+  ThumbsDown,
+  Trash2,
   Lock,
   LockOpen,
   Plus,
@@ -21,13 +25,20 @@ import {
   type QuantityUnitValue,
 } from "@/components/component/QuantityUnitInput"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import type { PlateFeedbackStatus } from "@/lib/api/feedback"
-import { movePlate } from "@/lib/api/meal"
 import { KNOWN_ISSUE_CODES, type Plan } from "@/lib/api/plan"
 import type { Plate, PlateComponent } from "@/lib/api/plates"
-import type { AlsoChanged } from "@/lib/api/meal"
 import type { Session, SessionWarning } from "@/lib/api/sessions"
 import { todayISO } from "@/lib/dates"
 import { colourBatches } from "@/lib/plan/batch-colours"
@@ -35,13 +46,8 @@ import { closureCells, type BoardCell } from "@/lib/plan/board"
 import { formatAmount, formatDate, formatNumber } from "@/lib/plan/format"
 import { plateMacros } from "@/lib/plan/plate-macros"
 import { useClearFeedback, useRecordFeedback } from "@/lib/queries/feedback"
-import { useFood, useFoodMacros } from "@/lib/queries/foods"
-import { targetCells } from "@/lib/plan/meal-actions"
-import {
-  useCopyPlate,
-  useMovePlate,
-  type DescribeAlsoChanged,
-} from "@/lib/queries/meal"
+import type { NotForMeReason } from "@/lib/api/foods"
+import { useFood, useFoodMacros, useNotForMe } from "@/lib/queries/foods"
 import { useConfirm, useUnlock } from "@/lib/queries/plan"
 import {
   useDeletePlate,
@@ -49,20 +55,25 @@ import {
   useUpdateComponent,
   useUpdatePlate,
 } from "@/lib/queries/plates"
-import { useCreatePreset } from "@/lib/queries/presets"
 import { useUpdateSession } from "@/lib/queries/sessions"
-import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
 import { AlternativesPanel, type AlternativesTarget } from "./AlternativesPanel"
 import { BatchSection } from "./BatchSection"
-import { CellChoiceDialog, useAlsoChangedConfirm } from "./MealActions"
+import { usePlanCommands, type TileCommand } from "./plan-commands"
+import { useAlsoChangedConfirm } from "./MealActions"
 import type { PickerTarget } from "./FoodPicker"
 import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
 import { ToTryBadge } from "@/components/recipes/ToTryBadge"
 import { QuantityStepper } from "./QuantityStepper"
 
 const FEEDBACK: PlateFeedbackStatus[] = ["loved", "disliked"]
+const NOT_FOR_ME: NotForMeReason[] = [
+  "taste",
+  "ingredients",
+  "too_long",
+  "looks_wrong",
+]
 
 interface PlateSheetProps {
   cell: BoardCell & { plate: Plate }
@@ -76,10 +87,6 @@ interface PlateSheetProps {
   slotName: (slotId: number) => string
   onPick: (target: PickerTarget) => void
   onOpenCell: (key: string) => void
-  /** Mark as No plate (a confirmed plate goes through the re-plan). */
-  onMarkNoPlate: (cell: BoardCell) => void
-  /** Regenerate day, with its preview (PlanPage). */
-  onRegenerateDay: (date: string) => void
   /** Open straight on an alternatives list (keyboard R and S, the cell's
    *  quick actions): the meal's, or its side's. */
   initialAlt?: "meal" | "side"
@@ -106,8 +113,6 @@ export function PlateSheet({
   slotName,
   onPick,
   onOpenCell,
-  onMarkNoPlate,
-  onRegenerateDay,
   initialAlt,
   onClose,
 }: PlateSheetProps) {
@@ -137,13 +142,13 @@ export function PlateSheet({
         }
       : null
   })
-  const { confirm, describe, dialog } = useAlsoChangedConfirm(plan, slotName)
+  const { describe } = useAlsoChangedConfirm(plan, slotName)
   // The alternatives work on unpinned meals only (pinned: unpin first).
   const canAlt = !readOnly && plate.state === "draft"
 
   if (alt) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+      <div className="flex flex-col gap-5">
         <AlternativesPanel
           plan={plan}
           plateId={plate.id}
@@ -158,7 +163,7 @@ export function PlateSheet({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+    <div className="flex flex-col gap-5">
       <ChangedBanner cell={cell} />
       {cell.badge && (
         <div>
@@ -169,7 +174,11 @@ export function PlateSheet({
       <FitPhrase plateId={plate.id} />
       <SessionWarnings plate={plate} sessions={plan.sessions} />
       <IssueList cell={cell} />
-      {plate.reason_code && <WhyThis code={plate.reason_code} />}
+      {/* The reason is the head's line (D19). */}
+
+      <Macros components={components} />
+
+      <FeedbackBox plate={plate} canRate={plate.date <= today} />
 
       <section
         className="flex flex-col gap-3"
@@ -288,41 +297,19 @@ export function PlateSheet({
         />
       </div>
 
-      <Macros components={components} />
-
       <NoteField key={plate.id} plate={plate} readOnly={readOnly} />
 
-      {plate.date <= today && <FeedbackButtons plate={plate} />}
-
       {!readOnly && (
-        <ReviewActions
+        <DetailActions
           cell={cell}
           plan={plan}
           running={running}
           onSomethingElse={() =>
             setAlt({ what: "meal", title: t("plan.alt.something_else") })
           }
-          onRegenerateDay={() => {
-            onClose()
-            onRegenerateDay(plate.date)
-          }}
           onClose={onClose}
         />
       )}
-
-      {!readOnly && (
-        <PlateActions
-          plate={plate}
-          cell={cell}
-          plan={plan}
-          slotName={slotName}
-          confirm={confirm}
-          describe={describe}
-          onMarkNoPlate={onMarkNoPlate}
-          onClose={onClose}
-        />
-      )}
-      {dialog}
     </div>
   )
 }
@@ -370,58 +357,45 @@ function IssueList({ cell }: { cell: BoardCell }) {
   )
 }
 
-/** "Why this?": the chooser's reason, worded from its code (D19; model
- *  prose never reaches the client). */
-function WhyThis({ code }: { code: string }) {
-  const { t } = useTranslation()
-  return (
-    <section aria-labelledby="sheet-why" className="flex flex-col gap-1">
-      <h3
-        id="sheet-why"
-        className="font-sans text-small font-semibold text-ink"
-      >
-        {t("plan.review.why")}
-      </h3>
-      <p className="text-small text-ink" data-testid="sheet-why">
-        {t(`plan.reason.${code}`)}
-      </p>
-    </section>
-  )
-}
-
 /**
- * Pin and re-plan actions: Festhalten (pinned meals stay when the plan is
- * re-planned or the assistant changes it) or Nicht mehr festhalten, both
- * with Undo, then Replace and Regenerate day. Each closes the sheet (its
- * Undo toast sits behind it); regenerating does too: the board follows the
- * run.
+ * The detail's actions (D15): Etwas anderes, Assistent fragen, Festhalten
+ * or Lösen (pinned meals stay when the plan is re-planned or the assistant
+ * changes it; both with Undo) and ⋯ with Verschieben, Kopieren, Als Routine
+ * speichern, Nicht mein Ding and Aus dem Plan entfernen. Each closes the
+ * overlay first: its Undo toast, the move grid or the assistant comes next.
  */
-function ReviewActions({
+function DetailActions({
   cell,
   plan,
   running,
   onSomethingElse,
-  onRegenerateDay,
   onClose,
 }: {
   cell: BoardCell & { plate: Plate }
   plan: Plan
   running: boolean
   onSomethingElse: () => void
-  onRegenerateDay: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const unlock = useUnlock()
+  const deletePlate = useDeletePlate()
+  const notForMe = useNotForMe()
+  const commands = usePlanCommands()
   const plate = cell.plate
   const pinned = plate.state === "confirmed"
   const target = { kind: "plate", id: plate.id } as const
+  const run = (command: TileCommand) => {
+    onClose()
+    commands?.run(cell, command)
+  }
 
   // Pinning acts on the whole batch closure (D34).
   const closureSize = closureCells(plan, plate.id).length + 1
 
-  const button = "h-11 justify-start md:pointer-fine:h-9"
+  const button = "h-11 md:pointer-fine:h-9"
+  const icon = "size-4 text-ink-muted"
   return (
     <section
       className="flex flex-col gap-2 border-t border-line pt-4"
@@ -433,22 +407,6 @@ function ReviewActions({
         )}
         {t(pinned ? "plan.review.pinned_note" : "plan.review.unpinned_note")}
       </p>
-      <Button
-        type="button"
-        variant="outline"
-        className={button}
-        onClick={() => {
-          ;(pinned ? unlock : confirm).mutate(target)
-          onClose()
-        }}
-      >
-        {pinned ? (
-          <LockOpen strokeWidth={1.5} aria-hidden />
-        ) : (
-          <Lock strokeWidth={1.5} aria-hidden />
-        )}
-        {t(pinned ? "plan.review.unpin" : "plan.review.pin")}
-      </Button>
       {closureSize > 1 && (
         <p className="text-small text-ink-muted" data-testid="closure-hint">
           {t(pinned ? "plan.review.unpin_closure" : "plan.review.pin_closure", {
@@ -456,28 +414,113 @@ function ReviewActions({
           })}
         </p>
       )}
-      {!pinned && (
+      <div className="flex flex-wrap gap-2">
+        {!pinned && (
+          <Button
+            type="button"
+            variant="outline"
+            className={button}
+            disabled={running}
+            onClick={onSomethingElse}
+          >
+            <Repeat strokeWidth={1.5} aria-hidden />
+            {t("plan.alt.something_else")}
+          </Button>
+        )}
+        {commands?.canAsk && (
+          <Button
+            type="button"
+            variant="outline"
+            className={button}
+            onClick={() => run("ask")}
+          >
+            <Sparkles strokeWidth={1.5} aria-hidden />
+            {t("plan.detail.ask")}
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
           className={button}
-          disabled={running}
-          onClick={onSomethingElse}
+          onClick={() => {
+            ;(pinned ? unlock : confirm).mutate(target)
+            onClose()
+          }}
         >
-          <Repeat strokeWidth={1.5} aria-hidden />
-          {t("plan.alt.something_else")}
+          {pinned ? (
+            <LockOpen strokeWidth={1.5} aria-hidden />
+          ) : (
+            <Lock strokeWidth={1.5} aria-hidden />
+          )}
+          {t(pinned ? "plan.review.unpin" : "plan.review.pin")}
         </Button>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        className={button}
-        disabled={running}
-        onClick={onRegenerateDay}
-      >
-        <CalendarSync strokeWidth={1.5} aria-hidden />
-        {t("plan.review.regenerate_day")}
-      </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              className={cn(button, "w-11 px-0 md:pointer-fine:w-9")}
+              aria-label={t("plan.detail.more")}
+              data-testid="detail-more"
+            >
+              <MoreHorizontal strokeWidth={1.5} aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="min-w-[230px] rounded-[12px] p-1.5"
+          >
+            {commands && (
+              <>
+                <DropdownMenuItem onSelect={() => run("move")}>
+                  <MoveRight className={icon} strokeWidth={1.75} aria-hidden />
+                  {t("plan.meal.move_to")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => run("copy")}>
+                  <Copy className={icon} strokeWidth={1.75} aria-hidden />
+                  {t("plan.meal.copy_to")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => run("routine")}>
+                  <Bookmark className={icon} strokeWidth={1.75} aria-hidden />
+                  {t("plan.sheet.save_routine")}
+                </DropdownMenuItem>
+              </>
+            )}
+            {cell.mainFoodId !== null && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ThumbsDown className={icon} strokeWidth={1.75} aria-hidden />
+                  {t("plan.detail.not_mine")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="rounded-[12px] p-1.5">
+                  {NOT_FOR_ME.map((reason) => (
+                    <DropdownMenuItem
+                      key={reason}
+                      onSelect={() => {
+                        notForMe.mutate({ id: cell.mainFoodId!, reason })
+                        onClose()
+                      }}
+                    >
+                      {t(`recipe_detail.not_for_me.${reason}`)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                deletePlate.mutate(plate.id)
+                onClose()
+              }}
+            >
+              <Trash2 className="size-4" strokeWidth={1.75} aria-hidden />
+              {t("plan.detail.remove")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </section>
   )
 }
@@ -720,24 +763,42 @@ function Macros({ components }: { components: PlateComponent[] }) {
   if (!macros.data) return null
   const total = plateMacros(components, macros.data.foods)
   const g = t("units.g")
+  const cells = [
+    { value: total.kcal, unit: t("units.kcal"), label: null, id: "sheet-kcal" },
+    { value: total.protein, unit: g, label: t("plan.sheet.protein") },
+    { value: total.carbs, unit: g, label: t("plan.sheet.carbs") },
+    { value: total.fat, unit: g, label: t("plan.sheet.fat") },
+  ]
   return (
-    <section aria-labelledby="sheet-macros" className="flex flex-col gap-1">
+    <section aria-labelledby="sheet-macros" className="flex flex-col gap-2">
       <h3
         id="sheet-macros"
         className="font-sans text-small font-semibold text-ink"
       >
         {t("plan.sheet.macros")}
       </h3>
-      <p className="text-body text-ink tabular-nums" data-testid="sheet-kcal">
-        {formatNumber(total.kcal, i18n)} {t("units.kcal")}
-      </p>
-      <p className="text-small text-ink-muted tabular-nums">
-        {t("plan.sheet.macro_line", {
-          protein: `${formatNumber(total.protein, i18n)} ${g}`,
-          fat: `${formatNumber(total.fat, i18n)} ${g}`,
-          carbs: `${formatNumber(total.carbs, i18n)} ${g}`,
-        })}
-      </p>
+      <dl className="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
+        {cells.map((c) => (
+          <div
+            key={c.unit + (c.label ?? "")}
+            className="flex flex-col rounded-[10px] border border-line px-3 py-2"
+          >
+            <dt className="order-last text-[12px] text-ink-muted">
+              {c.label ?? t("plan.sheet.energy")}
+            </dt>
+            <dd
+              className="text-[17px] font-semibold whitespace-nowrap text-ink tabular-nums"
+              data-testid={c.id}
+            >
+              {formatNumber(c.value, i18n)}
+              <span className="text-[13px] font-normal text-ink-muted">
+                {" "}
+                {c.unit}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }
@@ -790,207 +851,58 @@ function NoteField({ plate, readOnly }: { plate: Plate; readOnly: boolean }) {
   )
 }
 
-function FeedbackButtons({ plate }: { plate: Plate }) {
+/** "Wie war's?" (D15): Lecker or Nicht nochmal from the meal's day on (a
+ *  second press takes it back); before that a hint. */
+function FeedbackBox({ plate, canRate }: { plate: Plate; canRate: boolean }) {
   const { t } = useTranslation()
   const record = useRecordFeedback()
   const clear = useClearFeedback()
   const current = plate.feedback?.status ?? null
   const busy = record.isPending || clear.isPending
   return (
-    <section aria-labelledby="sheet-feedback" className="flex flex-col gap-2">
+    <section
+      aria-labelledby="sheet-feedback"
+      className="flex flex-col gap-2 rounded-[12px] bg-panel-sunken px-4 py-3"
+    >
       <h3
         id="sheet-feedback"
         className="font-sans text-small font-semibold text-ink"
       >
         {t("plan.sheet.feedback")}
       </h3>
-      <div className="flex flex-wrap gap-2">
-        {FEEDBACK.map((status) => {
-          const active = current === status
-          return (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={active}
-              disabled={busy}
-              data-testid={`feedback-${status}`}
-              onClick={() =>
-                active
-                  ? clear.mutate(plate.id)
-                  : record.mutate({ plateId: plate.id, input: { status } })
-              }
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-full border px-4 text-small transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel focus-visible:outline-none disabled:opacity-60 md:pointer-fine:min-h-9",
-                active
-                  ? "border-accent bg-accent text-on-accent"
-                  : "border-line text-ink hover:bg-panel-sunken"
-              )}
-            >
-              {t(`plan.feedback.${status}`)}
-            </button>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
-function PlateActions({
-  plate,
-  cell,
-  plan,
-  slotName,
-  confirm,
-  describe,
-  onMarkNoPlate,
-  onClose,
-}: {
-  plate: Plate
-  cell: BoardCell
-  plan: Plan
-  slotName: (slotId: number) => string
-  confirm: (preview: () => Promise<AlsoChanged[]>, commit: () => void) => void
-  describe: DescribeAlsoChanged
-  onMarkNoPlate: (cell: BoardCell) => void
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  const deletePlate = useDeletePlate()
-  const move = useMovePlate(describe)
-  const copy = useCopyPlate()
-  const [choosing, setChoosing] = useState<"move" | "copy" | null>(null)
-  const [today] = useState(todayISO)
-  const createPreset = useCreatePreset()
-  const [naming, setNaming] = useState(false)
-  const [name, setName] = useState(cell.mainName ?? "")
-
-  function saveRoutine(e: React.FormEvent) {
-    e.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed) return
-    createPreset.mutate(
-      { name: trimmed, plate_ids: [plate.id] },
-      {
-        onSuccess: () => {
-          setNaming(false)
-          toast.success(t("plan.sheet.routine_saved", { name: trimmed }))
-        },
-      }
-    )
-  }
-
-  return (
-    <section className="flex flex-col gap-2 border-t border-line pt-4">
-      {naming ? (
-        <form className="flex flex-col gap-2" onSubmit={saveRoutine}>
-          <label className="flex flex-col gap-1">
-            <span className="text-small text-ink">
-              {t("plan.sheet.routine_name")}
-            </span>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 md:pointer-fine:h-9"
-              autoFocus
-              data-testid="sheet-routine-name"
-            />
-          </label>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 md:pointer-fine:h-9"
-              onClick={() => setNaming(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              type="submit"
-              className="h-11 flex-1 md:pointer-fine:h-9"
-              disabled={!name.trim() || createPreset.isPending}
-            >
-              {t("plan.sheet.save_routine")}
-            </Button>
-          </div>
-        </form>
+      {!canRate ? (
+        <p className="text-small text-ink-muted" data-testid="feedback-later">
+          {t("plan.detail.rate_later")}
+        </p>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 justify-start md:pointer-fine:h-9"
-          onClick={() => setNaming(true)}
-        >
-          {t("plan.sheet.save_routine")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {FEEDBACK.map((status) => {
+            const active = current === status
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={active}
+                disabled={busy}
+                data-testid={`feedback-${status}`}
+                onClick={() =>
+                  active
+                    ? clear.mutate(plate.id)
+                    : record.mutate({ plateId: plate.id, input: { status } })
+                }
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-full border px-4 text-small transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel focus-visible:outline-none disabled:opacity-60 md:pointer-fine:min-h-9",
+                  active
+                    ? "border-accent bg-accent text-on-accent"
+                    : "border-line bg-panel text-ink hover:bg-panel-sunken"
+                )}
+              >
+                {t(`plan.feedback.${status}`)}
+              </button>
+            )
+          })}
+        </div>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 justify-start md:pointer-fine:h-9"
-        onClick={() => setChoosing("move")}
-      >
-        <MoveRight strokeWidth={1.5} aria-hidden />
-        {t("plan.meal.move_to")}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 justify-start md:pointer-fine:h-9"
-        onClick={() => setChoosing("copy")}
-      >
-        <Copy strokeWidth={1.5} aria-hidden />
-        {t("plan.meal.copy_to")}
-      </Button>
-      <CellChoiceDialog
-        open={choosing !== null}
-        title={t(
-          choosing === "copy" ? "plan.meal.copy_to" : "plan.meal.move_to"
-        )}
-        cells={targetCells(plan, today, {
-          except: cell.key,
-          taken: choosing === "move",
-        })}
-        slotName={slotName}
-        onOpenChange={(o) => !o && setChoosing(null)}
-        onChoose={(c, occupant) => {
-          const target = { date: c.date, slot_id: c.slot_id }
-          if (choosing === "copy") {
-            copy.mutate({ id: plate.id, cells: [target], as: "fresh" })
-            onClose()
-            return
-          }
-          const input = { ...target, occupant }
-          confirm(
-            () => movePlate(plate.id, input, true).then((r) => r.also_changed),
-            () => {
-              move.mutate({ id: plate.id, input })
-              onClose()
-            }
-          )
-        }}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 justify-start md:pointer-fine:h-9"
-        onClick={() => {
-          onClose()
-          onMarkNoPlate(cell)
-        }}
-      >
-        {t("plan.sheet.mark_no_plate")}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 justify-start text-danger md:pointer-fine:h-9"
-        onClick={() => {
-          deletePlate.mutate(plate.id)
-          onClose()
-        }}
-      >
-        {t("plan.sheet.delete")}
-      </Button>
     </section>
   )
 }

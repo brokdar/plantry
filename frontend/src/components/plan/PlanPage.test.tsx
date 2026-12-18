@@ -652,16 +652,16 @@ describe("PlanPage", () => {
     expect(cell).toHaveFocus()
   })
 
-  it("has a 44 px, translated close button", async () => {
+  it("has a translated close button, 44 px on touch", async () => {
     const user = userEvent.setup()
     await i18n.changeLanguage("de")
     renderWithRouter(<PlanPage />)
     await user.click(
       await screen.findByRole("button", { name: /Chili, Rest 3 von 3/ })
     )
-    const close = await screen.findByTestId("plan-sheet-close")
+    const close = await screen.findByTestId("overlay-close")
     expect(close).toHaveAccessibleName("Schließen")
-    expect(close.className.split(/\s+/)).toContain("size-11")
+    expect(close.className.split(/\s+/)).toContain("pointer-coarse:size-11")
     expect(screen.queryAllByRole("button", { name: "Close" })).toHaveLength(0)
   })
 

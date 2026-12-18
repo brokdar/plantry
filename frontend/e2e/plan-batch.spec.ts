@@ -14,6 +14,7 @@ import {
   seedSlot,
   stageFood,
   test,
+  tileMenu,
   uid,
 } from "./helpers"
 
@@ -417,7 +418,8 @@ test.describe("Plan batches", () => {
     // F4-AC6
     const sheet = await openCellSheet(page, s.days[2], s.lunch)
     await expect(sheet).toContainText("(2 of 3)")
-    await sheet.getByRole("button", { name: "Mark as No plate" }).click()
+    await page.keyboard.press("Escape")
+    await tileMenu(page, s.days[2], s.lunch, "none")
     await expect(planCell(page, s.days[2], s.lunch)).toContainText("Not eating")
     await expect(cookBadge(page, s)).toHaveText("1/2 Cook")
     await expect(cookBadge(page, s)).toHaveAttribute("data-tip", /cook 4 /)

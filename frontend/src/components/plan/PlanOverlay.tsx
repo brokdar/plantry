@@ -33,7 +33,7 @@ export function PlanOverlay({
   title: string
   /** Read to screen readers; shown when not hidden by the content. */
   description?: string
-  /** The content renders its own heading (the detail overlay). */
+  /** The content renders its own DialogTitle (the detail overlay). */
   hideTitle?: boolean
   children: ReactNode
   className?: string
@@ -55,14 +55,11 @@ export function PlanOverlay({
           className
         )}
       >
-        <DialogTitle className={cn(hideTitle && "sr-only")}>
-          {!hideTitle && (
-            <span className="block px-6 pt-6 pr-16 text-[22px] leading-tight font-bold text-ink max-sm:px-4 max-sm:pt-5 max-sm:text-[19px]">
-              {title}
-            </span>
-          )}
-          {hideTitle && title}
-        </DialogTitle>
+        {!hideTitle && (
+          <DialogTitle className="block px-6 pt-6 pr-16 text-[22px] leading-tight font-bold text-ink max-sm:px-4 max-sm:pt-5 max-sm:text-[19px]">
+            {title}
+          </DialogTitle>
+        )}
         <DialogDescription
           className={cn(
             "px-6 pt-2 text-[14px] text-ink-muted max-sm:px-4",

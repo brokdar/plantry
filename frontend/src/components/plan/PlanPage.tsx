@@ -468,6 +468,12 @@ function PlanView({
   function returnFocus() {
     // Mark as No plate moved on to the re-plan sheet: focus stays there.
     if (replanOpen.current) return
+    // The overlay hands focus back only once its exit animation ends; by
+    // then a menu may have opened (a day's ⋯): taking focus from it would
+    // close it again.
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    if (document.querySelector('[role="menu"]')) return
     if (sheetCell.current) focusCell(`[data-cell-key="${sheetCell.current}"]`)
   }
 
@@ -845,8 +851,6 @@ function PlanView({
               running={running}
               onChange={changeSheet}
               onClosed={returnFocus}
-              onMarkNoPlate={markCell}
-              onRegenerateDay={regenerateDay}
             />
             {dialog}
             {from !== null && (

@@ -2111,7 +2111,6 @@
       "update_amount": "Update amount",
       "eaters": "Eaters",
       "macros": "For one eater",
-      "macro_line": "Protein {{protein}} · fat {{fat}} · carbs {{carbs}}",
       "note": "Note",
       "note_placeholder": "Anything to remember for this meal",
       "feedback": "How was it?",
@@ -2119,10 +2118,13 @@
       "save_routine": "Save as routine",
       "routine_name": "Routine name",
       "routine_saved": "Saved as routine “{{name}}”",
-      "delete": "Delete plate",
       "changed_banner": "The assistant changed this plate. Before: {{before}}.",
       "changed_banner_new": "The assistant added this plate.",
-      "changed_banner_cook": "The assistant set {{food}} to be cooked here."
+      "changed_banner_cook": "The assistant set {{food}} to be cooked here.",
+      "protein": "Protein",
+      "carbs": "Carbs",
+      "fat": "Fat",
+      "energy": "Energy"
     },
     "feedback": {
       "loved": "Loved",
@@ -2196,7 +2198,6 @@
     "review": {
       "regenerate_day": "Regenerate day",
       "regenerate_week": "Regenerate week",
-      "why": "Why this?",
       "pin": "Pin",
       "unpin": "Unpin",
       "pin_closure_one": "Pins this meal.",
@@ -2707,6 +2708,19 @@
       "body_move": "Where to? If the slot is taken, the two meals swap. On a computer you can also drag.",
       "body_copy": "Where to? The copy goes to a free slot. On a computer you can also drag with Ctrl held.",
       "free": "free"
+    },
+    "detail": {
+      "pinned": "Pinned",
+      "ingredients_one": "Ingredients for {{portions}} portion",
+      "ingredients_other": "Ingredients for {{portions}} portions",
+      "steps_time": "Steps · {{minutes}} min in all",
+      "open_recipe": "Open recipe",
+      "original": "Original recipe",
+      "rate_later": "You can rate it from the day it is planned.",
+      "ask": "Ask the assistant",
+      "more": "More actions",
+      "remove": "Remove from the plan",
+      "not_mine": "Not my thing …"
     },
     "reason": {
       "new": "New: never eaten yet",
