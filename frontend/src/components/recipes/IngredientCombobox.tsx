@@ -125,7 +125,7 @@ export function IngredientCombobox({
                         <p className="truncate font-medium text-ink">
                           {item.name}
                         </p>
-                        <p className="truncate text-[11px] text-ink-muted">
+                        <p className="truncate text-caption text-ink-muted">
                           {Math.round(item.kcal_100g ?? 0)} kcal ·{" "}
                           {(item.protein_100g ?? 0).toFixed(0)}P ·{" "}
                           {(item.carbs_100g ?? 0).toFixed(0)}C ·{" "}

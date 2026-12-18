@@ -129,14 +129,14 @@ function UnitItem({ option }: { option: UnitOption }) {
       </span>
       <SelectPrimitive.ItemText>
         <span className="flex items-baseline gap-2.5">
-          <span className="min-w-[2.25rem] shrink-0 font-mono text-[11px] tracking-tight text-ink tabular-nums">
+          <span className="min-w-[2.25rem] shrink-0 font-mono text-caption tracking-tight text-ink tabular-nums">
             {option.key}
           </span>
           <span className="text-sm text-ink">{name}</span>
         </span>
       </SelectPrimitive.ItemText>
       {gramsHint && (
-        <span className="ml-auto shrink-0 font-mono text-[10px] tracking-tight text-ink-muted/80">
+        <span className="ml-auto shrink-0 font-mono text-caption tracking-tight text-ink-muted/80">
           {gramsHint}
         </span>
       )}
@@ -160,7 +160,7 @@ export function UnitLabel({
   const name = t(`unit.${key}.name`, { defaultValue: unit })
   return (
     <span className={cn("flex items-baseline gap-2.5", className)}>
-      <span className="min-w-[2.25rem] shrink-0 font-mono text-[11px] tracking-tight text-ink-muted tabular-nums">
+      <span className="min-w-[2.25rem] shrink-0 font-mono text-caption tracking-tight text-ink-muted tabular-nums">
         {key || unit}
       </span>
       <span className="text-sm text-ink">{name}</span>

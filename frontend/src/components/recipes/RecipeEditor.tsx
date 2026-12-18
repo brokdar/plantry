@@ -951,7 +951,7 @@ export function RecipeEditor({
                         </p>
                         <Badge
                           variant="secondary"
-                          className="w-fit text-[10px]"
+                          className="w-fit text-caption"
                         >
                           {t(`component.role_${variant.role}`)}
                         </Badge>

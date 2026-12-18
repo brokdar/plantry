@@ -92,14 +92,14 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
           <span className="text-caption font-semibold">
             {t("lookup.debug_title")}
           </span>
-          <span className="rounded bg-line px-1.5 py-0.5 text-[10px] font-semibold">
+          <span className="rounded bg-line px-1.5 py-0.5 text-caption font-semibold">
             {trace.length} {t("lookup.debug_events")}
           </span>
         </div>
         <button
           type="button"
           onClick={() => copy(allJSON, "__all__")}
-          className="flex items-center gap-1.5 rounded px-2 py-1 text-[10px] text-ink-muted transition-colors hover:bg-line"
+          className="flex items-center gap-1.5 rounded px-2 py-1 text-caption text-ink-muted transition-colors hover:bg-line"
           title={t("lookup.debug_copy_all")}
         >
           {copied === "__all__" ? (
@@ -156,11 +156,11 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
                 <span className="min-w-[7rem] shrink-0 text-caption font-semibold text-ink-muted">
                   {stepLabel(entry.step)}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-ink">
+                <span className="min-w-0 flex-1 truncate text-caption text-ink">
                   {entry.summary}
                 </span>
                 {entry.duration_ms != null && (
-                  <span className="shrink-0 rounded bg-line px-1.5 py-0.5 text-[10px] text-ink-muted tabular-nums">
+                  <span className="shrink-0 rounded bg-line px-1.5 py-0.5 text-caption text-ink-muted tabular-nums">
                     {entry.duration_ms} ms
                   </span>
                 )}
@@ -188,7 +188,7 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
                       <Copy className="size-3" aria-hidden />
                     )}
                   </button>
-                  <pre className="overflow-x-auto pr-8 text-[10px] leading-relaxed whitespace-pre-wrap text-ink-muted">
+                  <pre className="overflow-x-auto pr-8 text-caption leading-relaxed whitespace-pre-wrap text-ink-muted">
                     {detailJSON}
                   </pre>
                 </div>

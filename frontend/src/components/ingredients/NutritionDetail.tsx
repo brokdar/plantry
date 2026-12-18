@@ -175,7 +175,7 @@ export function NutritionDetail({
           </div>
           {candidate.source_name &&
             candidate.source_name !== candidate.name && (
-              <p className="truncate font-mono text-[11px] text-ink-muted/80">
+              <p className="truncate font-mono text-caption text-ink-muted/80">
                 {candidate.source_name}
               </p>
             )}
@@ -251,7 +251,7 @@ function NutrientRow({
           "flex flex-wrap gap-x-4 gap-y-1 tabular-nums",
           size === "md"
             ? "text-xs text-ink-muted"
-            : "text-[11px] text-ink-muted/80"
+            : "text-caption text-ink-muted/80"
         )}
       >
         {visible.map((row) => (

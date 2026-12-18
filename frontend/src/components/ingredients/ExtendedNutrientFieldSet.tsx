@@ -62,7 +62,7 @@ export function ExtendedNutrientFieldSet({
                     <FormLabel className="text-xs font-normal text-ink-muted">
                       {t(field.labelKey)}
                     </FormLabel>
-                    <span className="font-mono text-[10px] text-ink-muted/60">
+                    <span className="font-mono text-caption text-ink-muted/60">
                       {field.unit}
                     </span>
                   </div>
@@ -97,7 +97,7 @@ export function ExtendedNutrientFieldSet({
                       )}
                     />
                   </FormControl>
-                  <FormMessage className="mt-1 text-[10px]" />
+                  <FormMessage className="mt-1 text-caption" />
                 </div>
               </FormItem>
             )
