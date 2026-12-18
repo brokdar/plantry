@@ -145,7 +145,9 @@ test.afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
 })
 
-const strip = (page: Page) => page.getByRole("region", { name: "Cook days" })
+/** The cook cell's badge; its tooltip names the portions cooked. */
+const cookBadge = (page: Page, s: Setup) =>
+  planCell(page, s.days[1], s.cook).getByTestId("tile-badge")
 
 /** Closes the plate sheet and waits until it is gone, so the next cell
  *  click opens a fresh sheet. */
@@ -224,10 +226,14 @@ async function openBatchForm(page: Page, s: Setup): Promise<Locator> {
 async function expectBatch(
   page: Page,
   s: Setup,
-  cook: string,
+  cook: { meals: number; portions: number },
   linked: [string, string]
 ) {
-  await expect(planCell(page, s.days[1], s.cook)).toContainText(cook)
+  await expect(cookBadge(page, s)).toHaveText(`1/${cook.meals} Cook`)
+  await expect(cookBadge(page, s)).toHaveAttribute(
+    "data-tip",
+    new RegExp(`You cook ${cook.portions} servings here`)
+  )
   await expect(planCell(page, s.days[2], s.lunch)).toContainText(linked[0])
   await expect(planCell(page, s.days[2], s.dinner)).toContainText(linked[1])
 }
@@ -262,9 +268,9 @@ test.describe("Plan batches", () => {
       await setEaters(page, sheet, 2)
       await closeSheet(page)
     }
-    await expectBatch(page, s, "Cook × 6", ["2/3", "3/3"])
+    await expectBatch(page, s, { meals: 3, portions: 6 }, ["2/3", "3/3"])
     await page.reload()
-    await expectBatch(page, s, "Cook × 6", ["2/3", "3/3"])
+    await expectBatch(page, s, { meals: 3, portions: 6 }, ["2/3", "3/3"])
 
     // AC-1 step 3: Monday's meter is for one eater: two Chili portions
     // (lunch and dinner) at 100 kcal each, not four.
@@ -273,19 +279,16 @@ test.describe("Plan batches", () => {
       month: "long",
       day: "numeric",
     }).format(new Date(`${s.days[2]}T12:00:00`))
-    await page.getByRole("button", { name: `Nutrition, ${monday}` }).click()
-    const nutrition = page.getByRole("dialog", { name: monday })
-    await expect(nutrition).toContainText("Per person")
-    await expect(nutrition.getByRole("definition").first()).toHaveText(/^200\b/)
-    await page.keyboard.press("Escape")
-    await expect(nutrition).toHaveCount(0)
+    await expect(
+      page.getByRole("columnheader", { name: monday }).getByTestId("day-kcal")
+    ).toHaveText(/^200\b/)
 
     // F4-AC2: an exact batch follows the eaters (D11).
     sheet = await openCellSheet(page, s.days[1], s.cook)
     await setEaters(page, sheet, 3)
-    await expect(planCell(page, s.days[1], s.cook)).toContainText("Cook × 7")
+    await expect(cookBadge(page, s)).toHaveAttribute("data-tip", /cook 7 /)
     await setEaters(page, sheet, 2)
-    await expect(planCell(page, s.days[1], s.cook)).toContainText("Cook × 6")
+    await expect(cookBadge(page, s)).toHaveAttribute("data-tip", /cook 6 /)
 
     // F4-AC3: 8 portions leave 2 spare.
     const portions = sheet.getByRole("group", {
@@ -301,8 +304,8 @@ test.describe("Plan batches", () => {
       )
       await expect(portions.locator("output")).toHaveText(n)
     }
+    await expect(sheet.getByTestId("batch-coverage")).toContainText("2 spare")
     await closeSheet(page)
-    await expect(strip(page)).toContainText("2 spare")
 
     // The window may be reused and hold another test's batch: only this
     // test's Chili counts.
@@ -324,7 +327,9 @@ test.describe("Plan batches", () => {
     sheet = await openCellSheet(page, s.days[3], s.lunch)
     await setEaters(page, sheet, 2)
     await closeSheet(page)
-    await expect(strip(page)).not.toContainText("spare")
+    sheet = await openCellSheet(page, s.days[1], s.cook)
+    await expect(sheet.getByTestId("batch-coverage")).not.toContainText("spare")
+    await closeSheet(page)
 
     // F4-AC4: Remove batch asks first, removes the leftovers, and Undo
     // brings all of them back with their links.
@@ -347,7 +352,9 @@ test.describe("Plan batches", () => {
       [2, s.dinner],
       [3, s.lunch],
     ] as const) {
-      await expect(planCell(page, s.days[day], slot)).toContainText("Add")
+      await expect(planCell(page, s.days[day], slot)).toContainText(
+        "Choose a dish"
+      )
     }
 
     const restored = page.waitForResponse(
@@ -355,7 +362,7 @@ test.describe("Plan batches", () => {
     )
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await restored
-    await expectBatch(page, s, "Cook × 8", ["2/4", "3/4"])
+    await expectBatch(page, s, { meals: 4, portions: 8 }, ["2/4", "3/4"])
     await expect(planCell(page, s.days[3], s.lunch)).toContainText("4/4")
   })
 
@@ -405,20 +412,21 @@ test.describe("Plan batches", () => {
 
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/plan?start=${s.start}`)
-    await expectBatch(page, s, "Cook × 6", ["2/3", "3/3"])
+    await expectBatch(page, s, { meals: 3, portions: 6 }, ["2/3", "3/3"])
 
     // F4-AC6
     const sheet = await openCellSheet(page, s.days[2], s.lunch)
     await expect(sheet).toContainText("(2 of 3)")
     await sheet.getByRole("button", { name: "Mark as No plate" }).click()
-    await expect(planCell(page, s.days[2], s.lunch)).toContainText("No plate")
-    await expect(planCell(page, s.days[1], s.cook)).toContainText("Cook × 4")
+    await expect(planCell(page, s.days[2], s.lunch)).toContainText("Not eating")
+    await expect(cookBadge(page, s)).toHaveText("1/2 Cook")
+    await expect(cookBadge(page, s)).toHaveAttribute("data-tip", /cook 4 /)
 
     const reverted = page.waitForResponse(
       (r) => r.url().endsWith("/api/plan/revert") && r.ok()
     )
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await reverted
-    await expectBatch(page, s, "Cook × 6", ["2/3", "3/3"])
+    await expectBatch(page, s, { meals: 3, portions: 6 }, ["2/3", "3/3"])
   })
 })

@@ -277,36 +277,37 @@ Built on shadcn/Radix primitives (sheet, dialog, popover, tabs, dropdown-menu, t
 
 Muted ink at rest; hover moves to `panel-sunken` with ink text; active is accent text, semibold, on a 10% accent wash with `aria-current="page"`. Lucide icons 20 px at 1.5 px. The collapsed rail shows a 40 px accent tile with a leaf icon as brand. The phone tab bar (Today, Plan, Recipes, Shop) is panel with a hairline top and 16 px top corners; each item is at least 44 px with a 20 px icon over a caption label.
 
-### Plan card (`PlateCell`)
+### Plan tile (`PlateCell`)
 
-- **Size and shape:** about 84 px tall (`min-h-[5.25rem]`), 10 px radius, 8 px padding (10 px once the cell is 7 rem or wider).
-- **Content:** a 30 px thumbnail with 8 px corners (the food photo, or a square tinted by a name-hashed batch tint with the food's initial in bold muted ink) beside a two-line semibold small name; the bottom row holds the batch pill, a prep-ahead note when a step must start early ("Start the day before: marinate"), and a truncating caption (side dish or subline). The thumbnail hides when the cell is narrower than 7 rem. A plate with a tip shows the tip mark bottom right; its popover holds the sentence, Apply and Not now.
-- **Surfaces:** plain or leftover plate: panel, hairline, card whisper. **Cook cell:** batch tint background, hairline. **Draft:** dashed border (`ink-muted` at 50 %) in place of the hairline and no whisper. **Attention:** 1.5 px dashed warning border with a 14 px warning triangle top right. **Confirmed:** solid hairline and a 12 px padlock top right (left of the triangle when both show). **No plate:** transparent with a dashed hairline, muted "No plate" and its note. **Routine:** panel with a muted caption naming the routine. **Empty:** a muted plus and "Add"; hover moves to `panel-sunken`. **Drop target:** accent border over a 10% accent wash.
-- **Hover quick actions** (fine pointers, drafts only): Change side and Something else, 28 px icon buttons (10 px corners, hairline, panel) at the bottom right, out of the tab order (keyboard has R and S).
-- **Assistant pulse:** a cell the assistant just changed flashes a 2px accent outline once (200 ms); off under reduced motion.
-- **Assistant changed mark:** a cell in the review set swaps its caption for a muted `History` icon (12 px) + "was Lentil curry" with the old name struck through (`text-ink-muted`); no colour, no extra shadow, no actions inside the cell button (Keep/Undo live in the panel row and the plate sheet banner).
+- **Size:** one size in every state, 236 px tall, 12 px radius, hairline, card whisper; seven columns of at least 148 px (D5, D6). Nothing in a tile changes its size.
+- **Photo:** the top 108 px, `object-cover`; without a photo a muted fork-and-knife on `panel-sunken`. It carries the batch badge bottom left, the quick pill top left and, on phones, the slot name as a white chip top right.
+- **Text:** the dish in semibold 14.5 px, clamped to two lines; the sides in muted 13 px, one line. The full name is the tile's tooltip.
+- **Bottom row:** three fixed zones: kcal (semibold), the macros "P C F" (muted, tabular), and the marker zone. Below 210 px the row splits into kcal plus markers over the macros, so nothing clips.
+- **Marker zone:** in this order: "eat today" (a 13 px clock in an amber circle, the last day a leftover keeps), a warning triangle for a broken rule, a grey padlock for a pinned meal, the given rating (a thumb; a click takes it back), a Chef tip. Every marker has a tooltip.
+- **Quick pill** (fine pointers, D12): white pill with a heart and, from the meal's day on, thumbs up and down; shows on hover and focus. A set heart stays. Touch sees only a set heart.
+- **States, same size:** empty: dashed hairline, transparent, a plus and "Choose a dish" over "Nothing planned yet"; not eating: a muted ban icon, "Not eating" and its note; routine: the routine's name and note.
+- **Highlight:** pointing at or focusing a tile outlines its batch's tiles (2 px batch ring offset 2 px) and steps every other tile back to 45 % opacity. A week hint marks its tiles with a 2 px ink ring the same way. Drop target: 2 px accent ring.
+- **Assistant pulse and changed mark:** as before: one 2 px accent flash; a muted History icon with "was X" struck through in place of the sides.
 
-### Batch pills (`BatchBadge`)
+### Batch badge (`TileBadge`)
 
-A full pill in caption semibold with tabular numerals. **Cook** is solid: batch colour fill, `on-accent` text ("Cook × 4"). **Leftover and frozen** are outlined: 1.5 px batch-colour border, panel fill, batch-colour text ("2/4", "2/4 · frozen" with a 12 px snowflake). **Surplus** extras ("2 spare", "2 to freeze") use a 1 px dashed outline. In a board cell narrower than 7 rem the cook pill compacts to "× N" (the tint and the filled lane dot already say cook); the full text stays for screen readers. Leftover and frozen pills carry a spoken form ("Portion 2 of 4") instead of the bare fraction.
+One style (D8): a 24 px full pill in the solid batch colour with white bold 12 px text and tabular numerals. The cook day shows a pot icon and "1/N Cook" (the word drops below 150 px); a leftover shows "n/N". A single meal is no batch and has no badge. The tooltip names the cook day, the portions and the other meals.
 
-### Batch lane strip (`BatchLanes`) (signature)
+### Day header (`DayHeader`)
 
-Under the day headers, one 1.5 rem lane per batch, positioned over the space the board reserves. Each lane is a button inside the "Cook days" labelled list: the recipe name in the batch colour (caption semibold, truncating, sticky to the meal column on ground so lines scroll under it), then a 3 px rounded line in the batch colour from the cook day to the last leftover day, centred on the day columns. A filled 12 px dot marks the cook day and hollow 11 px dots (2.5 px batch-colour ring on panel) mark each leftover day. Hover or focus thickens the line to 4 px and underlines the label; click reveals the cook cell. Lanes render only from 768 px; the phone shows the cook strip instead.
+Line one: "Mon 28. Dec" in bold 15 px, or "Today" in accent; the day menu shows on hover and focus (always on touch). Line two: "2,002 / 1,798 kcal" (planned bold, target muted) with an amber arrow only when more than 10 % off. A 4 px neutral bar on `panel-sunken` with an ink tick at the target; amber when off. Line three: muted "P · C · F". Tooltips give the target (skipped meals named) and each macro against its target; on touch a tap opens the same text in a popover.
 
-**The Linked Highlight Rule.** Pointing at or focusing any card, pill or lane outlines every cell of that batch in its colour (a 2 px ring offset 2 px over ground, fading in over 200 ms), keeps its lane at full strength, and dims the other lanes to 30 % and the other cells to 50 %. On touch it holds for 2 s. Reduced motion makes it instant.
+### Week summary (`WeekSummary`)
 
-### Cook strip (`CookStrip`)
+A panel card (hairline, 12 px radius): a bold 17 px verdict sentence, the average per day against the target with amber arrows only when off, and neutral hint buttons on the right ("3 open", "1 leftover expires", "9× cook", "More protein"), each hidden at 0. Pointing at a hint marks its tiles; a click keeps them marked; "More protein" opens the assistant with that request.
 
-The phone version of the lanes: a "Cook days" list of 44 px pills ("Sun · Chili × 4", plus dashed extras) on panel with a hairline and the card whisper; scrolls sideways on phone and wraps from 768 px. Activating one scrolls to and highlights the cook cell.
+### Tooltips (`TipLayer`)
 
-### Day meter (`DayMeter`)
-
-A 4 px rounded bar on a `line` track that runs to 125% of the kcal target, with a 1 px `ink` tick at the target (80%): success fill from 70% to 115%, warning fill outside. With no target there is nothing to measure, so the day's kcal shows as muted caption text with tabular numerals instead of a bar. A 6 px warning dot marks an incomplete day. It is a `meter` with value text and opens the nutrition popover from a full-size 44 px (32 px in the board header) button stretched over it.
+One system (D11): `data-tip="Title|line|line"`, shown after 250 ms for a mouse and at once on keyboard focus, never on touch or pen; first line bold; ink background, panel text, 13 px, 8 px radius, at most 300 px wide; above the element (below near the top edge). Scroll, blur, a press and Escape hide it.
 
 ### Review and empty-week panels
 
-Panel background, hairline, 11.2 px radius, card whisper. The **review panel** (drafts waiting, part of the toolbar header, hidden below 768 px) holds a muted "Draft" chip on `panel-sunken`, a semibold count, a wrapping hint (own line below 1280 px) and Discard drafts (outline) plus Accept and shop (primary). The **empty-week panel** matches it: h3-sized semibold title, muted body capped at 52ch, Plan this week (primary), Copy week (outline) and "plan by hand" (link). The **week ledger** matches it too: the week's nutrition as caption labels over values from 768 px; on the phone one 44 px line ("on track", or only the off-range values in warning with an arrow) that opens the same list.
+Panel background, hairline, 11.2 px radius, card whisper. The **review panel** (drafts waiting, part of the toolbar header, hidden below 768 px) holds a muted "Draft" chip on `panel-sunken`, a semibold count, a wrapping hint (own line below 1280 px) and Discard drafts (outline) plus Accept and shop (primary). The **empty-week panel** matches it: h3-sized semibold title, muted body capped at 52ch, Plan this week (primary), Copy week (outline) and "plan by hand" (link).
 
 ### Week themes and assistant notes
 
@@ -347,10 +348,10 @@ A plain, calm tool. Short factual sentences, sentence case, active verbs. No exc
 
 - **Do** use the token names in every new or rebuilt component.
 - **Do** keep one accent: green for actions, focus, selection, today and links.
-- **Do** use batch colours only for lanes, lane labels, pills and the cook-cell tint, and always with text.
+- **Do** use batch colours only for the batch badge and the batch highlight ring, and always with text.
 - **Do** let weight and size carry hierarchy in Figtree; set numbers with `tabular-nums`.
 - **Do** separate cards with a hairline and at most the 1 px whisper shadow.
-- **Do** mark drafts with a dashed border and confirmed plates with a padlock.
+- **Do** mark a pinned meal with the grey padlock; colour appears only with meaning: amber for "off target" and "eat today", batch colours for batches, accent for actions and today.
 - **Do** give every interactive element a visible 2 px accent focus outline; targets are at least 44 x 44 px on touch and 24 px otherwise.
 - **Do** keep text and pill pairs at WCAG AA (4.5:1 text, 3:1 large text and UI marks); the token test enforces the core pairs.
 - **Do** pair every state colour with an icon or a word, and design for German string length.
@@ -360,7 +361,7 @@ A plain, calm tool. Short factual sentences, sentence case, active verbs. No exc
 - **Don't** reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - **Don't** use batch colours for state, category or decoration, or tell batches apart by colour alone.
 - **Don't** add gradients, glass or blur, shimmer, hover lifts or zooms, coloured halos or hard offset shadows.
-- **Don't** make tall vertical photo cards on the board; keep cards compact (about 84 px).
+- **Don't** let a tile change size with its content or state; clamp text instead.
 - **Don't** add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - **Don't** use emoji in the UI or centred spinners.
 - **Don't** use the shadcn names in app code, or add a per-macro or chart palette.

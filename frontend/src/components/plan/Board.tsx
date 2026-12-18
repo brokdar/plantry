@@ -32,7 +32,6 @@ import { useRestorePlan } from "@/lib/queries/plan"
 import { toast } from "@/lib/toast"
 
 import { BoardGrid, type BoardLayoutProps } from "./BoardGrid"
-import { DayList } from "./DayList"
 import { useAlsoChangedConfirm } from "./MealActions"
 import { useIsPhone } from "./use-is-phone"
 
@@ -48,8 +47,8 @@ interface Drop {
 }
 
 /**
- * The board: the day list on phones, the grid from 768 px, both from the
- * same view model (UX §9 "one board, three layouts"). Owns drag and drop:
+ * The board: the week grid, one day per screen width on phones (D21). Owns
+ * drag and drop:
  * a drag moves the plate (with Undo, and the also-changed preview when it
  * changes other meals); a drop onto a taken cell opens a small menu at the
  * target (Swap · Move X to… · Replace X · Cancel). Holding Ctrl/⌘ when the
@@ -136,7 +135,7 @@ export function Board({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >
-      {phone ? <DayList {...props} /> : <BoardGrid {...props} />}
+      <BoardGrid {...props} phone={phone} />
       <DropdownMenu
         open={drop !== null}
         onOpenChange={(o) => !o && setDrop(null)}

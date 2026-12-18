@@ -9,7 +9,7 @@ import {
   MessageSquareText,
   MoreHorizontal,
   RefreshCw,
-  ShoppingBasket,
+  ShoppingCart,
 } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -122,14 +122,16 @@ export function PlanToolbar({
   const keep = assistantOpen ? (1 as const) : undefined
 
   return (
-    <header ref={headerRef} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <header ref={headerRef} className="flex flex-col gap-3 max-sm:gap-1">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 max-sm:flex-nowrap max-sm:gap-x-1">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-h1 text-ink">{rangeLabel}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:gap-x-1 max-sm:gap-y-0">
+            <h1 className="text-h1 text-ink max-sm:text-[17px] max-sm:font-bold">
+              {rangeLabel}
+            </h1>
             <nav
               aria-label={t("plan.toolbar.weeks")}
-              className="flex items-center overflow-hidden rounded-lg border border-line bg-panel"
+              className="flex shrink-0 items-center overflow-hidden rounded-lg border border-line bg-panel max-sm:border-0 max-sm:bg-transparent"
             >
               <Link
                 to="/plan"
@@ -153,7 +155,7 @@ export function PlanToolbar({
                 aria-current={window.is_current ? "page" : undefined}
                 className={cn(
                   NAV_LINK,
-                  "rounded-none border-x border-line px-3",
+                  "rounded-none border-x border-line px-3 max-sm:hidden",
                   window.is_current && "bg-accent/10 font-semibold text-accent"
                 )}
               >
@@ -173,7 +175,9 @@ export function PlanToolbar({
               </Link>
             </nav>
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted tabular-nums">
-              <span data-testid="plan-summary">{summary}</span>
+              <span data-testid="plan-summary" className="max-sm:hidden">
+                {summary}
+              </span>
               {warningCount > 0 && (
                 <button
                   type="button"
@@ -197,7 +201,7 @@ export function PlanToolbar({
                   params={{ section: "assistant" }}
                   data-testid="assistant-disabled-reason"
                   title={t("assistant.disabled_reason")}
-                  className="underline decoration-ink-muted/40 underline-offset-2 hover:text-ink hover:decoration-current"
+                  className="underline decoration-ink-muted/40 underline-offset-2 hover:text-ink hover:decoration-current max-sm:hidden"
                 >
                   {t("plan.toolbar.assistant_setup")}
                 </Link>
@@ -211,7 +215,7 @@ export function PlanToolbar({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-sm:gap-0">
           {/* Phone only: the rail carries Generate from 768 px up (D31). */}
           <div className="md:hidden">
             <GeneratePlanButton variant="compact" />
@@ -229,7 +233,7 @@ export function PlanToolbar({
                   aria-pressed={assistantEnabled ? assistantOpen : undefined}
                   aria-label={t("plan.toolbar.ask")}
                   data-assistant-toggle=""
-                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 aria-pressed:border-ink-muted aria-pressed:bg-panel-sunken md:pointer-fine:h-9"
+                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 aria-pressed:border-ink-muted aria-pressed:bg-panel-sunken max-sm:hidden md:pointer-fine:h-9"
                 >
                   <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
                   <span>{t("assistant.title")}</span>
@@ -242,14 +246,21 @@ export function PlanToolbar({
               )}
             </Tooltip>
           </TooltipProvider>
+          {/* The week's shopping list (D3); a cart icon on phones. */}
           <Button
             asChild
-            variant="outline"
+            variant="ghost"
             className="h-11 gap-2 px-3 max-sm:w-11 max-sm:px-0 md:pointer-fine:h-9"
           >
-            <Link to="/shop" search={{ from: window.start, to: window.end }}>
-              <ShoppingBasket strokeWidth={1.5} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t("plan.toolbar.shop")}</span>
+            <Link
+              to="/shop"
+              search={{ from: window.start, to: window.end }}
+              data-testid="plan-shopping-list"
+            >
+              <ShoppingCart strokeWidth={1.5} aria-hidden="true" />
+              <span className="max-sm:sr-only">
+                {t("plan.toolbar.shopping_list")}
+              </span>
             </Link>
           </Button>
           <DropdownMenu>
@@ -263,6 +274,16 @@ export function PlanToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {/* Phones: the header has one line, so the assistant sits
+                  here. */}
+              <DropdownMenuItem
+                className="sm:hidden"
+                disabled={!assistantEnabled}
+                onSelect={onToggleAssistant}
+              >
+                <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
+                {t("assistant.title")}
+              </DropdownMenuItem>
               {!readOnly && (
                 <DropdownMenuItem
                   disabled={running}

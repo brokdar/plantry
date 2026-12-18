@@ -64,7 +64,7 @@ test.describe("plan wizard", () => {
       if (msg.type() === "error") errors.push(msg.text())
     })
     await stubRecipesReady(page)
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1680, height: 900 }) // full nav (D20)
     await page.goto("/today")
 
     await page
@@ -313,7 +313,7 @@ test.describe("plan wizard", () => {
     page,
   }) => {
     await stubRecipesReady(page)
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1680, height: 900 }) // full nav (D20)
     await page.goto("/settings")
     await page
       .getByTestId("sidenav")

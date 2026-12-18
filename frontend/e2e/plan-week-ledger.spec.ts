@@ -12,9 +12,9 @@ import {
   uid,
 } from "./helpers"
 
-// The week ledger above the plan board: a seeded week (three complete days
-// far under the kcal target) shows the strip with the kcal line
-// highlighted, and a light day shows its mark. The profile's kcal target is
+// The week summary above the plan board (D10): a seeded week (three
+// complete days far under the kcal target) shows the kcal average marked
+// low, and a light day shows its mark. The profile's kcal target is
 // global, so this spec runs in the global-settings project.
 
 interface RawPlan {
@@ -26,7 +26,7 @@ interface RawPlan {
   }[]
 }
 
-test.describe("week ledger", () => {
+test.describe("week summary", () => {
   let start = ""
   let days: string[] = []
   let plateIds: number[] = []
@@ -102,17 +102,25 @@ test.describe("week ledger", () => {
     await page.goto(`/plan?start=${start}`)
   }
 
-  test("a seeded week shows the ledger, the kcal line highlighted", async ({
+  test("a seeded week shows the summary, the kcal average marked low", async ({
     page,
   }) => {
     await open(page)
-    const ledger = page.getByTestId("week-ledger")
-    await expect(ledger).toBeVisible()
-    const kcal = ledger.getByTestId("ledger-kcal")
-    await expect(kcal).toHaveAttribute("data-status", "low")
-    await expect(kcal).toContainText("below")
-    await expect(kcal).toContainText("kcal a day")
-    await expect(ledger.getByTestId("ledger-carbs")).toBeVisible()
+    const summary = page.getByTestId("week-summary")
+    await expect(summary).toBeVisible()
+    await expect(summary.getByTestId("week-fig-kcal")).toHaveAttribute(
+      "data-fit",
+      "low"
+    )
+    await expect(summary.getByTestId("week-verdict")).toContainText(
+      "the calories do not fit"
+    )
+    await expect(summary.getByTestId("week-fig-carbs")).toBeVisible()
+    // Each seeded day says the same in its header (D9).
+    await expect(page.getByTestId("day-kcal").first()).toHaveAttribute(
+      "data-fit",
+      "low"
+    )
   })
 
   test("a light day shows its mark", async ({ page }) => {
@@ -129,7 +137,7 @@ test.describe("week ledger", () => {
       await route.fulfill({ response: res, json: body })
     })
     await open(page)
-    await expect(page.getByTestId("week-ledger")).toBeVisible()
+    await expect(page.getByTestId("week-summary")).toBeVisible()
     const marks = page.getByTestId("light-mark")
     await expect(marks).toHaveCount(1)
     await expect(marks).toContainText("Light day")

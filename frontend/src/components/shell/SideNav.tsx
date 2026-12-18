@@ -9,42 +9,30 @@ import { GeneratePlanButton } from "./GeneratePlanButton"
 import { usePrimaryNav } from "./primary-nav"
 import { SideNavItem } from "./SideNavItem"
 
-function useIsLg() {
-  const [isLg, setIsLg] = useState(
-    () => window.matchMedia("(min-width: 1024px)").matches
-  )
+/** The full navigation needs 1600 px; below it the nav is an icon rail so
+ *  the week fits (plan redesign D20). */
+const WIDE_NAV = "(min-width: 1600px)"
+
+function useIsWideNav() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE_NAV).matches)
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)")
-    const handler = (e: MediaQueryListEvent) => setIsLg(e.matches)
+    const mq = window.matchMedia(WIDE_NAV)
+    const handler = (e: MediaQueryListEvent) => setWide(e.matches)
     mq.addEventListener("change", handler)
     return () => mq.removeEventListener("change", handler)
   }, [])
-  return isLg
+  return wide
 }
 
-/** The docked assistant panel (380 px, from 1280 px) leaves the board too
- *  narrow below 1600 px: the nav shrinks to its icon rail meanwhile. */
-function useDockedAssistantRail() {
-  const open = useLocation({
+/** The docked assistant panel (380 px) leaves the week too narrow beside
+ *  the full nav: the nav stays a rail while it is open. */
+function useDockedAssistantOpen() {
+  return useLocation({
     select: (l) =>
       l.pathname === "/plan" &&
       ((l.search as { assistant?: unknown }).assistant === 1 ||
         (l.search as { assistant?: unknown }).assistant === "1"),
   })
-  const [narrow, setNarrow] = useState(
-    () =>
-      window.matchMedia("(min-width: 1280px) and (max-width: 1599.98px)")
-        .matches
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(
-      "(min-width: 1280px) and (max-width: 1599.98px)"
-    )
-    const handler = (e: MediaQueryListEvent) => setNarrow(e.matches)
-    mq.addEventListener("change", handler)
-    return () => mq.removeEventListener("change", handler)
-  }, [])
-  return open && narrow
 }
 
 type SideNavProps = {
@@ -54,9 +42,9 @@ type SideNavProps = {
 
 export function SideNav({ collapsed, onToggle }: SideNavProps) {
   const { t } = useTranslation()
-  const isLg = useIsLg()
-  const panelRail = useDockedAssistantRail()
-  const isRail = !isLg || collapsed || panelRail
+  const wide = useIsWideNav()
+  const panelOpen = useDockedAssistantOpen()
+  const isRail = !wide || collapsed || panelOpen
   const items = usePrimaryNav()
   const settingsActive = useLocation({
     select: (l) => l.pathname.startsWith("/settings"),
@@ -71,7 +59,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
         "hide-scrollbar hidden h-screen shrink-0 flex-col overflow-y-auto md:flex",
         "sticky top-0 left-0 border-r border-line bg-panel",
         animate && "transition-[width] duration-200",
-        isRail ? "w-20 px-3 pt-8 pb-10" : "w-52 py-8 pr-0 pl-3"
+        isRail ? "w-16 px-2 pt-8 pb-10" : "w-52 py-8 pr-0 pl-3"
       )}
       data-testid="sidenav"
       data-collapsed={isRail}
@@ -126,7 +114,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
           <Link
             to="/settings"
             aria-label={t("nav.settings")}
-            title={t("nav.settings")}
+            data-tip={t("nav.settings")}
             aria-current={settingsActive ? "page" : undefined}
             data-active={settingsActive}
             className="flex size-10 items-center justify-center rounded-lg text-ink-muted transition-colors duration-150 ease-out hover:bg-panel-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none data-[active=true]:bg-accent/10 data-[active=true]:text-accent"
@@ -148,7 +136,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
           type="button"
           onClick={openProblemReport}
           aria-label={isRail ? t("problem.entry") : undefined}
-          title={isRail ? t("problem.entry") : undefined}
+          data-tip={isRail ? t("problem.entry") : undefined}
           className={cn(
             "flex items-center text-ink-muted transition-colors duration-150 ease-out hover:bg-panel-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
             isRail
@@ -164,7 +152,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
           />
           {!isRail && <span>{t("problem.entry")}</span>}
         </button>
-        {isLg && !panelRail && (
+        {wide && !panelOpen && (
           <button
             type="button"
             onClick={() => {
