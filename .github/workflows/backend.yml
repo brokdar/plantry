@@ -10,9 +10,11 @@ on:
   push:
     branches: [main]
 
+# A PR push replaces its older run. Every commit on main gets its own group, so
+# no main run is cancelled or dropped from the queue: main's signal is complete.
 concurrency:
-  group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  group: backend-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

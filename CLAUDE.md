@@ -26,8 +26,8 @@ docker compose up --build             # build + run (port 8080)
 
 ```bash
 E2E_LANE=N scripts/gate.sh --fast [specs]  # T1, per fix batch (~1 min)
-# T2 runs in CI on every PR push (required before merge); locally only with
-GATE_FULL_REASON="<why>" E2E_LANE=N scripts/gate.sh  # flake or data-race chase, CI down
+# T2 once on the final commit, before the PR is opened; CI confirms it on every push
+GATE_FULL_REASON="before the PR" E2E_LANE=N scripts/gate.sh
 ```
 
 T1 runs the cheap checks first (the list is in the `scripts/gate.sh` header), so a slip fails in seconds, then `go test` of the changed Go packages (test cache on), `vitest related` for changed frontend files and only the named e2e specs; on a `fix/*` branch it also proves the fix (`test-integrity -fails-before`). Content that already passed exits at once; every run is logged and `python3 -I scripts/gate-stats.py` reports runs, failures, flakes and repeats per PR. Logs go to `/tmp/plantry-gate-<lane>-*`. Skip parts with `GATE_SKIP_BACKEND=1`, `GATE_SKIP_FRONTEND=1`, `GATE_SKIP_E2E=1`. `E2E_LANE` (1-9) gives each worktree its own ports and DBs so several can run e2e at once (see `frontend/playwright.config.ts`); never use lane 0 (port 8080/5173) from a worktree. Prefix every e2e run with it: `E2E_LANE=N bun run e2e -- <specs>`.
@@ -44,11 +44,11 @@ Verification speed is iteration speed. These rules hold for every change and eve
 |---|---|---|
 | T0 | every edit | `go test ./<pkg> -run '<Test>'` (no race, cache on); `bunx vitest related --run <files>` |
 | T1 | each fix batch / commit handed back | `scripts/gate.sh --fast [specs you touched]` |
-| T2 | every push of a PR, in CI (required before merge) | the CI workflows; locally only `GATE_FULL_REASON="<why>" scripts/gate.sh` |
+| T2 | once on the final commit, before the PR is opened; CI confirms it on every push | `GATE_FULL_REASON="before the PR" scripts/gate.sh` |
 
 Never run `go test -count=1` (it switches off the test cache, which is what runs only the affected packages) or `go test -race` without `-run` outside the gate; only to chase a flake or a data race. Never run a whole suite by hand (`go test ./...`, `vitest run` or e2e without files or specs): the `test-hygiene` hook blocks it unless `GATE_FULL_REASON="<why>"` prefixes the command.
 
-**Run each check once.** The implementer runs T0 and T1; CI runs T2. The orchestrator, reviewers and fixers never re-run a test the implementer or CI already ran on the same content: `scripts/gate.sh --fast` on content that passed exits at once, and CI's result is `gh pr checks <n>`. A fixer runs only the tests of what it changed. Goals (`scripts/gate-stats.py`): no local T2, no repeats, fewer failed runs and minutes per PR.
+**Run each check once.** The implementer runs T0 and T1, and T2 once before the PR; CI confirms it on a clean machine. A PR is never opened or pushed to find out whether tests pass. The orchestrator, reviewers and fixers never re-run a test the implementer or CI already ran on the same content: `scripts/gate.sh --fast` on content that passed exits at once, and CI's result is `gh pr checks <n>`. A fixer runs only the tests of what it changed. Goals (`scripts/gate-stats.py`): one local T2 per PR, no repeats, fewer failed runs and minutes per PR.
 
 **Flaky tests and red checks are fixed now, never retried or deferred.** A flaky test or check (it failed and passed on the same content: the gate prints `FLAKY`, Playwright reports `flaky` in CI, or a CI job is green only on another attempt), and any check that is red for a reason your change did not cause (a stale budget baseline, a broken main), is a bug of the first rank: it slows every other agent. `health.yml` opens an issue when main goes red and when its weekly 3x hunt finds a flaky test. The agent that sees it stops and starts the fix at once in its own `fix/*` worktree (the orchestrator spawns it immediately), finds the root cause, and proves the fix by repetition (`go test ./<pkg> -run <Test> -count=50`, `bun run e2e -- <spec> --repeat-each=30`) with a `Regression-test: none — flaky: <test>, <N> runs pass` trailer when no deterministic test can reproduce it. Never: re-run the gate or CI (`gh run rerun` is blocked, a CI re-run fails), add or raise a retry (blocked), `t.Skip` or `.skip` it, raise a timeout, add a sleep, or note it for later. A recurring cause gets a note in `docs/factory/known-issues/`.
 

@@ -3,7 +3,8 @@ name: Health
 # Keeps main green and finds flaky tests before they hit a PR (CLAUDE.md
 # "Flaky tests"). Each finding opens one issue (or
 # comments on the open one); the orchestrator starts the fix at once.
-#  - main-red: a test workflow failed on main.
+#  - main-red: a test workflow failed on main; its next green run closes the
+#    issue, so an open one means main is red now.
 #  - hunt: weekly (and on demand) every Go test 3 times and every e2e spec 3
 #    times on main; a test that fails once is flaky (Playwright's
 #    failOnFlakyTests in CI fails a test that only passes on its retry).
@@ -17,6 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -26,19 +28,30 @@ defaults:
 
 jobs:
   main-red:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    if: github.event_name == 'workflow_run' && contains(fromJSON('["failure", "success"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Open or update the issue
+      - name: Open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
           title="Main is red: $WORKFLOW"
+          # Runs finish out of order: only the newest finished one speaks for main.
+          newest="$(gh run list --workflow "$WORKFLOW_ID" --branch main --event push --status completed --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [ "$newest" = "$RUN_ID" ] || exit 0
+          if [ "$CONCLUSION" = success ]; then
+            n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+            [ -z "$n" ] || gh issue close "$n" --comment "$WORKFLOW is green on main again at ${SHA:0:8} ($RUN_URL)."
+            exit 0
+          fi
           printf '## Why\n%s failed on main at %s (%s). Fix it now in a fix/ branch (CLAUDE.md "Flaky tests").\n' \
             "$WORKFLOW" "${SHA:0:8}" "$RUN_URL" > /tmp/issue.md
           n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
