@@ -48,7 +48,7 @@ import { plateMacros } from "@/lib/plan/plate-macros"
 import { useClearFeedback, useRecordFeedback } from "@/lib/queries/feedback"
 import type { NotForMeReason } from "@/lib/api/foods"
 import { useFood, useFoodMacros, useNotForMe } from "@/lib/queries/foods"
-import { useConfirm, useUnlock } from "@/lib/queries/plan"
+import { useConfirm, useUndoToast, useUnlock } from "@/lib/queries/plan"
 import {
   useDeletePlate,
   useRemoveComponent,
@@ -128,6 +128,9 @@ export function PlateSheet({
   const sessions = new Map(plan.sessions.map((s) => [s.id, s]))
   const updatePlate = useUpdatePlate()
   const [eaters, setEaters] = useState<number | null>(null)
+  const offerUndo = useUndoToast()
+  // The eaters before a run of stepper clicks: one Undo restores them.
+  const eatersBefore = useRef<number | null>(null)
   // Feedback is asked only once the plate's day has come.
   const [today] = useState(todayISO)
   const [alt, setAlt] = useState<AlternativesTarget | null>(() => {
@@ -289,9 +292,24 @@ export function PlateSheet({
           testId="sheet-eaters"
           onChange={(next) => {
             setEaters(next)
+            const before = eatersBefore.current ?? plate.eaters
+            eatersBefore.current = before
+            const id = plate.id
             updatePlate.mutate(
-              { id: plate.id, input: { eaters: next } },
-              { onSettled: () => setEaters(null) }
+              { id, input: { eaters: next } },
+              {
+                onSettled: () => setEaters(null),
+                onSuccess: () =>
+                  offerUndo(
+                    t("plan.meal.undo.eaters"),
+                    () => updatePlate.mutate({ id, input: { eaters: before } }),
+                    undefined,
+                    {
+                      id: `eaters-${id}`,
+                      onClose: () => (eatersBefore.current = null),
+                    }
+                  ),
+              }
             )
           }}
         />

@@ -91,13 +91,18 @@ export function useUndoToast() {
   return function offer(
     message: string,
     undo: () => void,
-    description?: string
+    description?: string,
+    /** `id` replaces an earlier toast of the same id (a run of stepper
+     *  clicks shows one); `onClose` runs when the toast goes. */
+    opts?: { id?: string; onClose?: () => void }
   ) {
     let closed = false
     const close = () => {
       closed = true
+      opts?.onClose?.()
     }
     return toast(message, {
+      id: opts?.id,
       description,
       duration: UNDO_MS,
       action: {

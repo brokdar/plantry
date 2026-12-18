@@ -2387,7 +2387,8 @@
         "component_added": "Food added",
         "component_changed": "Amount changed",
         "component_removed": "Food removed",
-        "planned": "Planned again"
+        "planned": "Planned again",
+        "eaters": "Eaters changed"
       },
       "also": {
         "title": "This changes other meals",
@@ -2720,7 +2721,8 @@
       "ask": "Ask the assistant",
       "more": "More actions",
       "remove": "Remove from the plan",
-      "not_mine": "Not my thing …"
+      "not_mine": "Not my thing …",
+      "no_recipe": "No recipe: this meal is single foods, nothing to cook."
     },
     "reason": {
       "new": "New: never eaten yet",

@@ -2387,7 +2387,8 @@
         "component_added": "Lebensmittel hinzugefügt",
         "component_changed": "Menge geändert",
         "component_removed": "Lebensmittel entfernt",
-        "planned": "Wird wieder geplant"
+        "planned": "Wird wieder geplant",
+        "eaters": "Personen geändert"
       },
       "also": {
         "title": "Das ändert andere Mahlzeiten",
@@ -2720,7 +2721,8 @@
       "ask": "Assistent fragen",
       "more": "Weitere Aktionen",
       "remove": "Aus dem Plan entfernen",
-      "not_mine": "Nicht mein Ding …"
+      "not_mine": "Nicht mein Ding …",
+      "no_recipe": "Kein Rezept: Diese Mahlzeit besteht aus einzelnen Lebensmitteln, es gibt nichts zu kochen."
     },
     "reason": {
       "new": "Neu: noch nie gegessen",
