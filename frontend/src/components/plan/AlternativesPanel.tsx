@@ -208,7 +208,9 @@ export function AlternativesPanel({
                       issue.code
                     )
                       ? t(`plan.issue.${issue.code}`, issue.params)
-                      : t("plan.issue.other", { rule: issue.rule })}
+                      : t(`plan.rule.${issue.code}`, {
+                          defaultValue: t("plan.issue.other"),
+                        })}
                   </span>
                 ))}
               </button>

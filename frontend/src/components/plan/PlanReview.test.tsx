@@ -426,7 +426,7 @@ describe("plate sheet review actions", () => {
       "2 cooking occasions on this day; your limit is 1."
     )
     expect(issues).toHaveTextContent("You had this recently, on Oct 20.")
-    expect(issues).toHaveTextContent("Breaks a planning rule (H7).")
+    expect(issues).toHaveTextContent("A food in the plan does not exist.")
   })
 
   it("Regenerate day previews the day, then regenerates it", async () => {

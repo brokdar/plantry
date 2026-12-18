@@ -364,7 +364,9 @@ function IssueList({ cell }: { cell: BoardCell }) {
                   }),
                 }),
               })
-            : t("plan.issue.other", { rule: issue.rule })}
+            : t(`plan.rule.${issue.code}`, {
+                defaultValue: t("plan.issue.other"),
+              })}
         </li>
       ))}
     </ul>

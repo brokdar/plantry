@@ -175,12 +175,16 @@ export function issueText(issue: StepIssue, f: Formatter): string {
     }
     return f.t(`plan.soft.${issue.code}`, {
       ...params,
-      defaultValue: f.t("plan.issue.other", { rule: issue.rule }),
+      defaultValue: f.t(`plan.rule.${issue.code}`, {
+        defaultValue: f.t("plan.issue.other"),
+      }),
     })
   }
   return f.t(`plan.issue.${issue.code}`, {
     ...params,
-    defaultValue: f.t("plan.issue.other", { rule: issue.rule }),
+    defaultValue: f.t(`plan.rule.${issue.code}`, {
+      defaultValue: f.t("plan.issue.other"),
+    }),
   })
 }
 
