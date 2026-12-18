@@ -231,7 +231,6 @@ export function mockPlate(overrides: Partial<Plate> = {}): Plate {
     feedback: null,
     state: "confirmed",
     ai_run_id: null,
-    reason: null,
     created_at: "2026-04-26T10:00:00Z",
     updated_at: "2026-04-26T10:00:00Z",
     ...overrides,
@@ -553,7 +552,6 @@ export const mockSession: Session = {
   warnings: [],
   state: "confirmed",
   ai_run_id: null,
-  reason: null,
 }
 
 /** A batch that needs attention: cooked for 4 but eats 6, and a leftover
@@ -905,7 +903,6 @@ export const mockRemovedBatch: RemovedResponse = {
 // ── Phase 3: drafts, generation runs, insights ────────────────────────
 
 const DRAFT_RUN_ID = 12
-const CHILI_REASON = "Batch on Sunday feeds Monday lunch and dinner."
 
 /** The AC-1 window after a generation: the Chili batch (session 7, plates
  *  1–3) is a draft of run 12, the Tofu bowl on Tuesday dinner (plate 4,
@@ -915,7 +912,7 @@ export const mockDraftPlan: Plan = (() => {
     ...p,
     state: "draft" as const,
     ai_run_id: DRAFT_RUN_ID,
-    reason: CHILI_REASON,
+    reason_code: "leftovers" as const,
   }))
   const tofu = mockPlate({
     id: 4,
@@ -969,7 +966,6 @@ export const mockDraftPlan: Plan = (() => {
         ...mockSession,
         state: "draft",
         ai_run_id: DRAFT_RUN_ID,
-        reason: CHILI_REASON,
       },
       tofuSession,
     ],

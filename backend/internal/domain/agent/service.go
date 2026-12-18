@@ -420,6 +420,16 @@ func (s *Service) window(ctx context.Context, req ChatRequest) (window.Window, e
 	if req.Focus != nil && !w.Contains(req.Focus.Date) {
 		return window.Window{}, fmt.Errorf("%w: focus %s is outside the window", domain.ErrInvalidInput, req.Focus.Date.Format(time.DateOnly))
 	}
+	if req.Focus != nil && req.Focus.SlotID != 0 {
+		// The slot must be an active one, checked before a stream opens.
+		st, err := s.plan.Build(ctx, w, w.Start, w.Start, w.End)
+		if err != nil {
+			return window.Window{}, err
+		}
+		if _, ok := st.SlotBand[req.Focus.SlotID]; !ok {
+			return window.Window{}, fmt.Errorf("%w: focus slot %d is not an active slot", domain.ErrInvalidInput, req.Focus.SlotID)
+		}
+	}
 	return w, nil
 }
 

@@ -43,9 +43,8 @@ type plateResponse struct {
 	Note    *string `json:"note"`
 	State   string  `json:"state"`
 	AIRunID *int64  `json:"ai_run_id"`
-	Reason  *string `json:"reason"`
 	// ReasonCode is the reason as a code the board words (D19), empty for
-	// none and for model prose.
+	// none and for model prose: the client never receives model text.
 	ReasonCode string                   `json:"reason_code,omitempty"`
 	Components []plateComponentResponse `json:"components"`
 	Feedback   *plateFeedbackResponse   `json:"feedback"`
@@ -88,7 +87,7 @@ func toPlateResponse(p *plate.Plate) plateResponse {
 	}
 	resp := plateResponse{
 		ID: p.ID, Date: p.DateString(), SlotID: p.SlotID, Eaters: p.Eaters,
-		Note: p.Note, State: string(p.State), AIRunID: p.AIRunID, Reason: p.Reason, ReasonCode: planning.ReasonCode(p.Reason), Components: comps,
+		Note: p.Note, State: string(p.State), AIRunID: p.AIRunID, ReasonCode: planning.ReasonCode(p.Reason), Components: comps,
 		CreatedAt: p.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: p.UpdatedAt.Format(time.RFC3339),
 	}

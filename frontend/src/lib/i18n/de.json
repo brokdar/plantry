@@ -2568,6 +2568,15 @@
       "past_keep_days": "Wird gegessen, wenn das Vorgekochte nicht mehr haltbar ist.",
       "deficit": "Es sind zu wenige Portionen vorgekocht.",
       "frozen_deficit": "Es sind zu wenige Portionen eingefroren."
+    },
+    "reason": {
+      "new": "Neu: noch nie gegessen",
+      "favorite": "Ein Favorit, den du länger nicht hattest",
+      "longest": "Am längsten nicht gegessen",
+      "leftovers": "Reste vom Kochtag",
+      "different_side": "Eine andere Beilage",
+      "cold_fill": "Kalter Teller, nichts zu kochen",
+      "same_dish": "Das Gericht des Tages noch einmal"
     }
   },
   "batch": {

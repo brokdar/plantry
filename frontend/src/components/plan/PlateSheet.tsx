@@ -169,7 +169,7 @@ export function PlateSheet({
       <FitPhrase plateId={plate.id} />
       <SessionWarnings plate={plate} sessions={plan.sessions} />
       <IssueList cell={cell} />
-      {plate.reason && <WhyThis reason={plate.reason} />}
+      {plate.reason_code && <WhyThis code={plate.reason_code} />}
 
       <section
         className="flex flex-col gap-3"
@@ -370,8 +370,9 @@ function IssueList({ cell }: { cell: BoardCell }) {
   )
 }
 
-/** "Why this?": the chooser's one-line reason (spec §8.3). */
-function WhyThis({ reason }: { reason: string }) {
+/** "Why this?": the chooser's reason, worded from its code (D19; model
+ *  prose never reaches the client). */
+function WhyThis({ code }: { code: string }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="sheet-why" className="flex flex-col gap-1">
@@ -382,7 +383,7 @@ function WhyThis({ reason }: { reason: string }) {
         {t("plan.review.why")}
       </h3>
       <p className="text-small text-ink" data-testid="sheet-why">
-        {reason}
+        {t(`plan.reason.${code}`)}
       </p>
     </section>
   )

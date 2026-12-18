@@ -47,7 +47,8 @@ func TestPlanHTTP_Draft(t *testing.T) {
 			if p, ok := c.(map[string]any)["plate"].(map[string]any); ok {
 				assert.Equal(t, "draft", p["state"])
 				assert.EqualValues(t, 7, p["ai_run_id"])
-				assert.Contains(t, p, "reason")
+				// D19: no model prose reaches the client.
+				assert.NotContains(t, p, "reason")
 				drafts++
 			}
 		}
@@ -173,6 +174,7 @@ func TestPlanHTTP_ReasonCode(t *testing.T) {
 	got := map[int64]any{}
 	for _, c := range body["cells"].([]any) {
 		if p, ok := c.(map[string]any)["plate"].(map[string]any); ok {
+			assert.NotContains(t, p, "reason", "the prose stays on the server")
 			got[int64(p["id"].(float64))] = p["reason_code"]
 		}
 	}

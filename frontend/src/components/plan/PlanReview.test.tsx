@@ -273,7 +273,7 @@ describe("plate sheet review actions", () => {
     await user.click(await cellButton(/^Sunday dinner, Chili/))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
     expect(within(sheet).getByTestId("sheet-why")).toHaveTextContent(
-      "Batch on Sunday feeds Monday lunch and dinner."
+      "Leftovers from the cook day"
     )
     const issues = within(sheet).getByTestId("sheet-issues")
     expect(issues).toHaveTextContent(

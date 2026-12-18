@@ -57,8 +57,6 @@ export interface Plate {
   state: PlanState
   /** The generation run that proposed the plate; null for hand-made ones. */
   ai_run_id: number | null
-  /** The chooser's reason ("Why this?"); null for hand-made plates. */
-  reason: string | null
   /** The reason as a code the board words (D19); absent for none and for
    *  model prose, which is never shown. */
   reason_code?: PlateReasonCode

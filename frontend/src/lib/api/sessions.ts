@@ -52,7 +52,6 @@ export interface Session {
   warnings: SessionWarning[]
   state: PlanState
   ai_run_id: number | null
-  reason: string | null
   /** The recipe needs a step before the cook day (plan read only). */
   prep_ahead?: PrepAhead
 }

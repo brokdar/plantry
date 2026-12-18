@@ -131,6 +131,36 @@ func TestAIChat_RejectsBadFocus(t *testing.T) {
 	}
 }
 
+// D18: a focus slot must be an active slot; an inactive or unknown one is
+// refused with 400 before the stream opens (nothing reaches the model).
+func TestAIChat_RejectsInactiveFocusSlot(t *testing.T) {
+	db := testhelper.NewTestDB(t)
+	slotID := func(name string, active int) int64 {
+		res, err := db.Exec(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES (?, 'moon', 2, ?)`, name, active)
+		require.NoError(t, err)
+		id, err := res.LastInsertId()
+		require.NoError(t, err)
+		return id
+	}
+	dinner, brunch := slotID("slot.dinner", 1), slotID("slot.brunch", 0)
+	for name, slot := range map[string]int64{"inactive": brunch, "unknown": dinner + brunch} {
+		t.Run(name, func(t *testing.T) {
+			h, client := newAIHandlerWithPlan(t, db, agent.PlanContext{
+				Build:   testsvc.PlanningDeps(db).Builder.Build,
+				Summary: planning.RenderPlanSummary,
+			})
+			body := fmt.Sprintf(`{"message":"hi","today":"2026-10-26","start":"2026-11-02","focus":{"date":"2026-11-04","slot_id":%d}}`, slot)
+			w := httptest.NewRecorder()
+
+			h.Chat(w, httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(body)))
+
+			assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			assert.Equal(t, "error.invalid_body", messageKey(t, w))
+			assert.Empty(t, client.Requests())
+		})
+	}
+}
+
 func TestAIChat_PassesDatesThrough(t *testing.T) {
 	tests := []struct {
 		name, today, start string

@@ -19,7 +19,7 @@ func focusLine(st planning.State, f Focus) (string, error) {
 		return fmt.Sprintf("\nThe user opened the assistant from the day %s: \"this day\", \"here\" or a meal they name without a day means that day.\n", day), nil
 	}
 	name, ok := st.SlotNames[f.SlotID]
-	if !ok {
+	if _, active := st.SlotBand[f.SlotID]; !ok || !active {
 		return "", fmt.Errorf("%w: focus slot %d is not an active slot", domain.ErrInvalidInput, f.SlotID)
 	}
 	cell := fmt.Sprintf("%s | %d %s", day, f.SlotID, strings.TrimPrefix(name, "slot."))
