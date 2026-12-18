@@ -145,7 +145,7 @@ describe("useAlsoChangedConfirm", () => {
 describe("DayMenu", () => {
   it("offers Away all day, Plan this day and Regenerate day", async () => {
     const onAction = vi.fn()
-    render(<DayMenu label="Monday" onAction={onAction} />)
+    render(<DayMenu label="Monday" canPlan onAction={onAction} />)
     await userEvent.click(
       screen.getByRole("button", { name: "Actions for Monday" })
     )
@@ -169,6 +169,17 @@ describe("DayMenu", () => {
       await screen.findByRole("menuitem", { name: "Regenerate day" })
     )
     expect(onAction).toHaveBeenLastCalledWith("regenerate")
+  })
+
+  it("offers Plan this day only when a slot of the day has no meal plan", async () => {
+    render(<DayMenu label="Monday" onAction={vi.fn()} />)
+    await userEvent.click(
+      screen.getByRole("button", { name: "Actions for Monday" })
+    )
+    await screen.findByRole("menuitem", { name: "Away all day" })
+    expect(
+      screen.queryByRole("menuitem", { name: "Plan this day" })
+    ).not.toBeInTheDocument()
   })
 })
 

@@ -5,9 +5,9 @@ import { BatchBadge } from "@/components/batch/BatchBadge"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Plan, PlanCell } from "@/lib/api/plan"
-import type { Session } from "@/lib/api/sessions"
 import { colourBatches } from "@/lib/plan/batch-colours"
 import { weekdayShort } from "@/lib/plan/format"
+import { eatableLeftovers } from "@/lib/plan/meal-actions"
 import {
   useApplyPreset,
   useApplyResultToasts,
@@ -86,28 +86,6 @@ function EmptyActions({ cell, plan, onPick, onClose }: CellSheetProps) {
         {t("plan.sheet.mark_no_plate")}
       </Button>
     </>
-  )
-}
-
-/** Cell order for "is this cell after the cook cell". */
-function slotOrder(plan: Plan) {
-  const order = new Map(plan.slots.map((s) => [s.id, [s.sort_order, s.id]]))
-  return (date: string, slotId: number) => {
-    const [sort, id] = order.get(slotId) ?? [0, slotId]
-    return `${date}|${String(sort).padStart(6, "0")}|${String(id).padStart(9, "0")}`
-  }
-}
-
-/** Batches in the window with portions to spare whose use-by covers this
- *  cell, and which cook before it. */
-function eatableLeftovers(cell: PlanCell, plan: Plan): Session[] {
-  const key = slotOrder(plan)
-  const here = key(cell.date, cell.slot_id)
-  return plan.sessions.filter(
-    (s) =>
-      s.surplus > 0 &&
-      s.use_by >= cell.date &&
-      key(s.cook_date, s.cook_slot_id) < here
   )
 }
 

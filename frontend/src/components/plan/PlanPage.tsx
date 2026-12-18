@@ -18,16 +18,26 @@ import {
 } from "@/lib/stores/assistant-stream"
 import { isAssistantShortcut, isCheatsheetShortcut } from "@/lib/plan/keynav"
 import { replanFrom } from "@/lib/plan/replan"
-import { getRegeneratePreview, setAway, type MealCell } from "@/lib/api/meal"
-import { useSetAway } from "@/lib/queries/meal"
+import {
+  getRegeneratePreview,
+  movePlate,
+  setAway,
+  type MealCell,
+} from "@/lib/api/meal"
+import { useCopyPlate, useMovePlate, useSetAway } from "@/lib/queries/meal"
+import { weekdayShort } from "@/lib/plan/format"
 import { slotLabel } from "@/lib/slot-label"
 import { useGenerate, useRegenerate, useRun } from "@/lib/queries/generation"
 import {
   useClearWindow,
+  useConfirm,
   usePlan,
   usePlanDay,
+  usePlanMeal,
   useRevertUndo,
+  useUnlock,
 } from "@/lib/queries/plan"
+import { useDeletePlate } from "@/lib/queries/plates"
 import { usePlanOpened } from "@/lib/queries/assistant-did"
 import { useSettingItems } from "@/lib/queries/settings"
 import { useTips } from "@/lib/queries/tips"
@@ -38,6 +48,10 @@ import { AssistantDid } from "./AssistantDid"
 import { BoardSkeleton } from "./BoardSkeleton"
 import { EmptyWindow } from "./EmptyWindow"
 import { GenerationProgress } from "./GenerationProgress"
+import { PickerDialog, type PickerTab } from "./PickerDialog"
+import { PlanCommandsProvider, type TileCommand } from "./plan-commands"
+import { RoutineDialog } from "./RoutineDialog"
+import { TargetDialog, type TargetMode } from "./TargetDialog"
 import { useAlsoChangedConfirm, type DayAction } from "./MealActions"
 import { PlanSheet, type SheetState } from "./PlanSheet"
 import { PlanToolbar } from "./PlanToolbar"
@@ -150,6 +164,18 @@ function PlanView({
   // Tiles a week hint marks (D10); null marks none.
   const [marked, setMarked] = useState<ReadonlySet<string> | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  // The tile menu's overlays (D13, D14): the picker, the move/copy target
+  // grid and the routine name, each for one cell (by key, so they follow
+  // every refetch).
+  const [picker, setPicker] = useState<{ key: string; tab: PickerTab } | null>(
+    null
+  )
+  const [target, setTarget] = useState<{
+    key: string
+    mode: TargetMode
+  } | null>(null)
+  const [routineKey, setRoutineKey] = useState<string | null>(null)
+  const [themeRequest, setThemeRequest] = useState(0)
   // The re-plan sheet, the cells it opened with (UX §5.10) and the board
   // cell it was opened from, which gets focus back when it closes.
   const [replan, setReplan] = useState<{
@@ -189,6 +215,12 @@ function PlanView({
   const { confirm, describe, dialog } = useAlsoChangedConfirm(plan, slotName)
   const away = useSetAway(describe)
   const planDay = usePlanDay()
+  const planMeal = usePlanMeal()
+  const pin = useConfirm()
+  const unpin = useUnlock()
+  const deletePlate = useDeletePlate()
+  const movePlateMutation = useMovePlate(describe)
+  const copyPlate = useCopyPlate()
   const offerRevert = useRevertUndo()
   // The regenerate-day run whose Undo is offered once it finishes.
   const undoRun = useRef<number | null>(null)
@@ -481,151 +513,283 @@ function PlanView({
     awayCells({ date })
   }
 
+  const cellByKey = (key: string | null | undefined) =>
+    key
+      ? board.days.flatMap((d) => d.cells).find((c) => c.key === key)
+      : undefined
+  const where = (cell: BoardCell) =>
+    `${weekdayShort(cell.date, i18n)} ${slotName(cell.slotId)}`
+
+  /** Opens the assistant from a tile or a day (D18). */
+  function ask() {
+    if (!assistantEnabled) return
+    setAssistant(true)
+  }
+
+  /** Away from the tile menu; "Auswärts essen" opens the cell for its note
+   *  once the slot has no meal plan. */
+  function awayFromMenu(cell: BoardCell, withNote: boolean) {
+    const input = { cells: [{ date: cell.date, slot_id: cell.slotId }] }
+    confirm(
+      () => setAway(input, true).then((r) => r.also_changed),
+      () =>
+        away.mutate(input, {
+          onSuccess: () => {
+            if (withNote) changeSheet({ key: cell.key })
+          },
+        })
+    )
+  }
+
+  /** A tile menu's command (D13). */
+  function runCommand(cell: BoardCell, command: TileCommand) {
+    switch (command) {
+      case "detail":
+        return openCell(cell)
+      case "replace":
+      case "choose":
+        return setPicker({ key: cell.key, tab: "recipe" })
+      case "leftover":
+        return setPicker({ key: cell.key, tab: "rest" })
+      case "use_routine":
+        return setPicker({ key: cell.key, tab: "routine" })
+      case "side":
+        return cell.sideComponentId !== null
+          ? differentSide(cell)
+          : openCell(cell)
+      case "ask":
+        return ask()
+      case "move":
+      case "copy":
+        return setTarget({ key: cell.key, mode: command })
+      case "pin": {
+        if (!cell.plate) return
+        const t = { kind: "plate" as const, id: cell.plate.id }
+        return cell.state === "confirmed" ? unpin.mutate(t) : pin.mutate(t)
+      }
+      case "routine":
+        return setRoutineKey(cell.key)
+      case "none":
+        if (cell.plate) return markCell(cell)
+        return awayFromMenu(cell, false)
+      case "out":
+        if (cell.plate && cell.state === "confirmed") return markCell(cell)
+        return awayFromMenu(cell, true)
+      case "remove":
+        if (cell.plate) deletePlate.mutate(cell.plate.id)
+        return
+      case "plan_again": {
+        const raw = plan.cells.find(
+          (c) => c.date === cell.date && c.slot_id === cell.slotId
+        )
+        if (raw) planMeal.mutate(raw)
+        return
+      }
+    }
+  }
+
+  /** Moves (a taken target swaps) or copies a meal from the target grid. */
+  function placeFromGrid(from: BoardCell, to: BoardCell, mode: TargetMode) {
+    if (!from.plate) return
+    const id = from.plate.id
+    const cell = { date: to.date, slot_id: to.slotId }
+    if (mode === "copy") {
+      copyPlate.mutate({ id, cells: [cell], as: "fresh" })
+      return
+    }
+    const input = {
+      ...cell,
+      occupant: to.plate ? ("swap" as const) : undefined,
+    }
+    confirm(
+      () => movePlate(id, input, true).then((r) => r.also_changed),
+      () => movePlateMutation.mutate({ id, input })
+    )
+  }
+
+  const pickerCell = cellByKey(picker?.key) ?? null
+  const targetCell = cellByKey(target?.key) ?? null
+  const themesOn = chefPlanning(settings.data) && !board.readOnly
+
   return (
-    <TipsProvider date={win.start}>
-      <div className="flex w-full">
-        <PageFrame className="min-w-0 flex-1">
-          <PlanToolbar
-            window={win}
-            stats={plan.stats}
-            summary={board.summary}
-            rangeLabel={rangeLabel}
-            readOnly={board.readOnly}
-            warningCount={board.warningCells.length}
-            onNextWarning={nextWarning}
-            assistantOpen={assistantShown}
-            assistantEnabled={assistantEnabled}
-            onToggleAssistant={() => setAssistant(!assistantShown)}
-            onCopyWeek={() => setCopyOpen(true)}
-            onClear={() => clearWindow.mutate({ from: win.start, to: win.end })}
-            onShortcuts={() => setShortcutsOpen(true)}
-            running={running}
-            onRegenerateWeek={() => generate.mutate({ start: win.start })}
-            // Re-plan from today: only the current window (D33).
-            onReplan={
-              win.is_current && !board.readOnly
-                ? () => openReplan([])
-                : undefined
-            }
-            progress={
-              runId !== undefined && (
-                <GenerationProgress
-                  key={runId}
-                  run={runQuery.data}
-                  failed={runQuery.isError}
-                  attention={board.warningCells.length}
-                  onFinished={runFinished}
-                />
-              )
-            }
-          />
-          <ThemeBar
-            start={win.start}
-            enabled={chefPlanning(settings.data) && !board.readOnly}
-          />
-          <AssistantDid start={win.start} enabled={chefOn} />
-          <WeekSummary
-            // A new window starts with no hint pinned.
-            key={win.start}
-            plan={plan}
-            board={board}
-            onMark={(keys) => setMarked(keys ? new Set(keys) : null)}
-            onAsk={
-              assistantEnabled
-                ? (text) => {
-                    assistantStream.setDraft(text)
-                    setAssistant(true)
+    <PlanCommandsProvider
+      value={{ run: runCommand, canAsk: assistantEnabled && !running }}
+    >
+      <TipsProvider date={win.start}>
+        <div className="flex w-full">
+          <PageFrame className="min-w-0 flex-1">
+            <PlanToolbar
+              window={win}
+              stats={plan.stats}
+              summary={board.summary}
+              rangeLabel={rangeLabel}
+              readOnly={board.readOnly}
+              warningCount={board.warningCells.length}
+              onNextWarning={nextWarning}
+              assistantOpen={assistantShown}
+              assistantEnabled={assistantEnabled}
+              onToggleAssistant={() => setAssistant(!assistantShown)}
+              onCopyWeek={() => setCopyOpen(true)}
+              onClear={() =>
+                clearWindow.mutate({ from: win.start, to: win.end })
+              }
+              onShortcuts={() => setShortcutsOpen(true)}
+              running={running}
+              onRegenerateWeek={() => generate.mutate({ start: win.start })}
+              onAddTheme={
+                themesOn ? () => setThemeRequest((n) => n + 1) : undefined
+              }
+              // Re-plan from today: only the current window (D33).
+              onReplan={
+                win.is_current && !board.readOnly
+                  ? () => openReplan([])
+                  : undefined
+              }
+              progress={
+                runId !== undefined && (
+                  <GenerationProgress
+                    key={runId}
+                    run={runQuery.data}
+                    failed={runQuery.isError}
+                    attention={board.warningCells.length}
+                    onFinished={runFinished}
+                  />
+                )
+              }
+            />
+            <ThemeBar
+              start={win.start}
+              enabled={themesOn}
+              addRequest={themeRequest}
+            />
+            <AssistantDid start={win.start} enabled={chefOn} />
+            <WeekSummary
+              // A new window starts with no hint pinned.
+              key={win.start}
+              plan={plan}
+              board={board}
+              onMark={(keys) => setMarked(keys ? new Set(keys) : null)}
+              onAsk={
+                assistantEnabled
+                  ? (text) => {
+                      assistantStream.setDraft(text)
+                      setAssistant(true)
+                    }
+                  : undefined
+              }
+            />
+            <BatchHighlightProvider>
+              {board.empty && !board.readOnly && !running && (
+                <EmptyWindow
+                  start={win.start}
+                  onPlanByHand={() =>
+                    focusCell('[data-cell-mode="plan"][data-cell-empty]')
                   }
-                : undefined
-            }
-          />
-          <BatchHighlightProvider>
-            {board.empty && !board.readOnly && !running && (
-              <EmptyWindow
-                start={win.start}
-                onPlanByHand={() =>
-                  focusCell('[data-cell-mode="plan"][data-cell-empty]')
-                }
-                onCopyWeek={() => setCopyOpen(true)}
-                assistantEnabled={assistantEnabled}
+                  onCopyWeek={() => setCopyOpen(true)}
+                  assistantEnabled={assistantEnabled}
+                />
+              )}
+              <div
+                ref={boardRef}
+                // The overlay panel (768-1279 px) covers the board's right
+                // edge: a focused cell scrolls clear of it.
+                className={cn(
+                  assistantShown &&
+                    !phone &&
+                    !wide &&
+                    "[&_[data-cell-focus]]:[scroll-margin-inline-end:380px]"
+                )}
+              >
+                <Board
+                  plan={plan}
+                  slotName={slotName}
+                  onDayAction={
+                    board.readOnly || running ? undefined : dayAction
+                  }
+                  board={board}
+                  targets={plan.targets}
+                  label={t("plan.board.label", { range: rangeLabel })}
+                  onOpenCell={openCell}
+                  onMarkNoPlate={markCell}
+                  // While a run goes, R/S and the quick actions wait for it.
+                  onReplace={running ? undefined : replace}
+                  onDifferentSide={running ? undefined : differentSide}
+                  marked={marked}
+                />
+              </div>
+            </BatchHighlightProvider>
+            <CopyFromWeekDialog
+              open={copyOpen}
+              onOpenChange={setCopyOpen}
+              targetStart={win.start}
+              defaultSourceStart={win.prev_start}
+            />
+            <PickerDialog
+              plan={plan}
+              cell={pickerCell}
+              where={where}
+              tab={picker?.tab ?? "recipe"}
+              onClose={() => setPicker(null)}
+              onAsk={assistantEnabled ? () => ask() : undefined}
+            />
+            <TargetDialog
+              board={board}
+              cell={targetCell}
+              mode={target?.mode ?? "move"}
+              where={where}
+              onClose={() => setTarget(null)}
+              onChoose={(from, to) =>
+                placeFromGrid(from, to, target?.mode ?? "move")
+              }
+            />
+            <RoutineDialog
+              cell={cellByKey(routineKey) ?? null}
+              onClose={() => setRoutineKey(null)}
+            />
+            <ShortcutsDialog
+              open={shortcutsOpen}
+              onOpenChange={setShortcutsOpen}
+            />
+            <PlanSheet
+              plan={plan}
+              board={board}
+              state={sheet}
+              running={running}
+              onChange={changeSheet}
+              onClosed={returnFocus}
+              onMarkNoPlate={markCell}
+              onRegenerateDay={regenerateDay}
+            />
+            {dialog}
+            {from !== null && (
+              <ReplanSheet
+                open={replan.open}
+                onOpenChange={(open) => {
+                  replanOpen.current = open
+                  setReplan((r) => ({ ...r, open }))
+                }}
+                plan={plan}
+                from={from}
+                initialCells={replan.cells}
+                onCloseAutoFocus={(e) => {
+                  if (!replan.origin) return
+                  e.preventDefault()
+                  focusCell(`[data-cell-key="${replan.origin}"]`)
+                }}
               />
             )}
-            <div
-              ref={boardRef}
-              // The overlay panel (768-1279 px) covers the board's right
-              // edge: a focused cell scrolls clear of it.
-              className={cn(
-                assistantShown &&
-                  !phone &&
-                  !wide &&
-                  "[&_[data-cell-focus]]:[scroll-margin-inline-end:380px]"
-              )}
-            >
-              <Board
-                plan={plan}
-                slotName={slotName}
-                onDayAction={board.readOnly || running ? undefined : dayAction}
-                board={board}
-                targets={plan.targets}
-                label={t("plan.board.label", { range: rangeLabel })}
-                onOpenCell={openCell}
-                onMarkNoPlate={markCell}
-                // While a run goes, R/S and the quick actions wait for it.
-                onReplace={running ? undefined : replace}
-                onDifferentSide={running ? undefined : differentSide}
-                marked={marked}
-              />
-            </div>
-          </BatchHighlightProvider>
-          <CopyFromWeekDialog
-            open={copyOpen}
-            onOpenChange={setCopyOpen}
-            targetStart={win.start}
-            defaultSourceStart={win.prev_start}
-          />
-          <ShortcutsDialog
-            open={shortcutsOpen}
-            onOpenChange={setShortcutsOpen}
-          />
-          <PlanSheet
+          </PageFrame>
+          <AssistantPanel
+            open={assistantShown}
+            phone={phone}
+            docked={wide}
+            enabled={assistantEnabled && providerKnown}
+            loading={!providerKnown}
             plan={plan}
-            board={board}
-            state={sheet}
-            running={running}
-            onChange={changeSheet}
-            onClosed={returnFocus}
-            onMarkNoPlate={markCell}
-            onRegenerateDay={regenerateDay}
+            onClose={() => setAssistant(false)}
           />
-          {dialog}
-          {from !== null && (
-            <ReplanSheet
-              open={replan.open}
-              onOpenChange={(open) => {
-                replanOpen.current = open
-                setReplan((r) => ({ ...r, open }))
-              }}
-              plan={plan}
-              from={from}
-              initialCells={replan.cells}
-              onCloseAutoFocus={(e) => {
-                if (!replan.origin) return
-                e.preventDefault()
-                focusCell(`[data-cell-key="${replan.origin}"]`)
-              }}
-            />
-          )}
-        </PageFrame>
-        <AssistantPanel
-          open={assistantShown}
-          phone={phone}
-          docked={wide}
-          enabled={assistantEnabled && providerKnown}
-          loading={!providerKnown}
-          plan={plan}
-          onClose={() => setAssistant(false)}
-        />
-      </div>
-    </TipsProvider>
+        </div>
+      </TipsProvider>
+    </PlanCommandsProvider>
   )
 }

@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   ShoppingCart,
+  Sparkles,
 } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -26,9 +27,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { PlanStats, PlanWindow } from "@/lib/api/plan"
+import { tip } from "@/lib/tip"
 import { windowStartOf } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +59,8 @@ interface PlanToolbarProps {
   onRegenerateWeek: () => void
   /** Re-plan from today; only given for the current window. */
   onReplan?: () => void
+  /** "Wochenthema hinzufügen …"; only given with the Chef's themes on. */
+  onAddTheme?: () => void
   /** The progress bar of a running generation (D35). */
   progress?: React.ReactNode
 }
@@ -114,6 +119,7 @@ export function PlanToolbar({
   running,
   onRegenerateWeek,
   onReplan,
+  onAddTheme,
   progress,
 }: PlanToolbarProps) {
   const { t } = useTranslation()
@@ -288,13 +294,24 @@ export function PlanToolbar({
                 <DropdownMenuItem
                   disabled={running}
                   onSelect={onRegenerateWeek}
+                  data-tip={tip(
+                    t("plan.review.regenerate_week"),
+                    t("plan.week_menu.regenerate_tip")
+                  )}
                 >
                   <RefreshCw strokeWidth={1.5} aria-hidden="true" />
                   {t("plan.review.regenerate_week")}
                 </DropdownMenuItem>
               )}
               {onReplan && (
-                <DropdownMenuItem disabled={running} onSelect={onReplan}>
+                <DropdownMenuItem
+                  disabled={running}
+                  onSelect={onReplan}
+                  data-tip={tip(
+                    t("plan.replan.open"),
+                    t("plan.week_menu.replan_tip")
+                  )}
+                >
                   <CalendarClock strokeWidth={1.5} aria-hidden="true" />
                   {t("plan.replan.open")}
                 </DropdownMenuItem>
@@ -303,7 +320,22 @@ export function PlanToolbar({
                 <CalendarRange strokeWidth={1.5} aria-hidden="true" />
                 {t("plan.toolbar.copy_week")}
               </DropdownMenuItem>
+              {onAddTheme && (
+                <DropdownMenuItem
+                  disabled={readOnly}
+                  onSelect={onAddTheme}
+                  data-tip={tip(
+                    t("plan.week_menu.theme"),
+                    t("plan.week_menu.theme_tip")
+                  )}
+                >
+                  <Sparkles strokeWidth={1.5} aria-hidden="true" />
+                  {t("plan.week_menu.theme")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
               <DropdownMenuItem
+                variant="destructive"
                 disabled={readOnly || stats.plates === 0}
                 onSelect={onClear}
               >

@@ -110,6 +110,7 @@ export function DayHeader({
           <span className="ml-auto opacity-100 transition-opacity duration-150 group-focus-within/day:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/day:opacity-100">
             <DayMenu
               label={`${day.weekday} ${day.dayNumber}`}
+              canPlan={day.cells.some((c) => c.mode === "none")}
               onAction={(a) => onAction(day.date, a)}
             />
           </span>

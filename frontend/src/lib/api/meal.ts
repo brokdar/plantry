@@ -172,6 +172,8 @@ export interface AlternativesInput {
   what: AlternativeWhat
   plate_component_id?: number
   constraints?: AlternativeConstraints
+  /** How many to list: default 5, at most 10. */
+  limit?: number
 }
 
 /** One `apply_changes` op of an alternative, in order. */
