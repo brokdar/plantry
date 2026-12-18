@@ -798,6 +798,10 @@ function PlanView({
               )}
               <div
                 ref={boardRef}
+                // The assistant's marks last until the next touch of the
+                // board (D18).
+                onPointerDownCapture={() => assistantStream.keepMarked()}
+                onKeyDownCapture={() => assistantStream.keepMarked()}
                 // The assistant floats over the board's right edge: a
                 // focused cell scrolls clear of it.
                 className={cn(

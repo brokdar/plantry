@@ -6,7 +6,7 @@ import {
   Clock,
   CookingPot,
   Heart,
-  History,
+  Sparkles,
   Lock,
   Plus,
   ThumbsDown,
@@ -153,6 +153,7 @@ export function PlateCell({
       data-over={isOver && !isDragging ? "" : undefined}
       data-pulse={pulse ? "" : undefined}
       data-marked={marked ? "" : undefined}
+      data-assistant-changed={cell.changed ? "" : undefined}
       onPointerEnter={pointAtBatch}
       onFocus={pointAtBatch}
       onKeyDown={(e) => {
@@ -178,6 +179,9 @@ export function PlateCell({
         // A week hint marks its tiles and steps the others back (D10).
         "data-marked:ring-2 data-marked:ring-ink/50 data-marked:ring-offset-2 data-marked:ring-offset-ground [[data-marking]_&:not([data-marked])]:opacity-45",
         BATCH_HIGHLIGHT_CLASS,
+        // A tile the assistant just changed: a calm outline, no colour of
+        // its own (D18), until the next board interaction or turn.
+        "data-assistant-changed:outline-[1.5px] data-assistant-changed:outline-offset-2 data-assistant-changed:outline-ink/45",
         // The dragged tile follows the pointer (TileGhost); its cell keeps a
         // dashed placeholder of the same size.
         isDragging &&
@@ -666,15 +670,24 @@ function StateContent({
   )
 }
 
-/** The "was X" mark of a cell the assistant changed: History icon and muted
- *  text, the old name struck through; no colour of its own. */
+/** The mark of a cell the assistant changed: "Assistant" and "was X" in
+ *  muted text, the old name struck through; no colour of its own (D18). */
 function ChangedCaption({ mark }: { mark: ChangedMark }) {
+  const { t } = useTranslation()
   return (
     <span
       data-testid="cell-changed"
       className="flex min-w-0 items-center gap-1 text-[13px] text-ink-muted"
     >
-      <History className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <Sparkles
+        className="size-3 shrink-0"
+        strokeWidth={2}
+        aria-hidden="true"
+      />
+      <span className="shrink-0 font-semibold text-ink">
+        {t("assistant.changed_label")}
+      </span>
+      <span aria-hidden="true">·</span>
       <span className="min-w-0 truncate">
         {mark.lead}
         {mark.old && <span className="line-through">{mark.old}</span>}

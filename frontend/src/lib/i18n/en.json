@@ -1841,7 +1841,10 @@
       "about": "About",
       "week": "the whole week",
       "whole_week": "Whole week"
-    }
+    },
+    "turn_changed_one": "The assistant changed {{count}} meal",
+    "turn_changed_other": "The assistant changed {{count}} meals",
+    "changed_label": "Assistant"
   },
   "validation": {
     "required": "This field is required",

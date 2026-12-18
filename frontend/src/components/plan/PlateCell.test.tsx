@@ -233,10 +233,11 @@ describe("PlateCell changed mark", () => {
       .find((c) => c.key === rc.key)!
   }
 
-  it("shows History + was X with the old name struck, and no new colour", () => {
+  it("shows Assistant + was X with the old name struck, an outline, and no new colour (D18)", () => {
     const button = renderCell(marked({}))
     const mark = screen.getByTestId("cell-changed")
-    expect(mark).toHaveTextContent("was Lentil curry")
+    expect(mark).toHaveTextContent("Assistant·was Lentil curry")
+    expect(tileOf(button)).toHaveAttribute("data-assistant-changed")
     expect(mark.querySelector("svg")).not.toBeNull()
     expect(screen.getByText("Lentil curry")).toHaveClass("line-through")
     expect(mark).toHaveClass("text-ink-muted")

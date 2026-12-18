@@ -1841,7 +1841,10 @@
       "about": "Bezieht sich auf",
       "week": "die ganze Woche",
       "whole_week": "Ganze Woche"
-    }
+    },
+    "turn_changed_one": "Assistent hat {{count}} Mahlzeit geändert",
+    "turn_changed_other": "Assistent hat {{count}} Mahlzeiten geändert",
+    "changed_label": "Assistent"
   },
   "validation": {
     "required": "Dieses Feld ist erforderlich",
