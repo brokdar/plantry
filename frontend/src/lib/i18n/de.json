@@ -2249,7 +2249,8 @@
       "done_unassigned_one": "{{amount}} Portion bleibt ohne Mahlzeit.",
       "done_unassigned_other": "{{amount}} Portionen bleiben ohne Mahlzeit.",
       "done_removed_one": "Neu geplant. {{count}} Mahlzeit entfernt.",
-      "done_removed_other": "Neu geplant. {{count}} Mahlzeiten entfernt."
+      "done_removed_other": "Neu geplant. {{count}} Mahlzeiten entfernt.",
+      "done_filled": "Ab heute neu geplant, der Rest ist gefüllt"
     },
     "progress": {
       "label": "Plan wird erstellt",

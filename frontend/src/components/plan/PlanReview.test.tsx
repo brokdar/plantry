@@ -62,8 +62,12 @@ const toastMock = vi.hoisted(() =>
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { getPlanRun, regeneratePlan } from "@/lib/api/generation"
-import { getAlternatives, getRegeneratePreview } from "@/lib/api/meal"
-import { getPlan, getReplanPreview } from "@/lib/api/plan"
+import {
+  getAlternatives,
+  getRegeneratePreview,
+  revertPlan,
+} from "@/lib/api/meal"
+import { getPlan, getReplanPreview, replan } from "@/lib/api/plan"
 import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 
 import { PlanPage } from "./PlanPage"
@@ -576,6 +580,46 @@ describe("re-plan (F4)", () => {
     renderWithRouter(<PlanPage />)
     await openMenu(user)
     expect(menuEntry()).toBeNull()
+  })
+
+  it("one Undo takes back a re-plan and the run that filled the rest, run first", async () => {
+    const user = userEvent.setup()
+    const replanUndo = { first_event_id: 5, last_event_id: 7, cells: [] }
+    const runUndo = { first_event_id: 8, last_event_id: 20, cells: [] }
+    vi.mocked(getPlan)
+      .mockResolvedValueOnce(confirmedPlan)
+      // After the re-plan the board follows its run.
+      .mockResolvedValue({ ...confirmedPlan, running_run_id: 12 })
+    vi.mocked(getPlanRun).mockResolvedValue({
+      ...mockRun("ok"),
+      undo: runUndo,
+    })
+    vi.mocked(replan).mockResolvedValue({
+      removed: { plates: [], sessions: [] },
+      undo: replanUndo,
+      run_id: 12,
+      unassigned: 0,
+    })
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [], session_ids: [] })
+    renderWithRouter(<PlanPage />)
+    await openMenu(user)
+    await user.click(menuEntry()!)
+    const sheet = await screen.findByTestId("replan-sheet")
+    await user.click(
+      within(sheet).getByLabelText("Re-plan the rest of the week")
+    )
+    const go = within(sheet).getByRole("button", { name: "Re-plan" })
+    await waitFor(() => expect(go).toBeEnabled())
+    await user.click(go)
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        "Re-planned from today, the rest is filled",
+        expect.objectContaining({ action: expect.anything() })
+      )
+    )
+    lastToast().opts.action.onClick()
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(revertPlan).mock.calls).toEqual([[runUndo], [replanUndo]])
   })
 
   it("Mark as No plate on a confirmed plate opens the re-plan with its cell", async () => {

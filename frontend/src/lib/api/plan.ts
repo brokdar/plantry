@@ -3,6 +3,7 @@ import { todayISO } from "@/lib/dates"
 import type { AvailabilityMode, AvailabilitySource } from "./availability"
 import { apiFetch } from "./client"
 import type { Chooser } from "./generation"
+import type { Undo } from "./meal"
 import type { Plate, PlanSnapshot, RemovedResponse } from "./plates"
 import type { Session } from "./sessions"
 
@@ -269,6 +270,9 @@ export interface ReplanInput {
 }
 
 export interface ReplanResponse extends RemovedResponse {
+  /** Takes the re-plan back (`/plan/revert`); a run it started has its own
+   *  Undo, reverted first. */
+  undo: Undo
   /** The generation started for the remaining cells, if `regenerate`. */
   run_id: number | null
   /** Portions left cooked but eaten by no plate (not frozen, not removed). */

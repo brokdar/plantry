@@ -2,6 +2,7 @@ package planning_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -572,4 +573,60 @@ func TestReplan_NoneCookCellReanchorsACookedAheadBatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ck(thu, e.dinner).Equal(v.CookCell()), "the batch cooks at its first meal, not on the No-plate cell: %v", v.CookCell())
 	require.Len(t, v.Links, 2)
+}
+
+// The re-plan's Undo, after the Undo of the run it started, puts the week
+// back as it was: the removed plates, the settled batches and the cells.
+func TestReplan_UndoRestoresTheWeek(t *testing.T) {
+	for _, regenerate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("regenerate=%v", regenerate), func(t *testing.T) {
+			e := newReplanEnv(t, true)
+			before := e.weekState()
+
+			res, err := e.replan(true, planning.SpareFreeze, regenerate)
+			require.NoError(t, err)
+			require.NotZero(t, res.Undo.FirstEventID)
+			require.Len(t, res.Undo.Cells, 4)
+			require.NotEqual(t, before, e.weekState())
+
+			if regenerate {
+				require.NotNil(t, res.RunID)
+				var rec struct {
+					Undo *plate.Undo `json:"undo"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(e.ok(*res.RunID).ScopeJSON), &rec))
+				require.NotNil(t, rec.Undo, "the re-plan's run can be taken back")
+				_, err = e.avail.Revert(e.ctx, *rec.Undo)
+				require.NoError(t, err)
+			}
+			_, err = e.avail.Revert(e.ctx, res.Undo)
+			require.NoError(t, err)
+
+			assert.Equal(t, before, e.weekState())
+		})
+	}
+}
+
+// weekState is the window as a user sees it: each cell's mode and meal, and
+// each batch's portions.
+func (e *replanEnv) weekState() map[string]string {
+	e.t.Helper()
+	out := map[string]string{}
+	cells, err := e.avail.Resolve(e.ctx, e.start, e.start.AddDate(0, 0, 6))
+	require.NoError(e.t, err)
+	for _, c := range cells {
+		out["cell "+key(c.Date.Format(time.DateOnly), c.SlotID)] = string(c.Mode)
+	}
+	for k, p := range e.window() {
+		s := fmt.Sprintf("%s eaters %v", p.State, p.Eaters)
+		for _, c := range p.Components {
+			s += fmt.Sprintf(" food %d", c.FoodID)
+			if c.CookSessionID != nil {
+				v := e.session(*c.CookSessionID)
+				s += fmt.Sprintf(" batch %v/%v frozen", v.Portions, v.FrozenPortions)
+			}
+		}
+		out["plate "+k] = s
+	}
+	return out
 }

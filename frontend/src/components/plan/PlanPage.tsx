@@ -24,6 +24,7 @@ import {
   movePlate,
   setAway,
   type MealCell,
+  type Undo,
 } from "@/lib/api/meal"
 import { useCopyPlate, useMovePlate, useSetAway } from "@/lib/queries/meal"
 import { weekdayShort } from "@/lib/plan/format"
@@ -240,6 +241,8 @@ function PlanView({
   const offerRevert = useRevertUndo()
   // The regenerate-day run whose Undo is offered once it finishes.
   const undoRun = useRef<number | null>(null)
+  // A re-plan that started a run: one Undo for both once the run is done.
+  const undoReplan = useRef<{ run: number; undo: Undo } | null>(null)
   const generate = useGenerate()
   const regenerate = useRegenerate()
   const { window: win } = plan
@@ -274,6 +277,21 @@ function PlanView({
     if (finished.status !== "ok" && finished.status !== "partial") return
     undoRun.current = null
     offerRevert(finished.undo, t("plan.meal.undo.regenerated"))
+  }, [finished, offerRevert, t])
+  useEffect(() => {
+    const pending = undoReplan.current
+    if (!finished || finished.id !== pending?.run) return
+    if (finished.status === "ok" || finished.status === "partial") {
+      // The run first: it filled the cells the re-plan freed.
+      undoReplan.current = null
+      offerRevert(
+        finished.undo ? [finished.undo, pending.undo] : pending.undo,
+        t("plan.replan.done_filled")
+      )
+    } else if (finished.status === "error") {
+      undoReplan.current = null
+      offerRevert(pending.undo, t("plan.replan.done"))
+    }
   }, [finished, offerRevert, t])
   const running =
     runId !== undefined &&
@@ -841,8 +859,10 @@ function PlanView({
                 plan={plan}
                 from={from}
                 initialCells={replan.cells}
-                onDone={() => {
+                onDone={(res) => {
                   replanNote.current = replan.note ?? null
+                  if (res.run_id !== null)
+                    undoReplan.current = { run: res.run_id, undo: res.undo }
                 }}
                 onCloseAutoFocus={(e) => {
                   if (!replan.origin) return
