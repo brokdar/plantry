@@ -12,9 +12,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import type { Plan, PlanCell, ReplanCell } from "@/lib/api/plan"
+import type { Plan, PlanCell, ReplanCell, ReplanResponse } from "@/lib/api/plan"
 import { formatAmount, formatDate } from "@/lib/plan/format"
-import { useReplan, useReplanPreview } from "@/lib/queries/plan"
+import { useReplan, useReplanPreview, useRevertUndo } from "@/lib/queries/plan"
 import { useSettingItems } from "@/lib/queries/settings"
 import { slotLabel } from "@/lib/slot-label"
 import { toast } from "@/lib/toast"
@@ -32,6 +32,8 @@ interface ReplanSheetProps {
   initialCells: ReplanCell[]
   /** After the sheet closed; opened from a cell, focus goes back to it. */
   onCloseAutoFocus?: (event: Event) => void
+  /** The re-plan went through (before the sheet closes). */
+  onDone?: (res: ReplanResponse) => void
 }
 
 /**
@@ -51,6 +53,7 @@ export function ReplanSheet({
   from,
   initialCells,
   onCloseAutoFocus,
+  onDone,
 }: ReplanSheetProps) {
   const phone = useIsPhone()
   return (
@@ -71,6 +74,7 @@ export function ReplanSheet({
           plan={plan}
           from={from}
           initialCells={initialCells}
+          onDone={onDone}
           onClose={() => onOpenChange(false)}
         />
       </SheetContent>
@@ -84,6 +88,7 @@ function ReplanBody({
   plan,
   from,
   initialCells,
+  onDone,
   onClose,
 }: Omit<ReplanSheetProps, "open" | "onOpenChange" | "onCloseAutoFocus"> & {
   onClose: () => void
@@ -91,6 +96,7 @@ function ReplanBody({
   const { t, i18n } = useTranslation()
   const settings = useSettingItems()
   const replan = useReplan()
+  const offerRevert = useRevertUndo()
   const [selected, setSelected] = useState<ReplanCell[]>(initialCells)
   const [regenerate, setRegenerate] = useState(false)
   const [spareMode, setSpareMode] = useState<"freeze" | "keep">("freeze")
@@ -179,16 +185,39 @@ function ReplanBody({
         ...(assistant ? {} : { chooser: "heuristic" as const }),
       },
       {
-        onSuccess: ({ removed, run_id, regenerate_error, unassigned }) => {
+        onSuccess: (res) => {
+          const { removed, run_id, regenerate_error, unassigned } = res
           const count = removed.plates.length
           if (regenerate && run_id === null) {
             // The removal committed but the run for the rest didn't start:
             // say so, or the week is left with empty meals and no sign why.
+            // Undo takes the removal back.
             toast.warning(t("plan.replan.regenerate_failed"), {
               description: regenerate_error
                 ? t(regenerate_error, { defaultValue: t("error.server") })
                 : undefined,
             })
+            offerRevert(
+              res.undo,
+              count > 0
+                ? t("plan.replan.done_removed", { count })
+                : t("plan.replan.done")
+            )
+          } else if (run_id === null) {
+            // Without a run the re-plan's own Undo; with one, the board
+            // offers it once the run is done (it reverts both).
+            offerRevert(
+              res.undo,
+              count > 0
+                ? t("plan.replan.done_removed", { count })
+                : t("plan.replan.done"),
+              unassigned > 0
+                ? t("plan.replan.done_unassigned", {
+                    count: unassigned,
+                    amount: formatAmount(unassigned, i18n),
+                  })
+                : undefined
+            )
           } else {
             const message =
               count > 0
@@ -205,6 +234,7 @@ function ReplanBody({
               toast.success(message)
             }
           }
+          onDone?.(res)
           onClose()
         },
       }

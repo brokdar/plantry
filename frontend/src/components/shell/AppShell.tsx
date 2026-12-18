@@ -10,6 +10,7 @@ import { useProfile } from "@/lib/queries/profile"
 import { MobileBottomNav } from "./MobileBottomNav"
 import { OfflineBanner } from "./OfflineBanner"
 import { SideNav } from "./SideNav"
+import { TipLayer } from "./TipLayer"
 
 type AppShellProps = {
   children: React.ReactNode
@@ -46,9 +47,9 @@ export function AppShell({ children }: AppShellProps) {
     if (!focusMain) focusPageStart()
   }, [section, focusMain])
 
-  // Toasts sit bottom-right, clear of page headings and header actions. On
-  // phones they float above the tab bar, and on /plan also above the
-  // sticky DraftBar (Accept and shop).
+  // Toasts sit bottom centre, clear of page headings, header actions and
+  // the plan's assistant button (bottom right). On phones they float above
+  // the tab bar, and on /plan also above the assistant button.
   const phone = useIsPhone()
   const onPlan = useRouterState({
     select: (s) => s.location.pathname === "/plan",
@@ -102,8 +103,9 @@ export function AppShell({ children }: AppShellProps) {
         </main>
       </div>
       <MobileBottomNav />
+      <TipLayer />
       <Toaster
-        position="bottom-right"
+        position="bottom-center"
         offset={phone ? phoneOffset : "1.5rem"}
         mobileOffset={phoneOffset}
       />

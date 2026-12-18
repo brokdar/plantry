@@ -10,20 +10,19 @@ import type {
   ShoppingRange,
   ShoppingSection,
 } from "@/lib/api/shopping"
-import { useLocalStorageState } from "@/lib/hooks/useLocalStorageState"
 import { useWakeLock } from "@/lib/hooks/useWakeLock"
-import { colourBatches } from "@/lib/plan/batch-colours"
 import { useKitchen } from "@/lib/queries/kitchen"
-import { UNDO_MS, usePlan } from "@/lib/queries/plan"
+import { usePlan } from "@/lib/queries/plan"
 import { useShoppingList } from "@/lib/queries/shopping"
-import { slotLabel } from "@/lib/slot-label"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { copyText } from "@/lib/clipboard"
 
 import { shoppingText } from "./CopyAsText"
+import { countItems, splitAtHome, useTicked, useUsedIn } from "./shop-list"
 import { RangePicker } from "./RangePicker"
 import { SectionList } from "./SectionList"
-import type { ShopBatch, UsedInContext } from "./ShoppingRow"
+import type { UsedInContext } from "./ShoppingRow"
 
 interface ShopPageProps {
   /** The range from the URL; without it the server's default for the
@@ -161,7 +160,7 @@ function ShopLoaded({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(shoppingText(buy, ticked, i18n))
+      await copyText(shoppingText(buy, ticked, i18n))
       toast.success(t("shop.copied"))
     } catch {
       toast.error(t("shop.copy_failed"))
@@ -283,29 +282,8 @@ function ShopLoaded({
   )
 }
 
-/** Splits the sections into what to buy and the basics at home, keeping walk
- *  order and dropping sections left empty. */
-function splitAtHome(
-  sections: readonly ShoppingSection[],
-  basics: readonly number[] = []
-): { buy: ShoppingSection[]; home: ShoppingSection[] } {
-  const atHome = new Set(basics)
-  const part = (wantHome: boolean) =>
-    sections
-      .map((s) => ({
-        ...s,
-        items: s.items.filter((i) => atHome.has(i.food_id) === wantHome),
-      }))
-      .filter((s) => s.items.length > 0)
-  return { buy: part(false), home: part(true) }
-}
-
-function countItems(sections: readonly ShoppingSection[]): number {
-  return sections.reduce((n, s) => n + s.items.length, 0)
-}
-
 /** "Probably at home": the basics on the list, collapsed until opened. */
-function AtHomeGroup({
+export function AtHomeGroup({
   sections,
   count,
   ticked,
@@ -361,84 +339,6 @@ function AtHomeGroup({
       )}
     </section>
   )
-}
-
-/**
- * The ticked food ids of this list's range, kept in localStorage under
- * `plantry:purchased:range:{from}:{to}`. Ids no longer on the list are
- * ignored and dropped on the next write.
- */
-function useTicked(
-  list: ShoppingList
-): [ReadonlySet<number>, (foodId: number) => void, () => void] {
-  const { t } = useTranslation()
-  const key = `plantry:purchased:range:${list.range.from}:${list.range.to}`
-  const [raw, setRaw] = useLocalStorageState<string>(key, "[]")
-
-  const ticked = useMemo(() => {
-    const onList = new Set(
-      list.sections.flatMap((s) => s.items.map((i) => i.food_id))
-    )
-    return new Set(parseIds(raw).filter((id) => onList.has(id)))
-  }, [raw, list])
-
-  function write(ids: Iterable<number>) {
-    setRaw(JSON.stringify([...ids]))
-  }
-
-  // Ticks off the list stay saved: an item that leaves the plan comes back
-  // ticked when it is planned again.
-  function toggle(foodId: number) {
-    const next = new Set(parseIds(raw))
-    if (next.has(foodId)) next.delete(foodId)
-    else next.add(foodId)
-    write(next)
-  }
-
-  function clear() {
-    const before = parseIds(raw)
-    write([])
-    toast(t("shop.cleared"), {
-      duration: UNDO_MS,
-      action: { label: t("common.undo"), onClick: () => write(before) },
-    })
-  }
-
-  return [ticked, toggle, clear]
-}
-
-function parseIds(raw: string): number[] {
-  try {
-    const value: unknown = JSON.parse(raw)
-    return Array.isArray(value)
-      ? value.filter((v): v is number => typeof v === "number")
-      : []
-  } catch {
-    return []
-  }
-}
-
-/** Batch colours and slot names of the window the range starts in. Until
- *  the plan loads, and for batches outside that window, rows show no badge. */
-function useUsedIn(windowStart: string): UsedInContext {
-  const { t } = useTranslation()
-  const plan = usePlan(windowStart).data
-  return useMemo(() => {
-    const batches = new Map<number, ShopBatch>()
-    const slots = new Map<number, string>()
-    if (plan) {
-      for (const { session, colour } of colourBatches(
-        plan.sessions,
-        plan.slots
-      )) {
-        batches.set(session.id, { colour, portions: session.portions })
-      }
-      for (const slot of plan.slots) {
-        slots.set(slot.id, slotLabel(t, slot.name_key))
-      }
-    }
-    return { batches, slotName: (id) => slots.get(id) ?? null }
-  }, [plan, t])
 }
 
 function Frame({ children }: { children: React.ReactNode }) {

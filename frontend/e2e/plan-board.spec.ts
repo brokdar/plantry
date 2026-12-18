@@ -129,9 +129,7 @@ function cell(page: Page, date: string, slotId: number): Locator {
 }
 
 async function expectAc1Badges(page: Page, s: Seeded) {
-  await expect(cell(page, s.days[1], s.dinner)).toContainText(
-    `Cook × ${s.portions}`
-  )
+  await expect(cell(page, s.days[1], s.dinner)).toContainText("1/3 Cook")
   await expect(cell(page, s.days[2], s.lunch)).toContainText("2/3")
   await expect(cell(page, s.days[2], s.dinner)).toContainText("3/3")
 }
@@ -158,7 +156,7 @@ async function drag(page: Page, from: Locator, to: Locator, copy = false) {
 }
 
 test.describe("Plan board", () => {
-  test("shows the AC-1 batch with its badges and cook strip; the strip highlights the batch", async ({
+  test("shows the AC-1 batch with its badges; pointing at one highlights the batch", async ({
     page,
   }) => {
     const s = await seedAc1()
@@ -170,21 +168,15 @@ test.describe("Plan board", () => {
       await expect(grid).toBeVisible()
       await expectAc1Badges(page, s)
 
-      const strip = page.getByRole("region", { name: "Cook days" })
-      const entry = strip.getByRole("button", {
-        name: new RegExp(`· ${s.chili} × ${s.portions}$`),
-      })
-      await expect(entry).toBeVisible()
-      await expect(entry).toHaveCount(1)
-
-      await entry.hover()
+      // Pointing at the cook day's badge brings the whole batch forward.
+      await cell(page, s.days[1], s.dinner).getByTestId("tile-badge").hover()
       await expect(grid.locator("[data-highlighted]")).toHaveCount(3)
     } finally {
       await s.cleanup()
     }
   })
 
-  test("the phone day list shows the same plates and badges", async ({
+  test("the phone board shows the same plates and badges, one day per screen", async ({
     page,
   }) => {
     const s = await seedAc1()
@@ -192,11 +184,12 @@ test.describe("Plan board", () => {
       await page.setViewportSize({ width: 375, height: 800 })
       await page.goto(`/plan?start=${s.window.start}`)
 
-      await expect(page.getByRole("grid")).toHaveCount(0)
+      await expect(page.getByRole("grid")).toBeVisible()
       await expectAc1Badges(page, s)
-      await expect(
-        page.getByRole("region", { name: "Cook days" })
-      ).toContainText(`× ${s.portions}`)
+      // The second day starts beyond the screen: one day column at a time.
+      await expect(page.getByRole("columnheader").nth(1)).not.toBeInViewport({
+        ratio: 1,
+      })
     } finally {
       await s.cleanup()
     }
@@ -220,8 +213,8 @@ test.describe("Plan board", () => {
     })
     await expect(more).toBeInViewport({ ratio: 1 })
     await expect(
-      page.getByRole("button", { name: "Assistent fragen" })
-    ).toBeVisible()
+      page.getByRole("button", { name: "Einkaufsliste" })
+    ).toBeInViewport({ ratio: 1 })
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
@@ -235,7 +228,7 @@ test.describe("Plan board", () => {
     await page.setViewportSize({ width: 820, height: 1000 })
     await page.goto("/plan")
 
-    const fifth = page.getByRole("columnheader").nth(5)
+    const fifth = page.getByRole("columnheader").nth(4)
     await expect(fifth).toBeInViewport()
     await expect(fifth).not.toBeInViewport({ ratio: 1 })
   })
@@ -255,7 +248,7 @@ test.describe("Plan board", () => {
     ).toHaveAttribute("aria-current", "page")
     // The first column is the window's first day (the shopping day).
     const firstDay = Number(anchored.start.slice(8))
-    await expect(page.getByRole("columnheader").nth(1)).toContainText(
+    await expect(page.getByRole("columnheader").nth(0)).toContainText(
       String(firstDay)
     )
 
@@ -307,7 +300,9 @@ test.describe("Plan board", () => {
       )
       expect((await moved).ok()).toBeTruthy()
       await expect(cell(page, s.days[3], s.dinner)).toContainText("3/3")
-      await expect(cell(page, s.days[2], s.dinner)).toContainText("Add")
+      await expect(cell(page, s.days[2], s.dinner)).toContainText(
+        "Choose a dish"
+      )
 
       // Tuesday dinner → the No plate cell: refused before any request.
       let requested = false
@@ -328,10 +323,10 @@ test.describe("Plan board", () => {
       expect(requested).toBe(false)
 
       // Ctrl-drag copies the cook plate as a new fresh meal (its own
-      // batch); the original keeps its batch.
+      // batch), with Undo; the original keeps its batch.
       const copied = page.waitForResponse(
         (r) =>
-          r.url().includes("/api/plan/restore") &&
+          /\/api\/plates\/\d+\/copy$/.test(r.url()) &&
           r.request().method() === "POST"
       )
       await drag(
@@ -341,34 +336,26 @@ test.describe("Plan board", () => {
         true
       )
       expect((await copied).ok()).toBeTruthy()
-      await expect(cell(page, s.days[5], s.dinner)).toContainText("Cook × 2")
-      await expect(cell(page, s.days[1], s.dinner)).toContainText(
-        `Cook × ${s.portions}`
-      )
+      await expect(page.getByText("Meal copied")).toBeVisible()
+      // A single meal is no batch: the copy carries no badge.
+      await expect(cell(page, s.days[5], s.dinner)).toContainText(s.chili)
+      await expect(
+        cell(page, s.days[5], s.dinner).getByTestId("tile-badge")
+      ).toHaveCount(0)
+      await expect(cell(page, s.days[1], s.dinner)).toContainText("1/3 Cook")
     } finally {
       await s.cleanup()
     }
   })
 
-  test("dragging the cook plate moves the batch's cook cell and its strip day (D13)", async ({
+  test("dragging the cook plate moves the batch's cook cell (D13)", async ({
     page,
   }) => {
     const s = await seedAc1()
-    const weekday = (iso: string) =>
-      new Intl.DateTimeFormat("en", {
-        weekday: "short",
-        timeZone: "UTC",
-      }).format(new Date(`${iso}T00:00:00Z`))
     try {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${s.window.start}`)
       await expectAc1Badges(page, s)
-      const strip = page.getByRole("region", { name: "Cook days" })
-      const entry = (iso: string) =>
-        strip.getByRole("button", {
-          name: `${weekday(iso)} · ${s.chili} × ${s.portions}`,
-        })
-      await expect(entry(s.days[1])).toBeVisible()
 
       // The cook plate, day 1 dinner → day 0 dinner.
       const moved = page.waitForResponse(
@@ -388,14 +375,12 @@ test.describe("Plan board", () => {
       await preview.getByRole("button", { name: "Confirm" }).click()
       expect((await moved).ok()).toBeTruthy()
 
-      await expect(cell(page, s.days[0], s.dinner)).toContainText(
-        `Cook × ${s.portions}`
+      await expect(cell(page, s.days[0], s.dinner)).toContainText("1/3 Cook")
+      await expect(cell(page, s.days[1], s.dinner)).toContainText(
+        "Choose a dish"
       )
-      await expect(cell(page, s.days[1], s.dinner)).toContainText("Add")
       await expect(cell(page, s.days[2], s.lunch)).toContainText("2/3")
       await expect(cell(page, s.days[2], s.dinner)).toContainText("3/3")
-      await expect(entry(s.days[0])).toBeVisible()
-      await expect(entry(s.days[1])).toHaveCount(0)
     } finally {
       await s.cleanup()
     }
@@ -428,11 +413,6 @@ test.describe("Plan board", () => {
       await page.getByRole("button", { name: "Undo" }).click()
       expect((await restored).ok()).toBeTruthy()
       await expectAc1Badges(page, s)
-      await expect(
-        page
-          .getByRole("region", { name: "Cook days" })
-          .getByRole("button", { name: new RegExp(`× ${s.portions}$`) })
-      ).toBeVisible()
     } finally {
       await s.cleanup()
     }

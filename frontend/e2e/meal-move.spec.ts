@@ -7,24 +7,19 @@ import {
   cleanupSlot,
   expect,
   futureWindow,
-  openCellSheet,
   planCell,
   seedComposedFood,
   seedLeafFood,
   seedSlot,
   test,
+  tileMenu,
   uid,
 } from "./helpers"
 
 // Meal editing slice 5: moving meals on the board. Each test seeds its own
 // two slots and two plates in its own future window (Curry on day 1 dinner,
-// Stew on day 2 dinner), moves them with the mouse or from the sheet, and
+// Stew on day 2 dinner), moves them with the mouse or from the tile menu, and
 // undoes the move through the revert token.
-
-const weekday = (iso: string) =>
-  new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`)
-  )
 
 async function setup() {
   const tag = uid()
@@ -102,6 +97,8 @@ async function drag(page: Page, from: Locator, to: Locator) {
   })
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
   await expect(to).toHaveAttribute("data-over", "")
+  // The tile follows the pointer; its cell keeps a placeholder (D17).
+  await expect(page.getByTestId("tile-ghost")).toBeVisible()
   await page.mouse.up()
 }
 
@@ -127,8 +124,10 @@ test.describe("meal move", () => {
     try {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${s.start}`)
+      // In the same row: parallel workers' slots can sit between two rows
+      // and push the other row out of the viewport.
       const from = planCell(page, s.days[1], s.dinner)
-      const to = planCell(page, s.days[1], s.lunch)
+      const to = planCell(page, s.days[3], s.dinner)
       await expect(from).toContainText(s.curry)
 
       const done = moved(page)
@@ -147,7 +146,7 @@ test.describe("meal move", () => {
     }
   })
 
-  test("a drag onto a taken cell offers Swap, and Undo swaps back", async ({
+  test("a drag onto a taken cell swaps the meals, and Undo swaps back", async ({
     page,
   }) => {
     const s = await setup()
@@ -159,19 +158,8 @@ test.describe("meal move", () => {
       await expect(a).toContainText(s.curry)
       await expect(b).toContainText(s.stew)
 
-      await drag(page, a, b)
-      const menu = page.getByTestId("occupied-menu")
-      await expect(menu).toBeVisible()
-      for (const name of [
-        "Swap",
-        `Move ${s.stew} to…`,
-        `Replace ${s.stew}`,
-        "Cancel",
-      ]) {
-        await expect(menu.getByRole("menuitem", { name })).toBeVisible()
-      }
       const done = moved(page)
-      await menu.getByRole("menuitem", { name: "Swap" }).click()
+      await drag(page, a, b)
       expect((await done).ok()).toBeTruthy()
       await expect(a).toContainText(s.stew)
       await expect(b).toContainText(s.curry)
@@ -186,22 +174,18 @@ test.describe("meal move", () => {
     }
   })
 
-  test("Move to… in the sheet moves the meal to a free cell", async ({
+  test("Move to… in the tile menu moves the meal to a free cell", async ({
     page,
   }) => {
     const s = await setup()
     try {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${s.start}`)
-      const sheet = await openCellSheet(page, s.days[2], s.dinner)
-      await sheet.getByRole("button", { name: "Move to…" }).click()
-      const dialog = page.getByTestId("cell-choice")
-      await expect(dialog).toBeVisible()
-      const target = dialog.getByRole("button", {
-        name: new RegExp(`^${weekday(s.days[3])} mm lunch ${s.tag}`, "i"),
-      })
+      await tileMenu(page, s.days[2], s.dinner, "move")
+      const grid = page.getByTestId("target-dialog")
+      await expect(grid).toBeVisible()
       const done = moved(page)
-      await target.click()
+      await grid.locator(`[data-target-key="${s.days[3]}|${s.lunch}"]`).click()
       expect((await done).ok()).toBeTruthy()
       await expect(planCell(page, s.days[3], s.lunch)).toContainText(s.stew)
       await expect(planCell(page, s.days[2], s.dinner)).not.toContainText(

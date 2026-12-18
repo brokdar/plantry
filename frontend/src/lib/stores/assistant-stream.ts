@@ -228,6 +228,14 @@ export const assistantStream = {
     saveKept(kept)
     set({ kept })
   },
+  /** Keep every cell the board marks: the marks last until the next board
+   *  interaction or the next assistant turn (D18). */
+  keepMarked() {
+    if (state.review.size === 0) return
+    assistantStream.keep(
+      [...state.review].map(([key, c]) => `${key}@${c.changeId}`)
+    )
+  },
   setGroupState(changeId: number, group: number, line: ChangeLineState | null) {
     const next = { ...state.groupStates }
     const k = `${changeId}:${group}`

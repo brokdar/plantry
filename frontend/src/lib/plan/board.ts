@@ -1,12 +1,13 @@
 import type { AvailabilityMode } from "@/lib/api/availability"
-import type { Issue, Plan, PlanCell, PlanDay } from "@/lib/api/plan"
+import type { DayMacros, Issue, Plan, PlanCell, PlanDay } from "@/lib/api/plan"
 import type { PrepAhead } from "@/lib/api/foods"
 import type {
-  PlanSnapshot,
   PlanState,
   Plate,
   PlateComponent,
+  PlateReasonCode,
 } from "@/lib/api/plates"
+import type { PlateFeedbackStatus } from "@/lib/api/feedback"
 import {
   colourBatches,
   type BatchColour,
@@ -27,6 +28,14 @@ import { slotLabel } from "@/lib/slot-label"
 export type CellBadge = BatchBadgeContent & {
   sessionId: number
   colour: BatchColour
+  /** The meals the batch feeds: the N of "1/N Kochen" (D8). */
+  batchMeals: number
+  /** "Mo Abend": the batch's cook cell, for the tooltips. */
+  cookCell: string
+  /** The batch's other cells, in link order ("Di Mittag"). */
+  peerCells: string[]
+  /** The days the batch keeps. */
+  keepDays: number
 }
 
 /** The muted line under a cell's name (UX §5.5). */
@@ -98,6 +107,18 @@ export interface BoardCell {
   cookOf: number[]
   /** The assistant changed this cell (review set); null otherwise. */
   changed: ChangedMark | null
+  /** The plate's macros per eater; null without a plate. */
+  macros: DayMacros | null
+  /** The main food (favourite, recipe); null without a plate. */
+  mainFoodId: number | null
+  /** The main food is a favourite (the heart, D12). */
+  favorite: boolean
+  /** The plate's rating; null when unrated. */
+  rating: PlateFeedbackStatus | null
+  /** Why the meal was chosen (D19); null for none and for model prose. */
+  reasonCode: PlateReasonCode | null
+  /** A leftover on the last day its batch keeps: eat it today (D7). */
+  eatToday: boolean
   /** Full name, e.g. "Monday dinner, Chili, leftover 3 of 3". */
   ariaLabel: string
 }
@@ -245,7 +266,18 @@ export function buildBoard(
       const batch = byId.get(main.cook_session_id)
       const link = batch?.session.links.find((l) => l.component_id === main.id)
       if (batch && link) {
-        const base = { sessionId: batch.session.id, colour: batch.colour }
+        const short = (d: string, slot: number) =>
+          `${formatDate(d, f, { weekday: "short" })} ${slotName.get(slot) ?? ""}`.trim()
+        const base = {
+          sessionId: batch.session.id,
+          colour: batch.colour,
+          batchMeals: batch.session.meals,
+          cookCell: short(batch.session.cook_date, batch.session.cook_slot_id),
+          peerCells: batch.session.links
+            .filter((l) => l.plate_id !== plate.id)
+            .map((l) => short(l.date, l.slot_id)),
+          keepDays: batch.session.keep_days,
+        }
         badge =
           link.kind === "fresh"
             ? { ...base, variant: "cook", portions: batch.session.portions }
@@ -322,6 +354,15 @@ export function buildBoard(
       sessionIds,
       cookOf,
       changed: changedMark(marks?.get(key), f),
+      macros: plate ? (raw?.macros ?? null) : null,
+      mainFoodId: main?.food_id ?? null,
+      favorite: main?.favorite ?? false,
+      rating: plate?.feedback?.status ?? null,
+      reasonCode: plate?.reason_code ?? null,
+      eatToday:
+        !!badge &&
+        badge.variant === "leftover" &&
+        byId.get(badge.sessionId)?.session.use_by === date,
       ariaLabel: "",
     }
     cell.ariaLabel = cellAriaLabel(cell, slotName.get(slotId) ?? "", f)
@@ -586,45 +627,6 @@ function badgeSpeech(badge: CellBadge, f: Formatter): string {
       })
     default:
       return batchBadgeText(badge, f)
-  }
-}
-
-/**
- * The one-plate snapshot a Ctrl/⌘-drag copy restores at (date, slotId).
- * Components carry no `session`: a copy is a new fresh meal (D8), so the
- * server gives each composed component its own session. Feedback stays
- * with the original.
- */
-export function copySnapshot(
-  plate: Plate,
-  date: string,
-  slotId: number
-): PlanSnapshot {
-  return {
-    plates: [
-      {
-        date,
-        slot_id: slotId,
-        eaters: plate.eaters,
-        note: plate.note,
-        components: sortedComponents(plate).map((c) =>
-          c.kind === "leaf"
-            ? {
-                food_id: c.food_id,
-                amount: c.amount,
-                unit: c.unit,
-                grams: c.grams,
-                sort_order: c.sort_order,
-              }
-            : {
-                food_id: c.food_id,
-                portions: c.portions,
-                sort_order: c.sort_order,
-              }
-        ),
-      },
-    ],
-    sessions: [],
   }
 }
 

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
-import { MoreHorizontal } from "lucide-react"
+import { CalendarPlus, MapPin, MoreHorizontal, RefreshCw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -27,6 +27,7 @@ import {
   type CellOption,
 } from "@/lib/plan/meal-actions"
 import type { DescribeAlsoChanged } from "@/lib/queries/meal"
+import { tip } from "@/lib/tip"
 import { toastError } from "@/lib/toast"
 
 const button = "h-11 md:pointer-fine:h-9"
@@ -121,17 +122,21 @@ export function useAlsoChangedConfirm(
 
 export type DayAction = "away" | "plan" | "regenerate"
 
-/** The day header's menu: Away all day, Plan this day, Regenerate day. */
+/** The day header's menu (plan redesign D16): Tag neu planen and Ganzer
+ *  Tag auswärts; Diesen Tag planen only when a slot of the day has no meal
+ *  plan (it takes "Ganzer Tag auswärts" back). */
 export function DayMenu({
   label,
+  canPlan = false,
   onAction,
 }: {
   label: string
+  canPlan?: boolean
   onAction: (action: DayAction) => void
 }) {
   const { t } = useTranslation()
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -143,17 +148,39 @@ export function DayMenu({
           <MoreHorizontal strokeWidth={1.5} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-[230px] rounded-[12px] p-1.5"
+      >
         <DropdownMenuGroup>
-          <DropdownMenuItem onSelect={() => onAction("away")}>
-            {t("plan.meal.away_day")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAction("plan")}>
-            {t("plan.meal.plan_day")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAction("regenerate")}>
+          <DropdownMenuItem
+            onSelect={() => onAction("regenerate")}
+            data-tip={tip(
+              t("plan.review.regenerate_day"),
+              t("plan.day_menu.regenerate_tip")
+            )}
+            className="min-h-10 gap-2.5 px-2.5 text-[14px]"
+          >
+            <RefreshCw strokeWidth={1.75} aria-hidden />
             {t("plan.review.regenerate_day")}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => onAction("away")}
+            data-tip={tip(t("plan.meal.away_day"), t("plan.day_menu.away_tip"))}
+            className="min-h-10 gap-2.5 px-2.5 text-[14px]"
+          >
+            <MapPin strokeWidth={1.75} aria-hidden />
+            {t("plan.meal.away_day")}
+          </DropdownMenuItem>
+          {canPlan && (
+            <DropdownMenuItem
+              onSelect={() => onAction("plan")}
+              className="min-h-10 gap-2.5 px-2.5 text-[14px]"
+            >
+              <CalendarPlus strokeWidth={1.75} aria-hidden />
+              {t("plan.meal.plan_day")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -201,94 +228,5 @@ export function CellList({
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * Move to… / Copy to… from the plate sheet: a cell list; a taken cell asks
- * Swap or Replace (Move only).
- */
-export function CellChoiceDialog({
-  open,
-  title,
-  cells,
-  slotName,
-  onOpenChange,
-  onChoose,
-}: {
-  open: boolean
-  title: string
-  cells: CellOption[]
-  slotName: (id: number) => string
-  onOpenChange: (open: boolean) => void
-  onChoose: (cell: CellOption, occupant?: "swap" | "drop") => void
-}) {
-  const { t, i18n } = useTranslation()
-  const [taken, setTaken] = useState<CellOption | null>(null)
-  const close = (o: boolean) => {
-    if (!o) setTaken(null)
-    onOpenChange(o)
-  }
-  return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent data-testid="cell-choice">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{title}</DialogDescription>
-        </DialogHeader>
-        {taken ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-small text-ink">
-              {t("plan.meal.taken", {
-                name: taken.name,
-                cell: cellLabel(taken, t, i18n, slotName),
-              })}
-            </p>
-            <Button
-              type="button"
-              className={button}
-              onClick={() => {
-                onChoose(taken, "swap")
-                close(false)
-              }}
-            >
-              {t("plan.meal.swap")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className={button}
-              onClick={() => {
-                onChoose(taken, "drop")
-                close(false)
-              }}
-            >
-              {t("plan.meal.replace", { name: taken.name })}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className={button}
-              onClick={() => setTaken(null)}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        ) : (
-          <CellList
-            cells={cells}
-            slotName={slotName}
-            onChoose={(c) => {
-              if (c.plateId !== null) {
-                setTaken(c)
-                return
-              }
-              onChoose(c)
-              close(false)
-            }}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
   )
 }

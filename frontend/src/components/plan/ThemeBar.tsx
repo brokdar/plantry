@@ -46,9 +46,12 @@ const KINDS: { kind: ThemeKind; label: string; placeholder: string }[] = [
 export function ThemeBar({
   start,
   enabled,
+  addRequest = 0,
 }: {
   start: string
   enabled: boolean
+  /** Bumped by the week menu's "Wochenthema hinzufügen …": opens Add. */
+  addRequest?: number
 }) {
   const { t } = useTranslation()
   const query = useWindowThemes(start, enabled)
@@ -96,6 +99,7 @@ export function ThemeBar({
         <AddTheme
           busy={busy}
           onAdd={(kind, value) => actions.set.mutateAsync({ kind, value })}
+          request={addRequest}
         />
       )}
       {themes.length === 0 && again.length > 0 && (
@@ -152,12 +156,20 @@ export function ThemeBar({
 function AddTheme({
   busy,
   onAdd,
+  request,
 }: {
   busy: boolean
   onAdd: (kind: ThemeKind, value: string) => Promise<unknown>
+  request: number
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(request > 0)
+  // A new request from the week menu opens the popover again.
+  const [seen, setSeen] = useState(request)
+  if (request !== seen) {
+    setSeen(request)
+    if (request > 0) setOpen(true)
+  }
   const [kind, setKind] = useState<ThemeKind>("cuisine")
   const [value, setValue] = useState("")
   const current = KINDS.find((k) => k.kind === kind) ?? KINDS[0]

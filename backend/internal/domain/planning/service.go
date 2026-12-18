@@ -1372,10 +1372,10 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		end.Status = airun.StatusPartial // the wish was not read: not a silent success
 	}
 	// The run's scope now also says what moved outside it and how to take
-	// the save back (day and plate scopes).
+	// the save back (day and plate scopes, and the fill of a re-plan).
 	rec := j.record()
 	rec.AlsoChanged = moved
-	if (j.scope.Kind == ScopeDay || j.scope.Kind == ScopePlate) && undo.FirstEventID > 0 {
+	if (j.scope.Kind == ScopeDay || j.scope.Kind == ScopePlate || j.scope.Kind == ScopeEmptyCells) && undo.FirstEventID > 0 {
 		rec.Undo = &undo
 	}
 	rj, err := json.Marshal(rec)

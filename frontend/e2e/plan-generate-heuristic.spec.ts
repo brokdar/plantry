@@ -5,6 +5,7 @@ import {
   apiRequest,
   cleanupFood,
   cleanupSlot,
+  dayMenu,
   expect,
   futureWindow,
   mockSettingValues,
@@ -317,9 +318,10 @@ test.describe("generated week on the heuristic", () => {
       // Regenerate day: every draft plate of that day is replaced.
       const day = plates[plates.length - 1].date
       const dayIds = plates.filter((p) => p.date === day).map((p) => p.id)
-      const sheet = await openCellSheet(page, day, slot.id)
+      // The closed detail handed focus back to its cell first.
+      await expect(cell.getByTestId("plan-cell")).toBeFocused()
       const post = waitForPost(page, "/api/plan/regenerate")
-      await sheet.getByRole("button", { name: "Regenerate day" }).click()
+      await dayMenu(page, day, "Regenerate day")
       await runFinished(post)
       plates = await slotPlates(start, slot.id)
       const newDay = plates.filter((p) => p.date === day)
@@ -357,7 +359,11 @@ test.describe("generated week on the heuristic", () => {
       const listed = page.waitForResponse(
         (r) => r.url().includes("/api/shopping-list") && r.ok()
       )
-      await page.locator(`a[href^="/shop?from=${start}"]`).click()
+      await page.getByRole("button", { name: "Shopping list" }).click()
+      await page
+        .getByTestId("shopping-overlay")
+        .getByRole("link", { name: "Open in Shop" })
+        .click()
       await expect(page).toHaveURL(`/shop?from=${start}&to=${days[6]}`)
       const list = (await (await listed).json()) as { count: number }
       expect(list.count).toBeGreaterThan(0)

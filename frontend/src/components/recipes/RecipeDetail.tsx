@@ -34,6 +34,7 @@ import {
 } from "@/lib/queries/foods"
 import { useSettingItems } from "@/lib/queries/settings"
 import { lastEatenAgo, rememberedLibrarySearch } from "@/lib/recipes/library"
+import { sourceLink } from "@/lib/recipes/source-link"
 import { cn } from "@/lib/utils"
 
 import { AddToPlanSheet } from "./AddToPlanSheet"
@@ -534,18 +535,4 @@ function Fact({
       </dd>
     </div>
   )
-}
-
-/** Only http(s) sources become links; the host is the visible label. */
-function sourceLink(
-  url: string | null | undefined
-): { href: string; host: string } | null {
-  if (!url) return null
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null
-    return { href: url, host: parsed.hostname.replace(/^www\./, "") }
-  } catch {
-    return null
-  }
 }

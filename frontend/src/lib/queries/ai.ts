@@ -16,7 +16,11 @@ import {
 } from "../api/ai"
 import { ApiError } from "../api/client"
 import { firstUserText, toolFailed } from "../assistant/transcript"
-import type { ChatEvent, ChatRequest } from "../domain/assistantEvents"
+import type {
+  ChatEvent,
+  ChatFocus,
+  ChatRequest,
+} from "../domain/assistantEvents"
 import {
   assistantStream,
   type ChangeLineState,
@@ -26,7 +30,7 @@ import { todayISO } from "@/lib/dates"
 import { toastError } from "@/lib/toast"
 
 import { aiKeys } from "./keys"
-import { invalidatePlanViews } from "./plan"
+import { invalidatePlanViews, useUndoToast } from "./plan"
 
 export function useConversations(enabled = true) {
   return useQuery({
@@ -94,11 +98,47 @@ export interface AssistantStreamParams {
   message: string
   /** User messages the loaded conversation holds now (optimistic bubble). */
   userCount?: number
+  /** The meal or day the assistant was opened from (D18). */
+  focus?: ChatFocus
 }
 
 export function useAssistantStream() {
   const qc = useQueryClient()
+  const { t } = useTranslation()
+  const offerUndo = useUndoToast()
   const controllerRef = useRef<AbortController | null>(null)
+
+  /** After a turn that changed the plan: one toast whose Undo reverts the
+   *  whole turn, newest change first (D18). */
+  function offerTurnUndo() {
+    const changes = assistantStream
+      .get()
+      .changes.filter((c) => c.recorded && c.undoable && c.id > 0)
+    if (changes.length === 0) return
+    const cells = new Set(
+      changes.flatMap((c) =>
+        c.cells ? c.cells.map((x) => x.key) : c.plate_ids.map(String)
+      )
+    )
+    offerUndo(t("assistant.turn_changed", { count: cells.size }), () => {
+      void (async () => {
+        try {
+          for (const c of [...changes].reverse()) {
+            assistantStream.setLineState(c.id, "undoing")
+            await undoChange(c.id)
+            assistantStream.setLineState(c.id, "undone")
+          }
+        } catch (err) {
+          toastError(err, t)
+        } finally {
+          await Promise.all([
+            invalidatePlanViews(qc),
+            qc.invalidateQueries({ queryKey: aiKeys.all }),
+          ])
+        }
+      })()
+    })
+  }
 
   const abort = useCallback(() => {
     controllerRef.current?.abort()
@@ -111,6 +151,8 @@ export function useAssistantStream() {
       const ac = new AbortController()
       controllerRef.current = ac
 
+      // A new turn: the last turn's marks leave the board (D18).
+      assistantStream.keepMarked()
       assistantStream.reset()
       assistantStream.setPendingUser({
         text: params.message,
@@ -123,6 +165,7 @@ export function useAssistantStream() {
         message: params.message,
         today: todayISO(),
         start: params.start,
+        focus: params.focus,
       }
 
       try {
@@ -130,6 +173,7 @@ export function useAssistantStream() {
           started = true
           handleEvent(evt, qc)
         }
+        offerTurnUndo()
       } catch (err) {
         // Failed before anything streamed (network, 4xx, 5xx): keep the
         // message. A Stop is not an error.

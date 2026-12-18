@@ -208,7 +208,9 @@ func (h *AIHandler) Chat(w http.ResponseWriter, r *http.Request) {
 				err := <-chatErr
 				if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrIterationsExceeded) && !agent.ErrorEmitted(err) {
 					// Iterations exceeded already emits its own error event from Run.
-					// Other errors may not have — surface them here.
+					// Other errors may not have — surface them here. The client
+					// gets a general message, so the cause goes to the log.
+					logger.ErrorContext(ctx, "ai.chat.failed", "error", err)
 					_ = writer.Send(string(llm.EventError), llm.StreamErrorPayload{
 						MessageKey: "error.ai.stream_interrupted",
 						Message:    agent.PlainMessage("error.ai.stream_interrupted"),

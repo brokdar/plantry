@@ -29,7 +29,8 @@ test.describe("AppShell", () => {
   test("desktop rail shows the four destinations and settings at the bottom", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+    // The full nav needs 1600 px; below it is an icon rail (D20).
+    await page.setViewportSize({ width: 1680, height: 900 })
     await page.goto("/settings")
 
     const sidebar = page.getByTestId("sidenav")

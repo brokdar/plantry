@@ -29,6 +29,8 @@ export interface PlateComponent {
   position?: "main" | "side" | "extra"
   /** The food carries the To try badge (NEW-3). */
   to_try?: boolean
+  /** The food is a favourite (the board's heart, D12). */
+  favorite?: boolean
 }
 
 /** Draft rows are proposals, confirmed rows are fixed (D1). The state is
@@ -36,7 +38,7 @@ export interface PlateComponent {
 export type PlanState = "draft" | "confirmed"
 
 /** Why a planned meal was chosen (GET /api/plan, D19). */
-type PlateReasonCode =
+export type PlateReasonCode =
   | "new"
   | "favorite"
   | "longest"

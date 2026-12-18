@@ -20,12 +20,7 @@ vi.mock("@/lib/toast", () => ({
   toastError: toastErrorMock,
 }))
 
-import {
-  CellChoiceDialog,
-  CellList,
-  DayMenu,
-  useAlsoChangedConfirm,
-} from "./MealActions"
+import { CellList, DayMenu, useAlsoChangedConfirm } from "./MealActions"
 
 const slotName = (id: number) =>
   ({ 1: "Breakfast", 2: "Lunch", 3: "Dinner" })[id]!
@@ -145,7 +140,7 @@ describe("useAlsoChangedConfirm", () => {
 describe("DayMenu", () => {
   it("offers Away all day, Plan this day and Regenerate day", async () => {
     const onAction = vi.fn()
-    render(<DayMenu label="Monday" onAction={onAction} />)
+    render(<DayMenu label="Monday" canPlan onAction={onAction} />)
     await userEvent.click(
       screen.getByRole("button", { name: "Actions for Monday" })
     )
@@ -169,6 +164,17 @@ describe("DayMenu", () => {
       await screen.findByRole("menuitem", { name: "Regenerate day" })
     )
     expect(onAction).toHaveBeenLastCalledWith("regenerate")
+  })
+
+  it("offers Plan this day only when a slot of the day has no meal plan", async () => {
+    render(<DayMenu label="Monday" onAction={vi.fn()} />)
+    await userEvent.click(
+      screen.getByRole("button", { name: "Actions for Monday" })
+    )
+    await screen.findByRole("menuitem", { name: "Away all day" })
+    expect(
+      screen.queryByRole("menuitem", { name: "Plan this day" })
+    ).not.toBeInTheDocument()
   })
 })
 
@@ -201,58 +207,5 @@ describe("CellList", () => {
     expect(screen.getByText("Lasagne")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: /Tue lunch/ }))
     expect(onChoose).toHaveBeenCalledWith(free)
-  })
-})
-
-describe("CellChoiceDialog", () => {
-  function open(onChoose = vi.fn()) {
-    render(
-      <CellChoiceDialog
-        open
-        title="Move to…"
-        cells={[free, taken]}
-        slotName={slotName}
-        onOpenChange={vi.fn()}
-        onChoose={onChoose}
-      />
-    )
-    return onChoose
-  }
-
-  it("a free cell is chosen at once", async () => {
-    const onChoose = open()
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Tue lunch/ })
-    )
-    expect(onChoose).toHaveBeenCalledWith(free)
-  })
-
-  it("a taken cell asks Swap or Replace", async () => {
-    const onChoose = open()
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Tue dinner/ })
-    )
-    expect(
-      screen.getByText("Tue dinner already has Lasagne.")
-    ).toBeInTheDocument()
-    expect(onChoose).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole("button", { name: "Swap" }))
-    expect(onChoose).toHaveBeenCalledWith(taken, "swap")
-  })
-
-  it("Replace drops the occupant; Cancel goes back to the list", async () => {
-    const onChoose = open()
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Tue dinner/ })
-    )
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    expect(
-      screen.getByRole("button", { name: /Tue lunch/ })
-    ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: /Tue dinner/ }))
-    await userEvent.click(
-      screen.getByRole("button", { name: "Replace Lasagne" })
-    )
-    expect(onChoose).toHaveBeenCalledWith(taken, "drop")
   })
 })

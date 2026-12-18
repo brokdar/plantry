@@ -1836,7 +1836,15 @@
     "failure": {
       "reason": "Didn't work: {{reason}}",
       "why": "Why?"
-    }
+    },
+    "context": {
+      "about": "About",
+      "week": "the whole week",
+      "whole_week": "Whole week"
+    },
+    "turn_changed_one": "The assistant changed {{count}} meal",
+    "turn_changed_other": "The assistant changed {{count}} meals",
+    "changed_label": "Assistant"
   },
   "validation": {
     "required": "This field is required",
@@ -2019,7 +2027,6 @@
     },
     "board": {
       "label": "Meal plan, {{range}}",
-      "meal_column": "Meal",
       "loading": "Loading the plan",
       "error": "Couldn't load this week. Check that Plantry is running, then try again."
     },
@@ -2028,7 +2035,6 @@
       "routine": "Routine",
       "routine_named": "Routine · {{name}}",
       "no_plate": "No plate",
-      "add": "Add",
       "nothing_planned": "nothing planned",
       "empty_plate": "empty plate",
       "name": "{{weekday}} {{slot, lowercase}}",
@@ -2038,9 +2044,6 @@
       "speech_leftover": "leftover {{position}} of {{meals}}",
       "speech_leftover_cooked": "leftover {{position}} of {{meals}}, cooked {{weekday}}",
       "speech_frozen": "frozen, {{position}} of {{meals}}",
-      "subline_cook": "cook here",
-      "subline_leftover": "leftover",
-      "subline_routine": "routine",
       "state_confirmed": "pinned",
       "changed_was": "was {{before}}",
       "changed_was_portions_one": "was {{count}} portion",
@@ -2068,13 +2071,13 @@
       "next": "Next week",
       "this_week": "This week",
       "ask": "Ask assistant",
-      "shop": "Shop",
       "more": "More plan actions",
       "copy_week": "Copy a previous week",
       "clear": "Clear this week",
       "shortcuts": "Keyboard shortcuts",
       "read_only": "This week is over. You can still rate its meals.",
-      "weeks": "Weeks"
+      "weeks": "Weeks",
+      "shopping_list": "Shopping list"
     },
     "empty": {
       "title": "Nothing planned for this week yet",
@@ -2116,7 +2119,6 @@
       "update_amount": "Update amount",
       "eaters": "Eaters",
       "macros": "For one eater",
-      "macro_line": "Protein {{protein}} · fat {{fat}} · carbs {{carbs}}",
       "note": "Note",
       "note_placeholder": "Anything to remember for this meal",
       "feedback": "How was it?",
@@ -2124,10 +2126,13 @@
       "save_routine": "Save as routine",
       "routine_name": "Routine name",
       "routine_saved": "Saved as routine “{{name}}”",
-      "delete": "Delete plate",
       "changed_banner": "The assistant changed this plate. Before: {{before}}.",
       "changed_banner_new": "The assistant added this plate.",
-      "changed_banner_cook": "The assistant set {{food}} to be cooked here."
+      "changed_banner_cook": "The assistant set {{food}} to be cooked here.",
+      "protein": "Protein",
+      "carbs": "Carbs",
+      "fat": "Fat",
+      "energy": "Energy"
     },
     "feedback": {
       "loved": "Loved",
@@ -2160,7 +2165,7 @@
       "remove_body_one": "This also removes its leftover on {{count}} other plate. You can undo it right after.",
       "remove_body_other": "This also removes its leftovers on {{count}} other plates. You can undo it right after.",
       "from": "From {{weekday}} · {{name}} ({{position}} of {{meals}})",
-      "open": "Open batch"
+      "to_cook_day": "Go to the cook day ({{cell}})"
     },
     "cell_sheet": {
       "add_food": "Add food",
@@ -2201,7 +2206,6 @@
     "review": {
       "regenerate_day": "Regenerate day",
       "regenerate_week": "Regenerate week",
-      "why": "Why this?",
       "pin": "Pin",
       "unpin": "Unpin",
       "pin_closure_one": "Pins this meal.",
@@ -2254,7 +2258,8 @@
       "done_unassigned_one": "{{amount}} portion left unassigned.",
       "done_unassigned_other": "{{amount}} portions left unassigned.",
       "done_removed_one": "Re-planned. {{count}} plate removed.",
-      "done_removed_other": "Re-planned. {{count}} plates removed."
+      "done_removed_other": "Re-planned. {{count}} plates removed.",
+      "done_filled": "Re-planned from today, the rest is filled"
     },
     "progress": {
       "label": "Planning",
@@ -2352,31 +2357,6 @@
       "removed_no_undo_one": "{{count}} plate removed. It shares a batch, so this can't be undone.",
       "removed_no_undo_other": "{{count}} plates removed. They share a batch, so this can't be undone."
     },
-    "ledger": {
-      "name": "Week nutrition",
-      "kcal": "Energy",
-      "protein": "Protein",
-      "carbs": "Carbs",
-      "fat": "Fat",
-      "fiber": "Fibre",
-      "pct": "{{pct}} %",
-      "grams": "{{g}} g",
-      "per_day": "a day",
-      "protein_avg": "Avg. {{g}} g a day",
-      "on_track": "Week on track",
-      "dge_short": "Food rules",
-      "of_energy": "of energy",
-      "kcal_detail": "{{avg}} of {{target}} kcal a day",
-      "kcal_detail_light": "{{avg}} of {{target}} kcal a day, light days counted",
-      "protein_detail": "{{avg}} of {{target}} g a day",
-      "day_hints_one": "{{count}} hint on single days",
-      "day_hints_other": "{{count}} hints on single days",
-      "status": {
-        "ok": "in range",
-        "low": "below",
-        "high": "above"
-      }
-    },
     "light": {
       "day": "Light day",
       "meal": "Light: {{slot}}"
@@ -2414,7 +2394,9 @@
         "regenerated": "Day regenerated",
         "component_added": "Food added",
         "component_changed": "Amount changed",
-        "component_removed": "Food removed"
+        "component_removed": "Food removed",
+        "planned": "Planned again",
+        "eaters": "Eaters changed"
       },
       "also": {
         "title": "This changes other meals",
@@ -2424,10 +2406,6 @@
         "batch_resized": "The {{name}} batch changes size"
       },
       "no_cells": "No free meal this week.",
-      "taken": "{{cell}} already has {{name}}.",
-      "swap": "Swap",
-      "replace": "Replace {{name}}",
-      "move_occupant": "Move {{name}} to…",
       "day_menu": "Actions for {{day}}",
       "away_day": "Away all day",
       "plan_day": "Plan this day",
@@ -2569,6 +2547,187 @@
       "deficit": "Too few portions are cooked.",
       "frozen_deficit": "Too few portions are frozen."
     },
+    "tile": {
+      "choose": "Choose a dish",
+      "nothing_planned": "Nothing planned yet",
+      "not_eating": "Not eating",
+      "kcal": "{{kcal}} kcal",
+      "p": "P {{g}}",
+      "c": "C {{g}}",
+      "f": "F {{g}}",
+      "kcal_tip": "{{kcal}} kcal per serving",
+      "kcal_tip_share": "{{kcal}} kcal per serving, {{pct}} % of your daily target of {{target}} kcal",
+      "macros_tip": "P = protein {{protein}} g · C = carbs {{carbs}} g · F = fat {{fat}} g",
+      "cook_day": "Cook day",
+      "cook_word": "Cook",
+      "cook_day_tip": "You cook {{portions}} servings here. You eat the others {{others}}.",
+      "cook_day_tip_one": "You cook {{portions}} servings here.",
+      "cook_day_hover": "Point at a tile to see the whole batch.",
+      "leftover": "Leftover {{position}} of {{meals}}",
+      "leftover_tip": "Cooked {{cook}}. Only reheat here.",
+      "eat_today": "Eat today",
+      "eat_today_tip": "This is the last serving. The batch from {{cook}} keeps {{days}} days; after that it is no longer good.",
+      "attention": "Please check",
+      "attention_tip": "This meal breaks one of your rules. Open it for details.",
+      "pinned": "Pinned",
+      "pinned_tip": "Stays when you re-plan or the assistant changes something.",
+      "rated_loved": "Rated: Tasty",
+      "rated_disliked": "Rated: Not again",
+      "rated_tip": "Click to take the rating back.",
+      "fav": "Favourite",
+      "fav_add": "Mark as favourite",
+      "fav_on_tip": "Plantry plans it more often. Click to take it back.",
+      "fav_off_tip": "Plantry plans favourites more often.",
+      "rate_loved": "Tasty",
+      "rate_disliked": "Not again",
+      "rate_loved_tip": "Comes up more often. Click again to take it back.",
+      "rate_disliked_tip": "Stays away for a while. Click again to take it back.",
+      "fav_set": "Marked as favourite",
+      "fav_unset": "No longer a favourite",
+      "rate_set_loved": "Rated tasty",
+      "rate_set_disliked": "Rated not again",
+      "rate_unset": "Rating taken back"
+    },
+    "day": {
+      "today": "Today",
+      "figures": "The day's calories and macros",
+      "kcal_only": "{{kcal}} kcal",
+      "kcal_tip_title": "{{day}}: {{kcal}} kcal planned",
+      "kcal_tip_target": "Target for this day: {{target}} kcal.",
+      "kcal_tip_target_skipped": "Target for this day: {{target}} kcal ({{skipped}} does not count, you do not eat at home).",
+      "kcal_tip_ok": "On target: at most 10 % above or below.",
+      "kcal_tip_low": "{{pct}} % below target. On target means at most 10 % off.",
+      "kcal_tip_high": "{{pct}} % above target. On target means at most 10 % off.",
+      "macros": "P {{protein}} · C {{carbs}} · F {{fat}}",
+      "macro_tip_title": "Macros for {{day}}",
+      "macro_tip_protein": "P = protein {{value}} of {{target}} g, {{fit}}",
+      "macro_tip_carbs": "C = carbs {{value}} of {{target}} g, {{fit}}",
+      "macro_tip_fat": "F = fat {{value}} of {{target}} g, {{fit}}",
+      "fit_ok": "fits",
+      "fit_low": "too little",
+      "fit_high": "too much"
+    },
+    "week": {
+      "label": "Week summary",
+      "verdict_fits": "The week fits your targets.",
+      "verdict_kcal_ok": "Calories fit.",
+      "verdict_kcal_off_one": "On {{count}} day the calories do not fit.",
+      "verdict_kcal_off_other": "On {{count}} days the calories do not fit.",
+      "verdict_protein_low_one": "Protein is too low on {{count}} of {{planned}} days.",
+      "verdict_protein_low_other": "Protein is too low on {{count}} of {{planned}} days.",
+      "verdict_empty": "Nothing is planned for this week yet.",
+      "verdict_no_target": "Set a target in Settings to see here whether the week fits.",
+      "avg_per_day": "Avg per day",
+      "fig_kcal": "Calories",
+      "fig_protein": "Protein",
+      "fig_carbs": "Carbs",
+      "fig_fat": "Fat",
+      "fig_tip_title": "{{label}}: avg {{value}} {{unit}} per day",
+      "fig_tip_target": "Your target: {{target}} {{unit}} per day, averaged over the meals you eat at home.",
+      "fig_tip_ok": "Fits.",
+      "fig_tip_low": "Too little.",
+      "fig_tip_high": "Too much.",
+      "hint_open_one": "{{count}} open",
+      "hint_open_other": "{{count}} open",
+      "hint_open_title": "Open meals",
+      "hint_open_tip": "Shows the meals with nothing planned yet.",
+      "hint_expiring_one": "{{count}} leftover expires",
+      "hint_expiring_other": "{{count}} leftovers expire",
+      "hint_expiring_title": "Leftover expires",
+      "hint_expiring_tip": "Shows leftovers that are good for the last time on their planned day.",
+      "hint_cook_one": "Cook {{count}}×",
+      "hint_cook_other": "Cook {{count}}×",
+      "hint_cook_title": "Cooking",
+      "hint_cook_tip": "How often you cook this week. Shows all cook days.",
+      "hint_protein": "More protein",
+      "hint_protein_title": "Assistant",
+      "hint_protein_tip": "Opens the assistant asking for more protein. You see the proposal before anything changes.",
+      "ask_protein": "Please plan more protein this week without raising the calories."
+    },
+    "menu": {
+      "label": "Actions for {{cell}}",
+      "tip_title": "Actions",
+      "tip": "Replace, move, rate, pin and more.",
+      "detail": "Details and recipe",
+      "replace": "Something else …",
+      "side": "Change side",
+      "ask": "Ask the assistant",
+      "fav_add": "Mark as favourite",
+      "fav_remove": "No longer a favourite",
+      "fav_tip": "Plantry plans favourites more often.",
+      "loved": "Tasty",
+      "loved_undo": "Take back “Tasty”",
+      "disliked": "Not again",
+      "disliked_undo": "Take back “Not again”",
+      "move": "Move to …",
+      "copy": "Copy to …",
+      "routine_save": "Save as routine",
+      "routine_tip": "Saves this meal as a routine, e.g. “Oat bowl”, that you can put in any slot.",
+      "none": "Not eating",
+      "none_tip": "Nothing is planned or bought for this meal.",
+      "out": "Eating out",
+      "out_tip": "Like “Not eating”, with a note where.",
+      "remove": "Remove",
+      "choose": "Choose a dish …",
+      "leftover": "Eat a leftover …",
+      "use_routine": "Use a routine …",
+      "fill": "Let the assistant fill it",
+      "plan_again": "Plan it after all",
+      "note": "Note …"
+    },
+    "day_menu": {
+      "regenerate_tip": "Plans this day's meals again, except the ones you keep.",
+      "away_tip": "Every meal of this day: I don't eat at home."
+    },
+    "week_menu": {
+      "regenerate_tip": "Plans every meal again that you don't keep.",
+      "replan_tip": "Plans the rest of the week again, e.g. when something changed.",
+      "theme": "Add a week theme …",
+      "theme_tip": "For example: Italian, lots of vegetables, pumpkin. The planner shapes the week around it."
+    },
+    "picker2": {
+      "title_choose": "{{cell}}: choose a dish",
+      "title_replace": "{{cell}}: something else",
+      "free": "{{kcal}} kcal are still free on this day.",
+      "tab_recipe": "Recipe",
+      "tab_rest": "Leftover",
+      "tab_routine": "Routine",
+      "filter_protein": "More protein",
+      "filter_light": "Lighter",
+      "filter_fast": "Quicker",
+      "filter_veg": "Vegetarian",
+      "minutes": "{{n}} min",
+      "day_after": "day after: {{pct}} % of target",
+      "ask": "Let the assistant suggest something",
+      "none": "No dish fits here.",
+      "error": "The list could not be loaded.",
+      "no_rest": "No batch keeps until this day.",
+      "rest_row": "Cooked {{day}} · keeps until {{until}}",
+      "rest_alt": "From a batch · {{kcal}} kcal",
+      "routine_hint": "You create routines in the settings, or save a meal as a routine.",
+      "placed": "{{name}} planned"
+    },
+    "target": {
+      "title_move": "Move {{cell}}",
+      "title_copy": "Copy {{cell}}",
+      "body_move": "Where to? If the slot is taken, the two meals swap. On a computer you can also drag.",
+      "body_copy": "Where to? The copy goes to a free slot. On a computer you can also drag with Ctrl held.",
+      "free": "free"
+    },
+    "detail": {
+      "pinned": "Pinned",
+      "ingredients_one": "Ingredients for {{portions}} portion",
+      "ingredients_other": "Ingredients for {{portions}} portions",
+      "steps_time": "Steps · {{minutes}} min in all",
+      "open_recipe": "Open recipe",
+      "original": "Original recipe",
+      "rate_later": "You can rate it from the day it is planned.",
+      "ask": "Ask the assistant",
+      "more": "More actions",
+      "remove": "Remove from the plan",
+      "not_mine": "Not my thing …",
+      "no_recipe": "No recipe: this meal is single foods, nothing to cook."
+    },
     "reason": {
       "new": "New: never eaten yet",
       "favorite": "A favourite you haven’t had in a while",
@@ -2577,6 +2736,11 @@
       "different_side": "A different side",
       "cold_fill": "A cold plate, nothing to cook",
       "same_dish": "The day’s dish again"
+    },
+    "shopping": {
+      "title": "Shopping list",
+      "open_shop": "Open in Shop",
+      "needed_for": "For {{dishes}}"
     }
   },
   "batch": {
@@ -2588,24 +2752,7 @@
     "surplus": "{{count}} spare",
     "to_freeze": "{{count}} to freeze",
     "cell": "{{weekday}} {{slot, lowercase}}",
-    "covers": "Covers {{cells}}",
-    "cook_days": "Cook days"
-  },
-  "day_meter": {
-    "name": "Energy",
-    "value": "{{kcal}} of {{target}} {{unit}}",
-    "value_no_target": "{{kcal}} {{unit}}",
-    "value_incomplete": "{{value}}, incomplete",
-    "open": "Nutrition, {{day}}",
-    "per_person": "Per person",
-    "kcal": "Energy",
-    "protein": "Protein",
-    "fat": "Fat",
-    "carbs": "Carbs",
-    "amount": "{{value}} {{unit}}",
-    "amount_of": "{{value}} / {{target}} {{unit}}",
-    "incomplete": "Incomplete",
-    "missing": "No nutrition data for {{names}}."
+    "covers": "Covers {{cells}}"
   },
   "discovery": {
     "card": {

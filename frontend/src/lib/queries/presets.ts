@@ -28,7 +28,12 @@ import { deletePlate } from "@/lib/api/plates"
 import { toast, toastError } from "@/lib/toast"
 
 import { availabilityKeys, presetKeys } from "./keys"
-import { invalidatePlanViews, useUndoToast } from "./plan"
+import {
+  afterCellChange,
+  invalidatePlanViews,
+  toastUndoError,
+  useUndoToast,
+} from "./plan"
 
 /** List presets with optional search / slot / tag filters and pagination. */
 export function usePresets(params: ListPresetsParams = {}) {
@@ -211,8 +216,10 @@ export function useApplyResultToasts() {
   const { t } = useTranslation()
   const offerUndo = useUndoToast()
   const undo = useUndoApply()
+  const qc = useQueryClient()
 
-  return function show(result: ApplyResult) {
+  /** `restore` runs after the Undo (the cell's mode before the picker). */
+  return function show(result: ApplyResult, restore?: () => Promise<void>) {
     const replaced = result.removed.plates.length
     const added = Math.max(0, result.created_plate_ids.length - replaced)
     if (result.created_plate_ids.length > 0) {
@@ -223,7 +230,17 @@ export function useApplyResultToasts() {
       ]
         .filter(Boolean)
         .join(" ")
-      offerUndo(message, () => undo.mutate(result))
+      offerUndo(message, () => {
+        if (!restore) return undo.mutate(result)
+        void undo.mutateAsync(result).then(
+          () =>
+            restore()
+              .then(() => afterCellChange(qc))
+              .catch((err: unknown) => toastUndoError(err, t)),
+          // The undo toasts its own failure.
+          () => undefined
+        )
+      })
     }
     const skipped = [
       ["result_skipped_occupied", result.skipped_occupied.length],

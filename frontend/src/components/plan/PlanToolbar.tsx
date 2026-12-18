@@ -6,10 +6,10 @@ import {
   ChevronRight,
   Eraser,
   Keyboard,
-  MessageSquareText,
   MoreHorizontal,
   RefreshCw,
-  ShoppingBasket,
+  ShoppingCart,
+  Sparkles,
 } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -17,18 +17,14 @@ import { useTranslation } from "react-i18next"
 import { GeneratePlanButton } from "@/components/shell/GeneratePlanButton"
 import { Button } from "@/components/ui/button"
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { PlanStats, PlanWindow } from "@/lib/api/plan"
+import { tip } from "@/lib/tip"
 import { windowStartOf } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
@@ -45,17 +41,20 @@ interface PlanToolbarProps {
   onNextWarning: () => void
   /** The assistant panel is open (`?assistant=1`); the week links keep it. */
   assistantOpen: boolean
-  /** An AI provider is configured; without one the button is disabled. */
+  /** An AI provider is configured; without one the summary links setup. */
   assistantEnabled: boolean
-  onToggleAssistant: () => void
   onCopyWeek: () => void
   onClear: () => void
   onShortcuts: () => void
+  /** Opens the shopping list overlay (D3). */
+  onShopping: () => void
   /** A generation runs for this window: re-planning waits for it. */
   running: boolean
   onRegenerateWeek: () => void
   /** Re-plan from today; only given for the current window. */
   onReplan?: () => void
+  /** "Wochenthema hinzufügen …"; only given with the Chef's themes on. */
+  onAddTheme?: () => void
   /** The progress bar of a running generation (D35). */
   progress?: React.ReactNode
 }
@@ -107,13 +106,14 @@ export function PlanToolbar({
   onNextWarning,
   assistantOpen,
   assistantEnabled,
-  onToggleAssistant,
   onCopyWeek,
   onClear,
   onShortcuts,
+  onShopping,
   running,
   onRegenerateWeek,
   onReplan,
+  onAddTheme,
   progress,
 }: PlanToolbarProps) {
   const { t } = useTranslation()
@@ -122,14 +122,16 @@ export function PlanToolbar({
   const keep = assistantOpen ? (1 as const) : undefined
 
   return (
-    <header ref={headerRef} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <header ref={headerRef} className="flex flex-col gap-3 max-sm:gap-1">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 max-sm:flex-nowrap max-sm:gap-x-1">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-h1 text-ink">{rangeLabel}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:gap-x-1 max-sm:gap-y-0">
+            <h1 className="text-h1 text-ink max-sm:text-[17px] max-sm:font-bold">
+              {rangeLabel}
+            </h1>
             <nav
               aria-label={t("plan.toolbar.weeks")}
-              className="flex items-center overflow-hidden rounded-lg border border-line bg-panel"
+              className="flex shrink-0 items-center overflow-hidden rounded-lg border border-line bg-panel max-sm:border-0 max-sm:bg-transparent"
             >
               <Link
                 to="/plan"
@@ -153,7 +155,7 @@ export function PlanToolbar({
                 aria-current={window.is_current ? "page" : undefined}
                 className={cn(
                   NAV_LINK,
-                  "rounded-none border-x border-line px-3",
+                  "rounded-none border-x border-line px-3 max-sm:hidden",
                   window.is_current && "bg-accent/10 font-semibold text-accent"
                 )}
               >
@@ -173,7 +175,9 @@ export function PlanToolbar({
               </Link>
             </nav>
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted tabular-nums">
-              <span data-testid="plan-summary">{summary}</span>
+              <span data-testid="plan-summary" className="max-sm:hidden">
+                {summary}
+              </span>
               {warningCount > 0 && (
                 <button
                   type="button"
@@ -197,7 +201,7 @@ export function PlanToolbar({
                   params={{ section: "assistant" }}
                   data-testid="assistant-disabled-reason"
                   title={t("assistant.disabled_reason")}
-                  className="underline decoration-ink-muted/40 underline-offset-2 hover:text-ink hover:decoration-current"
+                  className="underline decoration-ink-muted/40 underline-offset-2 hover:text-ink hover:decoration-current max-sm:hidden"
                 >
                   {t("plan.toolbar.assistant_setup")}
                 </Link>
@@ -211,46 +215,22 @@ export function PlanToolbar({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-sm:gap-0">
           {/* Phone only: the rail carries Generate from 768 px up (D31). */}
           <div className="md:hidden">
             <GeneratePlanButton variant="compact" />
           </div>
-          {/* Below 640 px Shop is an icon (its name stays for screen
-              readers); the assistant keeps its word, so the row still fits
-              a phone in German. */}
-          <TooltipProvider delayDuration={200}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  onClick={assistantEnabled ? onToggleAssistant : undefined}
-                  aria-disabled={!assistantEnabled || undefined}
-                  aria-pressed={assistantEnabled ? assistantOpen : undefined}
-                  aria-label={t("plan.toolbar.ask")}
-                  data-assistant-toggle=""
-                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 aria-pressed:border-ink-muted aria-pressed:bg-panel-sunken md:pointer-fine:h-9"
-                >
-                  <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t("assistant.title")}</span>
-                </Button>
-              </TooltipTrigger>
-              {!assistantEnabled && (
-                <TooltipContent>
-                  {t("assistant.disabled_reason")}
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </TooltipProvider>
+          {/* The week's shopping list (D3); a cart icon on phones. */}
           <Button
-            asChild
-            variant="outline"
+            variant="ghost"
             className="h-11 gap-2 px-3 max-sm:w-11 max-sm:px-0 md:pointer-fine:h-9"
+            data-testid="plan-shopping-list"
+            onClick={onShopping}
           >
-            <Link to="/shop" search={{ from: window.start, to: window.end }}>
-              <ShoppingBasket strokeWidth={1.5} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t("plan.toolbar.shop")}</span>
-            </Link>
+            <ShoppingCart strokeWidth={1.5} aria-hidden="true" />
+            <span className="max-sm:sr-only">
+              {t("plan.toolbar.shopping_list")}
+            </span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -262,18 +242,32 @@ export function PlanToolbar({
                 <MoreHorizontal strokeWidth={1.5} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              className="min-w-[230px] rounded-[12px] p-1.5"
+            >
               {!readOnly && (
                 <DropdownMenuItem
                   disabled={running}
                   onSelect={onRegenerateWeek}
+                  data-tip={tip(
+                    t("plan.review.regenerate_week"),
+                    t("plan.week_menu.regenerate_tip")
+                  )}
                 >
                   <RefreshCw strokeWidth={1.5} aria-hidden="true" />
                   {t("plan.review.regenerate_week")}
                 </DropdownMenuItem>
               )}
               {onReplan && (
-                <DropdownMenuItem disabled={running} onSelect={onReplan}>
+                <DropdownMenuItem
+                  disabled={running}
+                  onSelect={onReplan}
+                  data-tip={tip(
+                    t("plan.replan.open"),
+                    t("plan.week_menu.replan_tip")
+                  )}
+                >
                   <CalendarClock strokeWidth={1.5} aria-hidden="true" />
                   {t("plan.replan.open")}
                 </DropdownMenuItem>
@@ -282,7 +276,22 @@ export function PlanToolbar({
                 <CalendarRange strokeWidth={1.5} aria-hidden="true" />
                 {t("plan.toolbar.copy_week")}
               </DropdownMenuItem>
+              {onAddTheme && (
+                <DropdownMenuItem
+                  disabled={readOnly}
+                  onSelect={onAddTheme}
+                  data-tip={tip(
+                    t("plan.week_menu.theme"),
+                    t("plan.week_menu.theme_tip")
+                  )}
+                >
+                  <Sparkles strokeWidth={1.5} aria-hidden="true" />
+                  {t("plan.week_menu.theme")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
               <DropdownMenuItem
+                variant="destructive"
                 disabled={readOnly || stats.plates === 0}
                 onSelect={onClear}
               >

@@ -14,6 +14,7 @@ import {
   seedSlot,
   stageFood,
   test,
+  tileMenu,
   uid,
 } from "./helpers"
 
@@ -250,19 +251,18 @@ test.describe("Plate sheet", () => {
         { food_id: s.bowl.id, portions: 1 },
       ])
       await page.goto(`/plan?start=${s.start}`)
-      let sheet = await openCellSheet(page, s.days[0], s.slot)
-      await sheet.getByRole("button", { name: "Save as routine" }).click()
+      await tileMenu(page, s.days[0], s.slot, "routine")
+      const dialog = page.getByTestId("routine-dialog")
       const routine = `Routine ${s.tag}`
-      await sheet.getByTestId("sheet-routine-name").fill(routine)
+      await dialog.getByTestId("routine-name").fill(routine)
       const created = waitForWrite(page, /\/api\/presets$/, "POST")
-      await sheet.getByRole("button", { name: "Save as routine" }).click()
+      await dialog.getByRole("button", { name: "Save as routine" }).click()
       presetId = ((await (await created).json()) as { id: number }).id
       await expect(
         page.getByText(`Saved as routine “${routine}”`)
       ).toBeVisible()
-      await page.keyboard.press("Escape")
 
-      sheet = await openCellSheet(page, s.days[2], s.slot)
+      const sheet = await openCellSheet(page, s.days[2], s.slot)
       const applied = waitForWrite(page, /\/apply$/, "POST")
       await sheet.getByRole("button", { name: routine }).click()
       await applied
@@ -283,24 +283,23 @@ test.describe("Plate sheet", () => {
     const s = await setup()
     try {
       await page.goto(`/plan?start=${s.start}`)
-      let sheet = await openCellSheet(page, s.days[4], s.slot)
-      await sheet.getByRole("button", { name: "Mark as No plate" }).click()
+      await tileMenu(page, s.days[4], s.slot, "none")
       const cell = planCell(page, s.days[4], s.slot)
-      await expect(cell).toContainText("No plate")
+      await expect(cell).toContainText("Not eating")
 
-      sheet = await openCellSheet(page, s.days[4], s.slot)
+      const sheet = await openCellSheet(page, s.days[4], s.slot)
       await sheet.getByTestId("cell-note").fill("Eating out")
       await sheet.getByRole("button", { name: "Save note" }).click()
       await expect(cell).toContainText("Eating out")
 
       await sheet.getByRole("button", { name: "Plan this meal" }).click()
-      await expect(cell).toContainText("Add")
+      await expect(cell).toContainText("Choose a dish")
     } finally {
       await s.cleanup()
     }
   })
 
-  test("the sheet is a bottom sheet on phones", async ({ page }) => {
+  test("a meal's detail is a full-width sheet on phones", async ({ page }) => {
     const s = await setup()
     try {
       await seedPlate(s.days[0], s.slot, 2, [
@@ -309,7 +308,13 @@ test.describe("Plate sheet", () => {
       await page.setViewportSize({ width: 375, height: 800 })
       await page.goto(`/plan?start=${s.start}`)
       const sheet = await openCellSheet(page, s.days[0], s.slot)
-      await expect(sheet).toHaveAttribute("data-side", "bottom")
+      // Measured once the sheet has slid in.
+      await expect
+        .poll(async () => {
+          const box = await sheet.boundingBox()
+          return box && [box.width, Math.round(box.y + box.height)]
+        })
+        .toEqual([375, 800])
       await expect(sheet.getByTestId("sheet-kcal")).toHaveText("300 kcal")
     } finally {
       await s.cleanup()

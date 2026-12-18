@@ -9,7 +9,13 @@ import { assistantStream } from "../stores/assistant-stream"
 import { useAssistantStream, useUndoChange } from "./ai"
 import { aiKeys, planKeys, todayKeys } from "./keys"
 
-import { mockChange } from "@/test/fixtures"
+import "@/lib/i18n"
+import { mockChange, mockChangeCell } from "@/test/fixtures"
+
+const toastMock = vi.hoisted(() =>
+  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() })
+)
+vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 function stringToReadable(s: string): ReadableStream<Uint8Array> {
   const enc = new TextEncoder()
@@ -227,6 +233,64 @@ describe("useAssistantStream", () => {
     expect(assistantStream.get().unlockRequest?.rows[0].names).toEqual([
       "Chili",
     ])
+  })
+
+  it("D18: a turn that changed meals offers one Undo for the whole turn, and the next turn drops the marks", async () => {
+    const first = mockChange({
+      id: 5,
+      cells: [mockChangeCell({ key: "2026-04-15|3" })],
+    })
+    const second = mockChange({
+      id: 6,
+      cells: [
+        mockChangeCell({ key: "2026-04-15|3" }),
+        mockChangeCell({ key: "2026-04-16|3" }),
+      ],
+    })
+    const unsaved = mockChange({ id: 0, recorded: false })
+    const sse =
+      `event: change\ndata: ${JSON.stringify(first)}\n\n` +
+      `event: change\ndata: ${JSON.stringify(second)}\n\n` +
+      `event: change\ndata: ${JSON.stringify(unsaved)}\n\n` +
+      `event: done\ndata: {"stop_reason":"end_turn","iteration_count":1}\n\n`
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes("/undo")
+          ? new Response("{}", { status: 200 })
+          : mockResponse(stringToReadable(sse))
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    toastMock.mockClear()
+    assistantStream.setReview(
+      new Map([["2026-04-10|3", { ...mockChangeCell(), changeId: 2 }]])
+    )
+
+    const qc = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const { result } = renderHook(() => useAssistantStream(), {
+      wrapper: wrapper(qc),
+    })
+    await act(async () => {
+      await result.current.mutateAsync({ message: "plan", start: testStart })
+    })
+
+    // The last turn's mark was kept when this turn started.
+    expect(assistantStream.get().kept.has("2026-04-10|3@2")).toBe(true)
+    // Two cells changed: one toast, one Undo.
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    const [message, options] = toastMock.mock.calls[0] as [
+      string,
+      { action: { onClick: () => void } },
+    ]
+    expect(message).toBe("The assistant changed 2 meals")
+    act(() => options.action.onClick())
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.map(([u]) => u).filter((u) => u.includes("/undo"))
+      ).toEqual(["/api/ai/changes/6/undo", "/api/ai/changes/5/undo"])
+    )
   })
 
   it("keeps every unrecorded change (id 0) as its own line", async () => {

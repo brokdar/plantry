@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, MoreHorizontal } from "lucide-react"
 import { useState } from "react"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 import { SubstituteDialog } from "@/components/cook/SubstituteDialog"
@@ -88,6 +89,8 @@ export function ShoppingRow({
       <div className="flex items-center gap-1">
         <label
           htmlFor={checkboxId}
+          // Which dishes need it (D3), on hover.
+          data-tip={dishesTip(item, t)}
           className={cn(
             "flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1",
             large ? "min-h-14 text-h3" : "min-h-11 text-body"
@@ -332,4 +335,10 @@ function ResetSection({
       </DropdownMenuItem>
     </>
   )
+}
+
+function dishesTip(item: ShoppingListItem, t: TFunction): string | undefined {
+  const dishes = [...new Set(item.used_in.map((u) => u.food_name))]
+  if (dishes.length === 0) return undefined
+  return `${item.name}|${t("plan.shopping.needed_for", { dishes: dishes.join(", ") })}`
 }

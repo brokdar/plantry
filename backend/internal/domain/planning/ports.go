@@ -178,9 +178,10 @@ type PlateService interface {
 }
 
 // Overrides writes cell availability overrides: the re-plan marks the
-// cells it is asked to as No plate.
+// cells it is asked to as No plate, and reads each one first for its Undo.
 type Overrides interface {
 	SetOverride(ctx context.Context, in availability.OverrideInput) (availability.Cell, *plate.PlanSnapshot, error)
+	Override(ctx context.Context, date time.Time, slotID int64) (*availability.Override, error)
 }
 
 // Presets reads the presets bound to routine cells.

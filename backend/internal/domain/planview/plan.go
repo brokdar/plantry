@@ -58,6 +58,9 @@ type Plan struct {
 type Cell struct {
 	availability.Cell
 	Plate *plate.Plate
+	// Macros are the plate's macros per eater (the board's tile line, plan
+	// redesign D7); zero without a plate.
+	Macros nutrition.Macros
 }
 
 // Day is one day's nutrition for one eater. Complete is false when a food
@@ -158,6 +161,11 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 	cells := make([]Cell, len(avail))
 	for i, c := range avail {
 		cells[i] = Cell{Cell: c, Plate: byCell[cellID(c.Date, c.SlotID)]}
+		if p := cells[i].Plate; p != nil {
+			for _, pc := range p.Components {
+				cells[i].Macros = addScaled(cells[i].Macros, resolved[pc.FoodID].Macros, pc.Multiplier())
+			}
+		}
 	}
 	stats := Stats{Plates: len(plates)}
 	cookDays := map[string]bool{}

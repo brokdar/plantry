@@ -182,8 +182,12 @@ test("a fresh install goes from the wizard defaults to a planned week without ty
     await expect(
       page.getByRole("button", { name: "Accept and shop" })
     ).toHaveCount(0)
-    await page.locator(`a[href^="/shop?from=${start}"]`).click()
-    await expect(page).toHaveURL(/\/shop\?/)
+    // The shopping list opens over the board (D3) and links to /shop.
+    await page.getByRole("button", { name: "Shopping list" }).click()
+    const shopping = page.getByTestId("shopping-overlay")
+    await expect(shopping.getByTestId("shop-row").first()).toBeVisible()
+    await shopping.getByRole("link", { name: "Open in Shop" }).click()
+    await expect(page).toHaveURL(new RegExp(`/shop\\?from=${start}`))
 
     const plan = (await (await ctx.get(`/api/plan?start=${start}`)).json()) as {
       cells: { plate: { state: string } | null }[]

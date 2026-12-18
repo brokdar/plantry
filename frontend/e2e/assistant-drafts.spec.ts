@@ -263,16 +263,12 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     const panel = page.getByRole("complementary", { name: "Assistant" })
     await expect(panel).toBeVisible()
     await expect(page.getByRole("dialog")).toHaveCount(0)
-    expect((await panel.boundingBox())!.width).toBe(380)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(420, 0)
     await expect(panel).toContainText("Pinned meals stay unless you agree.")
     await expect(panel.getByRole("button", { name: /freeze 2/ })).toBeVisible()
-    // AC-1.3: the Chili's cook badge reads 4 now, 6 after the turn.
-    const chiliBadge = (portions: number) =>
-      page
-        .locator("[data-batch-badge]")
-        .filter({ hasText: `× ${portions}` })
-        .first()
-    await expect(chiliBadge(4)).toBeVisible()
+    // AC-1.3: the Chili cooks 4 portions now, 6 after the turn. A single
+    // meal carries no batch badge (D8), so the session says it.
+    expect((await session()).portions).toBe(4)
 
     // Layout (DoD blocker): below 1280 px the panel floats over the board
     // instead of squeezing it, so the cells keep their width, and starts
@@ -287,21 +283,29 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       await expect(panel).toBeVisible()
       await expect(page.getByRole("dialog")).toHaveCount(0)
       const box = (await panel.boundingBox())!
-      expect(box.width).toBe(380)
-      expect(box.x + box.width).toBe(width)
+      // D18: 420 px, floating 16 px in from the right edge.
+      expect(box.width).toBeCloseTo(420, 0)
+      // It slides in: wait for it to settle.
+      await expect
+        .poll(async () => {
+          const b = (await panel.boundingBox())!
+          return b.x + b.width
+        })
+        .toBeCloseTo(width - 16, 0)
       expect((await monCell.boundingBox())!.width).toBeGreaterThan(minCell)
       // Z1-AC5: the panel starts below the toolbar, so its actions are
       // visible and clickable (a trial click checks nothing covers it).
       const more = page.getByRole("button", { name: "More plan actions" })
       await expect(more).toBeVisible()
       await more.click({ trial: true })
-      expect(box.y).toBeGreaterThanOrEqual(
-        (await more.boundingBox())!.y + (await more.boundingBox())!.height
-      )
+      const below = (await more.boundingBox())!
+      await expect
+        .poll(async () => (await panel.boundingBox())!.y)
+        .toBeGreaterThanOrEqual(below.y + below.height)
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await expect(panel).toBeVisible()
-    expect((await panel.boundingBox())!.width).toBe(380)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(420, 0)
 
     const beansBefore = await beans()
     expect(beansBefore).toBe(400)
@@ -331,7 +335,6 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       panel.getByTestId("assistant-message-assistant").last()
     ).toContainText("6 portions")
 
-    await expect(chiliBadge(6)).toBeVisible() // no reload
     const changed = await session()
     expect(changed).toMatchObject({
       portions: 6,

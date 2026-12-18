@@ -103,6 +103,7 @@ func newEnv(conn *sql.DB, cfg Config) *env {
 		llmChooser = e.scripted
 	}
 	e.builder = planning.NewBuilder(planning.BuilderDeps{
+		Tx:    tx,
 		Foods: foodSvc, FoodRows: foodRepo, Nutrition: food.NewNutritionResolver(foodRepo), Cells: avail,
 		Plates: plateRepo, Sessions: sessionRepo, Presets: presetRepo, Slots: slotRepo,
 		Settings: settingsSvc, Profile: profileSvc, Corrections: sqlite.NewPlateEventRepo(conn),

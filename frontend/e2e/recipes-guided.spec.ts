@@ -17,7 +17,7 @@ test.describe("Guided Recipes state", () => {
     page,
   }) => {
     await stubRecipeCount(page, 3)
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1680, height: 900 }) // full nav (D20)
     await page.goto("/recipes")
 
     const guide = page.getByTestId("recipe-onboarding")
@@ -119,7 +119,7 @@ test.describe("Guided Recipes state", () => {
     page,
   }) => {
     await stubRecipeCount(page, 10)
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1680, height: 900 }) // full nav (D20)
     const setupLoaded = page.waitForResponse("**/api/setup")
     await page.goto("/recipes")
     await setupLoaded

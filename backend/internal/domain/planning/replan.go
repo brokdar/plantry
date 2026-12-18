@@ -112,7 +112,11 @@ type ReplanPreview struct {
 // RegenerateError is the message key of why a requested run did not start
 // after the removal committed; empty otherwise.
 type ReplanResult struct {
-	Removed         plate.PlanSnapshot
+	Removed plate.PlanSnapshot
+	// Undo takes the re-plan back (POST /api/plan/revert): the removed
+	// plates, the settled batches and the No-plate cells. A run it started
+	// has its own Undo, to revert first.
+	Undo            plate.Undo
 	Unassigned      float64
 	RunID           *int64
 	RegenerateError string
@@ -210,7 +214,8 @@ func (s *Service) Replan(ctx context.Context, req ReplanRequest) (*ReplanResult,
 		}
 	}()
 	res := &ReplanResult{}
-	err = s.d.Tx.InTx(ctx, func(ctx context.Context) error {
+	cells := []plate.CellUndo{}
+	res.Undo, err = s.d.Plates.Recorded(ctx, func(ctx context.Context) error {
 		sc, err := s.scanReplan(ctx, req.ReplanQuery)
 		if err != nil {
 			return err
@@ -224,15 +229,28 @@ func (s *Service) Replan(ctx context.Context, req ReplanRequest) (*ReplanResult,
 		}
 		res.Unassigned = sc.unassigned(req.Spare)
 		for _, c := range sc.write {
+			before, err := s.d.Overrides.Override(ctx, c.Date, c.SlotID)
+			if err != nil {
+				return err
+			}
 			if _, _, err := s.d.Overrides.SetOverride(ctx, availability.OverrideInput{Date: c.Date, SlotID: c.SlotID, Mode: availability.ModeNone}); err != nil {
 				return err
 			}
+			after, err := s.d.Overrides.Override(ctx, c.Date, c.SlotID)
+			if err != nil {
+				return err
+			}
+			cells = append(cells, plate.CellUndo{
+				Date: c.Date.Format(time.DateOnly), SlotID: c.SlotID,
+				Before: cellOverride(before), After: cellOverride(after),
+			})
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	res.Undo.Cells = cells
 	if !req.Regenerate {
 		return res, nil
 	}
@@ -566,4 +584,12 @@ func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.Ses
 // or after from.
 func mutable(v *plate.SessionView, from time.Time) bool {
 	return !v.CookDate.Before(from)
+}
+
+// cellOverride is a stored override as an undo token carries it.
+func cellOverride(o *availability.Override) *plate.CellOverride {
+	if o == nil {
+		return nil
+	}
+	return &plate.CellOverride{Mode: string(o.Mode), PresetID: o.PresetID, Note: o.Note}
 }

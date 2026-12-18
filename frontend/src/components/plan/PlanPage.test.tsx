@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -62,13 +63,19 @@ vi.mock("@/components/assistant/AssistantPanel", () => ({
     open,
     enabled,
     onClose,
+    focus,
   }: {
     open: boolean
     enabled: boolean
     onClose: () => void
+    focus: { label: string } | null
   }) =>
     open ? (
-      <aside data-testid="assistant-panel" data-enabled={String(enabled)}>
+      <aside
+        data-testid="assistant-panel"
+        data-enabled={String(enabled)}
+        data-focus={focus?.label ?? ""}
+      >
         <button onClick={onClose}>close panel</button>
       </aside>
     ) : null,
@@ -127,23 +134,18 @@ describe("PlanPage", () => {
     await waitFor(() => expect(getPlan).toHaveBeenCalledWith("2026-11-07"))
   })
 
-  it("renders the toolbar, the cook strip and the AC-1 badges", async () => {
+  it("renders the toolbar, the week summary and the AC-1 badges", async () => {
     renderWithRouter(<PlanPage />)
     const grid = await screen.findByRole("grid")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/31.*6/)
     expect(screen.getByText("3 plates, 1 cook day")).toBeInTheDocument()
-    expect(
-      within(screen.getByRole("region", { name: "Cook days" })).getByRole(
-        "button",
-        { name: /Chili × 6/ }
-      )
-    ).toBeInTheDocument()
-    expect(within(grid).getByText("Cook × 6")).toBeInTheDocument()
+    expect(screen.getByTestId("week-summary")).toBeInTheDocument()
+    expect(within(grid).getByText("1/3")).toBeInTheDocument()
     expect(within(grid).getByText("2/3")).toBeInTheDocument()
     expect(within(grid).getByText("3/3")).toBeInTheDocument()
   })
 
-  it("links the week arrows, This week and Shop to their windows", async () => {
+  it("links the week arrows and This week, and opens the shopping list", async () => {
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
     expect(screen.getByRole("link", { name: "Previous week" })).toHaveAttribute(
@@ -157,10 +159,12 @@ describe("PlanPage", () => {
     const thisWeek = screen.getByRole("link", { name: "This week" })
     expect(thisWeek).toHaveAttribute("href", "/plan?start=2026-10-31")
     expect(thisWeek).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("link", { name: "Shop" })).toHaveAttribute(
-      "href",
-      "/shop?from=2026-10-31&to=2026-11-06"
-    )
+    // The shopping list opens over the board (D3) and links to /shop.
+    await userEvent.click(screen.getByRole("button", { name: "Shopping list" }))
+    const overlay = await screen.findByTestId("shopping-overlay")
+    expect(
+      within(overlay).getByRole("link", { name: "Open in Shop" })
+    ).toHaveAttribute("href", "/shop?from=2026-10-31&to=2026-11-06")
   })
 
   // DoD nit: with a "next shopping day" anchor the board opens on the
@@ -407,15 +411,52 @@ describe("PlanPage", () => {
       expect(navigatedSearch()).toEqual({ start: "x", assistant: 1 })
     })
 
-    it("shows the panel from ?assistant=1 and Ask assistant closes it", async () => {
+    it("shows the panel from ?assistant=1 in place of the Ask button, and its close closes it", async () => {
       withProvider("fake")
       const user = userEvent.setup()
       renderWithRouter(<PlanPage assistant />)
       expect(await screen.findByTestId("assistant-panel")).toBeInTheDocument()
-      const ask = screen.getByRole("button", { name: "Ask assistant" })
-      await waitFor(() => expect(ask).toHaveAttribute("aria-pressed", "true"))
-      await user.click(ask)
+      // The floating button stands in for the panel while it is closed.
+      expect(screen.queryByRole("button", { name: "Ask assistant" })).toBeNull()
+      await user.click(screen.getByRole("button", { name: "close panel" }))
       expect(navigatedSearch()).toEqual({ start: "x", assistant: undefined })
+    })
+
+    it("forgets the meal it was opened from when it closes (D18)", async () => {
+      withProvider("fake")
+      const user = userEvent.setup()
+      function Harness() {
+        const [open, setOpen] = useState(true)
+        return (
+          <>
+            <button onClick={() => setOpen((o) => !o)}>toggle panel</button>
+            <PlanPage assistant={open} />
+          </>
+        )
+      }
+      renderWithRouter(<Harness />)
+      const panel = await screen.findByTestId("assistant-panel")
+      expect(panel).toHaveAttribute("data-focus", "")
+      // Ask about a meal from its menu.
+      await screen.findByRole("grid")
+      const sunday = document.querySelector<HTMLElement>(
+        '[data-cell-key="2026-11-01|3"]'
+      )!
+      await user.click(within(sunday).getByTestId("tile-menu"))
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Ask the assistant" })
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId("assistant-panel").dataset.focus).not.toBe("")
+      )
+      // Closed and opened again: about the week, not the old meal.
+      await user.click(screen.getByRole("button", { name: "close panel" }))
+      await user.click(screen.getByRole("button", { name: "toggle panel" }))
+      await user.click(screen.getByRole("button", { name: "toggle panel" }))
+      expect(await screen.findByTestId("assistant-panel")).toHaveAttribute(
+        "data-focus",
+        ""
+      )
     })
 
     it("a plate sheet replaces the panel on a phone", async () => {
@@ -542,8 +583,7 @@ describe("PlanPage", () => {
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
     const controls = [
-      screen.getByRole("button", { name: "Ask assistant" }),
-      screen.getByRole("link", { name: "Shop" }),
+      screen.getByRole("button", { name: "Shopping list" }),
       screen.getByRole("button", { name: "More plan actions" }),
       screen.getByRole("link", { name: "Previous week" }),
       screen.getByRole("link", { name: "This week" }),
@@ -595,7 +635,9 @@ describe("PlanPage", () => {
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
     expect(sheet).toHaveTextContent("Monday dinner")
     expect(sheet).toHaveTextContent("From Sun · Chili (3 of 3)")
-    await user.click(within(sheet).getByRole("button", { name: "Open batch" }))
+    await user.click(
+      within(sheet).getByRole("button", { name: /^Go to the cook day \(/ })
+    )
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Chili" })).toHaveTextContent(
         "Sunday dinner"
@@ -657,16 +699,16 @@ describe("PlanPage", () => {
     expect(cell).toHaveFocus()
   })
 
-  it("has a 44 px, translated close button", async () => {
+  it("has a translated close button, 44 px on touch", async () => {
     const user = userEvent.setup()
     await i18n.changeLanguage("de")
     renderWithRouter(<PlanPage />)
     await user.click(
       await screen.findByRole("button", { name: /Chili, Rest 3 von 3/ })
     )
-    const close = await screen.findByTestId("plan-sheet-close")
+    const close = await screen.findByTestId("overlay-close")
     expect(close).toHaveAccessibleName("Schließen")
-    expect(close.className.split(/\s+/)).toContain("size-11")
+    expect(close.className.split(/\s+/)).toContain("pointer-coarse:size-11")
     expect(screen.queryAllByRole("button", { name: "Close" })).toHaveLength(0)
   })
 
@@ -733,7 +775,9 @@ describe("PlanPage", () => {
       })
     )
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
-    await user.click(within(sheet).getByRole("button", { name: "Open batch" }))
+    await user.click(
+      within(sheet).getByRole("button", { name: /^Go to the cook day \(/ })
+    )
     expect(navigateMock).toHaveBeenCalledWith({
       to: "/plan",
       search: { start: "2026-10-26", cell: "2026-11-01|3" },

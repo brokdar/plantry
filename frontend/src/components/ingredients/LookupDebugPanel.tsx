@@ -15,6 +15,7 @@ import {
 
 import { cn } from "@/lib/utils"
 import type { TraceEntry, TraceLevel } from "@/lib/api/lookup"
+import { copyText } from "@/lib/clipboard"
 
 interface LookupDebugPanelProps {
   trace: TraceEntry[]
@@ -74,11 +75,11 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
 
   async function copy(text: string, key: string) {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       setCopied(key)
       setTimeout(() => setCopied(null), 1500)
     } catch {
-      // clipboard may be unavailable (file://, iframe, etc.) — ignore silently
+      // nothing could copy (no clipboard, copy refused): ignore silently
     }
   }
 

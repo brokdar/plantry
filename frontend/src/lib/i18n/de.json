@@ -1836,7 +1836,15 @@
     "failure": {
       "reason": "Hat nicht geklappt: {{reason}}",
       "why": "Warum?"
-    }
+    },
+    "context": {
+      "about": "Bezieht sich auf",
+      "week": "die ganze Woche",
+      "whole_week": "Ganze Woche"
+    },
+    "turn_changed_one": "Assistent hat {{count}} Mahlzeit geändert",
+    "turn_changed_other": "Assistent hat {{count}} Mahlzeiten geändert",
+    "changed_label": "Assistent"
   },
   "validation": {
     "required": "Dieses Feld ist erforderlich",
@@ -2012,14 +2020,13 @@
     },
     "undo": {
       "plate_removed": "Essen entfernt",
-      "batch_removed": "Vorkochen entfernt",
+      "batch_removed": "Charge aufgelöst",
       "plan_cleared": "Plan geleert",
       "restored": "Wiederhergestellt",
       "conflict": "Rückgängig nicht möglich: Die Mahlzeit wurde inzwischen geändert."
     },
     "board": {
       "label": "Essensplan, {{range}}",
-      "meal_column": "Mahlzeit",
       "loading": "Plan wird geladen",
       "error": "Diese Woche ließ sich nicht laden. Prüfe, ob Plantry läuft, und versuche es dann noch einmal."
     },
@@ -2028,7 +2035,6 @@
       "routine": "Routine",
       "routine_named": "Routine · {{name}}",
       "no_plate": "Kein Essen",
-      "add": "Hinzufügen",
       "nothing_planned": "nichts geplant",
       "empty_plate": "leere Mahlzeit",
       "name": "{{weekday}} {{slot}}",
@@ -2038,9 +2044,6 @@
       "speech_leftover": "Rest {{position}} von {{meals}}",
       "speech_leftover_cooked": "Rest {{position}} von {{meals}}, gekocht am {{weekday}}",
       "speech_frozen": "gefroren, {{position}} von {{meals}}",
-      "subline_cook": "hier kochen",
-      "subline_leftover": "Rest",
-      "subline_routine": "Routine",
       "state_confirmed": "festgehalten",
       "changed_was": "vorher {{before}}",
       "changed_was_portions_one": "vorher {{count}} Portion",
@@ -2068,13 +2071,13 @@
       "next": "Nächste Woche",
       "this_week": "Diese Woche",
       "ask": "Assistent fragen",
-      "shop": "Einkaufen",
       "more": "Weitere Aktionen für den Plan",
-      "copy_week": "Frühere Woche kopieren",
-      "clear": "Diese Woche leeren",
+      "copy_week": "Vorwoche kopieren …",
+      "clear": "Woche leeren",
       "shortcuts": "Tastenkürzel",
       "read_only": "Diese Woche ist vorbei. Bewerten kannst du ihre Mahlzeiten trotzdem.",
-      "weeks": "Wochen"
+      "weeks": "Wochen",
+      "shopping_list": "Einkaufsliste"
     },
     "empty": {
       "title": "Für diese Woche ist noch nichts geplant",
@@ -2116,7 +2119,6 @@
       "update_amount": "Menge übernehmen",
       "eaters": "Personen",
       "macros": "Pro Person",
-      "macro_line": "Eiweiß {{protein}} · Fett {{fat}} · Kohlenhydrate {{carbs}}",
       "note": "Notiz",
       "note_placeholder": "Was du dir zu dieser Mahlzeit merken willst",
       "feedback": "Wie war's?",
@@ -2124,10 +2126,13 @@
       "save_routine": "Als Routine speichern",
       "routine_name": "Name der Routine",
       "routine_saved": "Als Routine „{{name}}“ gespeichert",
-      "delete": "Mahlzeit löschen",
       "changed_banner": "Der Assistent hat diesen Teller geändert. Vorher: {{before}}.",
       "changed_banner_new": "Der Assistent hat diesen Teller hinzugefügt.",
-      "changed_banner_cook": "Der Assistent hat festgelegt, dass hier {{food}} gekocht wird."
+      "changed_banner_cook": "Der Assistent hat festgelegt, dass hier {{food}} gekocht wird.",
+      "protein": "Eiweiß",
+      "carbs": "Kohlenhydrate",
+      "fat": "Fett",
+      "energy": "Energie"
     },
     "feedback": {
       "loved": "Lecker",
@@ -2142,11 +2147,11 @@
       "cook_more": "{{count}} mehr kochen"
     },
     "batch": {
-      "cook_as_batch": "Vorkochen",
+      "cook_as_batch": "Als Charge kochen",
       "meals": "Mahlzeiten",
       "leftover_meals": "Reste-Mahlzeiten",
       "no_cells": "Bis zum Haltbarkeitsdatum ist keine Mahlzeit frei.",
-      "create": "Vorkochen anlegen",
+      "create": "Charge anlegen",
       "portions": "Portionen kochen",
       "freeze": "Portionen einfrieren",
       "portions_named": "Portionen {{name}} kochen",
@@ -2154,13 +2159,13 @@
       "freeze_hint": "Markiere das Rezept als einfrierbar, um Portionen einzufrieren.",
       "frozen_existing": "Bereits eingefroren: {{count}}",
       "use_by": "Haltbar bis {{date}}",
-      "remove": "Vorkochen entfernen",
-      "remove_named": "Vorkochen von {{name}} entfernen",
-      "remove_title": "Vorkochen entfernen?",
+      "remove": "Charge auflösen",
+      "remove_named": "Charge {{name}} auflösen",
+      "remove_title": "Charge auflösen?",
       "remove_body_one": "Damit verschwindet auch der Rest auf {{count}} anderen Mahlzeit. Du kannst es gleich danach rückgängig machen.",
       "remove_body_other": "Damit verschwinden auch die Reste auf {{count}} anderen Mahlzeiten. Du kannst es gleich danach rückgängig machen.",
       "from": "Von {{weekday}} · {{name}} ({{position}} von {{meals}})",
-      "open": "Vorkochen öffnen"
+      "to_cook_day": "Zum Kochtag ({{cell}})"
     },
     "cell_sheet": {
       "add_food": "Essen hinzufügen",
@@ -2201,7 +2206,6 @@
     "review": {
       "regenerate_day": "Tag neu planen",
       "regenerate_week": "Woche neu planen",
-      "why": "Warum das?",
       "pin": "Festhalten",
       "unpin": "Nicht mehr festhalten",
       "pin_closure_one": "Hält diese Mahlzeit fest.",
@@ -2254,7 +2258,8 @@
       "done_unassigned_one": "{{amount}} Portion bleibt ohne Mahlzeit.",
       "done_unassigned_other": "{{amount}} Portionen bleiben ohne Mahlzeit.",
       "done_removed_one": "Neu geplant. {{count}} Mahlzeit entfernt.",
-      "done_removed_other": "Neu geplant. {{count}} Mahlzeiten entfernt."
+      "done_removed_other": "Neu geplant. {{count}} Mahlzeiten entfernt.",
+      "done_filled": "Ab heute neu geplant, der Rest ist gefüllt"
     },
     "progress": {
       "label": "Plan wird erstellt",
@@ -2352,31 +2357,6 @@
       "removed_no_undo_one": "{{count}} Mahlzeit entfernt. Sie gehört zu einem Vorkochen, deshalb lässt sich das nicht rückgängig machen.",
       "removed_no_undo_other": "{{count}} Mahlzeiten entfernt. Sie gehören zu einem Vorkochen, deshalb lässt sich das nicht rückgängig machen."
     },
-    "ledger": {
-      "name": "Wochenbilanz",
-      "kcal": "Energie",
-      "protein": "Eiweiß",
-      "carbs": "Kohlenhydrate",
-      "fat": "Fett",
-      "fiber": "Ballaststoffe",
-      "pct": "{{pct}} %",
-      "grams": "{{g}} g",
-      "per_day": "pro Tag",
-      "protein_avg": "Ø {{g}} g am Tag",
-      "on_track": "Woche im Plan",
-      "dge_short": "Ernährungsregeln",
-      "of_energy": "der Energie",
-      "kcal_detail": "{{avg}} von {{target}} kcal pro Tag",
-      "kcal_detail_light": "{{avg}} von {{target}} kcal pro Tag, leichte Tage eingerechnet",
-      "protein_detail": "{{avg}} von {{target}} g pro Tag",
-      "day_hints_one": "{{count}} Hinweis zu einzelnen Tagen",
-      "day_hints_other": "{{count}} Hinweise zu einzelnen Tagen",
-      "status": {
-        "ok": "im Bereich",
-        "low": "darunter",
-        "high": "darüber"
-      }
-    },
     "light": {
       "day": "Leichter Tag",
       "meal": "Leicht: {{slot}}"
@@ -2414,7 +2394,9 @@
         "regenerated": "Tag neu geplant",
         "component_added": "Lebensmittel hinzugefügt",
         "component_changed": "Menge geändert",
-        "component_removed": "Lebensmittel entfernt"
+        "component_removed": "Lebensmittel entfernt",
+        "planned": "Wird wieder geplant",
+        "eaters": "Personen geändert"
       },
       "also": {
         "title": "Das ändert andere Mahlzeiten",
@@ -2424,17 +2406,13 @@
         "batch_resized": "Die Menge von {{name}} ändert sich"
       },
       "no_cells": "Diese Woche ist keine Mahlzeit frei.",
-      "taken": "{{cell}} hat schon {{name}}.",
-      "swap": "Tauschen",
-      "replace": "{{name}} ersetzen",
-      "move_occupant": "{{name}} verschieben nach…",
       "day_menu": "Aktionen für {{day}}",
-      "away_day": "Den ganzen Tag weg",
+      "away_day": "Ganzer Tag auswärts",
       "day_partial": "{{done}} von {{total}} Mahlzeiten wieder auf Plan gesetzt",
       "plan_day": "Diesen Tag planen",
       "move_to": "Verschieben nach…",
       "copy_to": "Kopieren nach…",
-      "cook_other_day": "An einem anderen Tag kochen",
+      "cook_other_day": "Kochtag verschieben",
       "cook_other_day_body": "Wähle, wann {{name}} gekocht wird. Jede Mahlzeit der Menge muss danach kommen und innerhalb der Haltbarkeit bleiben."
     },
     "alt": {
@@ -2569,6 +2547,187 @@
       "deficit": "Es sind zu wenige Portionen vorgekocht.",
       "frozen_deficit": "Es sind zu wenige Portionen eingefroren."
     },
+    "tile": {
+      "choose": "Gericht wählen",
+      "nothing_planned": "Noch nichts geplant",
+      "not_eating": "Ich esse nicht",
+      "kcal": "{{kcal}} kcal",
+      "p": "E {{g}}",
+      "c": "K {{g}}",
+      "f": "F {{g}}",
+      "kcal_tip": "{{kcal}} kcal pro Portion",
+      "kcal_tip_share": "{{kcal}} kcal pro Portion, {{pct}} % deines Tagesziels von {{target}} kcal",
+      "macros_tip": "E = Eiweiß {{protein}} g · K = Kohlenhydrate {{carbs}} g · F = Fett {{fat}} g",
+      "cook_day": "Kochtag",
+      "cook_word": "Kochen",
+      "cook_day_tip": "Hier kochst du {{portions}} Portionen. Die übrigen isst du {{others}}.",
+      "cook_day_tip_one": "Hier kochst du {{portions}} Portionen.",
+      "cook_day_hover": "Fahre über eine Kachel, um die ganze Charge zu sehen.",
+      "leftover": "Rest {{position}} von {{meals}}",
+      "leftover_tip": "Gekocht am {{cook}}. Hier nur aufwärmen.",
+      "eat_today": "Heute essen",
+      "eat_today_tip": "Das ist die letzte Portion. Die Charge vom {{cook}} hält {{days}} Tage, danach ist sie nicht mehr gut.",
+      "attention": "Bitte prüfen",
+      "attention_tip": "Diese Mahlzeit verletzt eine deiner Regeln. Öffne sie für Details.",
+      "pinned": "Festgehalten",
+      "pinned_tip": "Bleibt, wenn du neu planst oder der Assistent etwas ändert.",
+      "rated_loved": "Bewertet: Lecker",
+      "rated_disliked": "Bewertet: Nicht nochmal",
+      "rated_tip": "Klicken nimmt die Bewertung zurück.",
+      "fav": "Favorit",
+      "fav_add": "Als Favorit merken",
+      "fav_on_tip": "Plantry plant es öfter ein. Klicken nimmt es zurück.",
+      "fav_off_tip": "Favoriten plant Plantry öfter ein.",
+      "rate_loved": "Lecker",
+      "rate_disliked": "Nicht nochmal",
+      "rate_loved_tip": "Kommt öfter in den Plan. Nochmal klicken nimmt es zurück.",
+      "rate_disliked_tip": "Kommt erst einmal nicht wieder. Nochmal klicken nimmt es zurück.",
+      "fav_set": "Als Favorit gemerkt",
+      "fav_unset": "Kein Favorit mehr",
+      "rate_set_loved": "Als lecker bewertet",
+      "rate_set_disliked": "Als „Nicht nochmal“ bewertet",
+      "rate_unset": "Bewertung zurückgenommen"
+    },
+    "day": {
+      "today": "Heute",
+      "figures": "Kalorien und Makros des Tages",
+      "kcal_only": "{{kcal}} kcal",
+      "kcal_tip_title": "{{day}}: {{kcal}} kcal geplant",
+      "kcal_tip_target": "Ziel für diesen Tag: {{target}} kcal.",
+      "kcal_tip_target_skipped": "Ziel für diesen Tag: {{target}} kcal ({{skipped}} zählt nicht, du isst nicht zu Hause).",
+      "kcal_tip_ok": "Im Ziel: höchstens 10 % darüber oder darunter.",
+      "kcal_tip_low": "{{pct}} % unter dem Ziel. Im Ziel heißt höchstens 10 % Abweichung.",
+      "kcal_tip_high": "{{pct}} % über dem Ziel. Im Ziel heißt höchstens 10 % Abweichung.",
+      "macros": "E {{protein}} · K {{carbs}} · F {{fat}}",
+      "macro_tip_title": "Makros für {{day}}",
+      "macro_tip_protein": "E = Eiweiß {{value}} von {{target}} g, {{fit}}",
+      "macro_tip_carbs": "K = Kohlenhydrate {{value}} von {{target}} g, {{fit}}",
+      "macro_tip_fat": "F = Fett {{value}} von {{target}} g, {{fit}}",
+      "fit_ok": "passt",
+      "fit_low": "zu wenig",
+      "fit_high": "zu viel"
+    },
+    "week": {
+      "label": "Wochenübersicht",
+      "verdict_fits": "Die Woche passt zu deinen Zielen.",
+      "verdict_kcal_ok": "Kalorien passen.",
+      "verdict_kcal_off_one": "An {{count}} Tag passen die Kalorien nicht.",
+      "verdict_kcal_off_other": "An {{count}} Tagen passen die Kalorien nicht.",
+      "verdict_protein_low_one": "Eiweiß ist an {{count}} von {{planned}} Tagen zu niedrig.",
+      "verdict_protein_low_other": "Eiweiß ist an {{count}} von {{planned}} Tagen zu niedrig.",
+      "verdict_empty": "Für diese Woche ist noch nichts geplant.",
+      "verdict_no_target": "Leg in den Einstellungen ein Ziel fest, dann siehst du hier, ob die Woche passt.",
+      "avg_per_day": "Ø pro Tag",
+      "fig_kcal": "Kalorien",
+      "fig_protein": "Eiweiß",
+      "fig_carbs": "Kohlenhydrate",
+      "fig_fat": "Fett",
+      "fig_tip_title": "{{label}}: Ø {{value}} {{unit}} pro Tag",
+      "fig_tip_target": "Dein Ziel: {{target}} {{unit}} pro Tag, gemittelt über die Mahlzeiten, die du zu Hause isst.",
+      "fig_tip_ok": "Passt.",
+      "fig_tip_low": "Zu wenig.",
+      "fig_tip_high": "Zu viel.",
+      "hint_open_one": "{{count}} offen",
+      "hint_open_other": "{{count}} offen",
+      "hint_open_title": "Offene Mahlzeiten",
+      "hint_open_tip": "Zeigt die Mahlzeiten, für die noch nichts geplant ist.",
+      "hint_expiring_one": "{{count}} Rest läuft ab",
+      "hint_expiring_other": "{{count}} Reste laufen ab",
+      "hint_expiring_title": "Rest läuft ab",
+      "hint_expiring_tip": "Zeigt Reste, die am geplanten Tag zum letzten Mal gut sind.",
+      "hint_cook_one": "{{count}}× kochen",
+      "hint_cook_other": "{{count}}× kochen",
+      "hint_cook_title": "Kochtermine",
+      "hint_cook_tip": "So oft kochst du diese Woche. Zeigt alle Kochtage.",
+      "hint_protein": "Eiweiß erhöhen",
+      "hint_protein_title": "Assistent",
+      "hint_protein_tip": "Öffnet den Assistenten mit der Bitte, mehr Eiweiß einzuplanen. Du siehst den Vorschlag, bevor sich etwas ändert.",
+      "ask_protein": "Bitte plane diese Woche mehr Eiweiß ein, ohne die Kalorien zu erhöhen."
+    },
+    "menu": {
+      "label": "Aktionen für {{cell}}",
+      "tip_title": "Aktionen",
+      "tip": "Ersetzen, verschieben, bewerten, festhalten und mehr.",
+      "detail": "Details und Rezept",
+      "replace": "Etwas anderes …",
+      "side": "Beilage ändern",
+      "ask": "Assistent fragen",
+      "fav_add": "Als Favorit merken",
+      "fav_remove": "Kein Favorit mehr",
+      "fav_tip": "Favoriten plant Plantry öfter ein.",
+      "loved": "Lecker",
+      "loved_undo": "Lecker zurücknehmen",
+      "disliked": "Nicht nochmal",
+      "disliked_undo": "Nicht nochmal zurücknehmen",
+      "move": "Verschieben nach …",
+      "copy": "Kopieren nach …",
+      "routine_save": "Als Routine speichern",
+      "routine_tip": "Speichert diese Mahlzeit als Routine, z. B. „Haferbowl“, die du in jedes Feld setzen kannst.",
+      "none": "Ich esse nicht",
+      "none_tip": "Für diese Mahlzeit wird nichts geplant und nichts eingekauft.",
+      "out": "Auswärts essen",
+      "out_tip": "Wie „Ich esse nicht“, mit einer Notiz wo.",
+      "remove": "Entfernen",
+      "choose": "Gericht wählen …",
+      "leftover": "Rest essen …",
+      "use_routine": "Routine verwenden …",
+      "fill": "Assistent füllen lassen",
+      "plan_again": "Doch planen",
+      "note": "Notiz …"
+    },
+    "day_menu": {
+      "regenerate_tip": "Plant die Mahlzeiten dieses Tages neu, die nicht festgehalten sind.",
+      "away_tip": "Alle Mahlzeiten dieses Tages: ich esse nicht zu Hause."
+    },
+    "week_menu": {
+      "regenerate_tip": "Plant alle Mahlzeiten neu, die nicht festgehalten sind.",
+      "replan_tip": "Plant den Rest der Woche neu, z. B. wenn sich etwas geändert hat.",
+      "theme": "Wochenthema hinzufügen …",
+      "theme_tip": "Zum Beispiel: italienisch, viel Gemüse, Kürbis. Der Planer richtet die Woche danach aus."
+    },
+    "picker2": {
+      "title_choose": "{{cell}}: Gericht wählen",
+      "title_replace": "{{cell}}: etwas anderes",
+      "free": "Für diesen Tag sind noch {{kcal}} kcal frei.",
+      "tab_recipe": "Rezept",
+      "tab_rest": "Rest",
+      "tab_routine": "Routine",
+      "filter_protein": "Mehr Eiweiß",
+      "filter_light": "Leichter",
+      "filter_fast": "Schneller",
+      "filter_veg": "Vegetarisch",
+      "minutes": "{{n}} Min.",
+      "day_after": "Tag danach {{pct}} % vom Ziel",
+      "ask": "Assistent einen Vorschlag machen lassen",
+      "none": "Hier passt kein Gericht.",
+      "error": "Die Liste konnte nicht geladen werden.",
+      "no_rest": "Keine Charge hält bis zu diesem Tag.",
+      "rest_row": "Gekocht {{day}} · hält bis {{until}}",
+      "rest_alt": "Aus einer Charge · {{kcal}} kcal",
+      "routine_hint": "Routinen legst du in den Einstellungen an oder speicherst eine Mahlzeit als Routine.",
+      "placed": "{{name}} eingeplant"
+    },
+    "target": {
+      "title_move": "Verschieben: {{cell}}",
+      "title_copy": "Kopieren: {{cell}}",
+      "body_move": "Wohin verschieben? Ist das Ziel belegt, tauschen die beiden Mahlzeiten. Am Computer geht das auch per Ziehen.",
+      "body_copy": "Wohin kopieren? Die Kopie kommt in ein freies Feld. Am Computer geht das auch per Ziehen mit gedrückter Strg-Taste.",
+      "free": "frei"
+    },
+    "detail": {
+      "pinned": "Festgehalten",
+      "ingredients_one": "Zutaten für {{portions}} Portion",
+      "ingredients_other": "Zutaten für {{portions}} Portionen",
+      "steps_time": "Zubereitung · {{minutes}} Min. insgesamt",
+      "open_recipe": "Rezept öffnen",
+      "original": "Originalrezept",
+      "rate_later": "Bewerten kannst du ab dem Tag, an dem es geplant ist.",
+      "ask": "Assistent fragen",
+      "more": "Weitere Aktionen",
+      "remove": "Aus dem Plan entfernen",
+      "not_mine": "Nicht mein Ding …",
+      "no_recipe": "Kein Rezept: Diese Mahlzeit besteht aus einzelnen Lebensmitteln, es gibt nichts zu kochen."
+    },
     "reason": {
       "new": "Neu: noch nie gegessen",
       "favorite": "Ein Favorit, den du länger nicht hattest",
@@ -2577,6 +2736,11 @@
       "different_side": "Eine andere Beilage",
       "cold_fill": "Kalter Teller, nichts zu kochen",
       "same_dish": "Das Gericht des Tages noch einmal"
+    },
+    "shopping": {
+      "title": "Einkaufsliste",
+      "open_shop": "Im Einkauf öffnen",
+      "needed_for": "Für {{dishes}}"
     }
   },
   "batch": {
@@ -2588,24 +2752,7 @@
     "surplus": "{{count}} übrig",
     "to_freeze": "{{count}} zum Einfrieren",
     "cell": "{{weekday}} {{slot}}",
-    "covers": "Reicht für {{cells}}",
-    "cook_days": "Kochtage"
-  },
-  "day_meter": {
-    "name": "Energie",
-    "value": "{{kcal}} von {{target}} {{unit}}",
-    "value_no_target": "{{kcal}} {{unit}}",
-    "value_incomplete": "{{value}}, unvollständig",
-    "open": "Nährwerte, {{day}}",
-    "per_person": "Pro Person",
-    "kcal": "Energie",
-    "protein": "Eiweiß",
-    "fat": "Fett",
-    "carbs": "Kohlenhydrate",
-    "amount": "{{value}} {{unit}}",
-    "amount_of": "{{value}} / {{target}} {{unit}}",
-    "incomplete": "Unvollständig",
-    "missing": "Keine Nährwerte für {{names}}."
+    "covers": "Reicht für {{cells}}"
   },
   "discovery": {
     "card": {
