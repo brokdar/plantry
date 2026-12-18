@@ -57,6 +57,12 @@ func TestPlanAlternativesHTTP(t *testing.T) {
 	assert.Equal(t, []any{}, body["alternatives"])
 	assert.Equal(t, map[string]any{"candidates": float64(0), "why": []any{"no food fits the position and the constraints: loosen one"}}, body["empty_reason"], "nothing fits the constraints")
 
+	// The user may ask for something else on a pinned meal too (plan
+	// redesign D13); applying it goes through the plate edits.
+	code, body = a.do(http.MethodPost, url, fmt.Sprintf(`{"plate_id":%d,"what":"main","limit":2}`, confirmed))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Len(t, body["alternatives"].([]any), 2, "a pinned meal has alternatives")
+
 	// A dinner eating the lunch batch does not cook: its alternatives cook at
 	// the lunch cell (cook_at), and POST /api/plates/{id}/replace takes the op.
 	// Future dates: the plate service's clock is the real one.
@@ -100,7 +106,6 @@ func TestPlanAlternativesHTTP(t *testing.T) {
 		{"bad start", "/api/plan/alternatives?start=nope", fmt.Sprintf(`{"plate_id":%d,"what":"main"}`, pid), http.StatusBadRequest, "error.plan.invalid_start"},
 		{"start not a shopping day", "/api/plan/alternatives?start=2026-11-08&today=2026-11-11", fmt.Sprintf(`{"plate_id":%d,"what":"main"}`, pid), http.StatusBadRequest, "error.plan.invalid_start"},
 		{"unknown plate", url, `{"plate_id":99999,"what":"main"}`, http.StatusNotFound, ""},
-		{"confirmed plate", url, fmt.Sprintf(`{"plate_id":%d,"what":"main"}`, confirmed), http.StatusBadRequest, "error.invalid_body"},
 		{"negative limit", url, fmt.Sprintf(`{"plate_id":%d,"what":"main","limit":-1}`, pid), http.StatusBadRequest, "error.invalid_body"},
 		{"limit over 10", url, fmt.Sprintf(`{"plate_id":%d,"what":"main","limit":11}`, pid), http.StatusBadRequest, "error.invalid_body"},
 		{"plate outside the window", url, fmt.Sprintf(`{"plate_id":%d,"what":"main"}`, outside), http.StatusNotFound, ""},

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -35,14 +36,17 @@ type plateFeedbackResponse struct {
 }
 
 type plateResponse struct {
-	ID         int64                    `json:"id"`
-	Date       string                   `json:"date"`
-	SlotID     int64                    `json:"slot_id"`
-	Eaters     float64                  `json:"eaters"`
-	Note       *string                  `json:"note"`
-	State      string                   `json:"state"`
-	AIRunID    *int64                   `json:"ai_run_id"`
-	Reason     *string                  `json:"reason"`
+	ID      int64   `json:"id"`
+	Date    string  `json:"date"`
+	SlotID  int64   `json:"slot_id"`
+	Eaters  float64 `json:"eaters"`
+	Note    *string `json:"note"`
+	State   string  `json:"state"`
+	AIRunID *int64  `json:"ai_run_id"`
+	Reason  *string `json:"reason"`
+	// ReasonCode is the reason as a code the board words (D19), empty for
+	// none and for model prose.
+	ReasonCode string                   `json:"reason_code,omitempty"`
 	Components []plateComponentResponse `json:"components"`
 	Feedback   *plateFeedbackResponse   `json:"feedback"`
 	CreatedAt  string                   `json:"created_at"`
@@ -84,7 +88,7 @@ func toPlateResponse(p *plate.Plate) plateResponse {
 	}
 	resp := plateResponse{
 		ID: p.ID, Date: p.DateString(), SlotID: p.SlotID, Eaters: p.Eaters,
-		Note: p.Note, State: string(p.State), AIRunID: p.AIRunID, Reason: p.Reason, Components: comps,
+		Note: p.Note, State: string(p.State), AIRunID: p.AIRunID, Reason: p.Reason, ReasonCode: planning.ReasonCode(p.Reason), Components: comps,
 		CreatedAt: p.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: p.UpdatedAt.Format(time.RFC3339),
 	}

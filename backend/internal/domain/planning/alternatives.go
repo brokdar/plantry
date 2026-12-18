@@ -76,6 +76,10 @@ type AltRequest struct {
 	TolerateFloor bool
 	// NoLimit lists every verified candidate (Ways picks among them itself).
 	NoLimit bool
+	// Pinned lists alternatives for a pinned (confirmed) plate too: the user
+	// asked for them on that meal (plan redesign D13). The agent never sets
+	// it, so it leaves pinned meals alone.
+	Pinned bool
 }
 
 // AltConstraints narrow the candidates. Zero values do not filter.
@@ -235,7 +239,7 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 		return AltResult{}, fmt.Errorf("%w: plate %d", domain.ErrNotFound, req.PlateID)
 	}
 	p := s.Plates[pi]
-	if p.Confirmed {
+	if p.Confirmed && !req.Pinned {
 		return AltResult{}, fmt.Errorf("%w: plate %d is confirmed", domain.ErrInvalidInput, p.ID)
 	}
 	old, drop, err := s.altTarget(p, req)

@@ -148,3 +148,33 @@ func TestFoodHistory_PastUnpinnedRowsCount(t *testing.T) {
 	assert.NotContains(t, a.listNames("today=2026-11-10&not_eaten_weeks=2"), "Chili")
 	a.recipe("today=2026-11-11&not_eaten_weeks=2", a.chili)
 }
+
+// D19: a plate's reason reaches the board as a code; model prose does not.
+func TestPlanHTTP_ReasonCode(t *testing.T) {
+	a := newReadAPI(t)
+	a.draftChili()
+	var ids []int64
+	rows, err := a.db.Query(`SELECT id FROM plates ORDER BY id`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var id int64
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, ids, 3)
+	for i, r := range []string{"Neu: noch nie gegessen", "Reste von Samstag", "Because a cosy chili suits a cold week."} {
+		_, err := a.db.Exec(`UPDATE plates SET reason = ? WHERE id = ?`, r, ids[i])
+		require.NoError(t, err)
+	}
+
+	code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-10-30", "")
+	require.Equal(t, http.StatusOK, code, body)
+	got := map[int64]any{}
+	for _, c := range body["cells"].([]any) {
+		if p, ok := c.(map[string]any)["plate"].(map[string]any); ok {
+			got[int64(p["id"].(float64))] = p["reason_code"]
+		}
+	}
+	assert.Equal(t, map[int64]any{ids[0]: "new", ids[1]: "leftovers", ids[2]: nil}, got)
+}

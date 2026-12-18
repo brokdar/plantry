@@ -519,7 +519,7 @@ POST   /api/setup/complete                          mark setup done
 #### AI
 
 ```
-POST   /api/ai/chat                                 SSE stream (rate-limited, default 10 req/min per IP)
+POST   /api/ai/chat                                 SSE stream (rate-limited, default 10 req/min per IP); optional focus {date, slot_id?}: the meal or day the assistant was opened from
                                                     body: {conversation_id?, message, today?, start}
                                                     (start = window start, a shopping day; 400 error.plan.invalid_start; missing start 400 error.invalid_body; bad date 400 error.ai.invalid_date)
 POST   /api/ai/changes/{id}/undo                    put one agent change back â†’ {plate_ids, session_ids}
@@ -527,7 +527,7 @@ POST   /api/ai/changes/{id}/undo                    put one agent change back â†
 GET    /api/ai/conversations                        list (limit, offset)
 GET    /api/ai/conversations/{id}                   full history
 DELETE /api/ai/conversations/{id}                   delete
-GET    /api/ai/debug/system-prompt?start&today      only with PLANTRY_DEV_MODE
+GET    /api/ai/debug/system-prompt?start&today[&focus_date&focus_slot]  only with PLANTRY_DEV_MODE
 ```
 
 #### Import

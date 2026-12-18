@@ -111,6 +111,26 @@ func TestAIChat_RejectsBadDates(t *testing.T) {
 	}
 }
 
+// D18: a focus outside the window or with a bad date is refused before the
+// stream opens.
+func TestAIChat_RejectsBadFocus(t *testing.T) {
+	for name, focus := range map[string]string{
+		"outside the window": `{"date":"2026-11-09"}`,
+		"bad date":           `{"date":"4.11."}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, client := newAIHandler(t)
+			body := `{"message":"hi","today":"2026-10-26","start":"2026-11-02","focus":` + focus + `}`
+			w := httptest.NewRecorder()
+
+			h.Chat(w, httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(body)))
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Empty(t, client.Requests())
+		})
+	}
+}
+
 func TestAIChat_PassesDatesThrough(t *testing.T) {
 	tests := []struct {
 		name, today, start string
@@ -224,4 +244,45 @@ func TestAIDebugSystemPrompt_UsesDates(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Contains(t, body.SystemPrompt, "Today is Monday 2026-10-26.")
 	assert.Contains(t, body.SystemPrompt, "- Sunday 2026-11-08\n")
+}
+
+// D18: the meal or day the assistant was opened from reaches the prompt; a
+// focus outside the window or on an unknown slot is refused.
+func TestAIDebugSystemPrompt_Focus(t *testing.T) {
+	db := testhelper.NewTestDB(t)
+	res, err := db.Exec(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.dinner', 'moon', 2, 1)`)
+	require.NoError(t, err)
+	dinner, err := res.LastInsertId()
+	require.NoError(t, err)
+	h, _ := newAIHandlerWithPlan(t, db, agent.PlanContext{
+		Build:   testsvc.PlanningDeps(db).Builder.Build,
+		Summary: planning.RenderPlanSummary,
+	})
+	get := func(query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.DebugSystemPrompt(w, httptest.NewRequest(http.MethodGet, debugURL("2026-10-26", "2026-11-02")+query, nil))
+		return w
+	}
+	prompt := func(query string) string {
+		w := get(query)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var body struct {
+			SystemPrompt string `json:"system_prompt"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		return body.SystemPrompt
+	}
+
+	assert.NotContains(t, prompt(""), "opened the assistant from")
+	assert.Contains(t, prompt("&focus_date=2026-11-04"), "The user opened the assistant from the day Wednesday 2026-11-04:")
+	assert.Contains(t, prompt(fmt.Sprintf("&focus_date=2026-11-04&focus_slot=%d", dinner)),
+		fmt.Sprintf("The user opened the assistant from the meal Wednesday 2026-11-04 | %d dinner:", dinner))
+
+	for name, q := range map[string]string{
+		"outside the window": "&focus_date=2026-11-09",
+		"unknown slot":       fmt.Sprintf("&focus_date=2026-11-04&focus_slot=%d", dinner+1),
+		"bad date":           "&focus_date=4.11.",
+	} {
+		assert.Equal(t, http.StatusBadRequest, get(q).Code, name)
+	}
 }

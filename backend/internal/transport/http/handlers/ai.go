@@ -61,8 +61,25 @@ func (h *AIHandler) DebugSystemPrompt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, key)
 		return
 	}
+	var fb *chatFocusBody
+	if fd := q.Get("focus_date"); fd != "" {
+		fb = &chatFocusBody{Date: fd}
+		if fs := q.Get("focus_slot"); fs != "" {
+			n, err := strconv.ParseInt(fs, 10, 64)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "error.invalid_body")
+				return
+			}
+			fb.SlotID = n
+		}
+	}
+	focus, key := parseFocus(fb)
+	if key != "" {
+		writeError(w, http.StatusBadRequest, key)
+		return
+	}
 	prompt, err := h.svc.DebugSystemPrompt(r.Context(), agent.ChatRequest{
-		Today: dates.today, Start: dates.start,
+		Today: dates.today, Start: dates.start, Focus: focus,
 	})
 	if err != nil {
 		status, key := toHTTPFor(w, err, "ai")
@@ -77,6 +94,26 @@ type chatRequestBody struct {
 	Message        string `json:"message"`
 	Today          string `json:"today"` // YYYY-MM-DD the user's date, required (D25)
 	Start          string `json:"start"` // YYYY-MM-DD window start (a shopping day), required
+	// Focus is the meal (date and slot_id) or day (date only) the user
+	// opened the assistant from (plan redesign D18); optional.
+	Focus *chatFocusBody `json:"focus,omitempty"`
+}
+
+type chatFocusBody struct {
+	Date   string `json:"date"`
+	SlotID int64  `json:"slot_id,omitempty"`
+}
+
+// parseFocus parses an optional focus; on failure it returns the i18n key.
+func parseFocus(f *chatFocusBody) (*agent.Focus, string) {
+	if f == nil {
+		return nil, ""
+	}
+	d, err := time.Parse(time.DateOnly, f.Date)
+	if err != nil || f.SlotID < 0 {
+		return nil, "error.ai.invalid_date"
+	}
+	return &agent.Focus{Date: d, SlotID: f.SlotID}, ""
 }
 
 type chatDates struct{ today, start time.Time }
@@ -120,8 +157,13 @@ func (h *AIHandler) Chat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, key)
 		return
 	}
+	focus, key := parseFocus(body.Focus)
+	if key != "" {
+		writeError(w, http.StatusBadRequest, key)
+		return
+	}
 	// Reject a start that is no shopping day before the stream opens.
-	if err := h.svc.CheckStart(r.Context(), dates.start); err != nil {
+	if err := h.svc.CheckStart(r.Context(), dates.start, focus); err != nil {
 		status, key := toHTTPFor(w, err, "ai")
 		writeError(w, status, key)
 		return
@@ -139,6 +181,7 @@ func (h *AIHandler) Chat(w http.ResponseWriter, r *http.Request) {
 			UserText:       body.Message,
 			Today:          dates.today,
 			Start:          dates.start,
+			Focus:          focus,
 		}, events)
 	}()
 
