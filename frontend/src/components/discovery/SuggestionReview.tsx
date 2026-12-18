@@ -60,7 +60,7 @@ export function SuggestionReview({
     return (
       <div
         role="status"
-        className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit items-center gap-2 rounded-md border border-line bg-panel px-4 py-2 text-sm shadow-lg"
+        className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit items-center gap-2 rounded-md border border-line bg-panel px-4 py-2 text-sm shadow-sheet"
       >
         <Loader2 className="size-4 animate-spin" aria-hidden />
         {t("discovery.review.checking")}

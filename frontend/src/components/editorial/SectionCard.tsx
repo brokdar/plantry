@@ -28,9 +28,7 @@ export function SectionCard({
         <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1">
             {title && (
-              <h2 className="font-body text-xs font-bold tracking-widest text-primary uppercase">
-                {title}
-              </h2>
+              <h2 className="text-small font-semibold text-ink">{title}</h2>
             )}
             {description && (
               <p className="text-sm text-ink-muted">{description}</p>

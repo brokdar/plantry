@@ -168,8 +168,6 @@ Principles carried from the product (UX spec §1.2):
 
 **Known gap.** Only the plan board (`/plan`) has been redesigned into this world. Today, Recipes, Shop, Cook and Settings inherit the tokens, Figtree and the shadcn mapping, but their layouts and components have not been reworked and may still carry shapes and treatments from the previous system. Treat the plan board as the reference, not those screens.
 
-**Known deviations in code** (follow this file, not these): the shadcn overlay primitives still carry Tailwind's default shadows (`sheet.tsx` `shadow-lg`, `popover.tsx`, `select.tsx` and `dropdown-menu.tsx` `shadow-md`, its sub-menu `shadow-lg`; `dialog.tsx` a `ring-1` and no shadow) instead of the soft sheet shadow; `AssistantDid.tsx` uses `rounded-card`, which no token defines, so it renders square and without the whisper; `LightMark.tsx` and `ThemeBar.tsx` draw Lucide icons at the default 2 px stroke.
-
 ## Colors
 
 A green-neutral ground, one green accent, six vivid batch colours with pale tints, and three state colours. Light and dark values are separate tokens in the frontmatter (`*-dark` keys). In code, dark mode is the `.dark` class on `<html>`, set by `theme-provider.tsx` from the Light / Dark / System choice (System follows `prefers-color-scheme`). Dark is a near-black green-grey with brighter batch colours.
@@ -248,8 +246,8 @@ Hybrid: hairline plus a whisper. Surfaces are separated by a 1 px `line` border;
 
 ### Shadow Vocabulary
 
-- **Card whisper** (`--shadow-card`, utility `shadow-card`: `0 1px 2px rgb(24 32 27 / 0.05)`): plate cards, review panel, empty-week panel, week ledger, cook-strip pills, the tip mark.
-- **Soft sheet shadow** (`--shadow-soft`, utility `shadow-sheet`: `0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)`; dark `0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)`): sheets, popovers, the assistant panel, toasts and the plan wizard. (The shadcn primitives do not follow this yet; see the known deviations in the Overview.)
+- **Card whisper** (`--shadow-card`, utility `shadow-card`: `0 1px 2px rgb(24 32 27 / 0.05)`): plate cards, review panel, empty-week panel, week ledger, "What the assistant did", cook-strip pills, the tip mark, the active tab.
+- **Soft sheet shadow** (`--shadow-soft`, utility `shadow-sheet`: `0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)`; dark `0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)`): every overlay: sheets, dialogs, popovers, menus and selects, the assistant panel, toasts, the plan wizard, floating status notes and the focused skip link.
 
 **The Whisper Rule.** Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow. No coloured halos, no hover lift, no hard offset shadows.
 
@@ -259,7 +257,7 @@ Radius is assigned by role:
 
 - **Cell and card** (`rounded-cell`, 10 px): plate cards, inputs, the quick-action buttons on a card.
 - **Button** (`rounded-lg`, from `--radius` 0.5rem = 8 px): buttons, nav items, the week stepper, the card thumbnail.
-- **Panel** (`rounded-xl`, 1.4 × `--radius` = 11.2 px): the review, empty-week and week-ledger panels above the board, and dialogs. The UX spec rounds this to 12 px; the build computes 11.2.
+- **Panel** (`rounded-xl`, 1.4 × `--radius` = 11.2 px): the review, empty-week, week-ledger and "What the assistant did" panels above the board, and dialogs. The UX spec rounds this to 12 px; the build computes 11.2.
 - **Sheet** (`rounded-sheet`, 16 px): the plan wizard; top corners only (`rounded-t-sheet`) on phone sheets, and the phone tab bar (`rounded-t-2xl`, the same 16 px).
 - **Pill** (`rounded-tag`, full): batch pills and cook-strip chips.
 
@@ -312,7 +310,7 @@ Panel background, hairline, 11.2 px radius, card whisper. The **review panel** (
 
 ### Week themes and assistant notes
 
-The **week-theme bar** is a wrapping small-text row: up to two theme chips (full pill on `panel-sunken`, ink, with a remove button), a ghost Add button with a popover, the previous window's themes as muted one-tap "again?" offers, and the assistant's one suggestion (muted, with a sparkles icon) with Accept and No thanks. **What the assistant did** is a hairline panel listing each change the assistant made unasked, each with Undo (44 px on touch, 28 px with a fine pointer).
+The **week-theme bar** is a wrapping small-text row: up to two theme chips (full pill on `panel-sunken`, ink, with a remove button), a ghost Add button with a popover, the previous window's themes as muted one-tap "again?" offers, and the assistant's one suggestion (muted, with a sparkles icon) with Accept and No thanks. **What the assistant did** is a panel (hairline, 11.2 px radius, card whisper) listing each change the assistant made unasked, each with Undo (44 px on touch, 28 px with a fine pointer).
 
 ### Other screens
 

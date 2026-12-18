@@ -28,7 +28,11 @@ export function LightMark({
         className
       )}
     >
-      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      <Icon
+        strokeWidth={1.5}
+        className="size-3.5 shrink-0"
+        aria-hidden="true"
+      />
       {showLabel ? label : <span className="sr-only">{label}</span>}
     </span>
   )

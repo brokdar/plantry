@@ -622,7 +622,7 @@ export function RecipeEditor({
                 />
               </div>
               {totalTime > 0 && (
-                <p className="text-xs tracking-wider text-ink-muted uppercase">
+                <p className="text-caption text-ink-muted">
                   {t("component.cooking_time_total", { minutes: totalTime })}
                 </p>
               )}

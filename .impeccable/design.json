@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-18T10:24:34+00:00",
+  "generatedAt": "2026-12-18T10:29:37+00:00",
   "title": "Design System: Plantry",
   "extensions": {
     "colorMeta": {
@@ -267,17 +267,17 @@
       {
         "name": "card",
         "value": "0 1px 2px rgb(24 32 27 / 0.05)",
-        "purpose": "Whisper under hairlined cards and panels."
+        "purpose": "Whisper under hairlined cards and panels, and the active tab."
       },
       {
         "name": "sheet-light",
         "value": "0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)",
-        "purpose": "Sheets, popovers, the assistant panel, toasts and the plan wizard (light)."
+        "purpose": "Every overlay: sheets, dialogs, popovers, menus, the assistant panel, toasts (light)."
       },
       {
         "name": "sheet-dark",
         "value": "0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)",
-        "purpose": "Sheets, popovers, the assistant panel, toasts and the plan wizard (dark)."
+        "purpose": "Every overlay: sheets, dialogs, popovers, menus, the assistant panel, toasts (dark)."
       }
     ],
     "motion": [

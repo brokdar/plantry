@@ -170,7 +170,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
         <div className="space-y-3">
           {localMatches.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
+              <p className="text-caption font-semibold text-ink-muted">
                 {t("lookup.in_catalogue")}
               </p>
               <ul className="space-y-0.5 rounded-xl bg-panel-sunken p-1">
@@ -206,7 +206,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
 
           {(external.length > 1 || (external.length === 1 && !selected)) && (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
+              <p className="text-caption font-semibold text-ink-muted">
                 {t("lookup.candidates", { count: external.length })}
               </p>
               <ul

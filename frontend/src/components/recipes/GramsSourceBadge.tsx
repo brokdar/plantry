@@ -51,7 +51,7 @@ export function GramsSourceBadge({ source, testId }: GramsSourceBadgeProps) {
         <TooltipTrigger asChild>
           <Badge
             variant={VARIANT[source]}
-            className="cursor-help text-[10px] tracking-wide uppercase"
+            className="cursor-help text-caption"
             data-testid={testId}
             data-source={source}
             tabIndex={0}

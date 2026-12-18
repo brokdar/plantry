@@ -67,7 +67,11 @@ export function ChangedBanner({
             )
           }
         >
-          <Undo2 className="mr-1.5 size-3.5" aria-hidden="true" />
+          <Undo2
+            strokeWidth={1.5}
+            className="mr-1.5 size-3.5"
+            aria-hidden="true"
+          />
           {t("assistant.undo")}
         </Button>
       </div>

@@ -89,7 +89,7 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
       <header className="flex items-center justify-between border-b border-line/40 bg-panel-sunken/60 px-4 py-2.5">
         <div className="flex items-center gap-2 text-ink-muted">
           <Bug className="size-3.5" aria-hidden />
-          <span className="text-[10px] font-bold tracking-[0.22em] uppercase">
+          <span className="text-caption font-semibold">
             {t("lookup.debug_title")}
           </span>
           <span className="rounded bg-line px-1.5 py-0.5 text-[10px] font-semibold">
@@ -153,7 +153,7 @@ export function LookupDebugPanel({ trace }: LookupDebugPanelProps) {
                     LEVEL_DOT[entry.level]
                   )}
                 />
-                <span className="min-w-[7rem] shrink-0 text-[10px] font-bold tracking-[0.14em] text-ink-muted uppercase">
+                <span className="min-w-[7rem] shrink-0 text-caption font-semibold text-ink-muted">
                   {stepLabel(entry.step)}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[11px] text-ink">

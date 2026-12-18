@@ -26,7 +26,7 @@ interface ExtendedNutrientFieldSetProps {
 
 /**
  * Tile grid for optional extended nutrients. Each tile is a compact surface
- * panel with a tracked uppercase label, a prominent numeric value, and a
+ * panel with a caption label, a prominent numeric value, and a
  * unit glyph on the right — matching the NutrientInput aesthetic used in the
  * old Plantry editor. An empty string is stored as null so "no upstream data"
  * stays distinct from "0".

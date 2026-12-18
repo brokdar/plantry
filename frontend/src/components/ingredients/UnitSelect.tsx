@@ -90,7 +90,7 @@ export function UnitSelect({
           if (items.length === 0) return null
           return (
             <SelectGroup key={group}>
-              <SelectLabel className="px-2.5 pt-2 pb-1 font-heading text-[10px] tracking-[0.18em] text-ink-muted/80 uppercase">
+              <SelectLabel className="px-2.5 pt-2 pb-1 text-caption font-semibold text-ink-muted">
                 {t(`unit.group.${group}`)}
               </SelectLabel>
               {items.map((opt) => (

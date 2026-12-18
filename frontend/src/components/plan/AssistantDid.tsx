@@ -25,7 +25,7 @@ export function AssistantDid({
     <section
       aria-labelledby="assistant-did-title"
       data-testid="assistant-did"
-      className="rounded-card flex flex-col gap-2 border border-line bg-panel p-3"
+      className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3 shadow-card"
     >
       <h2 id="assistant-did-title" className="text-small font-medium text-ink">
         {t("plan.assistant_did.title")}
