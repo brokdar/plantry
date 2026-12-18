@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next"
 
 import { BatchHighlightProvider } from "@/components/batch/BatchHighlightProvider"
 import { AssistantPanel } from "@/components/assistant/AssistantPanel"
+import type { ChatFocus } from "@/lib/domain/assistantEvents"
 import { CopyFromWeekDialog } from "@/components/plan/CopyFromWeekDialog"
+import { ShoppingOverlay } from "@/components/shop/ShoppingOverlay"
 import { Button } from "@/components/ui/button"
 import type { Plan, PlanCell, ReplanCell } from "@/lib/api/plan"
 import { chefPlanning } from "@/lib/chef-settings"
@@ -51,6 +53,7 @@ import { cn } from "@/lib/utils"
 
 import { Board } from "./Board"
 import { AssistantDid } from "./AssistantDid"
+import { AssistantFab } from "./AssistantFab"
 import { BoardSkeleton } from "./BoardSkeleton"
 import { EmptyWindow } from "./EmptyWindow"
 import { GenerationProgress } from "./GenerationProgress"
@@ -64,7 +67,7 @@ import { PlanToolbar } from "./PlanToolbar"
 import { ReplanSheet } from "./ReplanSheet"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { ThemeBar } from "./ThemeBar"
-import { useIsPhone, useIsWide } from "./use-is-phone"
+import { useIsPhone } from "./use-is-phone"
 import { WeekSummary } from "./WeekSummary"
 
 interface PlanPageProps {
@@ -170,6 +173,7 @@ function PlanView({
   // Tiles a week hint marks (D10); null marks none.
   const [marked, setMarked] = useState<ReadonlySet<string> | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [shoppingOpen, setShoppingOpen] = useState(false)
   // The tile menu's overlays (D13, D14): the picker, the move/copy target
   // grid and the routine name, each for one cell (by key, so they follow
   // every refetch).
@@ -213,7 +217,6 @@ function PlanView({
   const sheetCell = useRef<string | null>(initialCell ?? null)
   const navigate = useNavigate()
   const phone = useIsPhone()
-  const wide = useIsWide()
   const settings = useSettingItems()
   // Until the settings load the provider is unknown, not missing: the toggle
   // and `A` work and the panel waits instead of flashing "no provider".
@@ -223,6 +226,11 @@ function PlanView({
   // One overlay at a time on a phone: a plate sheet hides the panel.
   const assistantShown = assistant && !(phone && sheet !== null)
   const assistantKeep = assistantShown ? (1 as const) : undefined
+  // The meal the assistant was opened from; null for the whole week.
+  const [assistantFocus, setAssistantFocus] = useState<{
+    value: ChatFocus
+    label: string
+  } | null>(null)
   const clearWindow = useClearWindow()
   const slotNames = new Map(
     plan.slots.map((s) => [s.id, slotLabel(t, s.name_key)])
@@ -565,9 +573,20 @@ function PlanView({
   const where = (cell: BoardCell) =>
     `${weekdayShort(cell.date, i18n)} ${slotName(cell.slotId)}`
 
-  /** Opens the assistant from a tile or a day (D18). */
-  function ask() {
+  /** Opens the assistant about a meal, or the whole week without one
+   *  (D18). */
+  function ask(cell?: BoardCell) {
     if (!assistantEnabled) return
+    setAssistantFocus(
+      cell
+        ? {
+            value: { date: cell.date, slot_id: cell.slotId },
+            label: cell.mainName
+              ? `${where(cell)} · ${cell.mainName}`
+              : where(cell),
+          }
+        : null
+    )
     setAssistant(true)
   }
 
@@ -608,8 +627,8 @@ function PlanView({
         const raw = rawCell(cell)
         // A slot without a meal plan is planned first (with Undo).
         if (cell.mode !== "plan" && raw)
-          return planMeal.mutate(raw, { onSuccess: ask })
-        return ask()
+          return planMeal.mutate(raw, { onSuccess: () => ask(cell) })
+        return ask(cell)
       }
       case "move":
       case "copy":
@@ -716,12 +735,12 @@ function PlanView({
               onNextWarning={nextWarning}
               assistantOpen={assistantShown}
               assistantEnabled={assistantEnabled}
-              onToggleAssistant={() => setAssistant(!assistantShown)}
               onCopyWeek={() => setCopyOpen(true)}
               onClear={() =>
                 clearWindow.mutate({ from: win.start, to: win.end })
               }
               onShortcuts={() => setShortcutsOpen(true)}
+              onShopping={() => setShoppingOpen(true)}
               running={running}
               onRegenerateWeek={() => generate.mutate({ start: win.start })}
               onAddTheme={
@@ -761,7 +780,7 @@ function PlanView({
                 assistantEnabled
                   ? (text) => {
                       assistantStream.setDraft(text)
-                      setAssistant(true)
+                      ask()
                     }
                   : undefined
               }
@@ -779,13 +798,12 @@ function PlanView({
               )}
               <div
                 ref={boardRef}
-                // The overlay panel (768-1279 px) covers the board's right
-                // edge: a focused cell scrolls clear of it.
+                // The assistant floats over the board's right edge: a
+                // focused cell scrolls clear of it.
                 className={cn(
                   assistantShown &&
                     !phone &&
-                    !wide &&
-                    "[&_[data-cell-focus]]:[scroll-margin-inline-end:380px]"
+                    "[&_[data-cell-focus]]:[scroll-margin-inline-end:440px]"
                 )}
               >
                 <Board
@@ -818,7 +836,7 @@ function PlanView({
               where={where}
               tab={picker?.tab ?? "recipe"}
               onClose={closePicker}
-              onAsk={assistantEnabled ? () => ask() : undefined}
+              onAsk={assistantEnabled ? (c) => ask(c) : undefined}
               restore={
                 picker?.restore ? () => restoreCell(picker.restore!) : undefined
               }
@@ -839,6 +857,11 @@ function PlanView({
               cell={cellByKey(routineKey) ?? null}
               onClose={() => setRoutineKey(null)}
               onCloseAutoFocus={focusMenuTile}
+            />
+            <ShoppingOverlay
+              range={{ from: win.start, to: win.end }}
+              open={shoppingOpen}
+              onClose={() => setShoppingOpen(false)}
             />
             <ShortcutsDialog
               open={shortcutsOpen}
@@ -880,10 +903,14 @@ function PlanView({
               />
             )}
           </PageFrame>
+          {!assistantShown && (
+            <AssistantFab enabled={assistantEnabled} onOpen={() => ask()} />
+          )}
           <AssistantPanel
             open={assistantShown}
             phone={phone}
-            docked={wide}
+            focus={assistantFocus}
+            onClearFocus={() => setAssistantFocus(null)}
             enabled={assistantEnabled && providerKnown}
             loading={!providerKnown}
             plan={plan}

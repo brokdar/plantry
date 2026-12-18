@@ -24,17 +24,6 @@ function useIsWideNav() {
   return wide
 }
 
-/** The docked assistant panel (380 px) leaves the week too narrow beside
- *  the full nav: the nav stays a rail while it is open. */
-function useDockedAssistantOpen() {
-  return useLocation({
-    select: (l) =>
-      l.pathname === "/plan" &&
-      ((l.search as { assistant?: unknown }).assistant === 1 ||
-        (l.search as { assistant?: unknown }).assistant === "1"),
-  })
-}
-
 type SideNavProps = {
   collapsed: boolean
   onToggle: () => void
@@ -43,8 +32,7 @@ type SideNavProps = {
 export function SideNav({ collapsed, onToggle }: SideNavProps) {
   const { t } = useTranslation()
   const wide = useIsWideNav()
-  const panelOpen = useDockedAssistantOpen()
-  const isRail = !wide || collapsed || panelOpen
+  const isRail = !wide || collapsed
   const items = usePrimaryNav()
   const settingsActive = useLocation({
     select: (l) => l.pathname.startsWith("/settings"),
@@ -152,7 +140,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
           />
           {!isRail && <span>{t("problem.entry")}</span>}
         </button>
-        {wide && !panelOpen && (
+        {wide && (
           <button
             type="button"
             onClick={() => {

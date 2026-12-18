@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Eraser,
   Keyboard,
-  MessageSquareText,
   MoreHorizontal,
   RefreshCw,
   ShoppingCart,
@@ -17,12 +16,6 @@ import { useTranslation } from "react-i18next"
 
 import { GeneratePlanButton } from "@/components/shell/GeneratePlanButton"
 import { Button } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,12 +41,13 @@ interface PlanToolbarProps {
   onNextWarning: () => void
   /** The assistant panel is open (`?assistant=1`); the week links keep it. */
   assistantOpen: boolean
-  /** An AI provider is configured; without one the button is disabled. */
+  /** An AI provider is configured; without one the summary links setup. */
   assistantEnabled: boolean
-  onToggleAssistant: () => void
   onCopyWeek: () => void
   onClear: () => void
   onShortcuts: () => void
+  /** Opens the shopping list overlay (D3). */
+  onShopping: () => void
   /** A generation runs for this window: re-planning waits for it. */
   running: boolean
   onRegenerateWeek: () => void
@@ -112,10 +106,10 @@ export function PlanToolbar({
   onNextWarning,
   assistantOpen,
   assistantEnabled,
-  onToggleAssistant,
   onCopyWeek,
   onClear,
   onShortcuts,
+  onShopping,
   running,
   onRegenerateWeek,
   onReplan,
@@ -226,48 +220,17 @@ export function PlanToolbar({
           <div className="md:hidden">
             <GeneratePlanButton variant="compact" />
           </div>
-          {/* Below 640 px Shop is an icon (its name stays for screen
-              readers); the assistant keeps its word, so the row still fits
-              a phone in German. */}
-          <TooltipProvider delayDuration={200}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  onClick={assistantEnabled ? onToggleAssistant : undefined}
-                  aria-disabled={!assistantEnabled || undefined}
-                  aria-pressed={assistantEnabled ? assistantOpen : undefined}
-                  aria-label={t("plan.toolbar.ask")}
-                  data-assistant-toggle=""
-                  className="h-11 gap-2 px-3 aria-disabled:opacity-50 aria-pressed:border-ink-muted aria-pressed:bg-panel-sunken max-sm:hidden md:pointer-fine:h-9"
-                >
-                  <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t("assistant.title")}</span>
-                </Button>
-              </TooltipTrigger>
-              {!assistantEnabled && (
-                <TooltipContent>
-                  {t("assistant.disabled_reason")}
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </TooltipProvider>
           {/* The week's shopping list (D3); a cart icon on phones. */}
           <Button
-            asChild
             variant="ghost"
             className="h-11 gap-2 px-3 max-sm:w-11 max-sm:px-0 md:pointer-fine:h-9"
+            data-testid="plan-shopping-list"
+            onClick={onShopping}
           >
-            <Link
-              to="/shop"
-              search={{ from: window.start, to: window.end }}
-              data-testid="plan-shopping-list"
-            >
-              <ShoppingCart strokeWidth={1.5} aria-hidden="true" />
-              <span className="max-sm:sr-only">
-                {t("plan.toolbar.shopping_list")}
-              </span>
-            </Link>
+            <ShoppingCart strokeWidth={1.5} aria-hidden="true" />
+            <span className="max-sm:sr-only">
+              {t("plan.toolbar.shopping_list")}
+            </span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -283,16 +246,6 @@ export function PlanToolbar({
               align="end"
               className="min-w-[230px] rounded-[12px] p-1.5"
             >
-              {/* Phones: the header has one line, so the assistant sits
-                  here. */}
-              <DropdownMenuItem
-                className="sm:hidden"
-                disabled={!assistantEnabled}
-                onSelect={onToggleAssistant}
-              >
-                <MessageSquareText strokeWidth={1.5} aria-hidden="true" />
-                {t("assistant.title")}
-              </DropdownMenuItem>
               {!readOnly && (
                 <DropdownMenuItem
                   disabled={running}

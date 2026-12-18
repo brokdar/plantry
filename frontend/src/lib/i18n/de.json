@@ -1836,6 +1836,11 @@
     "failure": {
       "reason": "Hat nicht geklappt: {{reason}}",
       "why": "Warum?"
+    },
+    "context": {
+      "about": "Bezieht sich auf",
+      "week": "die ganze Woche",
+      "whole_week": "Ganze Woche"
     }
   },
   "validation": {
@@ -2398,9 +2403,6 @@
         "batch_resized": "Die Menge von {{name}} ändert sich"
       },
       "no_cells": "Diese Woche ist keine Mahlzeit frei.",
-      "swap": "Tauschen",
-      "replace": "{{name}} ersetzen",
-      "move_occupant": "{{name}} verschieben nach…",
       "day_menu": "Aktionen für {{day}}",
       "away_day": "Ganzer Tag auswärts",
       "day_partial": "{{done}} von {{total}} Mahlzeiten wieder auf Plan gesetzt",
@@ -2731,6 +2733,11 @@
       "different_side": "Eine andere Beilage",
       "cold_fill": "Kalter Teller, nichts zu kochen",
       "same_dish": "Das Gericht des Tages noch einmal"
+    },
+    "shopping": {
+      "title": "Einkaufsliste",
+      "open_shop": "Im Einkauf öffnen",
+      "needed_for": "Für {{dishes}}"
     }
   },
   "batch": {

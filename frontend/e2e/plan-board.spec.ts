@@ -213,7 +213,7 @@ test.describe("Plan board", () => {
     })
     await expect(more).toBeInViewport({ ratio: 1 })
     await expect(
-      page.getByRole("link", { name: "Einkaufsliste" })
+      page.getByRole("button", { name: "Einkaufsliste" })
     ).toBeInViewport({ ratio: 1 })
     expect(
       await page.evaluate(
@@ -323,10 +323,10 @@ test.describe("Plan board", () => {
       expect(requested).toBe(false)
 
       // Ctrl-drag copies the cook plate as a new fresh meal (its own
-      // batch); the original keeps its batch.
+      // batch), with Undo; the original keeps its batch.
       const copied = page.waitForResponse(
         (r) =>
-          r.url().includes("/api/plan/restore") &&
+          /\/api\/plates\/\d+\/copy$/.test(r.url()) &&
           r.request().method() === "POST"
       )
       await drag(
@@ -336,6 +336,7 @@ test.describe("Plan board", () => {
         true
       )
       expect((await copied).ok()).toBeTruthy()
+      await expect(page.getByText("Meal copied")).toBeVisible()
       // A single meal is no batch: the copy carries no badge.
       await expect(cell(page, s.days[5], s.dinner)).toContainText(s.chili)
       await expect(

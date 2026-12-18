@@ -138,7 +138,7 @@ describe("PlanPage", () => {
     expect(within(grid).getByText("3/3")).toBeInTheDocument()
   })
 
-  it("links the week arrows, This week and Shop to their windows", async () => {
+  it("links the week arrows and This week, and opens the shopping list", async () => {
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
     expect(screen.getByRole("link", { name: "Previous week" })).toHaveAttribute(
@@ -152,10 +152,12 @@ describe("PlanPage", () => {
     const thisWeek = screen.getByRole("link", { name: "This week" })
     expect(thisWeek).toHaveAttribute("href", "/plan?start=2026-10-31")
     expect(thisWeek).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("link", { name: "Shopping list" })).toHaveAttribute(
-      "href",
-      "/shop?from=2026-10-31&to=2026-11-06"
-    )
+    // The shopping list opens over the board (D3) and links to /shop.
+    await userEvent.click(screen.getByRole("button", { name: "Shopping list" }))
+    const overlay = await screen.findByTestId("shopping-overlay")
+    expect(
+      within(overlay).getByRole("link", { name: "Open in Shop" })
+    ).toHaveAttribute("href", "/shop?from=2026-10-31&to=2026-11-06")
   })
 
   // DoD nit: with a "next shopping day" anchor the board opens on the
@@ -402,14 +404,14 @@ describe("PlanPage", () => {
       expect(navigatedSearch()).toEqual({ start: "x", assistant: 1 })
     })
 
-    it("shows the panel from ?assistant=1 and Ask assistant closes it", async () => {
+    it("shows the panel from ?assistant=1 in place of the Ask button, and its close closes it", async () => {
       withProvider("fake")
       const user = userEvent.setup()
       renderWithRouter(<PlanPage assistant />)
       expect(await screen.findByTestId("assistant-panel")).toBeInTheDocument()
-      const ask = screen.getByRole("button", { name: "Ask assistant" })
-      await waitFor(() => expect(ask).toHaveAttribute("aria-pressed", "true"))
-      await user.click(ask)
+      // The floating button stands in for the panel while it is closed.
+      expect(screen.queryByRole("button", { name: "Ask assistant" })).toBeNull()
+      await user.click(screen.getByRole("button", { name: "close panel" }))
       expect(navigatedSearch()).toEqual({ start: "x", assistant: undefined })
     })
 
@@ -537,8 +539,7 @@ describe("PlanPage", () => {
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
     const controls = [
-      screen.getByRole("button", { name: "Ask assistant" }),
-      screen.getByRole("link", { name: "Shopping list" }),
+      screen.getByRole("button", { name: "Shopping list" }),
       screen.getByRole("button", { name: "More plan actions" }),
       screen.getByRole("link", { name: "Previous week" }),
       screen.getByRole("link", { name: "This week" }),

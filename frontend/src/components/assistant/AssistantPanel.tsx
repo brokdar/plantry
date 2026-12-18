@@ -13,7 +13,11 @@ import {
 } from "@/lib/assistant/cells"
 import { type Step, stepsForTurns } from "@/lib/assistant/steps"
 import { buildTranscript } from "@/lib/assistant/transcript"
-import type { Change, ConversationChange } from "@/lib/domain/assistantEvents"
+import type {
+  Change,
+  ChatFocus,
+  ConversationChange,
+} from "@/lib/domain/assistantEvents"
 import {
   useAssistantStream,
   useConversation,
@@ -41,9 +45,11 @@ interface AssistantPanelProps {
   open: boolean
   /** Below 768 px the panel is a bottom sheet. */
   phone: boolean
-  /** From 1280 px the panel sits beside the board; between 768 and 1279 px
-   *  it floats over it. Default true. */
-  docked?: boolean
+  /** The meal or day the panel was opened from, with its label; null for
+   *  the whole week (D18). Each turn sends it. */
+  focus?: { value: ChatFocus; label: string } | null
+  /** Back to the whole week. */
+  onClearFocus?: () => void
   /** An AI provider is configured. */
   enabled: boolean
   /** The settings are still loading: the provider is not known yet. */
@@ -62,7 +68,8 @@ const NO_STEPS: Step[] = []
 export function AssistantPanel({
   open,
   phone,
-  docked = true,
+  focus = null,
+  onClearFocus,
   enabled,
   loading,
   plan,
@@ -324,6 +331,7 @@ export function AssistantPanel({
         start: plan.window.start,
         message: text,
         userCount,
+        focus: focus?.value,
       })
     } catch {
       // `error` events are already in the transcript; a failure before
@@ -355,9 +363,32 @@ export function AssistantPanel({
   return (
     <PanelShell
       phone={phone}
-      docked={docked}
       open={open}
       onClose={onClose}
+      context={
+        enabled && (
+          <div
+            data-testid="assistant-context"
+            className="flex min-h-11 items-center gap-2 border-b border-line px-4 py-1.5 text-[13px] text-ink-muted"
+          >
+            <span className="shrink-0">{t("assistant.context.about")}</span>
+            <span className="truncate rounded-full bg-accent/10 px-2.5 py-0.5 font-semibold text-accent">
+              {focus ? focus.label : t("assistant.context.week")}
+            </span>
+            {focus && onClearFocus && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onClearFocus}
+                className="ml-auto h-7 shrink-0 px-1.5"
+              >
+                {t("assistant.context.whole_week")}
+              </Button>
+            )}
+          </div>
+        )
+      }
       actions={
         enabled && (
           <div className="flex items-center gap-1 md:flex-wrap md:gap-2">

@@ -16,7 +16,11 @@ import {
 } from "../api/ai"
 import { ApiError } from "../api/client"
 import { firstUserText, toolFailed } from "../assistant/transcript"
-import type { ChatEvent, ChatRequest } from "../domain/assistantEvents"
+import type {
+  ChatEvent,
+  ChatFocus,
+  ChatRequest,
+} from "../domain/assistantEvents"
 import {
   assistantStream,
   type ChangeLineState,
@@ -94,6 +98,8 @@ export interface AssistantStreamParams {
   message: string
   /** User messages the loaded conversation holds now (optimistic bubble). */
   userCount?: number
+  /** The meal or day the assistant was opened from (D18). */
+  focus?: ChatFocus
 }
 
 export function useAssistantStream() {
@@ -123,6 +129,7 @@ export function useAssistantStream() {
         message: params.message,
         today: todayISO(),
         start: params.start,
+        focus: params.focus,
       }
 
       try {

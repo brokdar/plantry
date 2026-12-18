@@ -89,19 +89,6 @@ describe("SideNav", () => {
     expect(screen.queryByRole("link", { name: /presets/i })).toBeNull()
   })
 
-  test("the nav shrinks to its rail while the docked assistant panel is open", async () => {
-    stubMatchMedia(true)
-    renderWithRouter(
-      <SideNav collapsed={false} onToggle={vi.fn()} />,
-      "/plan?assistant=1"
-    )
-    const aside = await screen.findByTestId("sidenav")
-    expect(aside).toHaveAttribute("data-collapsed", "true")
-    expect(
-      screen.queryByRole("button", { name: /collapse sidebar/i })
-    ).toBeNull()
-  })
-
   test("the nav keeps its width on /plan without the panel", async () => {
     stubMatchMedia(true)
     renderWithRouter(<SideNav collapsed={false} onToggle={vi.fn()} />, "/plan")

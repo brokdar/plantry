@@ -359,7 +359,11 @@ test.describe("generated week on the heuristic", () => {
       const listed = page.waitForResponse(
         (r) => r.url().includes("/api/shopping-list") && r.ok()
       )
-      await page.locator(`a[href^="/shop?from=${start}"]`).click()
+      await page.getByRole("button", { name: "Shopping list" }).click()
+      await page
+        .getByTestId("shopping-overlay")
+        .getByRole("link", { name: "Open in Shop" })
+        .click()
       await expect(page).toHaveURL(`/shop?from=${start}&to=${days[6]}`)
       const list = (await (await listed).json()) as { count: number }
       expect(list.count).toBeGreaterThan(0)

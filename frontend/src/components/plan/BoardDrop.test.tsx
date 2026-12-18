@@ -1,6 +1,5 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import type { DragEndEvent } from "@dnd-kit/core"
+import { act, render, waitFor } from "@testing-library/react"
+import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import i18n from "@/lib/i18n"
@@ -12,21 +11,29 @@ import { createHookWrapper } from "@/test/render"
 // calls it with the events the sensors would produce.
 const dnd = vi.hoisted(() => ({
   onDragEnd: null as null | ((e: DragEndEvent) => void),
+  onDragStart: null as null | ((e: DragStartEvent) => void),
 }))
 vi.mock("@dnd-kit/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@dnd-kit/core")>()),
   DndContext: ({
     onDragEnd,
+    onDragStart,
     children,
   }: {
     onDragEnd: (e: DragEndEvent) => void
+    onDragStart: (e: DragStartEvent) => void
     children: React.ReactNode
   }) => {
     dnd.onDragEnd = onDragEnd
+    dnd.onDragStart = onDragStart
     return children
   },
 }))
-vi.mock("@/lib/api/meal", () => ({ movePlate: vi.fn(), revertPlan: vi.fn() }))
+vi.mock("@/lib/api/meal", () => ({
+  movePlate: vi.fn(),
+  copyPlate: vi.fn(),
+  revertPlan: vi.fn(),
+}))
 vi.mock("@/lib/api/plan", () => ({ restorePlan: vi.fn() }))
 vi.mock("@/lib/dates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/dates")>()),
@@ -37,7 +44,7 @@ const toastMock = vi.hoisted(() =>
 )
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
-import { movePlate } from "@/lib/api/meal"
+import { copyPlate, movePlate } from "@/lib/api/meal"
 
 import { Board } from "./Board"
 
@@ -56,7 +63,6 @@ function drop(from: BoardCell, to: BoardCell) {
       active: { data: { current: { cell: from } } },
       over: {
         data: { current: { cell: to } },
-        rect: { left: 100, top: 100, width: 80, height: 40 },
       },
     } as unknown as DragEndEvent)
   )
@@ -83,6 +89,9 @@ beforeEach(async () => {
   vi.mocked(movePlate).mockResolvedValue(
     edited({ plates: [mockPlate()], session_ids: [] })
   )
+  vi.mocked(copyPlate).mockResolvedValue(
+    edited({ plates: [mockPlate()], session_ids: [] })
+  )
 })
 
 describe("Board drop", () => {
@@ -107,20 +116,9 @@ describe("Board drop", () => {
     )
   })
 
-  it("a drop on a taken cell opens the menu instead of failing", async () => {
+  it("a drop on a taken cell swaps the two meals at once (D17)", async () => {
     renderBoard()
     drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    const menu = await screen.findByTestId("occupied-menu")
-    expect(movePlate).not.toHaveBeenCalled()
-    for (const name of ["Swap", /^Move Chili to/, /^Replace Chili/, "Cancel"]) {
-      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument()
-    }
-  })
-
-  it("Swap sends occupant swap", async () => {
-    renderBoard()
-    drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Swap" }))
     await waitFor(() =>
       expect(movePlate).toHaveBeenLastCalledWith(1, {
         date: "2026-11-02",
@@ -133,60 +131,37 @@ describe("Board drop", () => {
     )
   })
 
-  it("Replace sends occupant drop", async () => {
+  it("a drop with Ctrl held copies the meal to an empty cell (D17)", async () => {
     renderBoard()
-    drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: /^Replace Chili/ })
+    act(() =>
+      dnd.onDragStart!({
+        active: { data: { current: { cell: cellAt(MONDAY_LUNCH) } } },
+        activatorEvent: new MouseEvent("pointerdown", { ctrlKey: true }),
+      } as unknown as DragStartEvent)
     )
+    drop(cellAt(MONDAY_LUNCH), cellAt(MONDAY_BREAKFAST))
     await waitFor(() =>
-      expect(movePlate).toHaveBeenLastCalledWith(1, {
-        date: "2026-11-02",
-        slot_id: 2,
-        occupant: "drop",
-      })
-    )
-  })
-
-  it("Move X to… moves the occupant to a free cell it picks", async () => {
-    renderBoard()
-    drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: /^Move Chili to/ })
-    )
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Sat lunch" })
-    )
-    await waitFor(() =>
-      expect(movePlate).toHaveBeenLastCalledWith(1, {
-        date: "2026-11-02",
-        slot_id: 2,
-        occupant: { date: "2026-10-31", slot_id: 2 },
-      })
-    )
-  })
-
-  it("Cancel moves nothing", async () => {
-    renderBoard()
-    drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Cancel" })
-    )
-    await waitFor(() =>
-      expect(screen.queryByTestId("occupied-menu")).not.toBeInTheDocument()
+      expect(copyPlate).toHaveBeenCalledWith(
+        2,
+        [{ date: "2026-11-02", slot_id: 1 }],
+        "fresh"
+      )
     )
     expect(movePlate).not.toHaveBeenCalled()
+    // Undo, as for every change.
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        "Meal copied",
+        expect.objectContaining({ action: expect.anything() })
+      )
+    )
   })
 
-  it("closing the menu returns focus to the target cell", async () => {
-    const { container } = renderBoard()
-    drop(cellAt(SUNDAY_DINNER), cellAt(MONDAY_LUNCH))
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Cancel" })
-    )
-    const target = container.querySelector(
-      `[data-cell-key="${MONDAY_LUNCH}"] [data-cell-focus]`
-    )
-    await waitFor(() => expect(target).toHaveFocus())
+  it("a drop onto a No plate cell is refused before any request", () => {
+    const none = { ...cellAt(MONDAY_BREAKFAST), mode: "none" as const }
+    renderBoard()
+    drop(cellAt(MONDAY_LUNCH), none)
+    expect(toastMock.error).toHaveBeenCalled()
+    expect(movePlate).not.toHaveBeenCalled()
   })
 })

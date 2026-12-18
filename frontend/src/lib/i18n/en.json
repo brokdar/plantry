@@ -1836,6 +1836,11 @@
     "failure": {
       "reason": "Didn't work: {{reason}}",
       "why": "Why?"
+    },
+    "context": {
+      "about": "About",
+      "week": "the whole week",
+      "whole_week": "Whole week"
     }
   },
   "validation": {
@@ -2398,9 +2403,6 @@
         "batch_resized": "The {{name}} batch changes size"
       },
       "no_cells": "No free meal this week.",
-      "swap": "Swap",
-      "replace": "Replace {{name}}",
-      "move_occupant": "Move {{name}} to…",
       "day_menu": "Actions for {{day}}",
       "away_day": "Away all day",
       "plan_day": "Plan this day",
@@ -2731,6 +2733,11 @@
       "different_side": "A different side",
       "cold_fill": "A cold plate, nothing to cook",
       "same_dish": "The day’s dish again"
+    },
+    "shopping": {
+      "title": "Shopping list",
+      "open_shop": "Open in Shop",
+      "needed_for": "For {{dishes}}"
     }
   },
   "batch": {

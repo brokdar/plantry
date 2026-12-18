@@ -11,7 +11,7 @@ import {
   mockSessionWithWarnings,
 } from "@/test/fixtures"
 
-import { buildBoard, closureCells, copySnapshot, type BoardCell } from "./board"
+import { buildBoard, closureCells, type BoardCell } from "./board"
 import { batchBadgeText } from "./format"
 
 function cellAt(
@@ -455,51 +455,6 @@ describe("closureCells", () => {
 
   it("is empty for a plate alone in its batch", () => {
     expect(closureCells(mockDraftPlan, 4)).toEqual([])
-  })
-})
-
-describe("copySnapshot", () => {
-  it("builds a one-plate snapshot at the target with no session links", () => {
-    const plate = mockPlate({
-      id: 9,
-      eaters: 2,
-      note: "Spicy",
-      components: [
-        mockPlateComponent({
-          id: 1,
-          food_id: 42,
-          portions: 1.5,
-          cook_session_id: 7,
-        }),
-        mockPlateComponent({
-          id: 2,
-          food_id: 5,
-          kind: "leaf",
-          role: null,
-          portions: undefined,
-          cook_session_id: undefined,
-          amount: 1,
-          unit: "piece",
-          grams: 150,
-          sort_order: 1,
-        }),
-      ],
-    })
-    expect(copySnapshot(plate, "2026-11-03", 3)).toEqual({
-      plates: [
-        {
-          date: "2026-11-03",
-          slot_id: 3,
-          eaters: 2,
-          note: "Spicy",
-          components: [
-            { food_id: 42, portions: 1.5, sort_order: 0 },
-            { food_id: 5, amount: 1, unit: "piece", grams: 150, sort_order: 1 },
-          ],
-        },
-      ],
-      sessions: [],
-    })
   })
 })
 

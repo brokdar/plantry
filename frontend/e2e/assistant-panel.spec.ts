@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial" })
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 375, height: 800 }
 
-test("opens as an aside beside the board and closes again", async ({
+test("opens as a floating aside over the board and closes again", async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP)
@@ -35,16 +35,13 @@ test("opens as an aside beside the board and closes again", async ({
   const panel = page.getByRole("complementary", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect(page).toHaveURL(/assistant=1/)
-  // F2-AC1: no dialog; the panel takes ~380 px from nav plus board (below
-  // 1600 px the nav gives up its labels meanwhile), a cell still opens.
+  // F2-AC1, D18: no dialog; the panel floats over the board's right edge,
+  // so the board and the nav keep their width, and a cell still opens.
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  const taken = async () =>
-    before -
-    (await board.boundingBox())!.width +
-    (navBefore - (await nav.boundingBox())!.width)
-  await expect.poll(taken).toBeGreaterThan(330)
-  await expect.poll(taken).toBeLessThan(430)
-  await expect(nav).toHaveAttribute("data-collapsed", "true")
+  expect((await board.boundingBox())!.width).toBe(before)
+  expect((await nav.boundingBox())!.width).toBe(navBefore)
+  // The floating button stands in for the panel only while it is closed.
+  await expect(ask).toHaveCount(0)
   await expect(page.getByTestId("assistant-composer-input")).toBeFocused()
   // F4-AC10: a plain conversation, without a mode select.
   await expect(panel.getByRole("combobox")).toHaveCount(0)
@@ -128,9 +125,8 @@ test("on a phone it is a bottom sheet that a plate sheet replaces", async ({
 }) => {
   await page.setViewportSize(PHONE)
   await page.goto("/plan")
-  // Phones: the one-line header has the assistant in its menu.
-  await page.getByRole("button", { name: "More plan actions" }).click()
-  await page.getByRole("menuitem", { name: "Assistant" }).click()
+  // Phones: the floating Ask button opens it too.
+  await page.getByRole("button", { name: "Ask assistant" }).click()
   const panel = page.getByRole("dialog", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect(page.getByRole("complementary")).toHaveCount(0)
@@ -215,7 +211,7 @@ test("streams text without tool names, keeps history and starts new conversation
     await cleanupSlot(slot.id)
   }
 })
-test("from 768 to 1279 px it floats over the board, which keeps its width", async ({
+test("from 768 px it floats over the board, which keeps its width", async ({
   page,
 }) => {
   for (const width of [1180, 820]) {
@@ -230,8 +226,15 @@ test("from 768 to 1279 px it floats over the board, which keeps its width", asyn
     await expect(panel).toBeVisible()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     const box = (await panel.boundingBox())!
-    expect(box.width).toBe(380)
-    expect(box.x + box.width).toBe(width)
+    // 420 px, 16 px in from the right edge (D18).
+    expect(box.width).toBeCloseTo(420, 0)
+    // It slides in: wait for it to settle.
+    await expect
+      .poll(async () => {
+        const b = (await panel.boundingBox())!
+        return b.x + b.width
+      })
+      .toBeCloseTo(width - 16, 0)
     expect((await grid.boundingBox())!.width).toBe(before)
 
     // Escape closes it and focus returns to the toggle.
@@ -250,9 +253,7 @@ test("from 768 to 1279 px it floats over the board, which keeps its width", asyn
 test("on a phone the sheet is tall even when empty", async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto("/plan")
-  // Phones: the one-line header has the assistant in its menu.
-  await page.getByRole("button", { name: "More plan actions" }).click()
-  await page.getByRole("menuitem", { name: "Assistant" }).click()
+  await page.getByRole("button", { name: "Ask assistant" }).click()
   const panel = page.getByRole("dialog", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect

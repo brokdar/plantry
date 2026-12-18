@@ -97,6 +97,8 @@ async function drag(page: Page, from: Locator, to: Locator) {
   })
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
   await expect(to).toHaveAttribute("data-over", "")
+  // The tile follows the pointer; its cell keeps a placeholder (D17).
+  await expect(page.getByTestId("tile-ghost")).toBeVisible()
   await page.mouse.up()
 }
 
@@ -144,7 +146,7 @@ test.describe("meal move", () => {
     }
   })
 
-  test("a drag onto a taken cell offers Swap, and Undo swaps back", async ({
+  test("a drag onto a taken cell swaps the meals, and Undo swaps back", async ({
     page,
   }) => {
     const s = await setup()
@@ -156,19 +158,8 @@ test.describe("meal move", () => {
       await expect(a).toContainText(s.curry)
       await expect(b).toContainText(s.stew)
 
-      await drag(page, a, b)
-      const menu = page.getByTestId("occupied-menu")
-      await expect(menu).toBeVisible()
-      for (const name of [
-        "Swap",
-        `Move ${s.stew} to…`,
-        `Replace ${s.stew}`,
-        "Cancel",
-      ]) {
-        await expect(menu.getByRole("menuitem", { name })).toBeVisible()
-      }
       const done = moved(page)
-      await menu.getByRole("menuitem", { name: "Swap" }).click()
+      await drag(page, a, b)
       expect((await done).ok()).toBeTruthy()
       await expect(a).toContainText(s.stew)
       await expect(b).toContainText(s.curry)

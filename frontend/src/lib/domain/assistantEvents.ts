@@ -186,6 +186,14 @@ export interface ChatRequest {
   today: string
   /** Start of the planning window the board shows (YYYY-MM-DD). */
   start: string
+  /** The meal (date and slot) or day (date only) the assistant was opened
+   *  from (plan redesign D18). */
+  focus?: ChatFocus
+}
+
+export interface ChatFocus {
+  date: string
+  slot_id?: number
 }
 
 export interface ConversationSummary {

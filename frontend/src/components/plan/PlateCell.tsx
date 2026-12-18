@@ -1,5 +1,5 @@
 import { TipMark } from "@/components/tips/Tips"
-import { useDraggable, useDroppable } from "@dnd-kit/core"
+import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core"
 import {
   Ban,
   Building2,
@@ -37,6 +37,7 @@ import {
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
+import { useTileMotion } from "./use-tile-motion"
 import { TileMenu } from "./TileMenu"
 import { useTileActions } from "./use-tile-actions"
 import { useTwoRows } from "./use-two-rows"
@@ -90,7 +91,10 @@ export function PlateCell({
   const batch = useBatchCell(cell.sessionIds, cell.cookOf)
   const { highlight } = useBatchHighlight()
   // Pointing at or focusing a tile brings its batch forward (D8).
+  // While a tile is dragged its batch stays highlighted (D17).
+  const { active } = useDndContext()
   const pointAtBatch = () => {
+    if (active) return
     if (cell.badge) highlight(cell.badge.sessionId, cell.badge.colour)
   }
   // The cell the assistant's last change touched pulses once.
@@ -108,6 +112,11 @@ export function PlateCell({
     // Played: a remount (week change, layout switch) must not replay it.
     assistantStream.clearPulse(chipSeq)
   }, [chipSeq])
+  useTileMotion(
+    root,
+    cell.plate?.id ?? null,
+    `${cell.plate?.id ?? cell.mode}:${cell.mainName}:${cell.sideText}`
+  )
   const editable = dnd && !readOnly
   const { setNodeRef: setDropNode, isOver } = useDroppable({
     id: `cell:${cell.key}`,
@@ -118,7 +127,6 @@ export function PlateCell({
   const {
     setNodeRef: setDragNode,
     listeners,
-    transform,
     isDragging,
   } = useDraggable({
     id: `plate:${cell.key}`,
@@ -154,15 +162,8 @@ export function PlateCell({
           setMenuOpen(true)
         }
       }}
-      style={
-        transform
-          ? {
-              transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-            }
-          : undefined
-      }
       className={cn(
-        "group/tile @container/tile relative flex min-w-0 snap-start flex-col overflow-hidden rounded-[12px] border bg-panel text-left shadow-card",
+        "group/tile @container/tile relative flex min-w-0 snap-start flex-col overflow-hidden rounded-[12px] border bg-panel text-left shadow-card select-none [-webkit-touch-callout:none]",
         "transition-[opacity,box-shadow] duration-200 ease-out motion-reduce:transition-opacity",
         // A subtle lift under a fine pointer (PLAN §3); a tap leaves none.
         // The lift is a shadow only: a moving tile moves its own hover area,
@@ -177,7 +178,16 @@ export function PlateCell({
         // A week hint marks its tiles and steps the others back (D10).
         "data-marked:ring-2 data-marked:ring-ink/50 data-marked:ring-offset-2 data-marked:ring-offset-ground [[data-marking]_&:not([data-marked])]:opacity-45",
         BATCH_HIGHLIGHT_CLASS,
-        isDragging && "z-30 scale-[1.03] shadow-sheet",
+        // The dragged tile follows the pointer (TileGhost); its cell keeps a
+        // dashed placeholder of the same size.
+        isDragging &&
+          "border-dashed border-ink-muted/40 bg-transparent shadow-none [&>*:not([data-cell-focus])]:invisible",
+        // Every cell a drop can land on shows it while a tile is dragged.
+        active &&
+          !isDragging &&
+          editable &&
+          cell.mode === "plan" &&
+          "outline-2 outline-offset-2 outline-accent/35 outline-dashed",
         isOver && !isDragging && "ring-2 ring-accent ring-offset-2"
       )}
     >

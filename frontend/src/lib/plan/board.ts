@@ -2,7 +2,6 @@ import type { AvailabilityMode } from "@/lib/api/availability"
 import type { DayMacros, Issue, Plan, PlanCell, PlanDay } from "@/lib/api/plan"
 import type { PrepAhead } from "@/lib/api/foods"
 import type {
-  PlanSnapshot,
   PlanState,
   Plate,
   PlateComponent,
@@ -628,45 +627,6 @@ function badgeSpeech(badge: CellBadge, f: Formatter): string {
       })
     default:
       return batchBadgeText(badge, f)
-  }
-}
-
-/**
- * The one-plate snapshot a Ctrl/⌘-drag copy restores at (date, slotId).
- * Components carry no `session`: a copy is a new fresh meal (D8), so the
- * server gives each composed component its own session. Feedback stays
- * with the original.
- */
-export function copySnapshot(
-  plate: Plate,
-  date: string,
-  slotId: number
-): PlanSnapshot {
-  return {
-    plates: [
-      {
-        date,
-        slot_id: slotId,
-        eaters: plate.eaters,
-        note: plate.note,
-        components: sortedComponents(plate).map((c) =>
-          c.kind === "leaf"
-            ? {
-                food_id: c.food_id,
-                amount: c.amount,
-                unit: c.unit,
-                grams: c.grams,
-                sort_order: c.sort_order,
-              }
-            : {
-                food_id: c.food_id,
-                portions: c.portions,
-                sort_order: c.sort_order,
-              }
-        ),
-      },
-    ],
-    sessions: [],
   }
 }
 
