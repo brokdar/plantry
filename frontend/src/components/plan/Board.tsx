@@ -12,6 +12,7 @@ import {
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useBatchHighlight } from "@/components/batch/batch-highlight"
 import { movePlate, type Occupant } from "@/lib/api/meal"
 import type { Plan } from "@/lib/api/plan"
 import type { BoardCell } from "@/lib/plan/board"
@@ -49,6 +50,7 @@ export function Board({
   const copyPlate = useCopyPlate()
   const copy = useRef(false)
   const [dragged, setDragged] = useState<BoardCell | null>(null)
+  const { hold } = useBatchHighlight()
 
   const sensors = useSensors(
     // A short move separates a drag from a click that opens the cell.
@@ -73,11 +75,16 @@ export function Board({
   function onDragStart(e: DragStartEvent) {
     const a = e.activatorEvent as MouseEvent | TouchEvent | null
     copy.current = !!a && (a.ctrlKey || a.metaKey || a.altKey)
-    setDragged(cellOf(e.active.data.current) ?? null)
+    const cell = cellOf(e.active.data.current) ?? null
+    setDragged(cell)
+    // The batch stays highlighted for the whole drag (D17).
+    if (cell?.badge)
+      hold({ sessionId: cell.badge.sessionId, colour: cell.badge.colour })
   }
 
   function onDragEnd(e: DragEndEvent) {
     setDragged(null)
+    hold(null)
     const from = cellOf(e.active.data.current)
     const to = cellOf(e.over?.data.current)
     if (!from?.plate || !to || to.key === from.key) return
@@ -111,7 +118,10 @@ export function Board({
       collisionDetection={pointerWithin}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      onDragCancel={() => setDragged(null)}
+      onDragCancel={() => {
+        setDragged(null)
+        hold(null)
+      }}
     >
       <BoardGrid {...props} phone={phone} />
       <DragOverlay

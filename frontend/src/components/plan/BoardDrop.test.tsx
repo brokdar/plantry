@@ -46,6 +46,8 @@ vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { copyPlate, movePlate } from "@/lib/api/meal"
 
+import { BatchHighlightProvider } from "@/components/batch/BatchHighlightProvider"
+
 import { Board } from "./Board"
 
 const slotName = (id: number) => ["", "Breakfast", "Lunch", "Dinner"][id]
@@ -155,6 +157,34 @@ describe("Board drop", () => {
         expect.objectContaining({ action: expect.anything() })
       )
     )
+  })
+
+  it("keeps the dragged meal's batch highlighted until the drop (D17)", () => {
+    render(
+      <BatchHighlightProvider>
+        <Board
+          plan={mockPlan}
+          slotName={slotName}
+          board={board}
+          targets={mockPlan.targets}
+          label="Meal plan"
+          onOpenCell={vi.fn()}
+          onMarkNoPlate={vi.fn()}
+        />
+      </BatchHighlightProvider>,
+      { wrapper: createHookWrapper() }
+    )
+    const lit = () => document.querySelectorAll("[data-highlighted]").length
+    expect(lit()).toBe(0)
+    act(() =>
+      dnd.onDragStart!({
+        active: { data: { current: { cell: cellAt(SUNDAY_DINNER) } } },
+        activatorEvent: new MouseEvent("pointerdown"),
+      } as unknown as DragStartEvent)
+    )
+    expect(lit()).toBeGreaterThan(1)
+    drop(cellAt(SUNDAY_DINNER), cellAt(SUNDAY_DINNER))
+    expect(lit()).toBe(0)
   })
 
   it("a drop onto a No plate cell is refused before any request", () => {

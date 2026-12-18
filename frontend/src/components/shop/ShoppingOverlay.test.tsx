@@ -57,4 +57,27 @@ describe("ShoppingOverlay", () => {
     expect(writeText.mock.calls[0][0]).toContain("Onion")
     expect(toastMock.success).toHaveBeenCalledWith("List copied")
   })
+
+  it("copies over plain HTTP, where there is no navigator.clipboard", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    })
+    let copied = ""
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => {
+        copied = (document.activeElement as HTMLTextAreaElement).value
+        return true
+      }),
+      configurable: true,
+    })
+    renderWithRouter(<ShoppingOverlay range={range} open onClose={vi.fn()} />)
+    await userEvent.click(await screen.findByTestId("shopping-copy"))
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith("List copied")
+    )
+    expect(copied).toContain("Onion")
+    expect(toastMock.error).not.toHaveBeenCalled()
+    Reflect.deleteProperty(document, "execCommand")
+  })
 })

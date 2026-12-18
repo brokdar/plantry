@@ -13,6 +13,9 @@ export interface Highlight {
 export interface BatchHighlightActions {
   /** Rings every cell of the session in its colour for HIGHLIGHT_MS. */
   highlight: (sessionId: number, colour: BatchColour) => void
+  /** Rings the session until released (`hold(null)`): a drag keeps its
+   *  batch in view for as long as it lasts (D17). */
+  hold: (batch: Highlight | null) => void
   /** Scrolls the session's cook cell into view, then highlights the batch. */
   reveal: (sessionId: number, colour: BatchColour) => void
   /** Registers `el` as the cook cell of `sessionId`; returns the cleanup. */
@@ -21,6 +24,7 @@ export interface BatchHighlightActions {
 
 const noop: BatchHighlightActions = {
   highlight: () => {},
+  hold: () => {},
   reveal: () => {},
   registerCookCell: () => () => {},
 }

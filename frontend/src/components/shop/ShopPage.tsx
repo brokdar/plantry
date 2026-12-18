@@ -16,6 +16,7 @@ import { usePlan } from "@/lib/queries/plan"
 import { useShoppingList } from "@/lib/queries/shopping"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { copyText } from "@/lib/clipboard"
 
 import { shoppingText } from "./CopyAsText"
 import { countItems, splitAtHome, useTicked, useUsedIn } from "./shop-list"
@@ -159,7 +160,7 @@ function ShopLoaded({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(shoppingText(buy, ticked, i18n))
+      await copyText(shoppingText(buy, ticked, i18n))
       toast.success(t("shop.copied"))
     } catch {
       toast.error(t("shop.copy_failed"))

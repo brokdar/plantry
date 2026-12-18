@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -62,13 +63,19 @@ vi.mock("@/components/assistant/AssistantPanel", () => ({
     open,
     enabled,
     onClose,
+    focus,
   }: {
     open: boolean
     enabled: boolean
     onClose: () => void
+    focus: { label: string } | null
   }) =>
     open ? (
-      <aside data-testid="assistant-panel" data-enabled={String(enabled)}>
+      <aside
+        data-testid="assistant-panel"
+        data-enabled={String(enabled)}
+        data-focus={focus?.label ?? ""}
+      >
         <button onClick={onClose}>close panel</button>
       </aside>
     ) : null,
@@ -413,6 +420,43 @@ describe("PlanPage", () => {
       expect(screen.queryByRole("button", { name: "Ask assistant" })).toBeNull()
       await user.click(screen.getByRole("button", { name: "close panel" }))
       expect(navigatedSearch()).toEqual({ start: "x", assistant: undefined })
+    })
+
+    it("forgets the meal it was opened from when it closes (D18)", async () => {
+      withProvider("fake")
+      const user = userEvent.setup()
+      function Harness() {
+        const [open, setOpen] = useState(true)
+        return (
+          <>
+            <button onClick={() => setOpen((o) => !o)}>toggle panel</button>
+            <PlanPage assistant={open} />
+          </>
+        )
+      }
+      renderWithRouter(<Harness />)
+      const panel = await screen.findByTestId("assistant-panel")
+      expect(panel).toHaveAttribute("data-focus", "")
+      // Ask about a meal from its menu.
+      await screen.findByRole("grid")
+      const sunday = document.querySelector<HTMLElement>(
+        '[data-cell-key="2026-11-01|3"]'
+      )!
+      await user.click(within(sunday).getByTestId("tile-menu"))
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Ask the assistant" })
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId("assistant-panel").dataset.focus).not.toBe("")
+      )
+      // Closed and opened again: about the week, not the old meal.
+      await user.click(screen.getByRole("button", { name: "close panel" }))
+      await user.click(screen.getByRole("button", { name: "toggle panel" }))
+      await user.click(screen.getByRole("button", { name: "toggle panel" }))
+      expect(await screen.findByTestId("assistant-panel")).toHaveAttribute(
+        "data-focus",
+        ""
+      )
     })
 
     it("a plate sheet replaces the panel on a phone", async () => {

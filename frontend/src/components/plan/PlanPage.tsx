@@ -227,9 +227,12 @@ function PlanView({
   const assistantShown = assistant && !(phone && sheet !== null)
   const assistantKeep = assistantShown ? (1 as const) : undefined
   // The meal the assistant was opened from; null for the whole week.
-  const [assistantFocus, setAssistantFocus] = useState<{
+  // `start` is the week it was in: another week drops it, since the
+  // backend refuses a focus outside the shown window.
+  const [focusState, setAssistantFocus] = useState<{
     value: ChatFocus
     label: string
+    start: string
   } | null>(null)
   const clearWindow = useClearWindow()
   const slotNames = new Map(
@@ -254,6 +257,7 @@ function PlanView({
   const generate = useGenerate()
   const regenerate = useRegenerate()
   const { window: win } = plan
+  const assistantFocus = focusState?.start === win.start ? focusState : null
   const windowSearch = anchored ? undefined : win.start
   // The Chef is on when the window's tips say so (P11: opening the page is
   // a planning session).
@@ -269,6 +273,8 @@ function PlanView({
       replace: true,
     })
     if (!open) {
+      // A closed panel forgets its meal: the next open is about the week.
+      setAssistantFocus(null)
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>("[data-assistant-toggle]")?.focus()
       )
@@ -584,6 +590,7 @@ function PlanView({
             label: cell.mainName
               ? `${where(cell)} · ${cell.mainName}`
               : where(cell),
+            start: win.start,
           }
         : null
     )

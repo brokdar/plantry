@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
+import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import "@/lib/i18n"
@@ -74,6 +75,30 @@ describe("BatchHighlightProvider (F2-AC3)", () => {
 
     act(() => vi.advanceTimersByTime(1))
     expect(highlighted()).toEqual([])
+  })
+
+  it("a held highlight (a drag, D17) outlasts the 2 s until released", () => {
+    const actions: { hold?: ReturnType<typeof useBatchHighlight>["hold"] } = {}
+    function Holder() {
+      const { hold } = useBatchHighlight()
+      useEffect(() => {
+        actions.hold = hold
+      })
+      return null
+    }
+    const hold: ReturnType<typeof useBatchHighlight>["hold"] = (b) =>
+      actions.hold!(b)
+    render(
+      <BatchHighlightProvider>
+        <Holder />
+        <Cell label="held" sessions={[7]} />
+      </BatchHighlightProvider>
+    )
+    act(() => hold({ sessionId: 7, colour: 1 }))
+    act(() => vi.advanceTimersByTime(HIGHLIGHT_MS * 5))
+    expect(screen.getByTestId("held")).toHaveAttribute("data-highlighted", "1")
+    act(() => hold(null))
+    expect(screen.getByTestId("held")).not.toHaveAttribute("data-highlighted")
   })
 
   it("a tap (touch pointer) highlights the same way", () => {

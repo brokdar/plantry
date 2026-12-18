@@ -31,6 +31,10 @@ export function BatchHighlightProvider({ children }: { children: ReactNode }) {
     }
     return {
       highlight,
+      hold(batch) {
+        clearTimeout(timer.current)
+        setHighlighted(batch)
+      },
       reveal(sessionId, colour) {
         const reduce = window.matchMedia?.(
           "(prefers-reduced-motion: reduce)"
