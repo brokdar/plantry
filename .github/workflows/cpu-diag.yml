@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: backend
@@ -24,15 +24,13 @@ jobs:
         run: |
           mkdir -p /tmp/bins
           go test -c -o /tmp/bins/ ./internal/adapters/sqlite ./internal/domain/planning ./internal/transport/http/handlers ./internal/domain/plate
-          ls /tmp/bins
           go build -o /tmp/cal ../scripts/calibrate.go
-          ls /tmp/bins
+          go build -o /tmp/probes ../scripts/diag-probes.go
+      - name: info
+        run: |
+          grep -m1 "model name" /proc/cpuinfo; lscpu | grep -E "Thread|Core|Socket|L2|L3|Hypervisor"
+          python3 ../scripts/diag-perf.py || true
+      - name: probes
+        run: for i in 1 2 3; do /tmp/probes; done
       - name: isolated runs
         run: python3 ../scripts/diag-cpu.py /tmp/bins "$PWD" /tmp/cal
-      - name: parallel runs
-        run: |
-          for i in 1 2 3; do
-            rm -f /tmp/cpu$i.jsonl
-            CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
-            echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
-          done
