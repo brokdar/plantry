@@ -34,6 +34,6 @@ jobs:
         run: |
           for i in 1 2 3; do
             rm -f /tmp/cpu$i.jsonl
-            GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
+            CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
             echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
           done

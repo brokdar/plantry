@@ -65,5 +65,6 @@ if log:
         rec = {"dir": os.getcwd(), "cpu_s": cpu}
         if calib:
             rec["calib_s"] = calib
+        rec["samples"] = samples; rec["wall"] = round(time.monotonic() - start, 2); rec["t_end"] = round(time.time(), 1)
         f.write(json.dumps(rec) + "\n")
 sys.exit(rc)
