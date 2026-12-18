@@ -52,9 +52,12 @@ export const test = baseTest.extend<
 export { expect, apiRequest }
 
 export function uid() {
-  // Always contains a letter: an all-digit tag comes back quoted in a URL
-  // `q` param, which breaks specs that match the URL.
-  return `u${crypto.randomUUID().slice(0, 7)}`
+  // Letters only: an all-digit tag comes back quoted in a URL `q` param, which
+  // breaks specs that match the URL. No vowels after the "u": a random tag
+  // that ends in a food ("...beef") makes the matcher and the diet rules read
+  // the made-up name as that food.
+  const hex = crypto.randomUUID().slice(0, 7)
+  return `u${hex.replace(/./g, (d) => "bcdfghjklmnpqrtv"[parseInt(d, 16)])}`
 }
 
 /**

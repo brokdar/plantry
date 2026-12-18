@@ -221,7 +221,12 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 	// Compose system prompt.
 	prompt, cut, st, err := s.buildSystemPrompt(ctx, req, w, earlierUserTexts(history))
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return err
+		}
+		// No run holds this failure, and the stored message needs an answer.
+		slog.ErrorContext(ctx, "agent.prompt.build", "conversation_id", conv.ID, "error", err)
+		return emitAndPersistError(ctx, out, s.repo, conv.ID, "error.server", err)
 	}
 
 	// Record the turn from here on, so setup failures leave no run behind.

@@ -18,7 +18,6 @@ import {
 // "Ask about this recipe" (Chef V1): the recipe page asks the fake provider,
 // whose scripted chef_recipe_change turn is routed by its forced tool. Serial
 // (ai-serial): the fake script is a global setting.
-const letters = (n: string) => n.replace(/\d/g, (d) => "abcdefghij"[Number(d)])
 
 function turn(input: object): string {
   return JSON.stringify({
@@ -83,7 +82,7 @@ async function useScript(script: string, name: string) {
 test("Make a variant saves a variant with its changes list, and Undo removes it", async ({
   page,
 }) => {
-  const tag = letters(uid())
+  const tag = uid()
   const { beans, yoghurt, recipe } = await seedRecipe(tag)
   const path = await useScript(
     turn({
@@ -135,7 +134,7 @@ test("Make a variant saves a variant with its changes list, and Undo removes it"
 test("a variant that breaks a rule is not saved and says why", async ({
   page,
 }) => {
-  const tag = letters(uid())
+  const tag = uid()
   const { beans, recipe } = await seedRecipe(tag)
   const path = await useScript(
     turn({
@@ -171,7 +170,7 @@ test("a variant that breaks a rule is not saved and says why", async ({
 test("Check this recipe needs no model and the entry is hidden with Chef off", async ({
   page,
 }) => {
-  const tag = letters(uid())
+  const tag = uid()
   const { beans, recipe } = await seedRecipe(tag)
   try {
     await mockSettingValues(page, {
