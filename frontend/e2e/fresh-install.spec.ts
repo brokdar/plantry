@@ -66,7 +66,7 @@ function recipeHTML(name: string, a: string, b: string, tag: string): string {
 </script></head><body></body></html>`
 }
 
-test("a fresh install goes from the wizard defaults to an accepted week without typing a nutrient", async ({
+test("a fresh install goes from the wizard defaults to a planned week without typing a nutrient", async ({
   page,
 }) => {
   test.setTimeout(240_000)
