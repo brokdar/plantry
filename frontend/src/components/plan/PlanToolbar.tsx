@@ -279,7 +279,10 @@ export function PlanToolbar({
                 <MoreHorizontal strokeWidth={1.5} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              className="min-w-[230px] rounded-[12px] p-1.5"
+            >
               {/* Phones: the header has one line, so the assistant sits
                   here. */}
               <DropdownMenuItem
