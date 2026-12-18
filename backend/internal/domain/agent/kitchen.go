@@ -172,7 +172,8 @@ func adviceFor(ctx context.Context, svc Services, w window.Window, before, after
 		}
 	}
 	// A named meat dish saves, and its week effect is told with one way to
-	// balance it (a meat meal elsewhere swapped); tools never offer such a dish.
+	// balance it (a meat meal elsewhere swapped); the tools list such a dish
+	// only after the others, with the meat warning.
 	meat := ""
 	if planning.MeatOverStep(before, after) {
 		var limit float64

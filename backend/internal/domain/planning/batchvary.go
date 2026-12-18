@@ -132,7 +132,7 @@ func varyPlate(base State, t Target, in Proposal, i int, served, skip map[int64]
 		if on && clash {
 			continue
 		}
-		a, why, _ := merged.tryAlt(t, pi, si, nil, c, base0, hard, soft, len(x.occasions[dayOf(p.Date)]), cooked, false, false)
+		a, why, _ := merged.tryAlt(t, pi, si, nil, c, base0, hard, soft, len(x.occasions[dayOf(p.Date)]), cooked, false)
 		if why != "" || len(a.NewIssues) > 0 || a.rank.addsCook || !x.dayHolds(a, before) {
 			continue
 		}
