@@ -10,7 +10,6 @@ import { API, expect, test, uid } from "./helpers"
 // assistant shows the statement chips, [Always] makes it permanent, and the
 // Settings → Taste page lists it with its source, flips it, removes it and
 // Undoes the removal. Serial (ai-serial): the fake script is a global setting.
-const letters = (n: string) => n.replace(/\d/g, (d) => "abcdefghij"[Number(d)])
 
 function script(word: string): string {
   const turn = (stop: string, content: object[], events: object[]) => ({
@@ -65,7 +64,7 @@ function script(word: string): string {
 test("a chat statement gets chips; the Taste page lists, flips, removes and Undoes it", async ({
   page,
 }) => {
-  const word = letters(uid())
+  const word = uid()
   const path = join(tmpdir(), `plantry-taste-${word}.json`)
   await writeFile(path, script(word))
   const ctx = await apiRequest.newContext({ baseURL: API })
@@ -143,7 +142,7 @@ test("the Taste page is there without a key and says so when empty", async ({
 test("a cuisine is in one state: added to try, then set to rather not", async ({
   page,
 }) => {
-  const name = `zuisine ${letters(uid())}`
+  const name = `zuisine ${uid()}`
   let id = 0
   try {
     await page.goto("/settings/taste")

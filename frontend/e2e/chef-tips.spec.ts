@@ -139,6 +139,13 @@ test("apply a garnish tip, see it in cook mode, undo", async ({ page }) => {
     await page.getByRole("button", { name: "Undo" }).click()
     await expect(page.getByTestId("tip-mark")).toHaveCount(1)
     expect(await shop()).not.toContain(`Zitrone ${tag}`)
+    // The toast covers the tip on a phone, and the pointer that clicked its
+    // Undo still rests there, which keeps it open: close it first.
+    const restored = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Restored" })
+    await restored.getByRole("button", { name: "Close toast" }).click()
+    await expect(restored).toHaveCount(0)
 
     await applyTip()
     await page.goto(`/cook/${sessionId}`)

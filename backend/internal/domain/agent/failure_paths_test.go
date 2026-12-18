@@ -20,9 +20,11 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -181,6 +183,12 @@ func TestChatFailure_ProviderErrorOnFirstCall(t *testing.T) {
 // week of drafts), so tools write real rows.
 func (e *planToolEnv) chatOverPlan(c llm.Client, tx domain.Transactor) *agent.Service {
 	e.t.Helper()
+	return e.chatWithPlan(c, tx, planContext(e.db))
+}
+
+// chatWithPlan is chatOverPlan with its own reader of the prompt's plan.
+func (e *planToolEnv) chatWithPlan(c llm.Client, tx domain.Transactor, plan agent.PlanContext) *agent.Service {
+	e.t.Helper()
 	foods := sqlite.NewFoodRepo(e.db)
 	ts, err := agent.NewToolSet(agent.Services{
 		Foods: food.NewService(foods), NutritionResolver: food.NewNutritionResolver(foods),
@@ -192,7 +200,7 @@ func (e *planToolEnv) chatOverPlan(c llm.Client, tx domain.Transactor) *agent.Se
 	})
 	require.NoError(e.t, err)
 	return agent.NewService(sqlite.NewAIRepo(e.db), llm.StaticResolver(e.rec.Meter(c, "fake"), chatModel), ts,
-		profile.NewService(sqlite.NewProfileRepo(e.db)), testsvc.Settings(e.db), planContext(e.db),
+		profile.NewService(sqlite.NewProfileRepo(e.db)), testsvc.Settings(e.db), plan,
 		func() time.Time { return planToday }).WithRecorder(e.rec)
 }
 
@@ -215,6 +223,28 @@ func (e *planToolEnv) eatersOf(id int64) float64 {
 	p, err := e.plates.Get(context.Background(), id)
 	require.NoError(e.t, err)
 	return p.Eaters
+}
+
+// The plan cannot be read for the prompt: the turn ends before its run starts.
+// The stored message still gets an answer, live and in the transcript.
+func TestChatFailure_PlanReadFailsBeforeTheRun(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	broken := planContext(e.db)
+	broken.Build = func(context.Context, window.Window, time.Time, time.Time, time.Time) (planning.State, error) {
+		return planning.State{}, errors.New("food 52 not found during nutrition resolve")
+	}
+	svc := e.chatWithPlan(fake.NewFromScript(&fake.Script{}), sqlite.NewTxRunner(e.db), broken)
+
+	evts, err := e.planChat(context.Background(), svc, "swap them")
+
+	require.Error(t, err)
+	assert.True(t, agent.ErrorEmitted(err), "the handler does not send a second error")
+	ev := failureEvent(t, evts)
+	var stored string
+	require.NoError(t, e.db.QueryRow(`SELECT content FROM ai_messages WHERE role = 'error'`).Scan(&stored))
+	assert.Contains(t, stored, ev.Message)
+	assert.NotContains(t, stored, "food 52")
 }
 
 // Case 2: the provider fails after the first tool call. The write the tool
