@@ -226,6 +226,16 @@ expect_pass "9 a clean guard-file change passes (the owner approves it as code o
 expect_pass "9 a clean PR passes" run_ci clean
 ( cd "$R" && git checkout -q main && git branch -q -D benign clean && git checkout -q -b noci main && echo q > q.txt && git add q.txt && git commit -qm "x [ci skip]" )
 expect_blocked "9 CI refuses a skip-ci commit message" "skip-ci marker" run_ci noci
+# a force-pushed branch: CI_BASE (the push's old tip) is gone from the clone. The scan
+# falls back to origin/main and still catches a leak in the branch; the python tool
+# refuses a missing revision with a clear message, never a traceback or a pass.
+( cd "$R" && git checkout -q main && git checkout -q -b forced main && printf 'token=%s\n' "$K_ANT" > f.txt && git add f.txt && git commit -qm "leak after rebase" )
+GONE=1111111111111111111111111111111111111111
+expect_blocked "9 force-pushed range: a missing CI_BASE still scans origin/main..HEAD and finds the leak" "not in this clone.*|leaks found|matches credential" env CI_BASE=$GONE bash -c 'cd "$1" && git checkout -q forced && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED"
+( cd "$R" && git checkout -q main && git branch -q -D forced && git checkout -q -b rebased main && echo r > r.txt && git add r.txt && git commit -qm "clean rebased" )
+expect_pass "9 force-pushed range: a clean branch with a missing CI_BASE passes via origin/main" env CI_BASE=$GONE bash -c 'cd "$1" && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED"
+expect_blocked "9 a missing revision fails with a clear message, not a traceback" "range not scanned" env SECRET_GUARD_REPO="$R" python3 -I "$SRC/scripts/check-db-secrets.py" --history HEAD --not $GONE
+( cd "$R" && git checkout -q main && git branch -q -D rebased )
 # workflow file hygiene: no `if:` that keys off skip markers, and the limit is documented
 if grep -rniE '^\s*if:.*skip' "$SRC/.github/workflows" >/dev/null 2>&1; then no "9 workflows have no skip-ci conditions" "if: with skip found"; else ok "9 workflows have no skip-ci conditions"; fi
 if grep -q 'skip ci' "$SRC/.github/workflows/secrets.yml" && grep -qi 'skip' "$SRC/CLAUDE.md"; then ok "9 skip-ci limit documented in secrets.yml and CLAUDE.md"; else no "9 skip-ci limit documented in secrets.yml and CLAUDE.md" "missing"; fi

@@ -160,11 +160,23 @@ cmd_push() {
 cmd_ci() {
   local g
   g="$(gitleaks_bin)" || { fail=1; return; }
-  check_skip_ci HEAD --not "${CI_BASE:-origin/main}"
+  # A push event's CI_BASE is the old tip (`before`); after a force-push or rebase
+  # that commit is gone from the clone. Fall back to origin/main, which scans a
+  # superset (every commit of HEAD not on main). Never scan an unresolvable range.
+  local base="${CI_BASE:-origin/main}"
+  if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+    echo "secret-guard: CI_BASE $base is not in this clone (force-push or rebase); scanning every commit not on origin/main instead" >&2
+    base=origin/main
+  fi
+  if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+    bad "cannot resolve the scan base $base (origin/main is not fetched); refusing to scan an unknown range"
+    return
+  fi
+  check_skip_ci HEAD --not "$base"
   check_info_attributes
   "$g" git "${GL_ARGS[@]}" --log-opts="-m --text --all" "$REPO" || fail=1
   python3 -I "$ROOT/scripts/check-db-secrets.py" --tracked || fail=1
-  python3 -I "$ROOT/scripts/check-db-secrets.py" --history HEAD --not "${CI_BASE:-origin/main}" || fail=1
+  python3 -I "$ROOT/scripts/check-db-secrets.py" --history HEAD --not "$base" || fail=1
   python3 -I "$ROOT/scripts/check-db-secrets.py" --messages --all || fail=1
   # ref names, annotated tag messages, refs that point at blobs or trees
   check_text "ref name" < <(git for-each-ref --format='%(refname)')
