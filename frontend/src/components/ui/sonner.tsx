@@ -30,6 +30,8 @@ export function Toaster(props: ToasterProps) {
       position="top-right"
       richColors
       closeButton
+      // Sonner brings its own font stack; toasts use the app's.
+      style={{ fontFamily: "var(--font-sans)" }}
       toastOptions={{
         classNames: {
           // An open dialog sets pointer-events: none on the body; its

@@ -292,7 +292,7 @@ describe("plate sheet review actions", () => {
     expect(issues).toHaveTextContent(
       "2 cooking occasions on this day; your limit is 1."
     )
-    expect(issues).toHaveTextContent("You had this recently, on Oct 20.")
+    expect(issues).toHaveTextContent("You had this recently, on October 20.")
     expect(issues).toHaveTextContent("A food in the plan does not exist.")
   })
 
