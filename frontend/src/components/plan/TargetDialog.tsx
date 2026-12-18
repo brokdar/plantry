@@ -23,6 +23,7 @@ export function TargetDialog({
   where,
   onClose,
   onChoose,
+  onCloseAutoFocus,
 }: {
   board: Board
   cell: BoardCell | null
@@ -31,6 +32,7 @@ export function TargetDialog({
   where: (cell: BoardCell) => string
   onClose: () => void
   onChoose: (from: BoardCell, to: BoardCell) => void
+  onCloseAutoFocus?: (e: Event) => void
 }) {
   const { t } = useTranslation()
   const today = todayISO()
@@ -67,6 +69,7 @@ export function TargetDialog({
       title={t(`plan.target.title_${mode}`, { cell: name })}
       description={t(`plan.target.body_${mode}`)}
       testId="target-dialog"
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="overflow-auto px-6 pt-4 pb-6 max-sm:px-4">
         <div

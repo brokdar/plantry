@@ -15,7 +15,7 @@ import {
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -128,6 +128,7 @@ export function PlateCell({
 
   const meal = cell.plate !== null
   const where = `${weekdayShort(cell.date, i18n)} ${slotName}`
+  const [menuOpen, setMenuOpen] = useState(false)
   return (
     <div
       role="gridcell"
@@ -146,6 +147,13 @@ export function PlateCell({
       data-marked={marked ? "" : undefined}
       onPointerEnter={pointAtBatch}
       onFocus={pointAtBatch}
+      onKeyDown={(e) => {
+        // The context-menu keys open the tile's ⋯ menu (§3).
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault()
+          setMenuOpen(true)
+        }
+      }}
       style={
         transform
           ? {
@@ -200,7 +208,13 @@ export function PlateCell({
         className="absolute inset-0 z-[1] rounded-[12px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none focus-visible:ring-inset"
       />
       {meal && !readOnly && <QuickPill cell={cell} />}
-      <TileMenu cell={cell} readOnly={readOnly} where={where} />
+      <TileMenu
+        cell={cell}
+        readOnly={readOnly}
+        where={where}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+      />
     </div>
   )
 }

@@ -103,6 +103,12 @@ export function useUndoToast() {
       action: {
         label: t("common.undo"),
         onClick: () => {
+          // Sonner gives focus back to where it was (the tile) only when
+          // focus leaves the toast. Left on the fading button, the next
+          // click elsewhere (a tile's ⋯) lost its focus to that return and
+          // the menu closed at once.
+          if (document.activeElement instanceof HTMLElement)
+            document.activeElement.blur()
           if (closed) return
           closed = true
           undo()
@@ -227,14 +233,27 @@ export function useClearWindow() {
 export function usePlanMeal() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const offer = useUndoToast()
   return useMutation({
     mutationFn: planCell,
-    onSuccess: () => {
+    onSuccess: (_, cell) => {
       void invalidatePlanViews(qc)
       void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+      // Undo brings the cell's mode and note back.
+      offer(t("plan.meal.undo.planned"), () =>
+        restoreCell(cell)
+          .then(() => afterCellChange(qc))
+          .catch((err: unknown) => toastUndoError(err, t))
+      )
     },
     onError: (err) => toastError(err, t),
   })
+}
+
+/** Reloads what a cell's mode feeds: the plan views and availability. */
+export function afterCellChange(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+  return invalidatePlanViews(qc)
 }
 
 /** "Plan this day" in the day header: every No plate cell of the day goes
@@ -276,7 +295,8 @@ export function usePlanDay() {
   })
 }
 
-async function planCell(cell: PlanCell) {
+/** Sets a No plate cell back to Plan (see usePlanMeal). */
+export async function planCell(cell: PlanCell) {
   if (cell.source === "override") {
     await clearAvailabilityOverride(cell.date, cell.slot_id)
     const { items } = await getAvailabilityRange(cell.date, cell.date)
@@ -285,6 +305,20 @@ async function planCell(cell: PlanCell) {
     if (resolved && resolved.mode !== "none") return
   }
   await setAvailabilityOverride(cell.date, cell.slot_id, { mode: "plan" })
+}
+
+/** Undoes planCell: the cell gets back the mode, routine and note it had,
+ *  as its own override or, when it had none, from its weekday default. */
+export async function restoreCell(prev: PlanCell) {
+  if (prev.source === "override") {
+    await setAvailabilityOverride(prev.date, prev.slot_id, {
+      mode: prev.mode,
+      preset_id: prev.preset_id,
+      note: prev.note,
+    })
+    return
+  }
+  await clearAvailabilityOverride(prev.date, prev.slot_id)
 }
 
 /** The reason on a No plate cell ("Eating out"); empty clears it. */

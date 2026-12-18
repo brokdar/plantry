@@ -10,7 +10,7 @@ import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 import { deletePlate } from "@/lib/api/plates"
-import { listFoods, type ComposedFood } from "@/lib/api/foods"
+import { listFoods, type ComposedFood, type Food } from "@/lib/api/foods"
 import type { Alternative } from "@/lib/api/meal"
 import type { Plan } from "@/lib/api/plan"
 import type { Session } from "@/lib/api/sessions"
@@ -20,7 +20,7 @@ import { formatNumber, weekdayShort } from "@/lib/plan/format"
 import { eatableLeftovers } from "@/lib/plan/meal-actions"
 import { useAlternatives, useApplyAlternative } from "@/lib/queries/meal"
 import {
-  invalidatePlanViews,
+  afterCellChange,
   toastUndoError,
   useUndoToast,
 } from "@/lib/queries/plan"
@@ -66,22 +66,33 @@ export function PickerDialog({
   tab: initialTab,
   onClose,
   onAsk,
+  restore,
+  onCloseAutoFocus,
 }: {
   plan: Plan
   cell: BoardCell | null
   /** "Sa Frühstück" for a cell. */
   where: (cell: BoardCell) => string
   tab: PickerTab
-  onClose: () => void
+  /** `placed`: a pick closed it (or the assistant took over). */
+  onClose: (placed: boolean) => void
   onAsk?: (cell: BoardCell) => void
+  /** The cell was switched back to Plan to open the picker: a placement's
+   *  Undo runs this after it, so one Undo restores both steps. */
+  restore?: () => Promise<void>
+  onCloseAutoFocus?: (e: Event) => void
 }) {
   const { t, i18n } = useTranslation()
   const open = cell !== null
   // While it closes, the overlay keeps showing the last cell (no empty
   // frame in the fade-out).
-  const [last, setLast] = useState(cell)
-  if (cell && cell !== last) setLast(cell)
-  const shown = cell ?? last
+  const [last, setLast] = useState({ cell, tab: initialTab })
+  if (cell && (cell !== last.cell || initialTab !== last.tab))
+    setLast({ cell, tab: initialTab })
+  const shown = cell ?? last.cell
+  // The tab stays too: a fallback to "recipe" in the fade-out remounted the
+  // body and fetched the library again.
+  const shownTab = cell ? initialTab : last.tab
   const name = shown ? where(shown) : ""
   const title = shown?.plate
     ? t("plan.picker2.title_replace", { cell: name })
@@ -89,19 +100,21 @@ export function PickerDialog({
   return (
     <PlanOverlay
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && onClose(false)}
       title={title}
       description={shown ? freeText(plan, shown, t, i18n) : undefined}
       testId="picker"
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       {shown && (
         <PickerBody
-          key={shown.key + initialTab}
+          key={shown.key + shownTab}
           plan={plan}
           cell={shown}
-          initialTab={initialTab}
-          onClose={onClose}
+          initialTab={shownTab}
+          done={() => onClose(true)}
           onAsk={onAsk}
+          restore={restore}
         />
       )}
     </PlanOverlay>
@@ -126,14 +139,16 @@ function PickerBody({
   plan,
   cell,
   initialTab,
-  onClose,
+  done,
   onAsk,
+  restore,
 }: {
   plan: Plan
   cell: BoardCell
   initialTab: PickerTab
-  onClose: () => void
+  done: () => void
   onAsk?: (cell: BoardCell) => void
+  restore?: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<PickerTab>(initialTab)
@@ -167,36 +182,34 @@ function PickerBody({
             ))}
           </div>
           {cell.plate ? (
-            <PlateRecipes
-              plan={plan}
-              cell={cell}
-              filter={filter}
-              done={onClose}
-            />
+            <PlateRecipes plan={plan} cell={cell} filter={filter} done={done} />
           ) : (
             <LibraryRecipes
               plan={plan}
               cell={cell}
               filter={filter}
-              done={onClose}
+              done={done}
+              restore={restore}
             />
           )}
         </>
       )}
       {tab === "rest" &&
         (cell.plate ? (
-          <PlateRests plan={plan} cell={cell} done={onClose} />
+          <PlateRests plan={plan} cell={cell} done={done} />
         ) : (
-          <EmptyRests plan={plan} cell={cell} done={onClose} />
+          <EmptyRests plan={plan} cell={cell} done={done} restore={restore} />
         ))}
-      {tab === "routine" && <Routines cell={cell} done={onClose} />}
+      {tab === "routine" && (
+        <Routines cell={cell} done={done} restore={restore} />
+      )}
       {onAsk && (
         <div>
           <button
             type="button"
             data-testid="picker-ask"
             onClick={() => {
-              onClose()
+              done()
               onAsk(cell)
             }}
             className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-line bg-panel px-4 text-[14.5px] text-ink hover:bg-panel-sunken focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
@@ -250,20 +263,32 @@ function sortRows(rows: Row[], filter: Filter): Row[] {
   return [...rows].sort(by[filter])
 }
 
-/** The composed recipes of the library, for photos and the empty slot. */
+/** The composed recipes of the library, for photos and the empty slot.
+ *  Every page: the chips sort by protein, kcal and time on the client, so
+ *  a library past one page must not lose its other recipes. */
 function useLibrary(veg: boolean) {
   return useQuery({
     queryKey: ["foods", "picker", veg],
-    queryFn: () =>
-      listFoods({
-        kind: "composed",
-        role: "main",
-        diet: veg ? "vegetarian" : undefined,
-        limit: 200,
-      }),
+    queryFn: async () => {
+      const items: Food[] = []
+      for (;;) {
+        const page = await listFoods({
+          kind: "composed",
+          role: "main",
+          diet: veg ? "vegetarian" : undefined,
+          limit: LIBRARY_PAGE,
+          offset: items.length,
+        })
+        items.push(...page.items)
+        if (page.items.length === 0 || items.length >= page.total) break
+      }
+      return { items }
+    },
     staleTime: 60_000,
   })
 }
+
+const LIBRARY_PAGE = 200
 
 function PlateRecipes({
   plan,
@@ -320,14 +345,16 @@ function LibraryRecipes({
   cell,
   filter,
   done,
+  restore,
 }: {
   plan: Plan
   cell: BoardCell
   filter: Filter
   done: () => void
+  restore?: () => Promise<void>
 }) {
   const library = useLibrary(filter === "veg")
-  const place = usePlace()
+  const place = usePlace(restore)
   const day = plan.days.find((d) => d.date === cell.date)
   const rows = (library.data?.items ?? [])
     .filter((f): f is ComposedFood => f.kind === "composed")
@@ -363,8 +390,9 @@ function LibraryRecipes({
 
 /** Places a dish (or a leftover) on an empty slot, with Undo. The picker
  *  closes at once, so the toast hangs off the promise, not mutate()'s
- *  callbacks (they are dropped when the picker unmounts). */
-function usePlace() {
+ *  callbacks (they are dropped when the picker unmounts). `restore` runs
+ *  after the Undo's delete (the cell's mode before the picker). */
+function usePlace(restore?: () => Promise<void>) {
   const { t } = useTranslation()
   const create = useCreatePlate()
   const offer = useUndoToast()
@@ -388,7 +416,8 @@ function usePlace() {
             t("plan.picker2.placed", { name }),
             () =>
               void deletePlate(plate.id)
-                .then(() => invalidatePlanViews(qc))
+                .then(() => restore?.())
+                .then(() => afterCellChange(qc))
                 .catch((err: unknown) => toastUndoError(err, t))
           ),
         // The hook toasts the error.
@@ -400,13 +429,15 @@ function EmptyRests({
   plan,
   cell,
   done,
+  restore,
 }: {
   plan: Plan
   cell: BoardCell
   done: () => void
+  restore?: () => Promise<void>
 }) {
   const { t, i18n } = useTranslation()
-  const place = usePlace()
+  const place = usePlace(restore)
   const sessions = eatableLeftovers(
     { date: cell.date, slot_id: cell.slotId },
     plan
@@ -488,7 +519,15 @@ function PlateRests({
   )
 }
 
-function Routines({ cell, done }: { cell: BoardCell; done: () => void }) {
+function Routines({
+  cell,
+  done,
+  restore,
+}: {
+  cell: BoardCell
+  done: () => void
+  restore?: () => Promise<void>
+}) {
   const { t } = useTranslation()
   const presets = usePresets({
     slot_ids: [cell.slotId],
@@ -522,7 +561,7 @@ function Routines({ cell, done }: { cell: BoardCell; done: () => void }) {
                   },
                   {
                     onSuccess: (r) => {
-                      show(r)
+                      show(r, restore)
                       done()
                     },
                   }
