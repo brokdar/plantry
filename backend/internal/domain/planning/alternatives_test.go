@@ -343,7 +343,10 @@ func TestAlternatives_LimitAndErrors(t *testing.T) {
 	}
 	s.Plates[0].Confirmed = true
 	_, err = planning.Alternatives(s, windowTarget(s), planning.AltRequest{PlateID: altSatDinner, What: planning.AltMain})
-	assert.ErrorIs(t, err, domain.ErrInvalidInput, "a confirmed plate needs an unlock first")
+	assert.ErrorIs(t, err, domain.ErrInvalidInput, "the agent leaves a pinned plate alone")
+	res, err := planning.Alternatives(s, windowTarget(s), planning.AltRequest{PlateID: altSatDinner, What: planning.AltMain, Pinned: true})
+	require.NoError(t, err, "the user may ask on a pinned plate (D13)")
+	assert.NotEmpty(t, res.Alternatives)
 }
 
 // When nothing is left the result says why: how many candidates fit and the

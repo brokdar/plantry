@@ -161,7 +161,7 @@ func (h *PlanGenerateHandler) Alternatives(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	req := planning.AltRequest{PlateID: body.PlateID, What: body.What, ComponentID: body.PlateComponentID, Limit: body.Limit}
+	req := planning.AltRequest{PlateID: body.PlateID, What: body.What, ComponentID: body.PlateComponentID, Limit: body.Limit, Pinned: true}
 	if c := body.Constraints; c != nil {
 		req.Constraints = planning.AltConstraints{
 			MaxMinutes: c.MaxMinutes, Diet: c.Diet, Roles: c.Roles, Search: c.Search, Tags: c.Tags,

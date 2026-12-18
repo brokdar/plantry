@@ -29,12 +29,12 @@ func TestPlanStateHTTP_ConfirmUnlockAndFields(t *testing.T) {
 	assert.Equal(t, "confirmed", p["state"], "the user's plate is confirmed")
 	assert.Contains(t, p, "ai_run_id")
 	assert.Nil(t, p["ai_run_id"])
-	assert.Contains(t, p, "reason")
-	assert.Nil(t, p["reason"])
+	// D19: no model prose reaches the client, only reason_code.
+	assert.NotContains(t, p, "reason")
 	_, s := a.do(http.MethodGet, fmt.Sprintf("/api/cook-sessions/%d", sid), "")
 	assert.Equal(t, "confirmed", s["state"])
 	assert.Contains(t, s, "ai_run_id")
-	assert.Contains(t, s, "reason")
+	assert.NotContains(t, s, "reason")
 
 	code, body := a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/unlock", pid), "")
 	require.Equal(t, http.StatusOK, code, body)

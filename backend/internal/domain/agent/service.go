@@ -154,6 +154,16 @@ type ChatRequest struct {
 	// Start is the planning window's first day (required); it must be a
 	// shopping day (D1).
 	Start time.Time
+	// Focus is the meal or day the user opened the assistant from (plan
+	// redesign D18); nil when none.
+	Focus *Focus
+}
+
+// Focus names a meal (Date and SlotID) or a whole day (SlotID 0) of the
+// chat's window.
+type Focus struct {
+	Date   time.Time
+	SlotID int64
 }
 
 // Chat drives a single turn-taking interaction with the model, starting with
@@ -406,13 +416,28 @@ func (s *Service) window(ctx context.Context, req ChatRequest) (window.Window, e
 	if !window.IsStart(req.Start, sd) {
 		return window.Window{}, fmt.Errorf("%w: %s", domain.ErrInvalidPlanStart, req.Start.Format(time.DateOnly))
 	}
-	return window.Containing(req.Start, sd), nil
+	w := window.Containing(req.Start, sd)
+	if req.Focus != nil && !w.Contains(req.Focus.Date) {
+		return window.Window{}, fmt.Errorf("%w: focus %s is outside the window", domain.ErrInvalidInput, req.Focus.Date.Format(time.DateOnly))
+	}
+	if req.Focus != nil && req.Focus.SlotID != 0 {
+		// The slot must be an active one, checked before a stream opens.
+		st, err := s.plan.Build(ctx, w, w.Start, w.Start, w.End)
+		if err != nil {
+			return window.Window{}, err
+		}
+		if _, ok := st.SlotBand[req.Focus.SlotID]; !ok {
+			return window.Window{}, fmt.Errorf("%w: focus slot %d is not an active slot", domain.ErrInvalidInput, req.Focus.SlotID)
+		}
+	}
+	return w, nil
 }
 
-// CheckStart reports whether start is a valid chat window start, so a handler
-// can reject a request before it opens a stream.
-func (s *Service) CheckStart(ctx context.Context, start time.Time) error {
-	_, err := s.window(ctx, ChatRequest{Start: start})
+// CheckStart reports whether start is a valid chat window start and focus,
+// when set, a day of its window, so a handler can reject a request before it
+// opens a stream.
+func (s *Service) CheckStart(ctx context.Context, start time.Time, focus *Focus) error {
+	_, err := s.window(ctx, ChatRequest{Start: start, Focus: focus})
 	return err
 }
 
@@ -433,6 +458,13 @@ func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w wind
 		return "", 0, planning.State{}, err
 	}
 	prompt, cut := ComposePrompt(p, chatFacts(st)+tf, s.plan.Summary(st, chatIssues(st)), today)
+	if req.Focus != nil {
+		line, err := focusLine(st, *req.Focus)
+		if err != nil {
+			return "", 0, planning.State{}, err
+		}
+		prompt += line
+	}
 	// A language nothing says is not asserted (round 8 P1): no line.
 	if lg, ok := messageLang(append([]string{req.UserText}, earlier...), foodNamesOf(st), st.Profile.Locale); ok {
 		prompt += languageLine(lg)

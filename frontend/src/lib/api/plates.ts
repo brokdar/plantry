@@ -35,6 +35,16 @@ export interface PlateComponent {
  *  uniform per batch closure (D3). */
 export type PlanState = "draft" | "confirmed"
 
+/** Why a planned meal was chosen (GET /api/plan, D19). */
+type PlateReasonCode =
+  | "new"
+  | "favorite"
+  | "longest"
+  | "leftovers"
+  | "different_side"
+  | "cold_fill"
+  | "same_dish"
+
 export interface Plate {
   id: number
   date: string
@@ -47,8 +57,9 @@ export interface Plate {
   state: PlanState
   /** The generation run that proposed the plate; null for hand-made ones. */
   ai_run_id: number | null
-  /** The chooser's reason ("Why this?"); null for hand-made plates. */
-  reason: string | null
+  /** The reason as a code the board words (D19); absent for none and for
+   *  model prose, which is never shown. */
+  reason_code?: PlateReasonCode
   created_at: string
   updated_at: string
 }

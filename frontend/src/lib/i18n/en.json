@@ -2568,6 +2568,15 @@
       "past_keep_days": "Eaten when the batch no longer keeps.",
       "deficit": "Too few portions are cooked.",
       "frozen_deficit": "Too few portions are frozen."
+    },
+    "reason": {
+      "new": "New: never eaten yet",
+      "favorite": "A favourite you haven’t had in a while",
+      "longest": "Not eaten for the longest time",
+      "leftovers": "Leftovers from the cook day",
+      "different_side": "A different side",
+      "cold_fill": "A cold plate, nothing to cook",
+      "same_dish": "The day’s dish again"
     }
   },
   "batch": {
