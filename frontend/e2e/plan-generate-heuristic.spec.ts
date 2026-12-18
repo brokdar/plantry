@@ -308,6 +308,10 @@ test.describe("generated week on the heuristic", () => {
       expect((await reverted).ok()).toBeTruthy()
       await expect(cell).toContainText(leftover.main.food_name)
       expect((await mainOf()).food_id).toBe(leftover.main.food_id)
+      // The "Restored" toast opens under the pointer, and sonner keeps a
+      // hovered toast: it covered a bottom-right cell the next click needs.
+      await page.mouse.move(0, 0)
+      await expect(page.getByText("Restored", { exact: true })).toBeHidden()
 
       let plates = await slotPlates(start, slot.id)
       // Regenerate day: every draft plate of that day is replaced.
