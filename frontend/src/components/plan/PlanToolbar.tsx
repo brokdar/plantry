@@ -236,7 +236,7 @@ export function PlanToolbar({
           {draft?.notes && (
             <p
               data-testid="plan-notes"
-              className="max-w-prose text-small text-ink"
+              className="max-w-prose text-small whitespace-pre-line text-ink"
             >
               {draft.notes}
             </p>

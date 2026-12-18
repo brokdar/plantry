@@ -671,12 +671,20 @@ func (h *planner) place(pp ProposedPlate, code string) {
 // it covers.
 func (h *planner) cook(c plate.CellKey) error {
 	main, ok := h.pickMain(c)
-	if !ok && h.x.mealOf(c.SlotID) == mealFull && hasRecipes(h.s) {
-		// No main can be cooked here (a library of standalone recipes, or a
-		// diet that rules the mains out): a lunch or dinner without a main
-		// breaks the rule the checker enforces, so the cell stays empty and
-		// the checker reports it (H1).
-		h.notes = append(h.notes, fmt.Sprintf(h.text(textNoMain), h.weekday(c.Date), slotName(h.s, c.SlotID)))
+	if !ok && hasRecipes(h.s) {
+		// No recipe can be cooked here (a library of standalone recipes, a
+		// diet that rules the mains out, or every recipe over the slot's
+		// time allowance, GATE-2): the library has recipes, so the plan is
+		// not refused; the cell stays empty and the checker reports it (H1).
+		day, meal := h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())
+		switch mins := h.onlyTimeBlocks(c); {
+		case mins > 0:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoRecipeTime), day, meal, mins))
+		case h.x.mealOf(c.SlotID) != mealFull:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoRecipe), day, meal))
+		default:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoMain), day, meal))
+		}
 		h.choices = append(h.choices, heuristicChoice{Date: c.Date.Format(time.DateOnly), SlotID: c.SlotID, Reason: "left_empty_no_main"})
 		return nil
 	}
@@ -1094,6 +1102,34 @@ func (h *planner) mainCandidate(f FoodFacts, c plate.CellKey) bool {
 	return isMain(f.Role, h.x.mealOf(c.SlotID))
 }
 
+// onlyTimeBlocks is the cooking time in minutes the cell allows when a
+// recipe would be cooked on c but for its time (GATE-2, Chef on), else 0:
+// the note then says why the meal stays empty. When recipes meet different
+// allowances (a batch of 3 plates gets the weekend one) the smallest is
+// named, so the note does not depend on the order of the foods.
+func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
+	if !h.s.Settings.ChefOn {
+		return 0
+	}
+	best := 0
+	for _, f := range h.s.Foods {
+		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !isMain(f.Role, h.x.mealOf(c.SlotID)) {
+			continue
+		}
+		if !h.slotBlocked(f, c) {
+			continue
+		}
+		limit := h.s.Profile.MinutesWeekday
+		if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || h.batchPlates(f, c) >= batchDayPlates {
+			limit = h.s.Profile.MinutesWeekend
+		}
+		if limit > 0 && (best == 0 || limit < best) {
+			best = limit
+		}
+	}
+	return best
+}
+
 // trialTaken reports whether f is on trial and already cooked in a session
 // of the window, by this run or before it (NEW-1).
 func (h *planner) trialTaken(f FoodFacts) bool {
@@ -1471,6 +1507,8 @@ const (
 	textExploreShortfall
 	textMeatOver
 	textNoMain
+	textNoRecipe
+	textNoRecipeTime
 	textCookMoved
 	textCookDays
 )
@@ -1484,7 +1522,9 @@ var texts = map[string]map[textKey]string{
 		textDifferentSide:    "A different side",
 		textExploreShortfall: "Explore quota: %d of %d explore recipes available, filled with %d never-eaten",
 		textMeatOver:         "%s is a meat day past the limit of %d per week: no other recipe fit",
-		textNoMain:           "No main recipe available for %s %s: the cell stays empty",
+		textNoMain:           "No main recipe available for %s %s: the meal stays empty",
+		textNoRecipe:         "No recipe fits %s %s: the meal stays empty",
+		textNoRecipeTime:     "No recipe for %s %s fits your %d minutes of cooking time: the meal stays empty",
 		textCookMoved:        "%s now cooked %s %s",
 		textCookDays:         "%s needed a cooking day beyond your limit of %d: without it a meal would stay empty",
 	},
@@ -1496,7 +1536,9 @@ var texts = map[string]map[textKey]string{
 		textDifferentSide:    "Eine andere Beilage",
 		textExploreShortfall: "Entdecker-Quote: %d von %d Entdecker-Rezepten verfügbar, aufgefüllt mit %d bisher nie gegessenen Rezepten",
 		textMeatOver:         "%s ist ein Fleischtag über dem Wochenlimit von %d: kein anderes Rezept passte",
-		textNoMain:           "Kein Hauptgericht verfügbar für %s %s: die Zelle bleibt leer",
+		textNoMain:           "Kein Hauptgericht verfügbar für %s %s: die Mahlzeit bleibt leer",
+		textNoRecipe:         "Kein Rezept passt für %s %s: die Mahlzeit bleibt leer",
+		textNoRecipeTime:     "Kein Rezept für %s %s passt in deine %d Minuten Kochzeit: die Mahlzeit bleibt leer",
 		textCookMoved:        "%s wird jetzt %s %s gekocht",
 		textCookDays:         "%s brauchte einen Kochtag über deinem Limit von %d: sonst bliebe eine Mahlzeit leer",
 	},
