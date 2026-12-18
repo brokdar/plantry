@@ -212,6 +212,16 @@ func TestFoodList_RecipeFiltersAndLastEatenSort(t *testing.T) {
 		names := a.listNames("sort=created&order=desc&today=2026-10-30")
 		assert.Equal(t, []string{"Stew", "Soup", "Curry"}, names[:3], "favorites first, then newest")
 	})
+
+	// Plan redesign D1: an unpinned planned meal counts as eaten for the sort
+	// as for last_eaten.
+	t.Run("sort=last_eaten counts an unpinned plate", func(t *testing.T) {
+		code, body := a.do(http.MethodPost, "/api/plates",
+			fmt.Sprintf(`{"date":"2026-10-03","slot_id":%d,"components":[{"food_id":%d}]}`, a.lunch, a.curry))
+		require.Equal(t, http.StatusCreated, code, body)
+		a.insert(fmt.Sprintf(`UPDATE plates SET state = 'draft' WHERE id = %d`, int64(body["id"].(float64))))
+		assert.Equal(t, []string{"Soup", "Stew", "Curry", "Chili"}, a.listNames("sort=last_eaten&today=2026-10-30"))
+	})
 }
 
 func TestFoodList_InvalidQueryParams(t *testing.T) {

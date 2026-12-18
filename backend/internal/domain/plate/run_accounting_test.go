@@ -14,46 +14,6 @@ import (
 
 // Phase 4 B6: run accounting for chat runs, edits and corrections.
 
-// B6-AC1: a chat run that only edited a generated draft session follows the
-// session's accept or discard; the generator run behaves as before.
-func TestOutcome_ChatEditOfGeneratedDraft(t *testing.T) {
-	setup := func(t *testing.T) *env {
-		e := newEnv(t)
-		gen := e.run(actor.Generator, 7)
-		p, err := e.svc.Create(gen, plate.PlateInput{Date: day(mon), SlotID: e.dinner, Components: []plate.PlateComponent{composed(e.chili, 1)}})
-		require.NoError(t, err)
-		agent := e.run(actor.Agent, 8)
-		_, err = e.svc.SetSessionPortions(agent, sessionOf(p, 0), plate.SessionPortions{Portions: 6})
-		require.NoError(t, err)
-		return e
-	}
-	t.Run("accept", func(t *testing.T) {
-		e := setup(t)
-		rows, err := e.svc.Accept(e.ctx, day(mon), day(nextSun))
-		require.NoError(t, err)
-		assert.Equal(t, "accepted", e.outcome(8))
-		assert.Equal(t, "accepted", e.outcome(7))
-		_, err = e.svc.Unaccept(e.ctx, rows)
-		require.NoError(t, err)
-		assert.Equal(t, "open", e.outcome(8))
-		assert.Equal(t, "open", e.outcome(7))
-	})
-	t.Run("discard", func(t *testing.T) {
-		e := setup(t)
-		_, err := e.svc.Discard(e.ctx, day(mon), day(nextSun))
-		require.NoError(t, err)
-		assert.Equal(t, "discarded", e.outcome(8))
-		assert.Equal(t, "discarded", e.outcome(7))
-	})
-	t.Run("an agent run that edited nothing stays untouched", func(t *testing.T) {
-		e := setup(t)
-		e.run(actor.Agent, 9)
-		_, err := e.svc.Accept(e.ctx, day(mon), day(nextSun))
-		require.NoError(t, err)
-		assert.Empty(t, e.outcome(9))
-	})
-}
-
 // B6-AC2: edits count the plates and sessions an agent run changed.
 func TestRunEdits(t *testing.T) {
 	e := newEnv(t)
@@ -94,8 +54,11 @@ func TestRunCorrections_Agent(t *testing.T) {
 
 	got, err := sqlite.NewAIRunRepo(e.db).Corrections(e.ctx, 7, 9)
 	require.NoError(t, err)
+	// Wrote (plan redesign D1) also counts updates: run 9's edit is its write,
+	// and nobody changed the plate after it.
 	assert.Equal(t, map[int64]airun.Correction{
-		7: {Generated: 1, Corrected: 1},
-		8: {Generated: 1, Corrected: 1},
+		7: {Generated: 1, Corrected: 1, Wrote: 1, WroteCorrected: 1},
+		8: {Generated: 1, Corrected: 1, Wrote: 1, WroteCorrected: 1},
+		9: {Wrote: 1},
 	}, got)
 }

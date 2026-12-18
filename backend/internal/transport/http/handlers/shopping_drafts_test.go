@@ -11,9 +11,10 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
-// B2-AC4: a confirmed Chili batch plus a draft Chili session and a draft
-// apple plate in the same range.
-func TestShoppingList_Drafts(t *testing.T) {
+// Plan redesign D1/D3: a pinned Chili batch plus an unpinned Chili session
+// and an unpinned apple plate in the same range all go on the list, which no
+// longer waits for an accept.
+func TestShoppingList_PinnedOrNot(t *testing.T) {
 	e := newShopEnv(t)
 	ctx := context.Background()
 	confirmed := e.chiliBatch(t)
@@ -50,54 +51,15 @@ func TestShoppingList_Drafts(t *testing.T) {
 		return out
 	}
 
-	tests := []struct {
-		name         string
-		query        string
-		wantSessions []int64
-		wantApple    bool
-	}{
-		{"confirmed rows only by default", "?from=2026-11-01&to=2026-11-07", []int64{confirmed}, false},
-		{"include_drafts=false", "?from=2026-11-01&to=2026-11-07&include_drafts=false", []int64{confirmed}, false},
-		{"include_drafts=true", "?from=2026-11-01&to=2026-11-07&include_drafts=true", []int64{confirmed, draft}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			code, b, raw := e.get(t, tt.query)
-			require.Equal(t, http.StatusOK, code, raw)
-			assert.True(t, b.HasDrafts)
-			assert.Equal(t, tt.wantSessions, sessionsOf(b, e.beans.ID))
-			hasApple := false
-			for _, s := range b.Sections {
-				for _, it := range s.Items {
-					hasApple = hasApple || it.FoodID == e.apple.ID
-				}
-			}
-			assert.Equal(t, tt.wantApple, hasApple, raw)
-		})
-	}
-
-	t.Run("a range without drafts", func(t *testing.T) {
-		code, b, raw := e.get(t, "?from=2026-11-01&to=2026-11-03&include_drafts=true")
-		require.Equal(t, http.StatusOK, code, raw)
-		assert.False(t, b.HasDrafts)
-	})
-
-	// DoD: each use says whether it comes from a draft, so Shop can mark it.
-	t.Run("uses carry draft", func(t *testing.T) {
-		code, b, raw := e.get(t, "?from=2026-11-01&to=2026-11-07&include_drafts=true")
-		require.Equal(t, http.StatusOK, code, raw)
-		got := map[string]bool{}
-		for _, s := range b.Sections {
-			for _, it := range s.Items {
-				for _, u := range it.UsedIn {
-					key := u.FoodName
-					if u.SessionID != nil && *u.SessionID == draft {
-						key = "draft chili"
-					}
-					got[key] = u.Draft
-				}
-			}
+	code, b, raw := e.get(t, "?from=2026-11-01&to=2026-11-07")
+	require.Equal(t, http.StatusOK, code, raw)
+	assert.Equal(t, []int64{confirmed, draft}, sessionsOf(b, e.beans.ID))
+	hasApple := false
+	for _, s := range b.Sections {
+		for _, it := range s.Items {
+			hasApple = hasApple || it.FoodID == e.apple.ID
 		}
-		assert.Equal(t, map[string]bool{e.chili.Name: false, "draft chili": true, e.apple.Name: true}, got, raw)
-	})
+	}
+	assert.True(t, hasApple, raw)
+	assert.NotContains(t, raw, "has_drafts")
 }

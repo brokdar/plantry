@@ -16,9 +16,6 @@ vi.mock("@/lib/api/plan", () => ({
   getPlan: vi.fn(),
   clearPlan: vi.fn(),
   restorePlan: vi.fn(),
-  acceptPlan: vi.fn(),
-  unacceptPlan: vi.fn(),
-  discardPlan: vi.fn(),
   getReplanPreview: vi.fn(),
   replan: vi.fn(),
 }))
@@ -57,32 +54,21 @@ import {
   setAvailabilityOverride,
 } from "@/lib/api/availability"
 import {
-  acceptPlan,
   clearPlan,
-  discardPlan,
   getPlan,
   getReplanPreview,
   replan,
   restorePlan,
-  unacceptPlan,
 } from "@/lib/api/plan"
 import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
 import { getToday } from "@/lib/api/today"
 
-import {
-  aiKeys,
-  availabilityKeys,
-  planKeys,
-  shoppingKeys,
-  todayKeys,
-} from "./keys"
+import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 import {
   UNDO_MS,
-  useAccept,
   useClearWindow,
   useConfirm,
-  useDiscard,
   emptyUndo,
   mergeUndo,
   usePlan,
@@ -93,15 +79,12 @@ import {
   useReplanPreview,
   useRestorePlan,
   useSetNoPlateNote,
-  useUnaccept,
   useUndoableRemoval,
   useUnlock,
 } from "./plan"
 import { useToday } from "./today"
 
 const PLAN_VIEWS = [planKeys.all, todayKeys.all, shoppingKeys.all]
-// Accept and unaccept also refresh the assistant: change lines flip to blocked.
-const WITH_ASSISTANT = [...PLAN_VIEWS, aiKeys.all]
 
 interface UndoToastOptions {
   duration: number
@@ -498,10 +481,9 @@ describe("No plate cell actions", () => {
 
 // ── Phase 3: draft / confirmed, accept, discard, re-plan ──────────────
 
-const WINDOW = { from: "2026-10-31", to: "2026-11-06" }
 const ACCEPTED = { plate_ids: [1, 2, 3], session_ids: [7] }
 
-describe("confirm and unlock act on the closure", () => {
+describe("pin and unpin act on the closure", () => {
   it.each([
     ["plate", confirmPlate, unlockPlate],
     ["session", confirmSession, unlockSession],
@@ -518,73 +500,26 @@ describe("confirm and unlock act on the closure", () => {
     expect(unlock).toHaveBeenCalledWith(7)
   })
 
-  it("F2-AC2: Confirm offers a 6 s Undo that unlocks the same target", async () => {
+  it("F2-AC2: Pin offers a 6 s Undo that unpins the same target", async () => {
     vi.mocked(confirmPlate).mockResolvedValue(ACCEPTED)
     vi.mocked(unlockPlate).mockResolvedValue(ACCEPTED)
     await invalidatedBy(() => useConfirm(), { kind: "plate", id: 2 })
     const { message, opts } = lastToast()
-    expect(message).toBe("3 plates confirmed.")
+    expect(message).toBe("3 meals pinned.")
     expect(opts.duration).toBe(UNDO_MS)
     opts.action.onClick()
     await waitFor(() => expect(unlockPlate).toHaveBeenCalledWith(2))
   })
-})
 
-// Phase 3 F1-AC3
-describe("useAccept", () => {
-  async function accept() {
-    vi.mocked(acceptPlan).mockResolvedValue(ACCEPTED)
-    vi.mocked(unacceptPlan).mockResolvedValue(ACCEPTED)
-    const keys = await invalidatedBy(() => useAccept(), WINDOW)
-    return { keys, ...lastToast() }
-  }
-
-  it("accepts the window and offers Undo", async () => {
-    const { keys, message, opts } = await accept()
-    expect(acceptPlan).toHaveBeenCalledWith(WINDOW.from, WINDOW.to)
-    expect(keys).toEqual(WITH_ASSISTANT)
-    expect(message).toBe("Plan accepted. 3 plates confirmed.")
-    expect(opts.duration).toBe(6000)
-  })
-
-  it("Undo unaccepts exactly the returned ids, once", async () => {
-    const { opts } = await accept()
-    act(() => {
-      opts.action.onClick()
-      opts.action.onClick()
-    })
-    await waitFor(() => expect(unacceptPlan).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(unacceptPlan).mock.calls[0][0]).toEqual(ACCEPTED)
-    await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith("Restored")
-    )
-  })
-
-  it("nothing to accept offers no Undo", async () => {
-    vi.mocked(acceptPlan).mockResolvedValue({ plate_ids: [], session_ids: [] })
-    await invalidatedBy(() => useAccept(), WINDOW)
-    expect(toastMock).not.toHaveBeenCalled()
-  })
-
-  it("useUnaccept on its own invalidates the plan views", async () => {
-    vi.mocked(unacceptPlan).mockResolvedValue(ACCEPTED)
-    expect(await invalidatedBy(() => useUnaccept(), ACCEPTED)).toEqual(
-      WITH_ASSISTANT
-    )
-  })
-})
-
-describe("useDiscard", () => {
-  it("discards the drafts and Undo restores them", async () => {
-    vi.mocked(discardPlan).mockResolvedValue(mockRemovedBatch)
-    expect(await invalidatedBy(() => useDiscard(), WINDOW)).toEqual(PLAN_VIEWS)
-    expect(discardPlan).toHaveBeenCalledWith(WINDOW.from, WINDOW.to)
+  it("Unpin offers a 6 s Undo that pins the same target again", async () => {
+    vi.mocked(confirmSession).mockResolvedValue(ACCEPTED)
+    vi.mocked(unlockSession).mockResolvedValue(ACCEPTED)
+    await invalidatedBy(() => useUnlock(), { kind: "session", id: 7 })
     const { message, opts } = lastToast()
-    expect(message).toBe("Draft discarded")
-    act(() => opts.action.onClick())
-    await waitFor(() =>
-      expect(restorePlan).toHaveBeenCalledWith(mockRemovedBatch.removed)
-    )
+    expect(message).toBe("3 meals no longer pinned.")
+    expect(opts.duration).toBe(UNDO_MS)
+    opts.action.onClick()
+    await waitFor(() => expect(confirmSession).toHaveBeenCalledWith(7))
   })
 })
 

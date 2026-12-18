@@ -1,9 +1,10 @@
 package handlers_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,51 +61,18 @@ func TestPlanStateHTTP_ConfirmUnlockAndFields(t *testing.T) {
 	assert.Equal(t, "confirmed", plan["sessions"].([]any)[0].(map[string]any)["state"])
 }
 
-func TestPlanStateHTTP_AcceptUnacceptDiscardRestore(t *testing.T) {
+// The plan simply stands (plan redesign D1): accept, unaccept and discard
+// are gone.
+func TestPlanStateHTTP_NoAcceptOrDiscard(t *testing.T) {
 	a := newPlanAPI(t)
-	pid, sid := a.sunChili()
-	window := `{"from":"2026-11-01","to":"2026-11-07"}`
-
-	code, body := a.do(http.MethodPost, "/api/plan/accept", window)
-	require.Equal(t, http.StatusBadRequest, code)
-	assert.Equal(t, "error.plan.nothing_to_accept", body["message_key"])
-	code, body = a.do(http.MethodPost, "/api/plan/discard", window)
-	require.Equal(t, http.StatusBadRequest, code)
-	assert.Equal(t, "error.plan.nothing_to_accept", body["message_key"])
-
-	a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/unlock", pid), "")
-	code, body = a.do(http.MethodPost, "/api/plan/unaccept", fmt.Sprintf(`{"plate_ids":[%d],"session_ids":[%d]}`, pid, sid))
-	require.Equal(t, http.StatusConflict, code, "drafts can't be un-accepted")
-	assert.Equal(t, "error.plan.state_mismatch", body["message_key"])
-
-	code, body = a.do(http.MethodPost, "/api/plan/accept", window)
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Equal(t, []int64{pid}, ids(body["plate_ids"]))
-	assert.Equal(t, []int64{sid}, ids(body["session_ids"]))
-
-	code, body = a.do(http.MethodPost, "/api/plan/unaccept", fmt.Sprintf(`{"plate_ids":[%d],"session_ids":[%d]}`, pid, sid))
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Equal(t, []int64{pid}, ids(body["plate_ids"]))
-	_, p := a.do(http.MethodGet, fmt.Sprintf("/api/plates/%d", pid), "")
-	assert.Equal(t, "draft", p["state"])
-
-	code, body = a.do(http.MethodPost, "/api/plan/discard", window)
-	require.Equal(t, http.StatusOK, code, body)
-	removed := body["removed"].(map[string]any)
-	plates := removed["plates"].([]any)
-	require.Len(t, plates, 1)
-	assert.Equal(t, "draft", plates[0].(map[string]any)["state"])
-	assert.Equal(t, "draft", removed["sessions"].([]any)[0].(map[string]any)["state"])
-	code, _ = a.do(http.MethodGet, fmt.Sprintf("/api/plates/%d", pid), "")
-	assert.Equal(t, http.StatusNotFound, code)
-
-	snap, err := json.Marshal(removed)
-	require.NoError(t, err)
-	code, body = a.do(http.MethodPost, "/api/plan/restore", string(snap))
-	require.Equal(t, http.StatusOK, code, body)
-	restored := ids(body["plate_ids"])
-	_, p = a.do(http.MethodGet, fmt.Sprintf("/api/plates/%d", restored[0]), "")
-	assert.Equal(t, "draft", p["state"], "undo of a discard brings back a draft")
+	a.sunChili()
+	for _, path := range []string{"/api/plan/accept", "/api/plan/unaccept", "/api/plan/discard"} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"from":"2026-11-01","to":"2026-11-07"}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		a.router.ServeHTTP(w, req)
+		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, w.Code, path)
+	}
 }
 
 func TestPlanStateHTTP_BadRequests(t *testing.T) {
@@ -114,13 +82,6 @@ func TestPlanStateHTTP_BadRequests(t *testing.T) {
 		status                   int
 		key                      string
 	}{
-		{"accept malformed", http.MethodPost, "/api/plan/accept", `{`, http.StatusBadRequest, "error.invalid_body"},
-		{"accept bad date", http.MethodPost, "/api/plan/accept", `{"from":"x","to":"2026-11-07"}`, http.StatusBadRequest, "error.invalid_body"},
-		{"accept reversed", http.MethodPost, "/api/plan/accept", `{"from":"2026-11-07","to":"2026-11-01"}`, http.StatusBadRequest, "error.invalid_body"},
-		{"discard missing to", http.MethodPost, "/api/plan/discard", `{"from":"2026-11-01"}`, http.StatusBadRequest, "error.invalid_body"},
-		{"unaccept malformed", http.MethodPost, "/api/plan/unaccept", `[]`, http.StatusBadRequest, "error.invalid_body"},
-		{"unaccept empty", http.MethodPost, "/api/plan/unaccept", `{"plate_ids":[],"session_ids":[]}`, http.StatusBadRequest, "error.invalid_body"},
-		{"unaccept unknown", http.MethodPost, "/api/plan/unaccept", `{"plate_ids":[999]}`, http.StatusConflict, "error.plan.state_mismatch"},
 		{"confirm unknown plate", http.MethodPost, "/api/plates/999/confirm", "", http.StatusNotFound, "error.not_found"},
 		{"unlock unknown session", http.MethodPost, "/api/cook-sessions/999/unlock", "", http.StatusNotFound, "error.not_found"},
 		{"confirm non-numeric", http.MethodPost, "/api/plates/abc/confirm", "", http.StatusBadRequest, ""},

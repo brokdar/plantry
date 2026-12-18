@@ -31,7 +31,7 @@ func TestList_SpicesInGramsSaucesInMl(t *testing.T) {
 		food.FoodComponent{ChildID: 35, ChildKind: food.KindLeaf, Amount: 10, Unit: "ml", Grams: 4},    // a cube by the spoon: g
 	)
 	src := &fakeSource{sessions: []plate.CookSession{chiliSession(7, 4)}}
-	l, err := newSvc(src, foods).List(context.Background(), day("2026-10-31"), day("2026-11-06"), false)
+	l, err := newSvc(src, foods).List(context.Background(), day("2026-10-31"), day("2026-11-06"))
 	require.NoError(t, err)
 
 	sec, saffron := findItem(t, l, 30)

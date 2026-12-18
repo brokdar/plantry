@@ -248,7 +248,6 @@ func run() error {
 		Profile:  profileSvc,
 		Settings: settingsSvc,
 		Events:   sqlite.NewPlateEventRepo(conn),
-		Outcomes: aiRunRepo,
 		Tx:       txRunner,
 
 		EffectiveRole: shopping.RoleOf,
@@ -415,7 +414,6 @@ func run() error {
 		Settings:     settingsSvc,
 		Profile:      profileSvc,
 		Recipes:      foodRepo,
-		Runs:         aiRunRepo,
 		Diets:        foodSvc,
 		Light:        planLight,
 		Progress:     planningSvc,

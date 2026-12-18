@@ -66,7 +66,7 @@ function recipeHTML(name: string, a: string, b: string, tag: string): string {
 </script></head><body></body></html>`
 }
 
-test("a fresh install goes from the wizard defaults to an accepted week without typing a nutrient", async ({
+test("a fresh install goes from the wizard defaults to a planned week without typing a nutrient", async ({
   page,
 }) => {
   test.setTimeout(240_000)
@@ -173,27 +173,23 @@ test("a fresh install goes from the wizard defaults to an accepted week without 
     await expect(wizard).toHaveCount(0, { timeout: 60_000 })
     await expect(page).toHaveURL(new RegExp(`/plan\\?start=${start}`))
     await expect(page.getByTestId("plan-summary")).toHaveText(
-      /^Draft · \d+ plates · \d+ cook days?$/
+      /^\d+ plates, \d+ cook days?$/
     )
-    await expect(page.getByTestId("plan-warnings")).toHaveText(
-      "0 plates need attention"
-    )
+    await expect(page.getByTestId("plan-warnings")).toHaveCount(0)
 
-    const accepted = page.waitForResponse(
-      (r) =>
-        r.url().includes("/api/plan/accept") && r.request().method() === "POST"
-    )
-    await page.getByRole("button", { name: "Accept and shop" }).click()
-    expect((await accepted).ok()).toBeTruthy()
+    // The generated week simply stands (plan redesign D1): nothing to accept,
+    // Shop lists it at once.
+    await expect(
+      page.getByRole("button", { name: "Accept and shop" })
+    ).toHaveCount(0)
+    await page.locator(`a[href^="/shop?from=${start}"]`).click()
     await expect(page).toHaveURL(/\/shop\?/)
 
-    // The week is confirmed and shoppable.
     const plan = (await (await ctx.get(`/api/plan?start=${start}`)).json()) as {
       cells: { plate: { state: string } | null }[]
     }
     const plates = plan.cells.flatMap((c) => (c.plate ? [c.plate] : []))
     expect(plates.length).toBeGreaterThan(0)
-    expect(plates.every((p) => p.state === "confirmed")).toBe(true)
     const shop = (await (
       await ctx.get(`/api/shopping-list?from=${start}&to=${days[6]}`)
     ).json()) as { count: number }

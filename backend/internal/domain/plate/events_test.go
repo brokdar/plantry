@@ -214,33 +214,6 @@ func TestEvents_EveryMutatorWrites(t *testing.T) {
 			"plate:unlock", "plate:unlock", "plate:unlock", "session:unlock",
 			"plate:confirm", "plate:confirm", "plate:confirm", "session:confirm",
 		}},
-		{"Accept and Unaccept after Unlock", func(e *env) error {
-			_, err := e.svc.Unlock(e.ctx, plate.RowSet{PlateIDs: []int64{e.plateAt(mon, e.lunch).ID}})
-			if err != nil {
-				return err
-			}
-			rows, err := e.svc.Accept(e.ctx, day(sun), day(mon))
-			if err != nil {
-				return err
-			}
-			_, err = e.svc.Unaccept(e.ctx, rows)
-			return err
-		}, []string{
-			"plate:unlock", "plate:unlock", "plate:unlock", "session:unlock",
-			"plate:accept", "plate:accept", "plate:accept", "session:accept",
-			"plate:unlock", "plate:unlock", "plate:unlock", "session:unlock",
-		}},
-		{"Discard after Unlock", func(e *env) error {
-			_, err := e.svc.Unlock(e.ctx, plate.RowSet{PlateIDs: []int64{e.plateAt(mon, e.lunch).ID}})
-			if err != nil {
-				return err
-			}
-			_, err = e.svc.Discard(e.ctx, day(sun), day(mon))
-			return err
-		}, []string{
-			"plate:unlock", "plate:unlock", "plate:unlock", "session:unlock",
-			"plate:discard", "plate:discard", "plate:discard", "session:discard",
-		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

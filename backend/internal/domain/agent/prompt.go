@@ -100,7 +100,7 @@ Respect the user's dietary restrictions and preferences.
 
 const toolRules = `
 Tool usage rules:
-- Your changes wait until the user accepts them. A confirmed plate or batch is fixed: change it only after unlocking it with unlock, and only when the user said yes to that in a later message than the one that asked for the change.
+- Your changes are saved at once; the user can undo them. A pinned (confirmed) plate or batch is fixed: change it only after unlocking it with unlock, and only when the user said yes to that in a later message than the one that asked for the change.
 - When a change touches a confirmed plate or batch, call unlock in that same turn: the first call only previews the closure and shows the user an unlock card, nothing is unlocked until the user says yes in a later message. Never ask for permission in text instead of calling unlock; the card is how the user answers.
 - Days before today are read-only: never touch them. Pending plates dated today or later are yours to edit.
 - For exact edits ("6 portions", "swap the rice for pasta") use apply_changes. Use regenerate only when the user asks to plan a whole day or week again.

@@ -27,7 +27,7 @@ func (a *readAPI) draftChili() int64 {
 	return sid
 }
 
-// B2-AC1
+// B2-AC1: the pin state (draft = unpinned) shows on every plate and session.
 func TestPlanHTTP_Draft(t *testing.T) {
 	t.Run("a window with one draft batch", func(t *testing.T) {
 		a := newReadAPI(t)
@@ -35,9 +35,7 @@ func TestPlanHTTP_Draft(t *testing.T) {
 
 		code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-10-30", "")
 		require.Equal(t, http.StatusOK, code, body)
-		assert.Equal(t, map[string]any{
-			"plates": float64(3), "sessions": float64(1), "run_id": float64(7), "notes": "Chili twice, one cook day.", "chooser": "heuristic",
-		}, body["draft"])
+		assert.NotContains(t, body, "draft", "no draft summary: the plan simply is the plan (plan redesign D1)")
 		assert.Contains(t, body, "running_run_id")
 		assert.Nil(t, body["running_run_id"])
 
@@ -61,8 +59,7 @@ func TestPlanHTTP_Draft(t *testing.T) {
 		a.ac1()
 		code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-10-30", "")
 		require.Equal(t, http.StatusOK, code, body)
-		assert.Contains(t, body, "draft")
-		assert.Nil(t, body["draft"])
+		assert.NotContains(t, body, "draft")
 	})
 }
 
@@ -116,24 +113,20 @@ func TestPlanHTTP_Issues(t *testing.T) {
 	assert.Equal(t, []string{"2026-11-05", "2026-11-05", "2026-11-05", "2026-11-06", "2026-11-06", "2026-11-06"}, dates)
 }
 
-// B2-AC3
-func TestTodayHTTP_Drafts(t *testing.T) {
+// Plan redesign D1: Today cooks and eats unpinned rows; there is no
+// draft-only verdict.
+func TestTodayHTTP_UnpinnedRows(t *testing.T) {
 	a := newReadAPI(t)
 	a.draftChili()
 	code, body := a.do(http.MethodGet, "/api/today?date=2026-11-01&today=2026-11-01", "")
 	require.Equal(t, http.StatusOK, code, body)
-	assert.Equal(t, map[string]any{"kind": "draft_only"}, body["verdict"])
-	assert.Empty(t, body["cook"])
-
-	code, body = a.do(http.MethodPost, "/api/plan/accept", `{"from":"2026-10-31","to":"2026-11-06"}`)
-	require.Equal(t, http.StatusOK, code, body)
-	code, body = a.do(http.MethodGet, "/api/today?date=2026-11-01&today=2026-11-01", "")
-	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, "cook", body["verdict"].(map[string]any)["kind"])
+	assert.NotEmpty(t, body["cook"])
 }
 
-// B2-AC5
-func TestFoodHistory_PastDraftsDoNotCount(t *testing.T) {
+// Plan redesign D1: a planned meal is assumed eaten, so a past unpinned
+// plate and its session count in the food history.
+func TestFoodHistory_PastUnpinnedRowsCount(t *testing.T) {
 	a := newHistoryAPI(t)
 	a.chiliBatch()
 	code, body := a.do(http.MethodPost, "/api/plates",
@@ -144,12 +137,14 @@ func TestFoodHistory_PastDraftsDoNotCount(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	code, sess := a.do(http.MethodGet, fmt.Sprintf("/api/cook-sessions/%d", sid), "")
 	require.Equal(t, http.StatusOK, code, sess)
-	require.Equal(t, "draft", sess["state"], "the draft session must not count as cooked")
+	require.Equal(t, "draft", sess["state"])
 
 	chili := a.recipe("today=2026-10-30", a.chili)
-	assert.Equal(t, "2026-10-27", chili["last_eaten"])
-	assert.EqualValues(t, 1, chili["times_cooked"])
+	assert.Equal(t, "2026-10-28", chili["last_eaten"])
+	assert.EqualValues(t, 2, chili["times_cooked"])
 
-	// The list filter and sort read the same history.
-	a.recipe("today=2026-11-10&not_eaten_weeks=2", a.chili)
+	// The list filter reads the same history: the unpinned 10-28 plate is
+	// inside two weeks of 11-10 and exactly at the cutoff of 11-11.
+	assert.NotContains(t, a.listNames("today=2026-11-10&not_eaten_weeks=2"), "Chili")
+	a.recipe("today=2026-11-11&not_eaten_weeks=2", a.chili)
 }

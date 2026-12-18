@@ -144,7 +144,7 @@ describe("PlanWizard", () => {
     expect(setAvailabilityDefaults).not.toHaveBeenCalled()
   })
 
-  it("No plate on a confirmed plate asks first, then removes it with Undo", async () => {
+  it("No plate on a pinned plate asks first, then removes it with Undo", async () => {
     vi.mocked(setAvailabilityOverride).mockResolvedValue({
       cell: {} as never,
       removed: mockRemovedBatch.removed,
@@ -154,7 +154,7 @@ describe("PlanWizard", () => {
     await user.click(cell(/^Sunday, November 1 dinner/))
     await user.click(screen.getByRole("button", { name: "Next" }))
     const dialog = await screen.findByTestId("wizard-confirm-removal")
-    expect(dialog).toHaveTextContent("Remove a confirmed plate?")
+    expect(dialog).toHaveTextContent("Remove a pinned meal?")
     expect(dialog).toHaveTextContent("Sunday dinner: Chili")
 
     // Keep them: nothing is written, the wizard stays on step 1.
@@ -236,7 +236,7 @@ describe("PlanWizard", () => {
     await user.click(cell(/^Monday, November 2 lunch/))
     await user.click(screen.getByRole("button", { name: "Next" }))
     const dialog = await screen.findByTestId("wizard-confirm-removal")
-    expect(dialog).toHaveTextContent("Remove 2 confirmed plates?")
+    expect(dialog).toHaveTextContent("Remove 2 pinned meals?")
     await user.click(within(dialog).getByRole("button", { name: "Remove" }))
     await screen.findByRole("heading", { name: "Anything special this week?" })
     expect(toastMock).toHaveBeenCalledWith(
@@ -464,7 +464,7 @@ describe("PlanWizard", () => {
       expect.stringMatching(/^Reading your week/),
       expect.stringMatching(/^Choosing recipes/),
       expect.stringMatching(/^Checking batches and keep days/),
-      expect.stringMatching(/^Saving draft/),
+      expect.stringMatching(/^Saving the plan/),
     ])
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith({
@@ -590,11 +590,11 @@ describe("PlanWizard", () => {
     expect(setAvailabilityOverride).not.toHaveBeenCalled()
   })
 
-  it("warns that generating replaces the window's draft", async () => {
+  it("warns that generating replaces the window's unpinned meals", async () => {
     vi.mocked(getPlan).mockResolvedValue(mockDraftPlan)
     await openWizard()
     expect(screen.getByTestId("wizard-replaces-draft")).toHaveTextContent(
-      "This week has a draft of 3 plates. Generating replaces it; confirmed plates stay."
+      "Planning replaces 3 meals of this week; pinned meals stay."
     )
   })
 

@@ -344,7 +344,7 @@ func TestLLMChooser_UnresolvedViolationsArePersisted(t *testing.T) {
 	assert.False(t, slices.ContainsFunc(board.Issues, func(is planning.Issue) bool {
 		return is.Code == planning.CodeTooManyCookOccasions
 	}), "the saved heuristic plan holds no hard issue: board issues %+v", board.Issues)
-	require.NotNil(t, board.Draft)
+	require.Equal(t, 21, board.Stats.Plates, "the saved plan is on the board")
 	assert.Empty(t, r.ErrorKey)
 	assert.Contains(t, r.Notes, "The model's plan broke cooking times per day")
 }

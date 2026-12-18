@@ -216,39 +216,3 @@ func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) err
 	}
 	return nil
 }
-
-// draft summarises the draft plates of the window and the draft sessions it
-// shows, nil without any. The newest run (highest id) that wrote one of them
-// supplies run_id, chooser and notes.
-func (s *Service) draft(ctx context.Context, plates []plate.Plate, sessions []plate.SessionView) (*Draft, error) {
-	d := Draft{}
-	var newest int64
-	note := func(run *int64) {
-		if run != nil && *run > newest {
-			newest = *run
-		}
-	}
-	for _, p := range plates {
-		if p.State == plate.StateDraft {
-			d.Plates++
-			note(p.AIRunID)
-		}
-	}
-	for _, v := range sessions {
-		if v.State == plate.StateDraft {
-			d.Sessions++
-			note(v.AIRunID)
-		}
-	}
-	if d.Plates == 0 && d.Sessions == 0 {
-		return nil, nil
-	}
-	if newest > 0 {
-		n, err := s.d.Runs.RunNote(ctx, newest)
-		if err != nil {
-			return nil, fmt.Errorf("read run %d: %w", newest, err)
-		}
-		d.RunID, d.Chooser, d.Notes = &newest, n.Chooser, n.Notes
-	}
-	return &d, nil
-}

@@ -115,7 +115,8 @@ func (r *AIRunRepo) ListSteps(ctx context.Context, runID int64) ([]airun.StepVie
 	return out, nil
 }
 
-// Corrections computes D24 for the runs with ids in [minID, maxID] (one query).
+// Corrections computes D24 and the assistant change counts (plan redesign
+// D1) for the runs with ids in [minID, maxID] (three queries).
 func (r *AIRunRepo) Corrections(ctx context.Context, minID, maxID int64) (map[int64]airun.Correction, error) {
 	rows, err := r.queriesFor(ctx).AIRunCorrections(ctx, sqlcgen.AIRunCorrectionsParams{
 		MinID: sql.NullInt64{Int64: minID, Valid: true},
@@ -127,6 +128,27 @@ func (r *AIRunRepo) Corrections(ctx context.Context, minID, maxID int64) (map[in
 	out := make(map[int64]airun.Correction, len(rows))
 	for _, row := range rows {
 		out[row.RunID] = airun.Correction{Generated: int(row.GeneratedPlates), Corrected: int(row.CorrectedPlates)}
+	}
+	changes, err := r.queriesFor(ctx).AIRunChangeCounts(ctx, sqlcgen.AIRunChangeCountsParams{MinID: minID, MaxID: maxID})
+	if err != nil {
+		return nil, fmt.Errorf("ai run change counts: %w", err)
+	}
+	for _, row := range changes {
+		c := out[row.RunID]
+		c.Changes, c.Undone, c.Touched = int(row.Changes), int(row.Undone), int(row.Touched)
+		out[row.RunID] = c
+	}
+	writes, err := r.queriesFor(ctx).AIRunWrites(ctx, sqlcgen.AIRunWritesParams{
+		MinID: sql.NullInt64{Int64: minID, Valid: true},
+		MaxID: sql.NullInt64{Int64: maxID, Valid: true},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ai run writes: %w", err)
+	}
+	for _, row := range writes {
+		c := out[row.RunID]
+		c.Wrote, c.WroteCorrected = int(row.Plates), int(row.CorrectedPlates)
+		out[row.RunID] = c
 	}
 	return out, nil
 }

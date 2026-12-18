@@ -109,15 +109,16 @@ UPDATE foods SET
 WHERE id = ?
 RETURNING *;
 
--- name: HasConfirmedPlate :one
--- Whether any plate was ever confirmed: the household has cook history.
-SELECT EXISTS (SELECT 1 FROM plates WHERE state = 'confirmed');
+-- name: HasAnyPlate :one
+-- Whether any plate was ever planned: the household has cook history (a
+-- planned meal counts as eaten, plan redesign D1).
+SELECT EXISTS (SELECT 1 FROM plates);
 
 -- name: CountComposedFoods :one
 SELECT COUNT(*) FROM foods WHERE kind = 'composed' AND archived = 0;
 
 -- name: ListUneatenRecipes :many
--- Recipes no confirmed plate dated in [since, today] holds, plates marked
+-- Recipes no plate dated in [since, today] holds, plates marked
 -- not_eaten aside: FoodHistory's last_eaten is before since, or there is
 -- none. A hidden substitution variant counts as its base recipe. The
 -- variety rule H8 counts them (D21). The eaten set is one
@@ -132,18 +133,18 @@ WHERE f.kind = 'composed' AND f.archived = 0
       LEFT JOIN hidden_variants hv ON hv.food_id = pc.food_id
       WHERE p.date >= sqlc.arg(since)
         AND p.date <= sqlc.arg(today)
-        AND p.state = 'confirmed'
         AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
                         WHERE pf.plate_id = p.id AND pf.status = 'not_eaten'))
 ORDER BY f.id;
 
 -- name: FoodHistory :many
--- Derived eating history (D16) relative to today, over confirmed rows only
--- (D26). last_eaten is the latest confirmed plate dated on or before today
+-- Derived eating history (D16) relative to today, over every row: a planned
+-- meal counts as eaten (plan redesign D1). last_eaten is the latest plate
+-- dated on or before today
 -- that holds the food and is not marked not_eaten (empty when none);
--- times_cooked counts the food's confirmed sessions cooked on or before today
+-- times_cooked counts the food's sessions cooked on or before today
 -- with at least one linked plate not marked not_eaten. trial_done: a trial
--- recipe was eaten on a confirmed plate at least two days ago that is not
+-- recipe was eaten on a plate at least two days ago that is not
 -- rated disliked or not_eaten (NEW-2). A hidden substitution variant's plates
 -- and sessions count for its base recipe.
 SELECT f.id AS food_id,
@@ -153,7 +154,6 @@ SELECT f.id AS food_id,
            JOIN plates p ON p.id = pc.plate_id
            WHERE (pc.food_id = f.id OR pc.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = f.id))
              AND p.date <= sqlc.arg(today)
-             AND p.state = 'confirmed'
              AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
                              WHERE pf.plate_id = p.id AND pf.status = 'not_eaten')
        ), '') AS TEXT) AS last_eaten,
@@ -162,7 +162,6 @@ SELECT f.id AS food_id,
            FROM cook_sessions cs
            WHERE (cs.food_id = f.id OR cs.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = f.id))
              AND cs.cook_date <= sqlc.arg(today)
-             AND cs.state = 'confirmed'
              AND EXISTS (SELECT 1 FROM plate_components pc
                          WHERE pc.cook_session_id = cs.id
                            AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
@@ -174,7 +173,6 @@ SELECT f.id AS food_id,
            JOIN plates p ON p.id = pc.plate_id
            WHERE (pc.food_id = f.id OR pc.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = f.id))
              AND p.date <= date(sqlc.arg(today), '-2 days')
-             AND p.state = 'confirmed'
              AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
                              WHERE pf.plate_id = p.id AND pf.status IN ('disliked', 'not_eaten'))
        ) AS INTEGER) AS trial_done

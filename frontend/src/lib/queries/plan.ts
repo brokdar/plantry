@@ -17,14 +17,11 @@ import {
 import { ApiError } from "@/lib/api/client"
 import { revertPlan, type Undo } from "@/lib/api/meal"
 import {
-  acceptPlan,
   clearPlan,
-  discardPlan,
   getPlan,
   getReplanPreview,
   replan,
   restorePlan,
-  unacceptPlan,
   type PlanCell,
   type ReplanCell,
   type ReplanInput,
@@ -34,18 +31,11 @@ import {
   unlockPlate,
   type PlanSnapshot,
   type RemovedResponse,
-  type StateChange,
 } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
 import { toast, toastError } from "@/lib/toast"
 
-import {
-  aiKeys,
-  availabilityKeys,
-  planKeys,
-  shoppingKeys,
-  todayKeys,
-} from "./keys"
+import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 
 /** Every plan mutation refreshes the read models and the shopping list.
  *  Returned from `onSuccess`, the mutation stays pending until the active
@@ -59,15 +49,6 @@ export function invalidatePlanViews(qc: QueryClient): Promise<unknown> {
     qc.invalidateQueries({ queryKey: todayKeys.all }),
     qc.invalidateQueries({ queryKey: shoppingKeys.all }),
   ]).catch(() => undefined)
-}
-
-/** The plan views plus the assistant's conversations: accepting or
- *  unaccepting rows changes which of their change lines can be undone. */
-function invalidateWithAssistant(qc: QueryClient): Promise<unknown> {
-  return Promise.all([
-    invalidatePlanViews(qc),
-    qc.invalidateQueries({ queryKey: aiKeys.all }).catch(() => undefined),
-  ])
 }
 
 /** The board's read model. Without `start` the server opens the anchored
@@ -92,17 +73,12 @@ export function useRestorePlan() {
 /** How long Undo stays on offer after a removal (UX §6). */
 export const UNDO_MS = 6000
 
-export type RemovalVerb =
-  | "plate_removed"
-  | "batch_removed"
-  | "plan_cleared"
-  | "draft_discarded"
+export type RemovalVerb = "plate_removed" | "batch_removed" | "plan_cleared"
 
 const REMOVAL_MESSAGE_KEYS: Record<RemovalVerb, string> = {
   plate_removed: "plan.undo.plate_removed",
   batch_removed: "plan.undo.batch_removed",
   plan_cleared: "plan.undo.plan_cleared",
-  draft_discarded: "plan.undo.draft_discarded",
 }
 
 /**
@@ -326,29 +302,39 @@ export function useSetNoPlateNote() {
   })
 }
 
-// ── Draft / confirmed (D3, D4) ────────────────────────────────────────
+// ── Pin ("Festhalten", plan redesign D2) ──────────────────────────────
 
-/** A plate or a session: either confirms or unlocks its batch closure. */
+/** A plate or a session: either pins or unpins its batch closure (the
+ *  server's confirm and unlock). A pinned meal survives re-planning and the
+ *  assistant's changes. */
 export interface StateTarget {
   kind: "plate" | "session"
   id: number
 }
 
 /**
- * Confirm: the target's whole batch closure becomes confirmed, with the
- * shared undo toast (D34: no dialog). Undo unlocks the same closure.
+ * Pin: the target's whole batch closure becomes pinned, with the shared undo
+ * toast. Undo unpins the same closure.
  */
 export function useConfirm() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offer = useUndoToast()
-  const unlock = useUnlock()
   return useMutation({
     mutationFn: ({ kind, id }: StateTarget) =>
       kind === "plate" ? confirmPlate(id) : confirmSession(id),
     onSuccess: (rows, target) => {
-      offer(t("plan.state.confirmed", { count: rows.plate_ids.length }), () =>
-        unlock.mutate(target)
+      // Undo unpins without a toast of its own: an Undo is not undone.
+      offer(
+        t("plan.state.confirmed", { count: rows.plate_ids.length }),
+        () =>
+          void (
+            target.kind === "plate"
+              ? unlockPlate(target.id)
+              : unlockSession(target.id)
+          )
+            .then(() => invalidatePlanViews(qc))
+            .catch((err: unknown) => toastUndoError(err, t))
       )
       return invalidatePlanViews(qc)
     },
@@ -356,67 +342,27 @@ export function useConfirm() {
   })
 }
 
-/** Unlock: the target's whole batch closure returns to draft. */
+/** Unpin: the target's whole batch closure is no longer pinned, with the
+ *  shared undo toast; Undo pins it again. */
 export function useUnlock() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const offer = useUndoToast()
   return useMutation({
     mutationFn: ({ kind, id }: StateTarget) =>
       kind === "plate" ? unlockPlate(id) : unlockSession(id),
-    onSuccess: () => invalidatePlanViews(qc),
-    onError: (err) => toastError(err, t),
-  })
-}
-
-/** Undo of accept: returns exactly the accepted rows to draft. */
-export function useUnaccept() {
-  const qc = useQueryClient()
-  const { t } = useTranslation()
-  return useMutation({
-    mutationFn: (rows: StateChange) => unacceptPlan(rows),
-    onSuccess: () => {
-      toast.success(t("plan.undo.restored"))
-      return invalidateWithAssistant(qc)
-    },
-    onError: (err) => toastUndoError(err, t),
-  })
-}
-
-/**
- * Accept: confirms every draft in [from, to] and offers Undo, which
- * unaccepts exactly the rows the accept returned. Nothing accepted offers
- * nothing.
- */
-export function useAccept() {
-  const qc = useQueryClient()
-  const { t } = useTranslation()
-  const offer = useUndoToast()
-  const unaccept = useUnaccept()
-  return useMutation({
-    mutationFn: ({ from, to }: { from: string; to: string }) =>
-      acceptPlan(from, to),
-    onSuccess: (rows) => {
-      if (rows.plate_ids.length > 0 || rows.session_ids.length > 0) {
-        offer(t("plan.accepted", { count: rows.plate_ids.length }), () =>
-          unaccept.mutate(rows)
-        )
-      }
-      return invalidateWithAssistant(qc)
-    },
-    onError: (err) => toastError(err, t),
-  })
-}
-
-/** Discard draft: deletes every draft in [from, to]; Undo restores them. */
-export function useDiscard() {
-  const qc = useQueryClient()
-  const { t } = useTranslation()
-  const offerUndo = useUndoableRemoval()
-  return useMutation({
-    mutationFn: ({ from, to }: { from: string; to: string }) =>
-      discardPlan(from, to),
-    onSuccess: (res) => {
-      offerUndo(res, "draft_discarded")
+    onSuccess: (rows, target) => {
+      offer(
+        t("plan.state.unpinned", { count: rows.plate_ids.length }),
+        () =>
+          void (
+            target.kind === "plate"
+              ? confirmPlate(target.id)
+              : confirmSession(target.id)
+          )
+            .then(() => invalidatePlanViews(qc))
+            .catch((err: unknown) => toastUndoError(err, t))
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),

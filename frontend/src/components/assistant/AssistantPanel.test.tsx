@@ -380,7 +380,7 @@ describe("AssistantPanel after a reload", () => {
         {
           id: 4,
           role: "user",
-          content: [{ type: "text", text: "Yes, unlock" }],
+          content: [{ type: "text", text: "Yes, unpin" }],
           created_at: "2025-06-10T12:01:00Z",
         },
       ],
@@ -754,7 +754,7 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     act(() => assistantStream.setConversation(1))
     renderPanel()
     expect(screen.getByTestId("assistant-change-blocked")).toHaveTextContent(
-      "Accepted, undo is no longer possible"
+      "Pinned, undo is no longer possible"
     )
     expect(
       screen.queryByTestId("assistant-change-undo")
@@ -883,7 +883,7 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     expect(document.body.textContent).not.toMatch(/apply_changes/)
   })
 
-  test("an unlock request shows the card and Yes, unlock sends that text", async () => {
+  test("an unlock request shows the card and Yes, unpin sends that text", async () => {
     const { mutateAsync } = stubQueries({})
     const user = userEvent.setup()
     act(() => {
@@ -895,9 +895,9 @@ describe("AssistantPanel changes (F3-AC4)", () => {
     expect(screen.getByTestId("assistant-unlock-card")).toHaveTextContent(
       "Monday dinner (Chili, Rice)"
     )
-    await user.click(screen.getByRole("button", { name: "Yes, unlock" }))
+    await user.click(screen.getByRole("button", { name: "Yes, unpin" }))
     expect(mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Yes, unlock" })
+      expect.objectContaining({ message: "Yes, unpin" })
     )
   })
 })

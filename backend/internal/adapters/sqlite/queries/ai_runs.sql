@@ -78,35 +78,6 @@ SELECT
     (SELECT COUNT(*) FROM cook_sessions s WHERE s.ai_run_id = sqlc.arg(id)) AS sessions,
     (SELECT COUNT(DISTINCT s.cook_date) FROM cook_sessions s WHERE s.ai_run_id = sqlc.arg(id)) AS cook_days;
 
--- name: GetRunNote :one
--- What the plan's draft summary shows of a run (D26).
-SELECT chooser, notes FROM ai_runs WHERE id = ?;
-
--- name: SetRunOutcome :exec
--- D25: a run's outcome after its rows were accepted, discarded, un-accepted
--- (reset) or restored as drafts. open/NULL -> accepted or discarded; a run
--- that sees both is partially_accepted; reset undoes an accept (accepted ->
--- open, partially_accepted -> discarded); restored undoes a discard
--- (discarded -> open, partially_accepted -> accepted). A single confirm
--- (confirmed) of some of a run's drafts makes an open run partially_accepted.
-UPDATE ai_runs SET
-    outcome = CASE
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'confirmed' AND (outcome IS NULL OR outcome = 'open') THEN 'partially_accepted'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'confirmed' THEN outcome
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'accepted' AND outcome IN ('discarded', 'partially_accepted') THEN 'partially_accepted'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'accepted' THEN 'accepted'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'discarded' AND outcome IN ('accepted', 'partially_accepted') THEN 'partially_accepted'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'discarded' THEN 'discarded'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'restored' AND outcome = 'discarded' THEN 'open'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'restored' AND outcome = 'partially_accepted' THEN 'accepted'
-        WHEN CAST(sqlc.arg(event) AS TEXT) = 'restored' THEN outcome
-        WHEN outcome = 'accepted' THEN 'open'
-        WHEN outcome = 'partially_accepted' THEN 'discarded'
-        ELSE outcome
-    END,
-    outcome_at = datetime('now')
-WHERE id = sqlc.arg(id);
-
 -- name: SpendAIRuns :one
 -- The summed cost_usd of the runs started in [from_ts, to_ts) whose kind is
 -- in kinds; all kinds when all_kinds is 1. Unpriced runs add nothing.
@@ -159,13 +130,14 @@ ORDER BY seq;
 -- D24/D12 per run with ids in [min_id, max_id]: the plates the run created
 -- (a generator or agent create event), and how many of them got a correction
 -- before the plate's first accept or confirm event: a user update or delete,
--- or an agent update or delete made by another run.
+-- or an agent or generator update or delete made by another run (the plan
+-- stands, D1: a later re-plan that replaces the plate rejects it).
 SELECT CAST(g.run_id AS INTEGER) AS run_id,
        COUNT(*) AS generated_plates,
        CAST(SUM(EXISTS (
            SELECT 1 FROM plate_events u
            WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
-             AND (u.actor = 'user' OR (u.actor = 'agent' AND u.ai_run_id IS NOT g.run_id))
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
              AND u.id > g.created_id
              AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
                                   WHERE a.plate_id = g.plate_id AND a.id > g.created_id
@@ -180,21 +152,42 @@ FROM (
 ) g
 GROUP BY g.run_id;
 
--- name: AgentRunsOfRows :many
--- D11: the agent runs that wrote to the given plates or sessions since the
--- row's last accept/confirm. A live accept/confirm (no later unlock) is not a
--- boundary yet, so Unaccept still reaches the runs it accepted; once undone,
--- the unlock is the boundary.
-SELECT DISTINCT CAST(e.ai_run_id AS INTEGER) AS run_id FROM plate_events e
-WHERE e.actor = 'agent' AND e.ai_run_id IS NOT NULL
-  AND (e.plate_id IN (sqlc.slice(plate_ids)) OR e.cook_session_id IN (sqlc.slice(session_ids)))
-  AND e.id > COALESCE((
-    SELECT MAX(b.id) FROM plate_events b
-    WHERE b.action IN ('accept', 'confirm', 'unlock')
-      AND ((b.plate_id IS NOT NULL AND b.plate_id = e.plate_id) OR (b.cook_session_id IS NOT NULL AND b.cook_session_id = e.cook_session_id))
-      AND NOT (b.action IN ('accept', 'confirm') AND NOT EXISTS (
-        SELECT 1 FROM plate_events c
-        WHERE c.id > b.id AND c.action IN ('accept', 'confirm', 'unlock')
-          AND ((c.plate_id IS NOT NULL AND c.plate_id = e.plate_id) OR (c.cook_session_id IS NOT NULL AND c.cook_session_id = e.cook_session_id))))
-  ), 0)
-ORDER BY run_id;
+
+-- name: AIRunChangeCounts :many
+-- Plan redesign D1 per run with ids in [min_id, max_id]: the assistant
+-- changes the run made, how many the user undid in full, and how many they
+-- undid in full or in part (a per-cell undo).
+SELECT c.run_id,
+       COUNT(*) AS changes,
+       CAST(SUM(c.undone_at IS NOT NULL) AS INTEGER) AS undone,
+       CAST(SUM(c.undone_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM ai_change_undos u WHERE u.change_id = c.id)) AS INTEGER) AS touched
+FROM ai_changes c
+WHERE c.run_id >= sqlc.arg(min_id) AND c.run_id <= sqlc.arg(max_id)
+GROUP BY c.run_id;
+
+-- name: AIRunWrites :many
+-- Plan redesign D1 per run with ids in [min_id, max_id], for runs that
+-- created no plate (a side swap): the plates the run created or updated (a
+-- generator or agent event), and how many of them the user changed after
+-- the run's last write and before the plate was pinned, as AIRunCorrections
+-- counts a correction.
+SELECT CAST(g.run_id AS INTEGER) AS run_id,
+       COUNT(*) AS plates,
+       CAST(SUM(EXISTS (
+           SELECT 1 FROM plate_events u
+           WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
+             AND u.id > g.last_id
+             AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
+                                  WHERE a.plate_id = g.plate_id AND a.id > g.last_id
+                                    AND a.action IN ('accept', 'confirm')), 9223372036854775807)
+       )) AS INTEGER) AS corrected_plates
+FROM (
+    SELECT e.ai_run_id AS run_id, e.plate_id, MAX(e.id) AS last_id
+    FROM plate_events e
+    WHERE e.actor IN ('generator', 'agent') AND e.action IN ('create', 'update') AND e.plate_id IS NOT NULL
+      AND e.ai_run_id >= sqlc.arg(min_id) AND e.ai_run_id <= sqlc.arg(max_id)
+    GROUP BY e.ai_run_id, e.plate_id
+) g
+GROUP BY g.run_id;

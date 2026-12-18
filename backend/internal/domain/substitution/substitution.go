@@ -216,8 +216,9 @@ type Applied struct {
 	// OfferPermanent is true once, when the same swap in the same recipe is
 	// applied the second time.
 	OfferPermanent bool
-	// ConfirmedDates are the dates of confirmed plates from today on that
-	// hold the recipe: "Always in this recipe" changes their shopping.
+	// ConfirmedDates are the dates of planned plates (pinned or not, plan
+	// redesign D1) from today on that hold the recipe: "Always in this
+	// recipe" changes their shopping.
 	ConfirmedDates []string
 }
 

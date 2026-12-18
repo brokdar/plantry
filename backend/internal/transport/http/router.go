@@ -225,9 +225,6 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 					if h.Availability != nil {
 						r.Post("/revert", h.Availability.Revert)
 					}
-					r.Post("/accept", h.PlanWrite.Accept)
-					r.Post("/unaccept", h.PlanWrite.Unaccept)
-					r.Post("/discard", h.PlanWrite.Discard)
 				}
 				if h.PlanGenerate != nil {
 					r.Post("/generate", h.PlanGenerate.Generate)

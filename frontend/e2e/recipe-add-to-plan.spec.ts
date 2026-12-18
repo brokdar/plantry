@@ -81,9 +81,9 @@ test.describe("Add to plan (AC-10)", () => {
     }
   })
 
-  // DoD should-fix 2: after a generate every cell holds a draft. A draft
-  // cell is offered, marked as replacing the draft, and Add swaps it.
-  test("replaces a draft plate in the picked cell", async ({ page }) => {
+  // DoD should-fix 2: after a generate every cell holds a meal. An unpinned
+  // meal's cell is offered, marked as replaced, and Add swaps it.
+  test("replaces an unpinned meal in the picked cell", async ({ page }) => {
     const tag = uid()
     const { composed, stub } = await seedComposedWithStub(
       { name: `Add over draft ${tag}`, role: "main" },
@@ -111,7 +111,7 @@ test.describe("Add to plan (AC-10)", () => {
       })
       expect(seeded.ok(), await seeded.text()).toBeTruthy()
       const { id: draftId } = (await seeded.json()) as { id: number }
-      // B1: unlocking turns the plate back into a draft, as a generate would.
+      // Unpinned, as a generated meal is.
       const unlock = await ctx.post(`/api/plates/${draftId}/unlock`)
       expect(unlock.ok(), await unlock.text()).toBeTruthy()
 
@@ -120,7 +120,7 @@ test.describe("Add to plan (AC-10)", () => {
       const sheet = page.getByTestId("add-to-plan-sheet")
       const radio = sheet.getByTestId(`add-to-plan-cell-${today}|${slot.id}`)
       await expect(radio).toHaveAccessibleName(
-        new RegExp(`Replaces the draft ${old.composed.name}$`)
+        new RegExp(`Replaces ${old.composed.name}$`)
       )
       await radio.locator("xpath=..").click()
       await expect(radio).toBeChecked()

@@ -12,7 +12,7 @@ import (
 // shoppingLister is the subset of shopping.Service the handler uses.
 type shoppingLister interface {
 	Range(ctx context.Context, r *shopping.Range, today time.Time) (shopping.Range, error)
-	List(ctx context.Context, from, to time.Time, includeDrafts bool) (*shopping.List, error)
+	List(ctx context.Context, from, to time.Time) (*shopping.List, error)
 }
 
 // ShoppingHandler serves GET /api/shopping-list.
@@ -39,7 +39,6 @@ type shoppingUseResponse struct {
 	FoodName  string `json:"food_name"`
 	Date      string `json:"date"`
 	SlotID    int64  `json:"slot_id"`
-	Draft     bool   `json:"draft"`
 }
 
 type shoppingItemResponse struct {
@@ -58,23 +57,21 @@ type shoppingSectionResponse struct {
 }
 
 type shoppingListResponse struct {
-	Range     shoppingRangeResponse     `json:"range"`
-	Sections  []shoppingSectionResponse `json:"sections"`
-	Count     int                       `json:"count"`
-	HasDrafts bool                      `json:"has_drafts"`
+	Range    shoppingRangeResponse     `json:"range"`
+	Sections []shoppingSectionResponse `json:"sections"`
+	Count    int                       `json:"count"`
 }
 
-// List handles GET /api/shopping-list?from&to&include_drafts&today. from and
-// to come together or not at all; without them the range is the default of
-// the anchored window as of today (D25). include_drafts (default false) adds
-// the draft rows (D26).
+// List handles GET /api/shopping-list?from&to&today. from and to come
+// together or not at all; without them the range is the default of the
+// anchored window as of today (D25). Every planned row counts, pinned or not
+// (plan redesign D1).
 func (h *ShoppingHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	today, ok := parseToday(w, q.Get("today"), h.now)
 	if !ok {
 		return
 	}
-	includeDrafts := q.Get("include_drafts") == "true"
 	var explicit *shopping.Range
 	if q.Get("from") != "" || q.Get("to") != "" {
 		from, to, ok := parseDateRange(w, r)
@@ -88,7 +85,7 @@ func (h *ShoppingHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	list, err := h.svc.List(r.Context(), rng.From, rng.To, includeDrafts)
+	list, err := h.svc.List(r.Context(), rng.From, rng.To)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -102,9 +99,8 @@ func toShoppingListResponse(rng shopping.Range, l *shopping.List) shoppingListRe
 			From: dateString(rng.From), To: dateString(rng.To),
 			WindowStart: dateString(rng.Window.Start), WindowEnd: dateString(rng.Window.End),
 		},
-		Sections:  make([]shoppingSectionResponse, len(l.Sections)),
-		Count:     l.Count,
-		HasDrafts: l.HasDrafts,
+		Sections: make([]shoppingSectionResponse, len(l.Sections)),
+		Count:    l.Count,
 	}
 	for i, sec := range l.Sections {
 		items := make([]shoppingItemResponse, len(sec.Items))
@@ -113,7 +109,7 @@ func toShoppingListResponse(rng shopping.Range, l *shopping.List) shoppingListRe
 			for k, u := range it.UsedIn {
 				uses[k] = shoppingUseResponse{
 					SessionID: u.SessionID, FoodID: u.FoodID, FoodName: u.FoodName,
-					Date: dateString(u.Date), SlotID: u.SlotID, Draft: u.Draft,
+					Date: dateString(u.Date), SlotID: u.SlotID,
 				}
 			}
 			items[j] = shoppingItemResponse{

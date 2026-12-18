@@ -3,7 +3,6 @@ package sqlite_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
-	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
@@ -66,19 +64,66 @@ func TestAIRunRepo_CorrectionsD24(t *testing.T) {
 	plateEvent(t, db, 5, "update", "user", nil)
 	plateEvent(t, db, 6, "create", "generator", &other)
 	plateEvent(t, db, 6, "delete", "user", nil)
+	// Plate 7 is replaced by a later re-plan (D1: the plan stands, so another
+	// run's generator delete rejects it): counts.
+	plateEvent(t, db, 7, "create", "generator", &other)
+	plateEvent(t, db, 7, "delete", "generator", &run)
 
 	got, err := repo.Corrections(ctx, run, untouched)
 	require.NoError(t, err)
+	// Wrote counts created and updated plates, corrected after the run's last
+	// write (plan redesign D1): untouched's agent edit of plate 3 is a write.
 	assert.Equal(t, map[int64]airun.Correction{
-		run:   {Generated: 4, Corrected: 2},
-		other: {Generated: 2, Corrected: 1},
+		run:       {Generated: 4, Corrected: 2, Wrote: 4, WroteCorrected: 2},
+		other:     {Generated: 3, Corrected: 2, Wrote: 3, WroteCorrected: 2},
+		untouched: {Wrote: 1},
 	}, got)
 	require.NotNil(t, got[run].Rate())
 	assert.InDelta(t, 0.5, *got[run].Rate(), 1e-9)
 
 	only, err := repo.Corrections(ctx, other, other)
 	require.NoError(t, err)
-	assert.Equal(t, map[int64]airun.Correction{other: {Generated: 2, Corrected: 1}}, only)
+	assert.Equal(t, map[int64]airun.Correction{other: {Generated: 3, Corrected: 2, Wrote: 3, WroteCorrected: 2}}, only)
+}
+
+// Plan redesign D1: a chat run's outcome follows the undos of its changes,
+// so Corrections also counts them: changes, fully undone, undone at all.
+func TestAIRunRepo_CorrectionsCountChangeUndos(t *testing.T) {
+	ctx := context.Background()
+	db := testhelper.NewTestDB(t)
+	repo := sqlite.NewAIRunRepo(db)
+	start := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	chat := createRun(t, repo, airun.KindChat, start)
+	kept := createRun(t, repo, airun.KindChat, start)
+	change := func(run int64, undone bool) int64 {
+		t.Helper()
+		var at any
+		if undone {
+			at = "2026-11-01 11:00:00"
+		}
+		res, err := db.Exec(`INSERT INTO ai_changes (run_id, step_seq, tool, text_key, params_json, run_ids_json, dates_json, plate_ids_json, session_ids_json, undone_at)
+			VALUES (?, 1, 'apply_changes', 'k', '{}', '[]', '[]', '[]', '[]', ?)`, run, at)
+		require.NoError(t, err)
+		id, err := res.LastInsertId()
+		require.NoError(t, err)
+		return id
+	}
+	change(chat, true)
+	part := change(chat, false)
+	change(chat, false)
+	_, err := db.Exec(`INSERT INTO ai_change_undos (change_id, cells_json, plate_ids_json, session_ids_json, undone_at)
+		VALUES (?, '[]', '[]', '[]', '2026-11-01 11:00:00')`, part)
+	require.NoError(t, err)
+	change(kept, false)
+
+	got, err := repo.Corrections(ctx, chat, kept)
+	require.NoError(t, err)
+	assert.Equal(t, map[int64]airun.Correction{
+		chat: {Changes: 3, Undone: 1, Touched: 2},
+		kept: {Changes: 1},
+	}, got)
+	assert.Equal(t, "partially_accepted", got[chat].Outcome("open"))
+	assert.Equal(t, "accepted", got[kept].Outcome("open"))
 }
 
 func TestAIRunRepo_ListRunsFiltersAndCursor(t *testing.T) {
@@ -172,68 +217,4 @@ func TestAIRunRepo_GetRunWithStepsAndPrompt(t *testing.T) {
 
 	_, err = repo.GetRun(ctx, id+100)
 	assert.ErrorIs(t, err, domain.ErrNotFound)
-}
-
-// D11: agent events count only since the row's last accept/confirm, so an
-// accepted chat run does not move again on a later unaccept or discard.
-func TestAIRunRepo_AgentRunsSinceLastAccept(t *testing.T) {
-	ctx := context.Background()
-	db := testhelper.NewTestDB(t)
-	repo := sqlite.NewAIRunRepo(db)
-	start := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-	a := createRun(t, repo, airun.KindChat, start)
-	b := createRun(t, repo, airun.KindChat, start)
-	rows := plate.RowSet{PlateIDs: []int64{7}}
-
-	plateEvent(t, db, 7, "update", "agent", &a)
-	got, err := repo.AgentRuns(ctx, rows)
-	require.NoError(t, err)
-	assert.Equal(t, []int64{a}, got)
-
-	plateEvent(t, db, 7, "accept", "user", nil)
-	got, err = repo.AgentRuns(ctx, rows)
-	require.NoError(t, err)
-	assert.Equal(t, []int64{a}, got, "a live accept: Unaccept still reaches A")
-	plateEvent(t, db, 7, "unlock", "user", nil)
-	got, err = repo.AgentRuns(ctx, rows)
-	require.NoError(t, err)
-	assert.Empty(t, got, "A is accepted and no agent edited since")
-
-	plateEvent(t, db, 7, "update", "agent", &b)
-	got, err = repo.AgentRuns(ctx, rows)
-	require.NoError(t, err)
-	assert.Equal(t, []int64{b}, got, "only B moves on the discard")
-}
-
-// AC-4.1: a chat run whose only write is a regenerate (under the generator's
-// own run) follows that run: ChatRuns finds it through ai_changes.
-func TestAIRunRepo_ChatRunsFollowRegenerateRun(t *testing.T) {
-	ctx := context.Background()
-	db := testhelper.NewTestDB(t)
-	repo := sqlite.NewAIRunRepo(db)
-	start := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-	chat := createRun(t, repo, airun.KindChat, start)
-	regen := createRun(t, repo, airun.KindRegenerate, start)
-	other := createRun(t, repo, airun.KindChat, start)
-	regen12 := regen + 100 // an id that merely contains regen's digits
-	for _, c := range []struct {
-		run int64
-		ids string
-	}{{chat, fmt.Sprintf("[%d,%d]", chat, regen)}, {other, fmt.Sprintf("[%d,%d]", other, regen12)}} {
-		_, err := db.Exec(`INSERT INTO ai_changes (run_id, step_seq, tool, text_key, params_json, run_ids_json, dates_json, plate_ids_json, session_ids_json)
-			VALUES (?, 1, 'regenerate_plan', 'k', '{}', ?, '[]', '[]', '[]')`, c.run, c.ids)
-		require.NoError(t, err)
-	}
-
-	got, err := repo.ChatRuns(ctx, []int64{regen})
-	require.NoError(t, err)
-	assert.Equal(t, []int64{chat}, got)
-
-	got, err = repo.ChatRuns(ctx, []int64{regen, regen12})
-	require.NoError(t, err)
-	assert.Equal(t, []int64{chat, other}, got)
-
-	got, err = repo.ChatRuns(ctx, []int64{chat + 1000})
-	require.NoError(t, err)
-	assert.Empty(t, got)
 }

@@ -147,10 +147,10 @@ describe("buildBoard", () => {
   it("names a cell in full for screen readers", () => {
     const board = buildBoard(mockPlan, i18n)
     expect(cellAt(board, "2026-11-02", 3).ariaLabel).toBe(
-      "Monday dinner, Chili, leftover 3 of 3, confirmed"
+      "Monday dinner, Chili, leftover 3 of 3, pinned"
     )
     expect(cellAt(board, "2026-11-01", 3).ariaLabel).toBe(
-      "Sunday dinner, Chili, cook here, 6 portions, confirmed"
+      "Sunday dinner, Chili, cook here, 6 portions, pinned"
     )
     expect(cellAt(board, "2026-11-03", 1).ariaLabel).toBe(
       "Tuesday breakfast, nothing planned"
@@ -160,12 +160,12 @@ describe("buildBoard", () => {
   it("says one portion in the singular", async () => {
     const one = { ...mockPlan, sessions: [{ ...mockSession, portions: 1 }] }
     expect(cellAt(buildBoard(one, i18n), "2026-11-01", 3).ariaLabel).toBe(
-      "Sunday dinner, Chili, cook here, 1 portion, confirmed"
+      "Sunday dinner, Chili, cook here, 1 portion, pinned"
     )
     await i18n.changeLanguage("de")
     try {
       expect(cellAt(buildBoard(one, i18n), "2026-11-01", 3).ariaLabel).toBe(
-        "Sonntag Abendessen, Chili, hier kochen, 1 Portion, bestätigt"
+        "Sonntag Abendessen, Chili, hier kochen, 1 Portion, festgehalten"
       )
     } finally {
       await i18n.changeLanguage("en")
@@ -292,9 +292,9 @@ describe("buildBoard: drafts and issues (F2)", () => {
     expect(cellAt(board, "2026-11-03", 3).state).toBe("confirmed")
     expect(cellAt(board, "2026-11-04", 3).state).toBeNull()
     expect(cellAt(board, "2026-11-02", 3).ariaLabel).toBe(
-      "Monday dinner, Chili, leftover 3 of 3, draft"
+      "Monday dinner, Chili, leftover 3 of 3"
     )
-    expect(cellAt(board, "2026-11-03", 3).ariaLabel).toMatch(/, confirmed$/)
+    expect(cellAt(board, "2026-11-03", 3).ariaLabel).toMatch(/, pinned$/)
   })
 
   it("F2-AC1: counts violations, not warnings, into the attention count", () => {
@@ -380,18 +380,12 @@ describe("buildBoard: drafts and issues (F2)", () => {
     ])
   })
 
-  it("summarises the draft with the run's notes", () => {
-    // stats count all 4 plates and 2 cook days; the confirmed Tofu bowl
-    // and its cook day are not part of the draft.
+  it("summarises the window's plates, pinned or not (plan redesign D1)", () => {
     expect(mockDraftPlan.stats).toMatchObject({ plates: 4, cook_days: 2 })
-    const board = buildBoard(mockDraftPlan, i18n)
-    expect(board.summary).toBe("Draft · 3 plates · 1 cook day")
-    expect(board.draft).toEqual({
-      notes: "Cooks once on Sunday and eats leftovers on Monday.",
-    })
-    const confirmed = buildBoard(mockPlan, i18n)
-    expect(confirmed.summary).toBe("3 plates, 1 cook day")
-    expect(confirmed.draft).toBeNull()
+    expect(buildBoard(mockDraftPlan, i18n).summary).toBe(
+      "4 plates, 2 cook days"
+    )
+    expect(buildBoard(mockPlan, i18n).summary).toBe("3 plates, 1 cook day")
   })
 
   it("picks the side for Different side", () => {

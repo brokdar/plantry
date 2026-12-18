@@ -131,12 +131,10 @@ type shopBody struct {
 				FoodName  string `json:"food_name"`
 				Date      string `json:"date"`
 				SlotID    int64  `json:"slot_id"`
-				Draft     bool   `json:"draft"`
 			} `json:"used_in"`
 		} `json:"items"`
 	} `json:"sections"`
-	Count     int  `json:"count"`
-	HasDrafts bool `json:"has_drafts"`
+	Count int `json:"count"`
 }
 
 func (e *shopEnv) get(t *testing.T, query string) (int, shopBody, string) {

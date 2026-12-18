@@ -259,62 +259,19 @@ describe("TodayPage", () => {
     ).toHaveAttribute("href", "/plan/new?start=2026-11-14")
   })
 
-  // Phase 3 F5-AC1: a draft-only window says so and links to the plan.
-  it("draft only: the draft headline and Review plan", async () => {
-    const draft = mockTodayByVerdict.draft_only
-    renderToday(draft, draft.date)
-    expect(await screen.findByTestId("today-verdict")).toHaveTextContent(
-      "Your plan for this week is still a draft"
-    )
-    const card = screen.getByTestId("today-draft-only")
-    expect(card).toHaveTextContent(
-      "Accept it on the plan and Today shows what to cook each day."
-    )
-    expect(
-      within(card).getByRole("link", { name: "Review plan" })
-    ).toHaveAttribute("href", `/plan?start=${draft.window_start}`)
-    expect(screen.queryByTestId("today-no-plan")).toBeNull()
-  })
-
-  // DoD should-fix 1: the rows and the week strip agree on a draft-only
-  // day, and both mark the draft plates.
-  it("draft only: rows and week strip show the draft plates as drafts", async () => {
+  // Plan redesign D1: a generated (unpinned) plan is the plan; Today shows
+  // it like any other, with no draft mark.
+  it("an unpinned plan shows on Today unmarked, its leftover card included", async () => {
     vi.mocked(getPlan).mockResolvedValue(mockDraftPlan)
-    renderToday({ ...mockTodayByVerdict.draft_only, date: MONDAY }, MONDAY)
-    const lunch = await screen.findByTestId("today-meal-2")
-    expect(lunch).toHaveTextContent("Chili")
-    expect(within(lunch).getByTestId("draft-tag")).toHaveTextContent("Draft")
-    expect(
-      within(screen.getByTestId("today-meal-3")).getByTestId("draft-tag")
-    ).toBeInTheDocument()
-    expect(lunch).not.toHaveTextContent("Nothing planned")
-    expect(screen.queryByTestId("today-leftover-card")).toBeNull()
-    const monday = screen.getByTestId(`week-strip-${MONDAY}`)
-    expect(within(monday).getAllByTestId("draft-tag")).toHaveLength(2)
-    // The confirmed Tofu bowl on Tuesday carries no draft tag.
-    const tuesday = screen.getByTestId("week-strip-2026-11-03")
-    expect(tuesday).toHaveTextContent("Tofu bowl")
-    expect(within(tuesday).queryByTestId("draft-tag")).toBeNull()
-  })
-
-  it("draft only in German", async () => {
-    await i18n.changeLanguage("de")
-    const draft = mockTodayByVerdict.draft_only
-    renderToday(draft, draft.date)
-    expect(await screen.findByTestId("today-verdict")).toHaveTextContent(
-      "Dein Plan für diese Woche ist noch ein Entwurf"
+    renderToday({ ...mockTodayByVerdict.nothing_to_cook, date: MONDAY }, MONDAY)
+    expect(await screen.findByTestId("today-leftover-card")).toHaveTextContent(
+      "Chili"
     )
-    expect(
-      within(screen.getByTestId("today-draft-only")).getByRole("link", {
-        name: "Plan prüfen",
-      })
-    ).toBeInTheDocument()
-  })
-
-  it("no draft card on other verdicts", async () => {
-    renderToday(mockTodayByVerdict.no_plates)
-    await screen.findByTestId("today-verdict")
-    expect(screen.queryByTestId("today-draft-only")).toBeNull()
+    expect(screen.queryByTestId("draft-tag")).toBeNull()
+    expect(screen.queryByText(/draft/i)).toBeNull()
+    const monday = screen.getByTestId(`week-strip-${MONDAY}`)
+    expect(monday).toHaveTextContent("Chili")
+    expect(within(monday).queryByTestId("draft-tag")).toBeNull()
   })
 
   it("the banner says when the next week starts today or tomorrow", async () => {

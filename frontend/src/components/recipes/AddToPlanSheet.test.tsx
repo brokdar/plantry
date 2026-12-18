@@ -155,7 +155,7 @@ describe("AddToPlanSheet", () => {
   })
 
   // DoD should-fix 2: after a generate every cell holds a draft. Those cells
-  // are offered too, marked as replacing the draft; Add deletes it first.
+  // are offered too, marked as replacing their meal; Add deletes it first.
   describe("over draft plates", () => {
     const draft = mockPlate({
       id: 77,
@@ -182,12 +182,12 @@ describe("AddToPlanSheet", () => {
       vi.mocked(deletePlate).mockResolvedValue(edited({ removed }))
     })
 
-    it("offers a draft cell, labelled as replacing the draft", async () => {
+    it("offers an unpinned cell, labelled as replacing its meal", async () => {
       renderSheet()
       const radio = await screen.findByTestId("add-to-plan-cell-2026-11-01|3")
       expect(radio).toBeChecked()
       expect(radio).toHaveAccessibleName(
-        "Sunday, November 1, Dinner. Replaces the draft Lentil soup"
+        "Sunday, November 1, Dinner. Replaces Lentil soup"
       )
       expect(screen.getAllByRole("radio")).toHaveLength(1)
       expect(screen.queryByTestId("add-to-plan-empty")).toBeNull()

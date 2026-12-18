@@ -3,12 +3,7 @@ import { todayISO } from "@/lib/dates"
 import type { AvailabilityMode, AvailabilitySource } from "./availability"
 import { apiFetch } from "./client"
 import type { Chooser } from "./generation"
-import type {
-  Plate,
-  PlanSnapshot,
-  RemovedResponse,
-  StateChange,
-} from "./plates"
+import type { Plate, PlanSnapshot, RemovedResponse } from "./plates"
 import type { Session } from "./sessions"
 
 export interface PlanWindow {
@@ -164,16 +159,6 @@ export interface WeekLedger {
   produce_g_per_day?: number
 }
 
-/** The window's drafts (D26); `run_id`/`notes` from the newest run with
- *  drafts in the window. */
-export interface PlanDraft {
-  plates: number
-  sessions: number
-  run_id: number | null
-  notes: string | null
-  chooser: Chooser | null
-}
-
 export interface Plan {
   window: PlanWindow
   slots: PlanSlot[]
@@ -190,8 +175,6 @@ export interface Plan {
   /** The weekly ledger; null without a kcal target or under 3 complete
    *  days. */
   week: WeekLedger | null
-  /** null when the window holds no drafts. */
-  draft: PlanDraft | null
   /** The generation running for this window, if any (D9). */
   running_run_id: number | null
 }
@@ -218,36 +201,6 @@ export function restorePlan(
   return apiFetch("/plan/restore", {
     method: "POST",
     body: JSON.stringify(snapshot),
-  })
-}
-
-/** POST /api/plan/accept: confirms every draft row in the window closure
- *  (D4) and returns them for Undo. */
-export function acceptPlan(from: string, to: string): Promise<StateChange> {
-  return apiFetch("/plan/accept", {
-    method: "POST",
-    body: JSON.stringify({ from, to }),
-  })
-}
-
-/** POST /api/plan/unaccept: Undo of accept, returns exactly those rows to
- *  draft. */
-export function unacceptPlan(rows: StateChange): Promise<StateChange> {
-  return apiFetch("/plan/unaccept", {
-    method: "POST",
-    body: JSON.stringify(rows),
-  })
-}
-
-/** POST /api/plan/discard: deletes every draft row in the window closure;
- *  Undo is restorePlan. */
-export function discardPlan(
-  from: string,
-  to: string
-): Promise<RemovedResponse> {
-  return apiFetch("/plan/discard", {
-    method: "POST",
-    body: JSON.stringify({ from, to }),
   })
 }
 

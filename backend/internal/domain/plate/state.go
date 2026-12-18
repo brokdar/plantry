@@ -2,7 +2,6 @@ package plate
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -19,8 +18,9 @@ type origin struct {
 }
 
 // newOrigin is D2: a new row's state follows the actor in ctx, the user's
-// rows are confirmed, the agent's and the generator's are drafts, and every
-// row carries the actor's run.
+// rows are pinned (StateConfirmed), the agent's and the generator's unpinned
+// (StateDraft: in the week like any other meal, nothing waits for an accept,
+// plan redesign D1), and every row carries the actor's run.
 func newOrigin(ctx context.Context) origin {
 	who := actor.From(ctx)
 	o := origin{state: StateConfirmed}
@@ -54,14 +54,15 @@ func snapshotOrigin(ctx context.Context, st State, runID *int64, reason *string,
 	return o
 }
 
-// Confirm confirms the batch closure of seed (D3) and returns the closure.
-// Each row it changes gets one confirm event; the runs of the rows become
-// partially_accepted unless already decided (D25).
+// Confirm pins the batch closure of seed (D3; "Festhalten": a confirmed row
+// survives regenerate, re-plan and the agent's writes) and returns the
+// closure. Each row it changes gets one confirm event.
 func (s *Service) Confirm(ctx context.Context, seed RowSet) (RowSet, error) {
 	return s.setClosureState(ctx, seed, StateConfirmed, ActionConfirm)
 }
 
-// Unlock returns the batch closure of seed to draft and returns the closure.
+// Unlock unpins the batch closure of seed (back to StateDraft, unpinned) and
+// returns the closure.
 // Each row it changes gets one unlock event.
 func (s *Service) Unlock(ctx context.Context, seed RowSet) (RowSet, error) {
 	return s.setClosureState(ctx, seed, StateDraft, ActionUnlock)
@@ -91,11 +92,6 @@ func (s *Service) setClosureState(ctx context.Context, seed RowSet, to State, ac
 		if _, err := s.setState(ctx, j, c, rows, to); err != nil {
 			return err
 		}
-		if to == StateConfirmed {
-			if err := s.recordOutcomes(ctx, OutcomeConfirmed, c, rows); err != nil {
-				return err
-			}
-		}
 		out = c
 		return s.commit(ctx, j)
 	})
@@ -105,144 +101,15 @@ func (s *Service) setClosureState(ctx context.Context, seed RowSet, to State, ac
 	return out, nil
 }
 
-// Accept confirms every draft row of the window closure of [from, to] in one
-// unit of work (D4): the draft plates dated in it and the draft sessions
-// cooking in it, closed under links (so a draft batch cooked before from
-// that feeds the window is included). It returns the rows it confirmed,
-// which Unaccept takes back, writes one accept event per row and moves the
-// outcome of every run of those rows (D25). Without drafts it fails with
-// ErrNothingToAccept.
-func (s *Service) Accept(ctx context.Context, from, to time.Time) (RowSet, error) {
-	if err := validateRange(from, to); err != nil {
-		return RowSet{}, err
-	}
-	var out RowSet
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		c, rows, err := s.loadDrafts(ctx, dateOnly(from), dateOnly(to))
-		if err != nil {
-			return err
-		}
-		j := newJournal()
-		j.changed = ActionAccept
-		if out, err = s.setState(ctx, j, c, rows, StateConfirmed); err != nil {
-			return err
-		}
-		if err := s.recordOutcomes(ctx, OutcomeAccepted, out, rows); err != nil {
-			return err
-		}
-		return s.commit(ctx, j)
-	})
-	if err != nil {
-		return RowSet{}, err
-	}
-	return out, nil
-}
-
-// Unaccept returns exactly the rows of an Accept to draft (its undo) and
-// resets their runs' outcome (D25). Every row must exist and be confirmed,
-// else ErrStateMismatch and nothing changes. Each row gets one unlock event.
-func (s *Service) Unaccept(ctx context.Context, rows RowSet) (RowSet, error) {
-	rows = uniqueRows(rows)
-	if rows.Empty() {
-		return RowSet{}, fmt.Errorf("%w: plate_ids or session_ids required", domain.ErrInvalidInput)
-	}
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		plates, sessions, err := s.loadRows(ctx, rows)
-		if err != nil {
-			return err
-		}
-		if len(plates) != len(rows.PlateIDs) || len(sessions) != len(rows.SessionIDs) {
-			return fmt.Errorf("%w: a row no longer exists", domain.ErrStateMismatch)
-		}
-		loaded := closureRows{plates: map[int64]Plate{}, sessions: map[int64]CookSession{}}
-		for _, p := range plates {
-			if p.State != StateConfirmed {
-				return fmt.Errorf("%w: plate %d", domain.ErrStateMismatch, p.ID)
-			}
-			loaded.plates[p.ID] = p
-		}
-		for _, sess := range sessions {
-			if sess.State != StateConfirmed {
-				return fmt.Errorf("%w: session %d", domain.ErrStateMismatch, sess.ID)
-			}
-			loaded.sessions[sess.ID] = sess
-		}
-		j := newJournal()
-		j.changed = ActionUnlock
-		if _, err := s.setState(ctx, j, rows, loaded, StateDraft); err != nil {
-			return err
-		}
-		if err := s.recordOutcomes(ctx, OutcomeReset, rows, loaded); err != nil {
-			return err
-		}
-		return s.commit(ctx, j)
-	})
-	if err != nil {
-		return RowSet{}, err
-	}
-	return rows, nil
-}
-
-// Discard deletes every draft row of the window closure of [from, to] (as
-// Accept picks them) in one unit of work and returns the snapshot that
-// restores them as drafts with their runs and reasons (D4, D5). Each row
-// gets one discard event and every run of those rows is marked discarded
-// (D25). Without drafts it fails with ErrNothingToAccept.
-func (s *Service) Discard(ctx context.Context, from, to time.Time) (PlanSnapshot, error) {
-	if err := validateRange(from, to); err != nil {
-		return PlanSnapshot{}, err
-	}
-	var snap PlanSnapshot
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		c, rows, err := s.loadDrafts(ctx, dateOnly(from), dateOnly(to))
-		if err != nil {
-			return err
-		}
-		drafts := RowSet{PlateIDs: []int64{}, SessionIDs: []int64{}}
-		var plates []Plate
-		for _, id := range c.PlateIDs {
-			if p := rows.plates[id]; p.State == StateDraft {
-				plates = append(plates, p)
-				drafts.PlateIDs = append(drafts.PlateIDs, id)
-			}
-		}
-		for _, id := range c.SessionIDs {
-			if rows.sessions[id].State == StateDraft {
-				drafts.SessionIDs = append(drafts.SessionIDs, id)
-			}
-		}
-		order, err := s.slotOrder(ctx)
-		if err != nil {
-			return err
-		}
-		sortPlates(plates, order)
-		j := newJournal()
-		j.deleted = ActionDiscard
-		if snap, err = s.remove(ctx, plates, allComponents, false, &refAlloc{}, nil, nil, j); err != nil {
-			return err
-		}
-		if err := s.recordOutcomes(ctx, OutcomeDiscarded, drafts, rows); err != nil {
-			return err
-		}
-		return s.commit(ctx, j)
-	})
-	if err != nil {
-		return PlanSnapshot{}, err
-	}
-	return snap, nil
-}
-
-// DraftClosure returns the window closure of [from, to] as Accept picks it
-// (D4) and the plates it holds; an empty set when there are no drafts. It
-// writes nothing. The generator replaces it (D6).
+// DraftClosure returns the window closure of [from, to] (the unpinned
+// plates dated in it and the unpinned sessions cooking in it, closed under
+// links) and the plates it holds; an empty set when there are none. It
+// writes nothing. The generator replaces it (D6); pinned rows stay.
 func (s *Service) DraftClosure(ctx context.Context, from, to time.Time) (RowSet, []Plate, error) {
 	var out RowSet
 	var plates []Plate
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		c, rows, err := s.loadDrafts(ctx, dateOnly(from), dateOnly(to))
-		if errors.Is(err, domain.ErrNothingToAccept) {
-			return nil
-		}
 		if err != nil {
 			return err
 		}
@@ -304,11 +171,11 @@ func closurePlates(c RowSet, rows closureRows) []Plate {
 	return out
 }
 
-// RemoveDrafts deletes draft rows in one unit of work, the delete half of
+// RemoveDrafts deletes unpinned (StateDraft) rows in one unit of work, the delete half of
 // the generator's replace (D10): every plate of rows.PlateIDs, and every
 // component eating from a session of rows.SessionIDs, so the session goes
 // too while a plate keeping other components stays. A row that is gone or
-// not a draft fails with ErrStateMismatch and nothing is removed. It returns
+// pinned fails with ErrStateMismatch and nothing is removed. It returns
 // the snapshot that restores what it removed.
 func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, error) {
 	rows = uniqueRows(rows)
@@ -374,9 +241,9 @@ func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, 
 	return snap, nil
 }
 
-// loadDrafts loads the window closure of [from, to]: the draft plates dated
-// in it and the draft sessions cooking in it, closed under links. Without
-// drafts it fails with ErrNothingToAccept.
+// loadDrafts loads the window closure of [from, to]: the unpinned plates
+// dated in it and the unpinned sessions cooking in it, closed under links;
+// empty when every row there is pinned.
 func (s *Service) loadDrafts(ctx context.Context, from, to time.Time) (RowSet, closureRows, error) {
 	c, rows, err := s.loadClosure(ctx, from, to, func(plates []Plate, sessions []CookSession) RowSet {
 		seed := RowSet{}
@@ -394,9 +261,6 @@ func (s *Service) loadDrafts(ctx context.Context, from, to time.Time) (RowSet, c
 	})
 	if err != nil {
 		return RowSet{}, closureRows{}, err
-	}
-	if c.Empty() {
-		return RowSet{}, closureRows{}, fmt.Errorf("%w: %s to %s", domain.ErrNothingToAccept, from.Format(dateLayout), to.Format(dateLayout))
 	}
 	return c, rows, nil
 }
@@ -530,47 +394,6 @@ func (s *Service) unify(ctx context.Context, t *tracker) error {
 			done[pid] = true
 		}
 		if _, err := s.setState(ctx, t.j, c, rows, p.State); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// recordOutcomes records ev once for every distinct AI run of the rows of c
-// (D25), in run order: the runs that wrote them and the agent runs that
-// edited them (D11), so a chat that only edited a generated draft is accepted
-// or discarded with it; so is a chat run whose regenerate call wrote them
-// under the generator's own run.
-func (s *Service) recordOutcomes(ctx context.Context, ev OutcomeEvent, c RowSet, rows closureRows) error {
-	seen := map[int64]bool{}
-	for _, id := range c.PlateIDs {
-		if run := rows.plates[id].AIRunID; run != nil {
-			seen[*run] = true
-		}
-	}
-	for _, id := range c.SessionIDs {
-		if run := rows.sessions[id].AIRunID; run != nil {
-			seen[*run] = true
-		}
-	}
-	edited, err := s.outcomes.AgentRuns(ctx, c)
-	if err != nil {
-		return err
-	}
-	for _, run := range edited {
-		seen[run] = true
-	}
-	if len(seen) > 0 {
-		chats, err := s.outcomes.ChatRuns(ctx, sortedKeys(seen))
-		if err != nil {
-			return err
-		}
-		for _, run := range chats {
-			seen[run] = true
-		}
-	}
-	for _, run := range sortedKeys(seen) {
-		if err := s.outcomes.Record(ctx, run, ev); err != nil {
 			return err
 		}
 	}

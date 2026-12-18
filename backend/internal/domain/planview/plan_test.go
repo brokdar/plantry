@@ -253,7 +253,7 @@ func TestPlan_PrepAheadMarksSessions(t *testing.T) {
 	svc := NewService(Deps{
 		Plates: f.store, Sessions: f.store, Foods: f.store, Nutrition: f.store,
 		Availability: f.store, Slots: f.store, Settings: f.settings, Profile: f.profile, Recipes: f.store, Tx: f.tx,
-		Runs: f.store, Diets: f.diets, Progress: f.progress, Light: lightStore{f.store}, Steps: steps,
+		Diets: f.diets, Progress: f.progress, Light: lightStore{f.store}, Steps: steps,
 	})
 	p, err := svc.Plan(ctx, &start, date("2026-11-04"))
 	require.NoError(t, err)

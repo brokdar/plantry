@@ -71,7 +71,7 @@ func newEnv(conn *sql.DB, cfg Config) *env {
 	var e *env
 	plateSvc := plate.NewService(plate.Deps{
 		Plates: plateRepo, Sessions: sessionRepo, Slots: slotRepo, Foods: foodRepo, Cells: avail,
-		Profile: profileSvc, Settings: settingsSvc, Events: sqlite.NewPlateEventRepo(conn), Outcomes: runRepo, Tx: tx, EffectiveRole: shopping.RoleOf,
+		Profile: profileSvc, Settings: settingsSvc, Events: sqlite.NewPlateEventRepo(conn), Tx: tx, EffectiveRole: shopping.RoleOf,
 		// e is assigned below, before any step runs; the closure reads
 		// e.today only when the plate service asks for the time, after the
 		// steps set it.

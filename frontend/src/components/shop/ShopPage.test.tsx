@@ -1,7 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { useState } from "react"
 
 import { ApiError } from "@/lib/api/client"
 import type { ShoppingList } from "@/lib/api/shopping"
@@ -44,19 +43,11 @@ const STORAGE_KEY = "plantry:purchased:range:2026-10-31:2026-11-06"
 
 function renderShop(
   list: ShoppingList = mockShoppingList,
-  onRangeChange = vi.fn(),
-  includeDrafts = false
+  onRangeChange = vi.fn()
 ) {
   vi.mocked(getShoppingList).mockResolvedValue(list)
-  const onIncludeDraftsChange = vi.fn()
-  renderWithRouter(
-    <ShopPage
-      includeDrafts={includeDrafts}
-      onRangeChange={onRangeChange}
-      onIncludeDraftsChange={onIncludeDraftsChange}
-    />
-  )
-  return { onRangeChange, onIncludeDraftsChange }
+  renderWithRouter(<ShopPage onRangeChange={onRangeChange} />)
+  return { onRangeChange }
 }
 
 function row(name: string) {
@@ -519,152 +510,17 @@ describe("ShopPage", () => {
     expect(screen.getByTestId("shop-count")).toHaveTextContent("0 items")
   })
 
-  // Phase 3 F5-AC3: no drafts in the range, no toggle.
-  it("hides the draft toggle when the range has no drafts", async () => {
+  // Plan redesign D1/D3: every planned meal counts, there is no draft
+  // toggle and no draft mark.
+  it("lists every planned meal without a draft toggle or mark", async () => {
     renderShop()
     await screen.findByText("Onion")
-    expect(getShoppingList).toHaveBeenCalledWith(undefined, false)
-    expect(
-      screen.queryByRole("switch", { name: "Include draft plates" })
-    ).toBeNull()
+    expect(getShoppingList).toHaveBeenCalledWith(undefined)
+    expect(screen.queryByRole("switch")).toBeNull()
+    expect(screen.queryByTestId("draft-tag")).toBeNull()
   })
 
-  // Phase 3 F5: with drafts in the range the toggle shows and reports the
-  // change.
-  it("shows the draft toggle when the range has drafts and switches it on", async () => {
-    const user = userEvent.setup()
-    const { onIncludeDraftsChange } = renderShop({
-      ...mockShoppingList,
-      has_drafts: true,
-    })
-    const toggle = await screen.findByRole("switch", {
-      name: "Include draft plates",
-    })
-    expect(toggle).not.toBeChecked()
-    await user.click(toggle)
-    expect(onIncludeDraftsChange).toHaveBeenCalledWith(true)
-  })
-
-  // Phase 3 F5: a range with only drafts lists nothing confirmed, yet the
-  // toggle stays reachable above the empty state.
-  it("asks for drafts while on and keeps the toggle on an empty list", async () => {
-    const user = userEvent.setup()
-    const { onIncludeDraftsChange } = renderShop(
-      { ...mockShoppingList, sections: [], count: 0, has_drafts: true },
-      vi.fn(),
-      true
-    )
-    const toggle = await screen.findByRole("switch", {
-      name: "Include draft plates",
-    })
-    expect(toggle).toBeChecked()
-    expect(getShoppingList).toHaveBeenCalledWith(undefined, true)
-    expect(screen.getByTestId("shop-empty")).toBeInTheDocument()
-    await user.click(toggle)
-    expect(onIncludeDraftsChange).toHaveBeenCalledWith(false)
-  })
-
-  // DoD should-fix 3: a range holding only drafts is planned, so the empty
-  // state says it is a draft and points to the toggle or the plan.
-  it("explains a drafts-only range and offers the toggle or Review plan", async () => {
-    const user = userEvent.setup()
-    const { onIncludeDraftsChange } = renderShop({
-      ...mockShoppingList,
-      sections: [],
-      count: 0,
-      has_drafts: true,
-    })
-    const card = await screen.findByTestId("shop-draft-empty")
-    expect(card).toHaveTextContent("Your plan here is still a draft")
-    expect(screen.queryByTestId("shop-empty")).toBeNull()
-    expect(
-      within(card).getByRole("link", { name: "Review plan" })
-    ).toHaveAttribute("href", "/plan?start=2026-10-31")
-    await user.click(
-      within(card).getByRole("button", { name: "Include draft plates" })
-    )
-    expect(onIncludeDraftsChange).toHaveBeenCalledWith(true)
-  })
-
-  // DoD nit: with drafts included, items there only for drafts say so, and
-  // a draft use is marked in the used-in list of a mixed item.
-  it("marks items and uses that come from drafts", async () => {
-    const user = userEvent.setup()
-    const [produce, cans] = mockShoppingList.sections
-    const confirmedUse = cans.items[0].used_in[0]
-    const draftUse = {
-      ...confirmedUse,
-      session_id: 8,
-      date: "2026-11-03",
-      draft: true,
-    }
-    renderShop(
-      {
-        ...mockShoppingList,
-        has_drafts: true,
-        sections: [
-          {
-            ...produce,
-            items: [{ ...produce.items[0], used_in: [draftUse] }],
-          },
-          {
-            ...cans,
-            items: [{ ...cans.items[0], used_in: [confirmedUse, draftUse] }],
-          },
-        ],
-      },
-      vi.fn(),
-      true
-    )
-    await screen.findByText("Onion")
-    expect(within(row("Onion")).getByTestId("draft-tag")).toBeInTheDocument()
-    const beans = row("Kidney beans")
-    expect(within(beans).queryByTestId("draft-tag")).toBeNull()
-    await user.click(
-      within(beans).getByRole("button", { name: /Where Kidney beans is used/ })
-    )
-    const uses = within(beans).getAllByTestId("shop-used-in")
-    expect(within(uses[0]).queryByTestId("draft-tag")).toBeNull()
-    expect(within(uses[1]).getByTestId("draft-tag")).toBeInTheDocument()
-  })
-
-  // The page owns the toggle as the route does: flipping it keeps the last
-  // list on screen while the new one loads, so the switch keeps focus.
-  function DraftsHarness() {
-    const [on, setOn] = useState(false)
-    return (
-      <ShopPage
-        includeDrafts={on}
-        onRangeChange={vi.fn()}
-        onIncludeDraftsChange={setOn}
-      />
-    )
-  }
-
-  it("keeps the list and the switch's focus while the draft list loads", async () => {
-    const user = userEvent.setup()
-    vi.mocked(getShoppingList).mockImplementation((_range, drafts) =>
-      drafts
-        ? new Promise(() => {})
-        : Promise.resolve({ ...mockShoppingList, has_drafts: true })
-    )
-    renderWithRouter(<DraftsHarness />)
-    const toggle = await screen.findByRole("switch", {
-      name: "Include draft plates",
-    })
-    await user.click(toggle)
-    await waitFor(() =>
-      expect(getShoppingList).toHaveBeenCalledWith(undefined, true)
-    )
-    expect(screen.queryByTestId("shop-skeleton")).toBeNull()
-    const after = screen.getByRole("switch", { name: "Include draft plates" })
-    expect(after).toBe(toggle)
-    expect(after).toBeChecked()
-    expect(after).toHaveFocus()
-    expect(screen.getByText("Onion")).toBeInTheDocument()
-  })
-
-  // Ticks of items only on drafts survive while drafts are hidden.
+  // Ticks of items no longer on the list survive.
   it("keeps saved ticks of items not on the list when ticking and clearing", async () => {
     const user = userEvent.setup()
     localStorage.setItem(STORAGE_KEY, "[999]")
@@ -686,13 +542,7 @@ describe("ShopPage", () => {
 
   it("offers a retry when the list fails to load", async () => {
     vi.mocked(getShoppingList).mockRejectedValue(new Error("down"))
-    renderWithRouter(
-      <ShopPage
-        includeDrafts={false}
-        onRangeChange={vi.fn()}
-        onIncludeDraftsChange={vi.fn()}
-      />
-    )
+    renderWithRouter(<ShopPage onRangeChange={vi.fn()} />)
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The shopping list didn't load"
     )
@@ -710,9 +560,7 @@ describe("ShopPage", () => {
     renderWithRouter(
       <ShopPage
         range={{ from: "2026-01-01", to: "2027-06-30" }}
-        includeDrafts={false}
         onRangeChange={onRangeChange}
-        onIncludeDraftsChange={vi.fn()}
       />
     )
     expect(await screen.findByRole("alert")).toHaveTextContent(

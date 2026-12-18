@@ -119,10 +119,8 @@ var (
 	// (Phase 2 D24).
 	ErrInvalidPlanStart = errors.New("plan window must start on the shopping day")
 
-	// Plan state (Phase 3 D4): accept or discard of a window without drafts,
-	// and unaccept of rows that are not (or no longer) confirmed.
-	ErrNothingToAccept = errors.New("no draft rows in the window")
-	ErrStateMismatch   = errors.New("rows are not confirmed")
+	// Plan state: a row a run replaces is gone or pinned since it was read.
+	ErrStateMismatch = errors.New("rows are not confirmed")
 	// ErrRowConfirmed: the agent wrote to a confirmed plate or session, or
 	// to a draft linked to one (Phase 4 D5). It changes drafts only.
 	ErrRowConfirmed = errors.New("row is confirmed")
@@ -257,7 +255,6 @@ var messageKeys = []struct {
 	{ErrSessionNotFreezable, "error.session.not_freezable"},
 	{ErrSessionNotFound, "error.session.not_found"},
 	{ErrInvalidPlanStart, "error.plan.invalid_start"},
-	{ErrNothingToAccept, "error.plan.nothing_to_accept"},
 	{ErrStateMismatch, "error.plan.state_mismatch"},
 	{ErrRowConfirmed, "error.plan.row_confirmed"},
 	{ErrGenerationRunning, "error.plan.generation_running"},

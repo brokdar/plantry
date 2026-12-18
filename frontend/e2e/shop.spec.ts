@@ -275,57 +275,29 @@ test.describe("Shop", () => {
     await expect(page).toHaveURL(`/plan?start=${start}`)
   })
 
-  // Phase 3 F5-AC2 (AC-6 bullet 2), F5-AC3: confirmed rows only; the toggle
-  // shows only while the range holds drafts and adds them, kept in the URL.
-  test("lists confirmed rows only; Include draft plates adds the drafts", async ({
-    page,
-  }) => {
+  // Plan redesign D1/D3: every planned meal counts, pinned or not; there is
+  // no draft toggle and no draft mark.
+  test("lists every planned meal, pinned or not", async ({ page }) => {
     const s = await setup()
     try {
       await openShop(page, s.start, s.end)
-      await expect(row(page, s.beans)).toBeVisible()
-      const toggle = page.getByRole("switch", { name: "Include draft plates" })
-      await expect(toggle).toHaveCount(0)
-
-      // B1: unlocking turns the plate and its batch back into a draft.
-      const ctx = await apiRequest.newContext({ baseURL: API })
-      const unlock = await ctx.post(`/api/plates/${s.plateId}/unlock`)
-      expect(unlock.ok(), await unlock.text()).toBeTruthy()
-      await ctx.dispose()
-
-      // DoD should-fix 3: the empty state says the plan is a draft.
-      await openShop(page, s.start, s.end)
-      await expect(page.getByTestId("shop-draft-empty")).toContainText(
-        "Your plan here is still a draft"
-      )
-      await expect(page.getByTestId("shop-empty")).toHaveCount(0)
-      await expect(row(page, s.beans)).toHaveCount(0)
-      await expect(toggle).not.toBeChecked()
-
-      const withDrafts = page.waitForResponse(
-        (r) => r.url().includes("include_drafts=true") && r.ok()
-      )
-      await toggle.click()
-      await withDrafts
-      await expect(page).toHaveURL(/[?&]drafts=1/)
-      await expect(toggle).toBeChecked()
       await expect(row(page, s.beans).getByTestId("shop-quantity")).toHaveText(
         "600 g"
       )
       await expect(row(page, s.onion)).toBeVisible()
-      // Items there only for the draft say so.
-      await expect(row(page, s.beans).getByTestId("draft-tag")).toHaveText(
-        "Draft"
+      await expect(page.getByRole("switch")).toHaveCount(0)
+      await expect(page.getByTestId("draft-tag")).toHaveCount(0)
+
+      // Unpinning changes nothing on the list.
+      const ctx = await apiRequest.newContext({ baseURL: API })
+      const unlock = await ctx.post(`/api/plates/${s.plateId}/unlock`)
+      expect(unlock.ok(), await unlock.text()).toBeTruthy()
+      await ctx.dispose()
+      await openShop(page, s.start, s.end)
+      await expect(row(page, s.beans).getByTestId("shop-quantity")).toHaveText(
+        "600 g"
       )
-
-      // The URL keeps the choice.
-      await page.reload()
-      await expect(toggle).toBeChecked()
-      await expect(row(page, s.beans)).toBeVisible()
-
-      await toggle.click()
-      await expect(page).not.toHaveURL(/drafts=/)
-      await expect(page.getByTestId("shop-draft-empty")).toBeVisible()
+      await expect(row(page, s.onion)).toBeVisible()
     } finally {
       await s.cleanup()
     }

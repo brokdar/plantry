@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next"
 
 import { BatchBadge } from "@/components/batch/BatchBadge"
-import { DraftTag } from "@/components/batch/DraftTag"
 import { TipMark } from "@/components/tips/Tips"
 import type { TodayRow } from "@/lib/plan/today"
 
@@ -22,7 +21,7 @@ export function MealRow({ row }: { row: TodayRow }) {
   )
 }
 
-function MealContent({ row: { cell, draft } }: { row: TodayRow }) {
+function MealContent({ row: { cell } }: { row: TodayRow }) {
   const { t } = useTranslation()
   if (cell.plate) {
     return (
@@ -34,7 +33,6 @@ function MealContent({ row: { cell, draft } }: { row: TodayRow }) {
           <span className="text-small text-ink-muted">{cell.sideText}</span>
         )}
         {cell.badge && <BatchBadge {...cell.badge} />}
-        {draft && <DraftTag />}
         <TipMark plateId={cell.plate.id} />
       </span>
     )

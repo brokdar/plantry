@@ -90,7 +90,7 @@ describe("SubstituteDialog", () => {
     )
   })
 
-  it("Always in this recipe: warns first when confirmed plates hold the recipe", async () => {
+  it("Always in this recipe: warns first when planned plates hold the recipe", async () => {
     const user = userEvent.setup()
     vi.mocked(applySubstitution).mockResolvedValue({
       undo: { first_event_id: 4, last_event_id: 4 },
@@ -111,14 +111,14 @@ describe("SubstituteDialog", () => {
     ).toBeInTheDocument()
     await user.click(screen.getByTestId("substitute-always"))
     expect(keepSubstitution).not.toHaveBeenCalled()
-    expect(screen.getByRole("status")).toHaveTextContent("2 confirmed days")
+    expect(screen.getByRole("status")).toHaveTextContent("2 planned days")
     await user.click(screen.getByTestId("substitute-always-confirm"))
     await waitFor(() =>
       expect(keepSubstitution).toHaveBeenCalledWith(7, 51, 90, "recipe")
     )
   })
 
-  it("Always in this recipe: no warning without confirmed plates", async () => {
+  it("Always in this recipe: no warning without planned plates", async () => {
     const user = userEvent.setup()
     renderWithRouter(
       <SubstituteDialog

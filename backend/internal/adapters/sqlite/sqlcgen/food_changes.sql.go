@@ -15,7 +15,6 @@ FROM plates p
 JOIN plate_components pc ON pc.plate_id = p.id
 LEFT JOIN hidden_variants hv ON hv.food_id = pc.food_id
 WHERE (pc.food_id = ?1 OR hv.base_food_id = ?1)
-  AND p.state = 'confirmed'
   AND p.date >= ?2
 ORDER BY p.date
 `
@@ -25,7 +24,7 @@ type ConfirmedPlateDatesOfParams struct {
 	Today  string
 }
 
-// The dates of confirmed plates from today on that hold the recipe (or a
+// The dates of plates from today on that hold the recipe (or a
 // hidden substitution variant of it): their shopping changes with an
 // in-place edit (VAR-2).
 func (q *Queries) ConfirmedPlateDatesOf(ctx context.Context, arg ConfirmedPlateDatesOfParams) ([]string, error) {

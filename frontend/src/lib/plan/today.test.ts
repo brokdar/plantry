@@ -32,10 +32,6 @@ describe("lib/plan/today", () => {
         en: "Nothing to cook today",
         de: "Heute wird nicht gekocht",
       },
-      draft_only: {
-        en: "Your plan for this week is still a draft",
-        de: "Dein Plan für diese Woche ist noch ein Entwurf",
-      },
       no_plates: {
         en: "No plates planned today",
         de: "Heute ist kein Essen geplant",
@@ -66,10 +62,6 @@ describe("lib/plan/today", () => {
       nothing_to_cook: {
         en: "Nothing to cook on Sunday",
         de: "Am Sonntag wird nicht gekocht",
-      },
-      draft_only: {
-        en: "The plan for Sunday is still a draft",
-        de: "Der Plan für Sonntag ist noch ein Entwurf",
       },
       no_plates: {
         en: "No plates planned for Sunday",
@@ -119,21 +111,18 @@ describe("lib/plan/today", () => {
     expect(dinner.badge && batchBadgeText(dinner.badge, i18n)).toBe("3/3")
   })
 
-  // D26 + DoD: the leftover card is confirmed only, but a draft plate stays
-  // in its row, marked as a draft, so the rows agree with the week strip.
-  it("keeps draft plates in the rows, marked, and out of the leftover card", () => {
+  // Plan redesign D1: unpinned plates count like pinned ones, the leftover
+  // card included.
+  it("counts unpinned plates: the leftover card and the rows", () => {
     const today: Today = {
-      ...mockTodayByVerdict.draft_only,
+      ...mockTodayByVerdict.nothing_to_cook,
       date: MONDAY,
     }
     const view = buildTodayPlan(today, mockDraftPlan, MONDAY, i18n)
-    expect(view.leftover).toBeNull()
-    expect(
-      view.rows.map((r) => [r.slotName, r.cell.mainName, r.draft])
-    ).toEqual([
-      ["Breakfast", null, false],
-      ["Lunch", "Chili", true],
-      ["Dinner", "Chili", true],
+    expect(view.leftover?.cell.mainName).toBe("Chili")
+    expect(view.rows.map((r) => [r.slotName, r.cell.mainName])).toEqual([
+      ["Breakfast", null],
+      ["Dinner", "Chili"],
     ])
   })
 

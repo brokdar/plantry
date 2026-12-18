@@ -56,7 +56,6 @@ func PlanAt(db *sql.DB, events plate.EventLog, now func() time.Time) (*plate.Ser
 		Profile:       profile.NewService(sqlite.NewProfileRepo(db)),
 		Settings:      Settings(db),
 		Events:        events,
-		Outcomes:      sqlite.NewAIRunRepo(db),
 		Tx:            tx,
 		Now:           now,
 	})
@@ -90,7 +89,6 @@ func PlanView(db *sql.DB) *planview.Service {
 		Settings:     Settings(db),
 		Profile:      profile.NewService(sqlite.NewProfileRepo(db)),
 		Recipes:      foods,
-		Runs:         sqlite.NewAIRunRepo(db),
 		Diets:        food.NewService(foods),
 		Light:        sqlite.NewPlanLightRepo(db),
 		Tx:           sqlite.NewTxRunner(db),

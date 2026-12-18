@@ -11,13 +11,67 @@ import (
 	"strings"
 )
 
+const aIRunChangeCounts = `-- name: AIRunChangeCounts :many
+SELECT c.run_id,
+       COUNT(*) AS changes,
+       CAST(SUM(c.undone_at IS NOT NULL) AS INTEGER) AS undone,
+       CAST(SUM(c.undone_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM ai_change_undos u WHERE u.change_id = c.id)) AS INTEGER) AS touched
+FROM ai_changes c
+WHERE c.run_id >= ?1 AND c.run_id <= ?2
+GROUP BY c.run_id
+`
+
+type AIRunChangeCountsParams struct {
+	MinID int64
+	MaxID int64
+}
+
+type AIRunChangeCountsRow struct {
+	RunID   int64
+	Changes int64
+	Undone  int64
+	Touched int64
+}
+
+// Plan redesign D1 per run with ids in [min_id, max_id]: the assistant
+// changes the run made, how many the user undid in full, and how many they
+// undid in full or in part (a per-cell undo).
+func (q *Queries) AIRunChangeCounts(ctx context.Context, arg AIRunChangeCountsParams) ([]AIRunChangeCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIRunChangeCounts, arg.MinID, arg.MaxID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AIRunChangeCountsRow{}
+	for rows.Next() {
+		var i AIRunChangeCountsRow
+		if err := rows.Scan(
+			&i.RunID,
+			&i.Changes,
+			&i.Undone,
+			&i.Touched,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const aIRunCorrections = `-- name: AIRunCorrections :many
 SELECT CAST(g.run_id AS INTEGER) AS run_id,
        COUNT(*) AS generated_plates,
        CAST(SUM(EXISTS (
            SELECT 1 FROM plate_events u
            WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
-             AND (u.actor = 'user' OR (u.actor = 'agent' AND u.ai_run_id IS NOT g.run_id))
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
              AND u.id > g.created_id
              AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
                                   WHERE a.plate_id = g.plate_id AND a.id > g.created_id
@@ -47,7 +101,8 @@ type AIRunCorrectionsRow struct {
 // D24/D12 per run with ids in [min_id, max_id]: the plates the run created
 // (a generator or agent create event), and how many of them got a correction
 // before the plate's first accept or confirm event: a user update or delete,
-// or an agent update or delete made by another run.
+// or an agent or generator update or delete made by another run (the plan
+// stands, D1: a later re-plan that replaces the plate rejects it).
 func (q *Queries) AIRunCorrections(ctx context.Context, arg AIRunCorrectionsParams) ([]AIRunCorrectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, aIRunCorrections, arg.MinID, arg.MaxID)
 	if err != nil {
@@ -71,62 +126,57 @@ func (q *Queries) AIRunCorrections(ctx context.Context, arg AIRunCorrectionsPara
 	return items, nil
 }
 
-const agentRunsOfRows = `-- name: AgentRunsOfRows :many
-SELECT DISTINCT CAST(e.ai_run_id AS INTEGER) AS run_id FROM plate_events e
-WHERE e.actor = 'agent' AND e.ai_run_id IS NOT NULL
-  AND (e.plate_id IN (/*SLICE:plate_ids*/?) OR e.cook_session_id IN (/*SLICE:session_ids*/?))
-  AND e.id > COALESCE((
-    SELECT MAX(b.id) FROM plate_events b
-    WHERE b.action IN ('accept', 'confirm', 'unlock')
-      AND ((b.plate_id IS NOT NULL AND b.plate_id = e.plate_id) OR (b.cook_session_id IS NOT NULL AND b.cook_session_id = e.cook_session_id))
-      AND NOT (b.action IN ('accept', 'confirm') AND NOT EXISTS (
-        SELECT 1 FROM plate_events c
-        WHERE c.id > b.id AND c.action IN ('accept', 'confirm', 'unlock')
-          AND ((c.plate_id IS NOT NULL AND c.plate_id = e.plate_id) OR (c.cook_session_id IS NOT NULL AND c.cook_session_id = e.cook_session_id))))
-  ), 0)
-ORDER BY run_id
+const aIRunWrites = `-- name: AIRunWrites :many
+SELECT CAST(g.run_id AS INTEGER) AS run_id,
+       COUNT(*) AS plates,
+       CAST(SUM(EXISTS (
+           SELECT 1 FROM plate_events u
+           WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
+             AND u.id > g.last_id
+             AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
+                                  WHERE a.plate_id = g.plate_id AND a.id > g.last_id
+                                    AND a.action IN ('accept', 'confirm')), 9223372036854775807)
+       )) AS INTEGER) AS corrected_plates
+FROM (
+    SELECT e.ai_run_id AS run_id, e.plate_id, MAX(e.id) AS last_id
+    FROM plate_events e
+    WHERE e.actor IN ('generator', 'agent') AND e.action IN ('create', 'update') AND e.plate_id IS NOT NULL
+      AND e.ai_run_id >= ?1 AND e.ai_run_id <= ?2
+    GROUP BY e.ai_run_id, e.plate_id
+) g
+GROUP BY g.run_id
 `
 
-type AgentRunsOfRowsParams struct {
-	PlateIds   []sql.NullInt64
-	SessionIds []sql.NullInt64
+type AIRunWritesParams struct {
+	MinID sql.NullInt64
+	MaxID sql.NullInt64
 }
 
-// D11: the agent runs that wrote to the given plates or sessions since the
-// row's last accept/confirm. A live accept/confirm (no later unlock) is not a
-// boundary yet, so Unaccept still reaches the runs it accepted; once undone,
-// the unlock is the boundary.
-func (q *Queries) AgentRunsOfRows(ctx context.Context, arg AgentRunsOfRowsParams) ([]int64, error) {
-	query := agentRunsOfRows
-	var queryParams []interface{}
-	if len(arg.PlateIds) > 0 {
-		for _, v := range arg.PlateIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:plate_ids*/?", strings.Repeat(",?", len(arg.PlateIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:plate_ids*/?", "NULL", 1)
-	}
-	if len(arg.SessionIds) > 0 {
-		for _, v := range arg.SessionIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(arg.SessionIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+type AIRunWritesRow struct {
+	RunID           int64
+	Plates          int64
+	CorrectedPlates int64
+}
+
+// Plan redesign D1 per run with ids in [min_id, max_id], for runs that
+// created no plate (a side swap): the plates the run created or updated (a
+// generator or agent event), and how many of them the user changed after
+// the run's last write and before the plate was pinned, as AIRunCorrections
+// counts a correction.
+func (q *Queries) AIRunWrites(ctx context.Context, arg AIRunWritesParams) ([]AIRunWritesRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIRunWrites, arg.MinID, arg.MaxID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []AIRunWritesRow{}
 	for rows.Next() {
-		var run_id int64
-		if err := rows.Scan(&run_id); err != nil {
+		var i AIRunWritesRow
+		if err := rows.Scan(&i.RunID, &i.Plates, &i.CorrectedPlates); err != nil {
 			return nil, err
 		}
-		items = append(items, run_id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -472,23 +522,6 @@ func (q *Queries) GetPlanRun(ctx context.Context, id int64) (GetPlanRunRow, erro
 	return i, err
 }
 
-const getRunNote = `-- name: GetRunNote :one
-SELECT chooser, notes FROM ai_runs WHERE id = ?
-`
-
-type GetRunNoteRow struct {
-	Chooser sql.NullString
-	Notes   sql.NullString
-}
-
-// What the plan's draft summary shows of a run (D26).
-func (q *Queries) GetRunNote(ctx context.Context, id int64) (GetRunNoteRow, error) {
-	row := q.db.QueryRowContext(ctx, getRunNote, id)
-	var i GetRunNoteRow
-	err := row.Scan(&i.Chooser, &i.Notes)
-	return i, err
-}
-
 const listAIRunStepViews = `-- name: ListAIRunStepViews :many
 SELECT seq, type, name, is_error, duration_ms, input_tokens, output_tokens, web_search_requests,
        started_at, ttft_ms, cache_read_tokens, cache_write_tokens, reasoning_tokens, thinking_chars, served_model, provider_request_id, caller, caller_tool_id,
@@ -686,42 +719,6 @@ WHERE id IN (
 // so no single statement holds the write lock for long.
 func (q *Queries) PruneAIRunSteps(ctx context.Context, before string) (sql.Result, error) {
 	return q.db.ExecContext(ctx, pruneAIRunSteps, before)
-}
-
-const setRunOutcome = `-- name: SetRunOutcome :exec
-UPDATE ai_runs SET
-    outcome = CASE
-        WHEN CAST(?1 AS TEXT) = 'confirmed' AND (outcome IS NULL OR outcome = 'open') THEN 'partially_accepted'
-        WHEN CAST(?1 AS TEXT) = 'confirmed' THEN outcome
-        WHEN CAST(?1 AS TEXT) = 'accepted' AND outcome IN ('discarded', 'partially_accepted') THEN 'partially_accepted'
-        WHEN CAST(?1 AS TEXT) = 'accepted' THEN 'accepted'
-        WHEN CAST(?1 AS TEXT) = 'discarded' AND outcome IN ('accepted', 'partially_accepted') THEN 'partially_accepted'
-        WHEN CAST(?1 AS TEXT) = 'discarded' THEN 'discarded'
-        WHEN CAST(?1 AS TEXT) = 'restored' AND outcome = 'discarded' THEN 'open'
-        WHEN CAST(?1 AS TEXT) = 'restored' AND outcome = 'partially_accepted' THEN 'accepted'
-        WHEN CAST(?1 AS TEXT) = 'restored' THEN outcome
-        WHEN outcome = 'accepted' THEN 'open'
-        WHEN outcome = 'partially_accepted' THEN 'discarded'
-        ELSE outcome
-    END,
-    outcome_at = datetime('now')
-WHERE id = ?2
-`
-
-type SetRunOutcomeParams struct {
-	Event string
-	ID    int64
-}
-
-// D25: a run's outcome after its rows were accepted, discarded, un-accepted
-// (reset) or restored as drafts. open/NULL -> accepted or discarded; a run
-// that sees both is partially_accepted; reset undoes an accept (accepted ->
-// open, partially_accepted -> discarded); restored undoes a discard
-// (discarded -> open, partially_accepted -> accepted). A single confirm
-// (confirmed) of some of a run's drafts makes an open run partially_accepted.
-func (q *Queries) SetRunOutcome(ctx context.Context, arg SetRunOutcomeParams) error {
-	_, err := q.db.ExecContext(ctx, setRunOutcome, arg.Event, arg.ID)
-	return err
 }
 
 const spendAIRuns = `-- name: SpendAIRuns :one

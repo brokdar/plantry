@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   cellShortcut,
   handleGridArrowKey,
-  isAcceptShortcut,
   isCheatsheetShortcut,
   readCellPos,
 } from "./keynav"
@@ -227,45 +226,6 @@ describe("isCheatsheetShortcut", () => {
     const e = new KeyboardEvent("keydown", { key: "?" })
     Object.defineProperty(e, "target", { value: div })
     expect(isCheatsheetShortcut(e)).toBe(false)
-  })
-})
-
-describe("isAcceptShortcut", () => {
-  it("F2-AC7: matches ⌘+Enter and Ctrl+Enter", () => {
-    for (const mod of [{ metaKey: true }, { ctrlKey: true }]) {
-      expect(
-        isAcceptShortcut(new KeyboardEvent("keydown", { key: "Enter", ...mod }))
-      ).toBe(true)
-    }
-  })
-
-  it("ignores plain Enter, other modifiers and editable fields", () => {
-    expect(
-      isAcceptShortcut(new KeyboardEvent("keydown", { key: "Enter" }))
-    ).toBe(false)
-    expect(
-      isAcceptShortcut(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          ctrlKey: true,
-          altKey: true,
-        })
-      )
-    ).toBe(false)
-    const area = document.createElement("textarea")
-    const e = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true })
-    Object.defineProperty(e, "target", { value: area })
-    expect(isAcceptShortcut(e)).toBe(false)
-  })
-
-  it("ignores ⌘/Ctrl+Enter inside a dialog or sheet", () => {
-    const dialog = document.createElement("div")
-    dialog.setAttribute("role", "dialog")
-    const button = document.createElement("button")
-    dialog.appendChild(button)
-    const e = new KeyboardEvent("keydown", { key: "Enter", metaKey: true })
-    Object.defineProperty(e, "target", { value: button })
-    expect(isAcceptShortcut(e)).toBe(false)
   })
 })
 

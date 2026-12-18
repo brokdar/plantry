@@ -10,21 +10,27 @@ import (
 )
 
 type Querier interface {
+	// Plan redesign D1 per run with ids in [min_id, max_id]: the assistant
+	// changes the run made, how many the user undid in full, and how many they
+	// undid in full or in part (a per-cell undo).
+	AIRunChangeCounts(ctx context.Context, arg AIRunChangeCountsParams) ([]AIRunChangeCountsRow, error)
 	// D24/D12 per run with ids in [min_id, max_id]: the plates the run created
 	// (a generator or agent create event), and how many of them got a correction
 	// before the plate's first accept or confirm event: a user update or delete,
-	// or an agent update or delete made by another run.
+	// or an agent or generator update or delete made by another run (the plan
+	// stands, D1: a later re-plan that replaces the plate rejects it).
 	AIRunCorrections(ctx context.Context, arg AIRunCorrectionsParams) ([]AIRunCorrectionsRow, error)
+	// Plan redesign D1 per run with ids in [min_id, max_id], for runs that
+	// created no plate (a side swap): the plates the run created or updated (a
+	// generator or agent event), and how many of them the user changed after
+	// the run's last write and before the plate was pinned, as AIRunCorrections
+	// counts a correction.
+	AIRunWrites(ctx context.Context, arg AIRunWritesParams) ([]AIRunWritesRow, error)
 	AddBasicAtHome(ctx context.Context, foodID int64) error
 	AddLibraryGap(ctx context.Context, arg AddLibraryGapParams) error
 	AddLiveRequestStat(ctx context.Context, arg AddLiveRequestStatParams) error
 	AddNeverItem(ctx context.Context, foodID int64) error
 	AddPresetTag(ctx context.Context, arg AddPresetTagParams) error
-	// D11: the agent runs that wrote to the given plates or sessions since the
-	// row's last accept/confirm. A live accept/confirm (no later unlock) is not a
-	// boundary yet, so Unaccept still reaches the runs it accepted; once undone,
-	// the unlock is the boundary.
-	AgentRunsOfRows(ctx context.Context, arg AgentRunsOfRowsParams) ([]int64, error)
 	AppendMessage(ctx context.Context, arg AppendMessageParams) (AiMessage, error)
 	BlockSearchDomain(ctx context.Context, arg BlockSearchDomainParams) error
 	CapLiveEvents(ctx context.Context, arg CapLiveEventsParams) error
@@ -33,7 +39,7 @@ type Querier interface {
 	// Frees the session's slot for another variant.
 	ClearHiddenVariantSession(ctx context.Context, sessionID sql.NullInt64) error
 	ClearShownOn(ctx context.Context, shownOn sql.NullString) error
-	// The dates of confirmed plates from today on that hold the recipe (or a
+	// The dates of plates from today on that hold the recipe (or a
 	// hidden substitution variant of it): their shopping changes with an
 	// in-place edit (VAR-2).
 	ConfirmedPlateDatesOf(ctx context.Context, arg ConfirmedPlateDatesOfParams) ([]string, error)
@@ -131,12 +137,13 @@ type Querier interface {
 	// The pipeline's outcome: state and everything it learned. A ready or
 	// needs_check find shows as pending in Discover; a failed one stays hidden.
 	FinishFind(ctx context.Context, arg FinishFindParams) (RecipeSuggestion, error)
-	// Derived eating history (D16) relative to today, over confirmed rows only
-	// (D26). last_eaten is the latest confirmed plate dated on or before today
+	// Derived eating history (D16) relative to today, over every row: a planned
+	// meal counts as eaten (plan redesign D1). last_eaten is the latest plate
+	// dated on or before today
 	// that holds the food and is not marked not_eaten (empty when none);
-	// times_cooked counts the food's confirmed sessions cooked on or before today
+	// times_cooked counts the food's sessions cooked on or before today
 	// with at least one linked plate not marked not_eaten. trial_done: a trial
-	// recipe was eaten on a confirmed plate at least two days ago that is not
+	// recipe was eaten on a plate at least two days ago that is not
 	// rated disliked or not_eaten (NEW-2). A hidden substitution variant's plates
 	// and sessions count for its base recipe.
 	FoodHistory(ctx context.Context, arg FoodHistoryParams) ([]FoodHistoryRow, error)
@@ -165,8 +172,6 @@ type Querier interface {
 	GetPreset(ctx context.Context, id int64) (Preset, error)
 	GetProfile(ctx context.Context) (UserProfile, error)
 	GetRecipeSuggestion(ctx context.Context, id int64) (RecipeSuggestion, error)
-	// What the plan's draft summary shows of a run (D26).
-	GetRunNote(ctx context.Context, id int64) (GetRunNoteRow, error)
 	GetSetting(ctx context.Context, key string) (AppSetting, error)
 	// D12: the suggestion assigned to a day.
 	GetShownSuggestion(ctx context.Context, shownOn sql.NullString) (RecipeSuggestion, error)
@@ -174,8 +179,9 @@ type Querier interface {
 	GetTasteItemByRef(ctx context.Context, arg GetTasteItemByRefParams) (TasteItem, error)
 	GetThemeSuggestion(ctx context.Context, windowStart string) (WeekThemeSuggestion, error)
 	GetTimeSlot(ctx context.Context, id int64) (TimeSlot, error)
-	// Whether any plate was ever confirmed: the household has cook history.
-	HasConfirmedPlate(ctx context.Context) (bool, error)
+	// Whether any plate was ever planned: the household has cook history (a
+	// planned meal counts as eaten, plan redesign D1).
+	HasAnyPlate(ctx context.Context) (bool, error)
 	HasQueuedChefJob(ctx context.Context, arg HasQueuedChefJobParams) (bool, error)
 	HasTasteSignal(ctx context.Context, arg HasTasteSignalParams) (int64, error)
 	InsertAvailabilityDefault(ctx context.Context, arg InsertAvailabilityDefaultParams) error
@@ -238,7 +244,7 @@ type Querier interface {
 	// Leaf names used in recipes, most used first (discovery known mode, D8).
 	ListLeafNamesByRecipeUse(ctx context.Context, limit int64) ([]string, error)
 	// Leaf components on plates dated in [from_date, to_date] with their plate's
-	// cell, eaters and state: the ingredient sources of a shopping list.
+	// cell, eaters: the ingredient sources of a shopping list.
 	ListLeafPlateComponentsInRange(ctx context.Context, arg ListLeafPlateComponentsInRangeParams) ([]ListLeafPlateComponentsInRangeRow, error)
 	// The cuisines the library's recipes carry (FIND-15), neutral left out, the
 	// most recipes first.
@@ -290,7 +296,7 @@ type Querier interface {
 	// Unused hidden variants created before the cutoff ('YYYY-MM-DD HH:MM:SS', UTC).
 	ListStaleUnusedHiddenVariantIDs(ctx context.Context, cutoff string) ([]int64, error)
 	// Recipes that are staples (THEME-1): pinned by the favourite star, or at
-	// least @min_sessions confirmed cook sessions since @sessions_since (a hidden
+	// least @min_sessions cook sessions since @sessions_since (a hidden
 	// substitution variant's sessions count for its base recipe, a session counts
 	// when a linked plate was not marked not_eaten), a positive signal. A dislike
 	// (signal or rated plate) since @dislike_since rules out even a favourite. Only a main is a staple: a side, a
@@ -302,7 +308,7 @@ type Querier interface {
 	ListTasteItems(ctx context.Context) ([]TasteItem, error)
 	ListTimeSlots(ctx context.Context) ([]TimeSlot, error)
 	ListUndoneAIChangesAfter(ctx context.Context, firstEventID sql.NullInt64) ([]AiChange, error)
-	// Recipes no confirmed plate dated in [since, today] holds, plates marked
+	// Recipes no plate dated in [since, today] holds, plates marked
 	// not_eaten aside: FoodHistory's last_eaten is before since, or there is
 	// none. A hidden substitution variant counts as its base recipe. The
 	// variety rule H8 counts them (D21). The eaten set is one
@@ -392,13 +398,6 @@ type Querier interface {
 	SetFoodVariantGroup(ctx context.Context, arg SetFoodVariantGroupParams) error
 	SetPlatesState(ctx context.Context, arg SetPlatesStateParams) error
 	SetRecipeSuggestionImage(ctx context.Context, arg SetRecipeSuggestionImageParams) error
-	// D25: a run's outcome after its rows were accepted, discarded, un-accepted
-	// (reset) or restored as drafts. open/NULL -> accepted or discarded; a run
-	// that sees both is partially_accepted; reset undoes an accept (accepted ->
-	// open, partially_accepted -> discarded); restored undoes a discard
-	// (discarded -> open, partially_accepted -> accepted). A single confirm
-	// (confirmed) of some of a run's drafts makes an open run partially_accepted.
-	SetRunOutcome(ctx context.Context, arg SetRunOutcomeParams) error
 	SetSessionComponentsFood(ctx context.Context, arg SetSessionComponentsFoodParams) error
 	SetSessionFood(ctx context.Context, arg SetSessionFoodParams) error
 	SetSessionsState(ctx context.Context, arg SetSessionsStateParams) error

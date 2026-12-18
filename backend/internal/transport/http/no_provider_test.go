@@ -102,7 +102,7 @@ func TestNoProvider_EverythingButChatAndDiscoveryWorks(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	assert.EqualValues(t, 10, body["recipe_count"])
 
-	// Generate defaults to the heuristic, then accept.
+	// Generate defaults to the heuristic; the plan simply stands.
 	code, body = do(http.MethodPost, "/api/plan/generate?today=2026-11-06", `{"start":"2026-11-07"}`)
 	require.Equal(t, http.StatusAccepted, code, body)
 	runID := int64(body["run_id"].(float64))
@@ -112,11 +112,7 @@ func TestNoProvider_EverythingButChatAndDiscoveryWorks(t *testing.T) {
 	assert.Equal(t, "ok", run["status"], run)
 	assert.Equal(t, "heuristic", run["chooser"])
 
-	code, body = do(http.MethodPost, "/api/plan/accept", `{"from":"2026-11-07","to":"2026-11-13"}`)
-	require.Equal(t, http.StatusOK, code, body)
-	assert.NotEmpty(t, body["plate_ids"])
-
-	// Shopping and Today answer.
+	// Shopping and Today answer, without an accept.
 	code, body = do(http.MethodGet, "/api/shopping-list?from=2026-11-07&to=2026-11-13", "")
 	require.Equal(t, http.StatusOK, code, body)
 	code, body = do(http.MethodGet, "/api/today?date=2026-11-08", "")

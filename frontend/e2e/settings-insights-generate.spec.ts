@@ -73,18 +73,15 @@ test("heuristic generate and regenerate runs are rows with version, score and ou
       expect(run.score).not.toBeNull()
     }
 
-    // Accepting the week gives both runs an outcome.
-    const accepted = await request.post(`${API}/api/plan/accept`, {
-      data: { from: start, to: days[6] },
-    })
-    expect(accepted.ok(), await accepted.text()).toBeTruthy()
-
+    // Nothing to accept (plan redesign D1): a run whose plates nobody
+    // changed is Accepted; the generate run whose day the regenerate run
+    // planned again is Partly accepted.
     await page.goto("/settings/assistant/insights")
     const g = page.getByTestId(`run-row-${generated.id}`)
     const r = page.getByTestId(`run-row-${regenerated.id}`)
-    for (const [row, kind] of [
-      [g, "Generate"],
-      [r, "Regenerate"],
+    for (const [row, kind, outcome] of [
+      [g, "Generate", "Partly accepted"],
+      [r, "Regenerate", "Accepted"],
     ] as const) {
       const cells = row.getByRole("cell")
       await expect(cells.nth(1)).toHaveText(kind)
@@ -94,7 +91,7 @@ test("heuristic generate and regenerate runs are rows with version, score and ou
       await expect(cells.nth(6)).toHaveText("$0.00")
       await expect(cells.nth(7)).toHaveText("Done")
       await expect(cells.nth(8)).toContainText("100% covered")
-      await expect(cells.nth(9)).toHaveText("Accepted")
+      await expect(cells.nth(9)).toHaveText(outcome)
     }
   } finally {
     await request.delete(`${API}/api/plan?from=${start}&to=${days[6]}`)

@@ -18,8 +18,8 @@ import {
 } from "./helpers"
 
 // Generate fills every active slot of the window, so plates land in slots
-// other parallel specs own and later delete, and Accept/Unaccept cover the
-// whole window. That is why this spec runs alone in `global-settings`.
+// other parallel specs own and later delete. That is why this spec runs
+// alone in `global-settings`.
 
 const padlock = (cell: Locator) => cell.getByTestId("cell-padlock")
 
@@ -268,7 +268,9 @@ test.describe("generated week on the heuristic", () => {
       expect(generated.every((p) => p.state === "draft")).toBe(true)
 
       await page.goto(`/plan?start=${start}`)
-      await expect(page.getByTestId("plan-summary")).toHaveText(/^Draft · /)
+      await expect(page.getByTestId("plan-summary")).toHaveText(
+        /^\d+ plates?, \d+ cook days?$/
+      )
       for (const p of generated) {
         const cell = planCell(page, p.date, slot.id)
         await expect(cell).not.toHaveAttribute("data-cell-empty", "")
@@ -306,6 +308,10 @@ test.describe("generated week on the heuristic", () => {
       expect((await reverted).ok()).toBeTruthy()
       await expect(cell).toContainText(leftover.main.food_name)
       expect((await mainOf()).food_id).toBe(leftover.main.food_id)
+      // The "Restored" toast opens under the pointer, and sonner keeps a
+      // hovered toast: it covered a bottom-right cell the next click needs.
+      await page.mouse.move(0, 0)
+      await expect(page.getByText("Restored", { exact: true })).toBeHidden()
 
       let plates = await slotPlates(start, slot.id)
       // Regenerate day: every draft plate of that day is replaced.
@@ -328,40 +334,33 @@ test.describe("generated week on the heuristic", () => {
     }
   })
 
-  test("F2-AC4: Accept and shop, Undo, accept for good", async ({ page }) => {
+  test("F2-AC4: a generated week simply stands and Shop lists it (D1)", async ({
+    page,
+  }) => {
     const week: Partial<Week> = {}
     try {
       await seedWeek(week)
       const { start, days, slot } = week as Week
       await clearWindow(start, days[6])
       await generateWeek(start)
-      let plates = await slotPlates(start, slot.id)
-      // Accept and shop confirms the drafts; Undo returns them to draft.
-      await page.goto(`/plan?start=${start}`)
-      const accepted = waitForPost(page, "/api/plan/accept")
-      await page.getByRole("button", { name: "Accept and shop" }).click()
-      expect((await accepted).ok()).toBeTruthy()
-      await expect(page).toHaveURL(`/shop?from=${start}&to=${days[6]}`)
-      const unaccepted = waitForPost(page, "/api/plan/unaccept")
-      await page.getByRole("button", { name: "Undo" }).click()
-      expect((await unaccepted).ok()).toBeTruthy()
-      plates = await slotPlates(start, slot.id)
+      const plates = await slotPlates(start, slot.id)
       expect(plates.length).toBeGreaterThan(0)
+      // Generated meals are unpinned: no padlock, nothing to accept.
       expect(plates.every((p) => p.state === "draft")).toBe(true)
       await page.goto(`/plan?start=${start}`)
       for (const p of plates) {
         await expect(padlock(planCell(page, p.date, slot.id))).toHaveCount(0)
       }
-
-      // Accepting for good leaves padlocks on /plan.
-      await page.getByRole("button", { name: "Accept and shop" }).click()
-      await expect(page).toHaveURL(/\/shop\?/)
-      await page.goto(`/plan?start=${start}`)
-      plates = await slotPlates(start, slot.id)
-      expect(plates.every((p) => p.state === "confirmed")).toBe(true)
-      for (const p of plates) {
-        await expect(padlock(planCell(page, p.date, slot.id))).toHaveCount(1)
-      }
+      await expect(
+        page.getByRole("button", { name: "Accept and shop" })
+      ).toHaveCount(0)
+      const listed = page.waitForResponse(
+        (r) => r.url().includes("/api/shopping-list") && r.ok()
+      )
+      await page.locator(`a[href^="/shop?from=${start}"]`).click()
+      await expect(page).toHaveURL(`/shop?from=${start}&to=${days[6]}`)
+      const list = (await (await listed).json()) as { count: number }
+      expect(list.count).toBeGreaterThan(0)
     } finally {
       await cleanupWeek(week)
     }

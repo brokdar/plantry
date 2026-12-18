@@ -41,8 +41,6 @@ export interface TodayLeftoverCard {
 export interface TodayRow {
   cell: BoardCell
   slotName: string
-  /** The cell's plate is a draft: shown, but marked (not yet accepted). */
-  draft: boolean
 }
 
 export interface TodayReminderView {
@@ -70,8 +68,6 @@ export interface TodayHeaderView {
   /** Recipes still missing to reach the planning target; 0 when reached. */
   recipesMissing: number
   noPlan: boolean
-  /** The window holds drafts but no confirmed plate on this day. */
-  draftOnly: boolean
 }
 
 /** The parts that need the window's plan: colours, badges and slot names. */
@@ -154,7 +150,6 @@ export function buildTodayHeader(
       today.setup.recipe_target - today.setup.recipe_count
     ),
     noPlan: today.verdict.kind === "no_plan",
-    draftOnly: today.verdict.kind === "draft_only",
   }
 }
 
@@ -193,15 +188,12 @@ export function buildTodayPlan(
     minutes: minutes || null,
   }))
 
-  // Cook and leftover cards are confirmed only (D26); a draft plate stays
-  // in its row, marked as a draft, so the rows agree with the week strip.
+  // Every planned meal counts, pinned or not (plan redesign D1).
   const cells = day?.cells ?? []
   let leftover: TodayLeftoverCard | null = null
   if (cook.length === 0) {
     const cell = cells.find(
-      (c) =>
-        c.state !== "draft" &&
-        (c.badge?.variant === "leftover" || c.badge?.variant === "frozen")
+      (c) => c.badge?.variant === "leftover" || c.badge?.variant === "frozen"
     )
     if (cell?.badge) {
       const session = sessions.get(cell.badge.sessionId)
@@ -231,7 +223,6 @@ export function buildTodayPlan(
     .map((cell) => ({
       cell,
       slotName: nameOf(cell.slotId),
-      draft: cell.state === "draft",
     }))
 
   const seen = new Set<string>()

@@ -47,23 +47,11 @@ type Plan struct {
 	// Week is the weekly ledger, nil without a kcal target or under
 	// planning.MinWeekDays complete days.
 	Week *planning.WeekEval
-	// Draft is nil when the window holds no draft rows.
-	Draft *Draft
 	// RunningRunID is the generation running for the window, nil when none.
 	RunningRunID *int64
 	// PrepAhead is the prep-ahead mark of a session's recipe by session id
 	// (only the sessions whose recipe needs one).
 	PrepAhead map[int64]*PrepAhead
-}
-
-// Draft summarises the window's draft rows (D26). RunID is the newest run
-// that wrote one of them; Chooser and Notes are that run's.
-type Draft struct {
-	Plates   int
-	Sessions int
-	RunID    *int64
-	Chooser  *string
-	Notes    *string
 }
 
 // Cell is a cell's resolved availability and its plate, if any.
@@ -165,10 +153,6 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 	}
 	issues := led.issues
 	markLight(days, led)
-	draft, err := s.draft(ctx, plates, sessions)
-	if err != nil {
-		return nil, err
-	}
 
 	byCell := platesByCell(plates)
 	cells := make([]Cell, len(avail))
@@ -189,7 +173,7 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 	p := &Plan{
 		Window: w, Today: today, IsCurrent: w.Contains(today), ShoppingDay: e.shoppingDay,
 		Slots: e.active, Cells: cells, Sessions: sessions, Days: days, Targets: targets(prof), Stats: stats,
-		Issues: issues, Soft: led.soft, Week: led.week, Draft: draft,
+		Issues: issues, Soft: led.soft, Week: led.week,
 	}
 	if s.d.Progress != nil {
 		if id, ok := s.d.Progress.Running(w.Start); ok {

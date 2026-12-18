@@ -78,8 +78,9 @@ type Content struct {
 type Preview struct {
 	Before Content `json:"before"`
 	After  Content `json:"after"`
-	// ConfirmedDates are the dates of confirmed plates from today on that
-	// hold the recipe: their shopping changes (VAR-2).
+	// ConfirmedDates are the dates of planned plates (pinned or not, plan
+	// redesign D1) from today on that hold the recipe: their shopping
+	// changes (VAR-2).
 	ConfirmedDates []string `json:"confirmed_dates"`
 	Check          Check    `json:"check"`
 	// plan is the matching the preview ran, for EditPreviewed.
@@ -319,8 +320,8 @@ func (s *Service) PutChanges(ctx context.Context, id int64, changes []string) er
 	return s.store.PutChanges(ctx, id, changes)
 }
 
-// ConfirmedDates are the dates of confirmed plates from today on that hold
-// recipe id (or a hidden variant of it).
+// ConfirmedDates are the dates of planned plates (pinned or not) from today
+// on that hold recipe id (or a hidden variant of it).
 func (s *Service) ConfirmedDates(ctx context.Context, id int64) ([]string, error) {
 	dates, err := s.store.ConfirmedDates(ctx, id, s.Now())
 	if dates == nil {
