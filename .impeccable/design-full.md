@@ -168,7 +168,7 @@ Principles carried from the product (UX spec §1.2):
 
 **Known gap.** Only the plan board (`/plan`) has been redesigned into this world. Today, Recipes, Shop, Cook and Settings inherit the tokens, Figtree and the shadcn mapping, but their layouts and components have not been reworked and may still carry shapes and treatments from the previous system. Treat the plan board as the reference, not those screens.
 
-**Known deviations in code** (follow this file, not these): the shadcn overlay primitives still carry Tailwind's default shadows (`sheet.tsx` `shadow-lg`, `popover.tsx`, `select.tsx` and `dropdown-menu.tsx` `shadow-md`; `dialog.tsx` a `ring-1` and no shadow) instead of the soft sheet shadow; `AssistantDid.tsx` uses `rounded-card`, which no token defines, so it renders square and without the whisper; `LightMark.tsx` and `ThemeBar.tsx` draw Lucide icons at the default 2 px stroke.
+**Known deviations in code** (follow this file, not these): the shadcn overlay primitives still carry Tailwind's default shadows (`sheet.tsx` `shadow-lg`, `popover.tsx`, `select.tsx` and `dropdown-menu.tsx` `shadow-md`, its sub-menu `shadow-lg`; `dialog.tsx` a `ring-1` and no shadow) instead of the soft sheet shadow; `AssistantDid.tsx` uses `rounded-card`, which no token defines, so it renders square and without the whisper; `LightMark.tsx` and `ThemeBar.tsx` draw Lucide icons at the default 2 px stroke.
 
 ## Colors
 
@@ -260,7 +260,7 @@ Radius is assigned by role:
 - **Cell and card** (`rounded-cell`, 10 px): plate cards, inputs, the quick-action buttons on a card.
 - **Button** (`rounded-lg`, from `--radius` 0.5rem = 8 px): buttons, nav items, the week stepper, the card thumbnail.
 - **Panel** (`rounded-xl`, 1.4 × `--radius` = 11.2 px): the review, empty-week and week-ledger panels above the board, and dialogs. The UX spec rounds this to 12 px; the build computes 11.2.
-- **Sheet** (`rounded-sheet`, 16 px): the plan wizard; top corners only on the phone assistant sheet and the phone tab bar.
+- **Sheet** (`rounded-sheet`, 16 px): the plan wizard; top corners only (`rounded-t-sheet`) on phone sheets, and the phone tab bar (`rounded-t-2xl`, the same 16 px).
 - **Pill** (`rounded-tag`, full): batch pills and cook-strip chips.
 
 **Icons:** Lucide at a 1.5 px stroke (the cell padlock and attention triangle use 2 px), 16 px or 20 px, `aria-hidden` next to a text label or carrying an `aria-label`. No emoji in the UI.
