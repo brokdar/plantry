@@ -2012,7 +2012,7 @@
     },
     "undo": {
       "plate_removed": "Essen entfernt",
-      "batch_removed": "Vorkochen entfernt",
+      "batch_removed": "Charge aufgelöst",
       "plan_cleared": "Plan geleert",
       "restored": "Wiederhergestellt",
       "conflict": "Rückgängig nicht möglich: Die Mahlzeit wurde inzwischen geändert."
@@ -2139,11 +2139,11 @@
       "cook_more": "{{count}} mehr kochen"
     },
     "batch": {
-      "cook_as_batch": "Vorkochen",
+      "cook_as_batch": "Als Charge kochen",
       "meals": "Mahlzeiten",
       "leftover_meals": "Reste-Mahlzeiten",
       "no_cells": "Bis zum Haltbarkeitsdatum ist keine Mahlzeit frei.",
-      "create": "Vorkochen anlegen",
+      "create": "Charge anlegen",
       "portions": "Portionen kochen",
       "freeze": "Portionen einfrieren",
       "portions_named": "Portionen {{name}} kochen",
@@ -2151,13 +2151,13 @@
       "freeze_hint": "Markiere das Rezept als einfrierbar, um Portionen einzufrieren.",
       "frozen_existing": "Bereits eingefroren: {{count}}",
       "use_by": "Haltbar bis {{date}}",
-      "remove": "Vorkochen entfernen",
-      "remove_named": "Vorkochen von {{name}} entfernen",
-      "remove_title": "Vorkochen entfernen?",
+      "remove": "Charge auflösen",
+      "remove_named": "Charge {{name}} auflösen",
+      "remove_title": "Charge auflösen?",
       "remove_body_one": "Damit verschwindet auch der Rest auf {{count}} anderen Mahlzeit. Du kannst es gleich danach rückgängig machen.",
       "remove_body_other": "Damit verschwinden auch die Reste auf {{count}} anderen Mahlzeiten. Du kannst es gleich danach rückgängig machen.",
       "from": "Von {{weekday}} · {{name}} ({{position}} von {{meals}})",
-      "open": "Vorkochen öffnen"
+      "to_cook_day": "Zum Kochtag ({{cell}})"
     },
     "cell_sheet": {
       "add_food": "Essen hinzufügen",
@@ -2398,7 +2398,6 @@
         "batch_resized": "Die Menge von {{name}} ändert sich"
       },
       "no_cells": "Diese Woche ist keine Mahlzeit frei.",
-      "taken": "{{cell}} hat schon {{name}}.",
       "swap": "Tauschen",
       "replace": "{{name}} ersetzen",
       "move_occupant": "{{name}} verschieben nach…",
@@ -2408,7 +2407,7 @@
       "plan_day": "Diesen Tag planen",
       "move_to": "Verschieben nach…",
       "copy_to": "Kopieren nach…",
-      "cook_other_day": "An einem anderen Tag kochen",
+      "cook_other_day": "Kochtag verschieben",
       "cook_other_day_body": "Wähle, wann {{name}} gekocht wird. Jede Mahlzeit der Menge muss danach kommen und innerhalb der Haltbarkeit bleiben."
     },
     "alt": {

@@ -2157,7 +2157,7 @@
       "remove_body_one": "This also removes its leftover on {{count}} other plate. You can undo it right after.",
       "remove_body_other": "This also removes its leftovers on {{count}} other plates. You can undo it right after.",
       "from": "From {{weekday}} · {{name}} ({{position}} of {{meals}})",
-      "open": "Open batch"
+      "to_cook_day": "Go to the cook day ({{cell}})"
     },
     "cell_sheet": {
       "add_food": "Add food",
@@ -2398,7 +2398,6 @@
         "batch_resized": "The {{name}} batch changes size"
       },
       "no_cells": "No free meal this week.",
-      "taken": "{{cell}} already has {{name}}.",
       "swap": "Swap",
       "replace": "Replace {{name}}",
       "move_occupant": "Move {{name}} to…",
