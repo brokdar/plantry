@@ -160,11 +160,36 @@ cmd_push() {
 cmd_ci() {
   local g
   g="$(gitleaks_bin)" || { fail=1; return; }
-  check_skip_ci HEAD --not "${CI_BASE:-origin/main}"
+  # Range under test. origin/main must resolve, or nothing is scanned (fail).
+  # - PR or branch push: always every commit of HEAD not on origin/main, so an
+  #   earlier push's commits are checked again on every push and a force-push
+  #   (the push's old tip `before` is gone from the clone) cannot shrink it.
+  # - push to the default branch (CI_DEFAULT_PUSH=1): `before..HEAD`, the commits
+  #   this push added, because origin/main already contains them. A missing
+  #   `before` or an empty range would scan nothing, so it fails.
+  local base=origin/main
+  if ! git rev-parse --verify -q "origin/main^{commit}" >/dev/null; then
+    bad "cannot resolve origin/main (not fetched); refusing to scan an unknown range"
+    return
+  fi
+  if [ "${CI_DEFAULT_PUSH:-}" = 1 ]; then
+    base="${CI_BASE:-}"
+    if [ -z "$base" ] || ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+      bad "push to the default branch: the previous tip (${base:-unset}) is not in this clone, so the commits it added cannot be told; refusing to scan an empty range"
+      return
+    fi
+    if [ -z "$(git rev-list -1 HEAD --not "$base")" ]; then
+      bad "push to the default branch: no commits between $base and HEAD; refusing to pass with nothing scanned"
+      return
+    fi
+  elif [ -n "${CI_BASE:-}" ] && [ "$CI_BASE" != origin/main ]; then
+    echo "secret-guard: scanning every commit not on origin/main (CI_BASE $CI_BASE is not trusted to narrow the range)" >&2
+  fi
+  check_skip_ci HEAD --not "$base"
   check_info_attributes
   "$g" git "${GL_ARGS[@]}" --log-opts="-m --text --all" "$REPO" || fail=1
   python3 -I "$ROOT/scripts/check-db-secrets.py" --tracked || fail=1
-  python3 -I "$ROOT/scripts/check-db-secrets.py" --history HEAD --not "${CI_BASE:-origin/main}" || fail=1
+  python3 -I "$ROOT/scripts/check-db-secrets.py" --history HEAD --not "$base" || fail=1
   python3 -I "$ROOT/scripts/check-db-secrets.py" --messages --all || fail=1
   # ref names, annotated tag messages, refs that point at blobs or trees
   check_text "ref name" < <(git for-each-ref --format='%(refname)')

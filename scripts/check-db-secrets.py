@@ -181,7 +181,11 @@ def check_blob(path, data, raw_pats, value_pats, allow):
 
 
 def git(*args):
-    return subprocess.run(["git", "-C", REPO, *args], check=True, capture_output=True).stdout
+    r = subprocess.run(["git", "-C", REPO, *args], capture_output=True)
+    if r.returncode != 0:
+        # never pass silently on a git error (for example a revision that is not in this clone)
+        sys.exit(f"check-db-secrets: git {' '.join(args[:1])} failed (exit {r.returncode}), range not scanned: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
 
 
 def read_blobs(shas):
