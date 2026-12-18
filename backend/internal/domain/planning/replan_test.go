@@ -238,6 +238,25 @@ func TestReplan_RemovesAndSettlesBatches(t *testing.T) {
 	}
 }
 
+// A batch cooked before from is kept: the re-plan takes its later meal
+// (Thu dinner) but the batch, its cook cell (Mon dinner) and its meal before
+// from (Tue lunch) stay.
+func TestReplan_KeepsABatchCookedBeforeFrom(t *testing.T) {
+	e := newReplanEnv(t, false)
+	before := e.session(e.monBatch)
+
+	_, err := e.replan(true, planning.SpareKeep, false)
+
+	require.NoError(t, err)
+	after := e.session(e.monBatch)
+	assert.True(t, before.CookCell().Equal(after.CookCell()), "the cook cell stays")
+	assert.True(t, ck(mon, e.dinner).Equal(after.CookCell()))
+	assert.False(t, e.plateGone(e.monDinner))
+	assert.False(t, e.plateGone(e.tueLunch))
+	assert.True(t, e.plateGone(e.thuDinner))
+	assert.Equal(t, before.Portions, after.Portions, "a batch cooked before from keeps its portions")
+}
+
 // B8-AC2: a re-plan starts today at the earliest; its range lies in one
 // window.
 func TestReplan_Validation(t *testing.T) {
