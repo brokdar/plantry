@@ -28,7 +28,7 @@ func openDBAt00031WithConversation(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 31))
+	testhelper.MigrateTo(t, conn, 31)
 	mustExec(t, conn, `INSERT INTO ai_conversations (id, week_id, title) VALUES (4, 17, 'Plan my week')`)
 	mustExec(t, conn, `INSERT INTO ai_messages (conversation_id, role, content) VALUES (4, 'user', '"hi"')`)
 	return conn
@@ -38,7 +38,7 @@ func openDBAt00031WithConversation(t *testing.T) *sql.DB {
 // survive.
 func TestMigration00032_DropsConversationWeek(t *testing.T) {
 	conn := openDBAt00031WithConversation(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 32))
+	testhelper.MigrateTo(t, conn, 32)
 
 	assert.False(t, columnExists(t, conn, "ai_conversations", "week_id"))
 	assert.False(t, indexExists(t, conn, "ix_ai_conversations_week"))
@@ -49,13 +49,13 @@ func TestMigration00032_DropsConversationWeek(t *testing.T) {
 // B8-AC4: Down restores the nullable column and its index, Up drops them again.
 func TestMigration00032_DownUpRoundTrips(t *testing.T) {
 	conn := openDBAt00031WithConversation(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 32))
+	testhelper.MigrateTo(t, conn, 32)
 	require.NoError(t, goose.DownTo(conn, "migrations", 31))
 	assert.True(t, columnExists(t, conn, "ai_conversations", "week_id"))
 	assert.True(t, indexExists(t, conn, "ix_ai_conversations_week"))
 	assert.Equal(t, "1", queryString(t, conn, `SELECT COUNT(*) FROM ai_conversations WHERE week_id IS NULL`))
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 32))
+	testhelper.MigrateTo(t, conn, 32)
 	assert.False(t, columnExists(t, conn, "ai_conversations", "week_id"))
 	assert.False(t, indexExists(t, conn, "ix_ai_conversations_week"))
 	assert.Equal(t, "1", queryString(t, conn, `SELECT COUNT(*) FROM ai_conversations`))

@@ -28,7 +28,7 @@ func setupMigration25DB(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 24))
+	testhelper.MigrateTo(t, conn, 24)
 
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'utensils')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Rice', 'leaf', 'manual')`)
@@ -78,7 +78,7 @@ func TestMigration00025_SkippedPlateBecomesNoneOverride(t *testing.T) {
 	seedPlate25(t, conn, 1, "2026-05-04", true, strPtr25("canteen"))
 	seedPlate25(t, conn, 2, "2026-05-05", true, nil)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	assert.Empty(t, plateIDs25(t, conn), "skipped plates are deleted")
 
@@ -123,7 +123,7 @@ func TestMigration00025_RealPlateWinsOverSkipped(t *testing.T) {
 				seedComponent25(t, conn, 10, 2, 0)
 			}
 
-			require.NoError(t, goose.UpTo(conn, "migrations", 25))
+			testhelper.MigrateTo(t, conn, 25)
 
 			assert.Equal(t, []int64{2}, plateIDs25(t, conn))
 			assert.Equal(t, 0, countAvailabilityRows(t, conn, "availability_overrides"))
@@ -143,7 +143,7 @@ func TestMigration00025_ExistingOverrideIsKept(t *testing.T) {
 	mustExec(t, conn, `INSERT INTO availability_overrides (date, slot_id, mode, note) VALUES ('2026-05-04', 1, 'none', 'kept')`)
 	seedPlate25(t, conn, 1, "2026-05-04", true, strPtr25("from plate"))
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	var note string
 	require.NoError(t, conn.QueryRow(`SELECT note FROM availability_overrides WHERE date = '2026-05-04' AND slot_id = 1`).Scan(&note))
@@ -170,7 +170,7 @@ func TestMigration00025_DuplicatesMergeIntoLowestID(t *testing.T) {
 	seedPlate25(t, conn, 8, "2026-05-05", false, nil)
 	seedComponent25(t, conn, 80, 8, 0)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	assert.Equal(t, []int64{5, 8}, plateIDs25(t, conn))
 
@@ -214,7 +214,7 @@ func TestMigration00025_MergeKeepsFirstNonNullNote(t *testing.T) {
 	seedPlate25(t, conn, 8, "2026-05-04", false, strPtr25("eight"))
 	mustExec(t, conn, `INSERT INTO plate_feedback (plate_id, status) VALUES (7, 'loved')`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	assert.Equal(t, []int64{5}, plateIDs25(t, conn))
 	var note sql.NullString
@@ -227,7 +227,7 @@ func TestMigration00025_MergeKeepsFirstNonNullNote(t *testing.T) {
 
 func TestMigration00025_ColumnDroppedAndCellUnique(t *testing.T) {
 	conn := setupMigration25DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	var n int
 	require.NoError(t, conn.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('plates') WHERE name = 'skipped'`).Scan(&n))
@@ -243,7 +243,7 @@ func TestMigration00025_RoundTrip(t *testing.T) {
 	conn := setupMigration25DB(t)
 	seedPlate25(t, conn, 1, "2026-05-04", false, nil)
 	seedComponent25(t, conn, 10, 1, 0)
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	require.NoError(t, goose.Down(conn, "migrations"))
 
@@ -256,7 +256,7 @@ func TestMigration00025_RoundTrip(t *testing.T) {
 	mustExec(t, conn, `INSERT INTO plates (slot_id, date) VALUES (1, '2026-05-04')`)
 	mustExec(t, conn, `DELETE FROM plates WHERE id <> 1`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 	assert.Equal(t, []int64{1}, plateIDs25(t, conn))
 	var comps int
 	require.NoError(t, conn.QueryRow(`SELECT COUNT(*) FROM plate_components WHERE plate_id = 1`).Scan(&comps))

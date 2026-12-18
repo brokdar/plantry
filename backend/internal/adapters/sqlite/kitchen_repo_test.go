@@ -113,11 +113,11 @@ func TestMigration00059_PrefillsBasicsFromCatalogue(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 58))
+	testhelper.MigrateTo(t, conn, 58)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES
 		(1, 'Salz', 'leaf', 'manual'), (2, 'Olive Oil', 'leaf', 'manual'), (3, 'Gurke', 'leaf', 'manual'), (4, 'Paprikapulver', 'leaf', 'manual')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (5, 'Sugar', 'composed', 2)`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 59))
+	testhelper.MigrateTo(t, conn, 59)
 
 	rows, err := conn.Query(`SELECT food_id FROM basics_at_home ORDER BY food_id`)
 	require.NoError(t, err)

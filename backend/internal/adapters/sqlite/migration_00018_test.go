@@ -27,7 +27,7 @@ func TestMigration00018_PlateComponentQuantity(t *testing.T) {
 	// Apply migrations 1..17 (pre-rework).
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 17))
+	testhelper.MigrateTo(t, conn, 17)
 
 	// Seed: two foods (1 leaf, 1 composed), one plate, two components.
 	_, err := conn.Exec(`
@@ -45,7 +45,7 @@ func TestMigration00018_PlateComponentQuantity(t *testing.T) {
 	require.NoError(t, err)
 
 	// Apply 00018.
-	require.NoError(t, goose.UpTo(conn, "migrations", 18))
+	testhelper.MigrateTo(t, conn, 18)
 
 	t.Run("up_creates_columns", func(t *testing.T) {
 		cols := tableInfo(t, conn, "plate_components")
@@ -140,7 +140,7 @@ func TestMigration00018_PlateComponentQuantity(t *testing.T) {
 		assert.InDelta(t, 1.5, portions, 0.001)
 
 		// Up again, schema must be equivalent.
-		require.NoError(t, goose.UpTo(conn, "migrations", 18))
+		testhelper.MigrateTo(t, conn, 18)
 		cols2 := tableInfo(t, conn, "plate_components")
 		assert.Equal(t, "INTEGER", cols2["portions"])
 		assert.Contains(t, cols2, "amount")

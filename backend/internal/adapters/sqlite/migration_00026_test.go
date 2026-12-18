@@ -28,7 +28,7 @@ func setupMigration26DB(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 25))
+	testhelper.MigrateTo(t, conn, 25)
 
 	mustExec(t, conn, `INSERT INTO ai_runs (id, kind, started_at) VALUES (1, 'chat', '2026-10-01 10:00:00')`)
 	mustExec(t, conn, `INSERT INTO ai_run_steps (run_id, seq, type, name) VALUES (1, 1, 'llm_call', 'm')`)
@@ -37,7 +37,7 @@ func setupMigration26DB(t *testing.T) *sql.DB {
 
 func TestMigration00026_OldRowsReadBackWithNulls(t *testing.T) {
 	conn := setupMigration26DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 26))
+	testhelper.MigrateTo(t, conn, 26)
 
 	var convID sql.NullInt64
 	var reqID sql.NullString
@@ -55,7 +55,7 @@ func TestMigration00026_OldRowsReadBackWithNulls(t *testing.T) {
 
 func TestMigration00026_ToolSchemasAndIndex(t *testing.T) {
 	conn := setupMigration26DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 26))
+	testhelper.MigrateTo(t, conn, 26)
 
 	mustExec(t, conn, `INSERT INTO ai_tool_schemas (hash, json) VALUES ('h', '[]')`)
 	_, err := conn.Exec(`INSERT INTO ai_tool_schemas (hash, json) VALUES ('h', '[]')`)
@@ -69,7 +69,7 @@ func TestMigration00026_ToolSchemasAndIndex(t *testing.T) {
 
 func TestMigration00026_Down(t *testing.T) {
 	conn := setupMigration26DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 26))
+	testhelper.MigrateTo(t, conn, 26)
 	require.NoError(t, goose.DownTo(conn, "migrations", 25))
 
 	var n int

@@ -26,7 +26,7 @@ func openDBAt00022(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 22))
+	testhelper.MigrateTo(t, conn, 22)
 	return conn
 }
 
@@ -84,7 +84,7 @@ func TestMigration00023_ExistingSlotMarksSetupCompleted(t *testing.T) {
 	_, err := conn.Exec(`INSERT INTO time_slots (name_key, icon) VALUES ('slot.lunch', 'sun')`)
 	require.NoError(t, err)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 23))
+	testhelper.MigrateTo(t, conn, 23)
 
 	v, ok := settingRow(t, conn, "setup.completed")
 	require.True(t, ok)
@@ -96,7 +96,7 @@ func TestMigration00023_DeletesWindowDays(t *testing.T) {
 	_, err := conn.Exec(`INSERT INTO app_settings (key, value) VALUES ('plan.window_days', '7')`)
 	require.NoError(t, err)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 23))
+	testhelper.MigrateTo(t, conn, 23)
 
 	_, ok := settingRow(t, conn, "plan.window_days")
 	assert.False(t, ok, "plan.window_days row should be deleted")
@@ -143,7 +143,7 @@ func TestMigration00023_UpDownUp(t *testing.T) {
 	_, err := conn.Exec(`INSERT INTO time_slots (name_key, icon) VALUES ('slot.lunch', 'sun')`)
 	require.NoError(t, err)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 23))
+	testhelper.MigrateTo(t, conn, 23)
 	require.NoError(t, goose.DownTo(conn, "migrations", 22))
 
 	cols := profileColumns(t, conn)
@@ -153,7 +153,7 @@ func TestMigration00023_UpDownUp(t *testing.T) {
 	_, ok := settingRow(t, conn, "setup.completed")
 	assert.False(t, ok, "setup.completed should be removed on down")
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 23))
+	testhelper.MigrateTo(t, conn, 23)
 	cols = profileColumns(t, conn)
 	assert.True(t, cols["diet_type"])
 	assert.True(t, cols["meat_days_per_week_max"])

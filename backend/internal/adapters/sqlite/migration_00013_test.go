@@ -28,7 +28,7 @@ func TestMigration00013_UnifiedFood(t *testing.T) {
 	require.NoError(t, goose.SetDialect("sqlite3"))
 
 	// Apply migrations 1-12 (pre-unified-food).
-	require.NoError(t, goose.UpTo(conn, "migrations", 12))
+	testhelper.MigrateTo(t, conn, 12)
 
 	// ── Seed ──────────────────────────────────────────────────────────
 	// 3 ingredients
@@ -101,7 +101,7 @@ func TestMigration00013_UnifiedFood(t *testing.T) {
 	require.NoError(t, err)
 
 	// ── Apply migration 13 ────────────────────────────────────────────
-	require.NoError(t, goose.UpTo(conn, "migrations", 13))
+	testhelper.MigrateTo(t, conn, 13)
 
 	// ── Row-count preservation ────────────────────────────────────────
 	var leafCount, composedCount int

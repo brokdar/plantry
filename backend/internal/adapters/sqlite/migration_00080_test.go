@@ -32,7 +32,7 @@ func TestMigration00080_GoalFromPreset(t *testing.T) {
 
 	// Migrate once to 79, then give each case its own copy.
 	base := open(t, filepath.Join(t.TempDir(), "migration80.db"))
-	require.NoError(t, goose.UpTo(base, "migrations", 79))
+	testhelper.MigrateTo(t, base, 79)
 
 	cases := []struct {
 		name          string
@@ -57,7 +57,7 @@ func TestMigration00080_GoalFromPreset(t *testing.T) {
 				tc.goal, tc.kcal, tc.p, tc.f, tc.c)
 			require.NoError(t, err)
 
-			require.NoError(t, goose.UpTo(conn, "migrations", 80))
+			testhelper.MigrateTo(t, conn, 80)
 			var goal string
 			var kcal, p, f, c float64
 			require.NoError(t, conn.QueryRowContext(ctx,

@@ -27,7 +27,7 @@ func TestMigration00048_BackfillsPositions(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 47))
+	testhelper.MigrateTo(t, conn, 47)
 
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'moon')`)
 	foods := []string{
@@ -78,7 +78,7 @@ func TestMigration00048_BackfillsPositions(t *testing.T) {
 	dessert := plate(1, 6)
 	unclassified := plate(1, 9, 10)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 48))
+	testhelper.MigrateTo(t, conn, 48)
 
 	positionsOf := func(plateID int64) []string {
 		rows, err := conn.Query(`SELECT position FROM plate_components WHERE plate_id = ? ORDER BY sort_order`, plateID)
@@ -120,9 +120,9 @@ func TestMigration00049_NoCookDefaultsToDerived(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 48))
+	testhelper.MigrateTo(t, conn, 48)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Gurke', 'leaf', 'manual')`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 49))
+	testhelper.MigrateTo(t, conn, 49)
 
 	var v sql.NullInt64
 	require.NoError(t, conn.QueryRow(`SELECT no_cook FROM foods WHERE id = 1`).Scan(&v))
@@ -141,9 +141,9 @@ func TestMigration00052_ServingG(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 51))
+	testhelper.MigrateTo(t, conn, 51)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Apfel', 'leaf', 'manual')`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 52))
+	testhelper.MigrateTo(t, conn, 52)
 
 	var v sql.NullFloat64
 	require.NoError(t, conn.QueryRow(`SELECT serving_g FROM foods WHERE id = 1`).Scan(&v))

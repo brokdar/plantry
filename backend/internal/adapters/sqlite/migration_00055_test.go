@@ -29,7 +29,7 @@ func TestMigration00055_RebuildKeepsRunsAndLinks(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 54))
+	testhelper.MigrateTo(t, conn, 54)
 
 	mustExec(t, conn, `INSERT INTO ai_prompts (hash, text) VALUES ('h1', 'system')`)
 	// Run 3: priced and finished; run 7: unpriced model; run 9: still running.
@@ -50,7 +50,7 @@ func TestMigration00055_RebuildKeepsRunsAndLinks(t *testing.T) {
 	mustExec(t, conn, `INSERT INTO recipe_suggestions (id, mode, source_url, draft_json, annotations_json, grounded, ai_run_id)
 		VALUES (6, 'daily', 'https://x', '{}', '{}', 1, 9)`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 55))
+	testhelper.MigrateTo(t, conn, 55)
 
 	count := func(q string) int {
 		t.Helper()

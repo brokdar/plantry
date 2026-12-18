@@ -28,7 +28,7 @@ func setupMigration16DB(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 15))
+	testhelper.MigrateTo(t, conn, 15)
 
 	_, err = conn.Exec(`INSERT INTO weeks (year, week_number) VALUES (2026, 17)`)
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func setupMigration16DB(t *testing.T) *sql.DB {
 // weeks table no longer exists.
 func TestMigration00016_WeeksTableDropped(t *testing.T) {
 	conn := setupMigration16DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	var n int
 	require.NoError(t, conn.QueryRow(
@@ -57,7 +57,7 @@ func TestMigration00016_WeeksTableDropped(t *testing.T) {
 // are removed from the plates table after migration 16.
 func TestMigration00016_PlatesColumnsDropped(t *testing.T) {
 	conn := setupMigration16DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	for _, col := range []string{"week_id", "day"} {
 		var count int
@@ -72,7 +72,7 @@ func TestMigration00016_PlatesColumnsDropped(t *testing.T) {
 // still present on the plates table after migration 16.
 func TestMigration00016_DateIndexesExist(t *testing.T) {
 	conn := setupMigration16DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	for _, idx := range []string{"ix_plates_date", "ix_plates_date_slot"} {
 		var n int
@@ -88,7 +88,7 @@ func TestMigration00016_DateIndexesExist(t *testing.T) {
 // unchanged after the round-trip.
 func TestMigration00016_RoundTrip(t *testing.T) {
 	conn := setupMigration16DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	// Count rows after initial up (seed row copied from pre-16 state).
 	var countAfterUp int
@@ -117,7 +117,7 @@ func TestMigration00016_RoundTrip(t *testing.T) {
 	require.Equal(t, countAfterUp, countAfterDown, "plate row count must be unchanged after DOWN")
 
 	// Apply migration 16 again.
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	var countAfterReUp int
 	require.NoError(t, conn.QueryRow(`SELECT COUNT(*) FROM plates`).Scan(&countAfterReUp))
@@ -128,7 +128,7 @@ func TestMigration00016_RoundTrip(t *testing.T) {
 // is intact after migration 16 (the date value is preserved).
 func TestMigration00016_PlatesDateColumnSurvives(t *testing.T) {
 	conn := setupMigration16DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 16))
+	testhelper.MigrateTo(t, conn, 16)
 
 	var date string
 	err := conn.QueryRow(`SELECT date FROM plates WHERE id = 1`).Scan(&date)

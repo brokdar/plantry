@@ -29,7 +29,7 @@ func openDBAt00032WithPresets(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 32))
+	testhelper.MigrateTo(t, conn, 32)
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'moon')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (2, 'Rice', 'leaf', 'manual')`)
 	mustExec(t, conn, `INSERT INTO presets (id, name, last_used_at) VALUES (3, 'Pasta night', '2026-10-01 12:00:00')`)
@@ -47,7 +47,7 @@ func openDBAt00032WithPresets(t *testing.T) *sql.DB {
 // cascade from the rebuilt table.
 func TestMigration00033_RebuildKeepsPresetsAndChildren(t *testing.T) {
 	conn := openDBAt00032WithPresets(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 
 	assert.Equal(t, "3|Pasta night|2026-10-01 12:00:00;5|Soup|",
 		queryString(t, conn, `SELECT group_concat(id || '|' || name || '|' || COALESCE(last_used_at, ''), ';') FROM (SELECT * FROM presets ORDER BY id)`))
@@ -71,7 +71,7 @@ func TestMigration00033_RebuildKeepsPresetsAndChildren(t *testing.T) {
 // rebuild.
 func TestMigration00033_SearchIndexFollowsPresets(t *testing.T) {
 	conn := openDBAt00032WithPresets(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 
 	assert.Equal(t, "3", queryString(t, conn, `SELECT rowid FROM presets_fts WHERE presets_fts MATCH 'pasta'`))
 	mustExec(t, conn, `INSERT INTO presets (name) VALUES ('Curry')`)
@@ -85,7 +85,7 @@ func TestMigration00033_SearchIndexFollowsPresets(t *testing.T) {
 // AUTOINCREMENT: a deleted highest id is never handed out again.
 func TestMigration00033_NoIDReuse(t *testing.T) {
 	conn := openDBAt00032WithPresets(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 
 	mustExec(t, conn, `DELETE FROM presets WHERE id = 5`)
 	res, err := conn.Exec(`INSERT INTO presets (name) VALUES ('Curry')`)
@@ -97,10 +97,10 @@ func TestMigration00033_NoIDReuse(t *testing.T) {
 
 func TestMigration00033_DownUpRoundTrips(t *testing.T) {
 	conn := openDBAt00032WithPresets(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 	require.NoError(t, goose.DownTo(conn, "migrations", 32))
 	assert.Equal(t, "2", queryString(t, conn, `SELECT COUNT(*) FROM presets`))
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 	assert.Equal(t, "2", queryString(t, conn, `SELECT COUNT(*) FROM presets`))
 	assert.Equal(t, "1", queryString(t, conn, `SELECT COUNT(*) FROM preset_components`))
 }

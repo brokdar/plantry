@@ -23,7 +23,7 @@ func TestMigration00070_UpDown(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 70))
+	testhelper.MigrateTo(t, conn, 70)
 	ctx := context.Background()
 	_, err = conn.ExecContext(ctx, `INSERT INTO chef_planning_session (id, until) VALUES (1, '2026-11-02T18:30:00Z')`)
 	require.NoError(t, err)

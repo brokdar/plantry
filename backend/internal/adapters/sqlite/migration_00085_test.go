@@ -25,7 +25,7 @@ func TestMigration00085_NoLedger(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 84))
+	testhelper.MigrateTo(t, conn, 84)
 	ctx := context.Background()
 	for _, q := range []string{
 		`INSERT INTO time_slots (id, name_key, icon, sort_order, active) VALUES (1, 'slot.dinner', 'moon', 0, 1)`,
@@ -38,7 +38,7 @@ func TestMigration00085_NoLedger(t *testing.T) {
 		require.NoError(t, err, q)
 	}
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 85))
+	testhelper.MigrateTo(t, conn, 85)
 	assert.Equal(t, map[int64]string{1: "loved", 3: "disliked"}, feedbackStatuses(t, conn))
 	assert.False(t, columnExists(t, conn, "cook_sessions", "cooked_at"))
 	var portions float64

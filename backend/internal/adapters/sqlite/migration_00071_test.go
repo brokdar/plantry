@@ -28,7 +28,7 @@ func TestMigration00071_TasteLegacyJunk(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 70))
+	testhelper.MigrateTo(t, conn, 70)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Salmon', 'leaf', 'manual')`)
 	for _, it := range []struct{ level, key, source, other string }{
 		{"hero", "celebration", "learned", ""},
@@ -46,7 +46,7 @@ func TestMigration00071_TasteLegacyJunk(t *testing.T) {
 			VALUES (?, ?, 'always', '', ?, 0.5, 1, 0, 0, '2026-11-01 10:00:00', '2026-11-01 10:00:00')`, it.level, it.key, it.source)
 	}
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 71))
+	testhelper.MigrateTo(t, conn, 71)
 	want := []string{"cuisine/thai", "hero/dinner", "hero/quick_curry", "hero/salmon"}
 	assertLeft := func() {
 		t.Helper()

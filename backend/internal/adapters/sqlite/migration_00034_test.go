@@ -28,7 +28,7 @@ func openDBAt00033WithPlan(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'moon')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (1, 'Chili', 'composed', 4)`)
 	mustExec(t, conn, `INSERT INTO cook_sessions (id, food_id, cook_date, cook_slot_id, portions) VALUES (3, 1, '2026-11-02', 1, 4)`)
@@ -42,7 +42,7 @@ func openDBAt00033WithPlan(t *testing.T) *sql.DB {
 // reason.
 func TestMigration00034_ExistingRowsConfirmed(t *testing.T) {
 	conn := openDBAt00033WithPlan(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 34))
+	testhelper.MigrateTo(t, conn, 34)
 
 	for _, table := range []string{"plates", "cook_sessions"} {
 		var state string
@@ -59,7 +59,7 @@ func TestMigration00034_ExistingRowsConfirmed(t *testing.T) {
 
 func TestMigration00034_StateCheckAndRunFK(t *testing.T) {
 	conn := openDBAt00033WithPlan(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 34))
+	testhelper.MigrateTo(t, conn, 34)
 
 	for _, table := range []string{"plates", "cook_sessions"} {
 		_, err := conn.Exec(`UPDATE ` + table + ` SET state = 'locked'`)
@@ -83,7 +83,7 @@ func TestMigration00034_StateCheckAndRunFK(t *testing.T) {
 // B1-AC1: down drops the columns and the indexes.
 func TestMigration00034_Down(t *testing.T) {
 	conn := openDBAt00033WithPlan(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 34))
+	testhelper.MigrateTo(t, conn, 34)
 	require.NoError(t, goose.DownTo(conn, "migrations", 33))
 
 	for _, table := range []string{"plates", "cook_sessions"} {

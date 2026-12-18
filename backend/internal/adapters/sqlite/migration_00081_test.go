@@ -30,7 +30,7 @@ func TestMigration00081_OneTasteStore(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 80))
+	testhelper.MigrateTo(t, conn, 80)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Coriander', 'leaf', 'manual')`)
 	mustExec(t, conn, `UPDATE user_profile SET preferences = '{"likes": ["Thai", "Celebration"], "dislikes": ["coriander"], "prefers_quick_meals": true}' WHERE id = 1`)
 	// 00068 moved coriander already: one migrated signal, not two.
@@ -41,7 +41,7 @@ func TestMigration00081_OneTasteStore(t *testing.T) {
 		('cuisine', 'mexican', 'always', '', 'user', 'rather_not', 0, 0, 0, 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')`)
 	mustExec(t, conn, `INSERT INTO app_settings (key, value) VALUES ('discovery.cuisines', '["persian","mexican","middle eastern"]')`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 81))
+	testhelper.MigrateTo(t, conn, 81)
 
 	items, err := sqlite.NewTasteRepo(conn).Items(context.Background())
 	require.NoError(t, err)

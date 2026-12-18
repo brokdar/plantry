@@ -27,7 +27,7 @@ func setupMigration14DB(t *testing.T, year, weekNum, day int) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 13))
+	testhelper.MigrateTo(t, conn, 13)
 
 	_, err = conn.Exec(`INSERT INTO weeks (year, week_number) VALUES (?, ?)`, year, weekNum)
 	require.NoError(t, err)
@@ -47,7 +47,7 @@ func TestMigration_DateKeyedPlates_Up(t *testing.T) {
 		// ISO week 17 of 2026 starts on Mon 2026-04-20.
 		conn := setupMigration14DB(t, 2026, 17, 0)
 
-		require.NoError(t, goose.UpTo(conn, "migrations", 14))
+		testhelper.MigrateTo(t, conn, 14)
 
 		var date string
 		require.NoError(t, conn.QueryRow(`SELECT date FROM plates WHERE id = 1`).Scan(&date))
@@ -58,7 +58,7 @@ func TestMigration_DateKeyedPlates_Up(t *testing.T) {
 		// ISO week 1 of 2025 starts on Mon 2024-12-30.
 		conn := setupMigration14DB(t, 2025, 1, 0)
 
-		require.NoError(t, goose.UpTo(conn, "migrations", 14))
+		testhelper.MigrateTo(t, conn, 14)
 
 		var date string
 		require.NoError(t, conn.QueryRow(`SELECT date FROM plates WHERE id = 1`).Scan(&date))
@@ -69,7 +69,7 @@ func TestMigration_DateKeyedPlates_Up(t *testing.T) {
 		// 2020 has 53 ISO weeks. week=53, day=6 (Sunday).
 		conn := setupMigration14DB(t, 2020, 53, 6)
 
-		require.NoError(t, goose.UpTo(conn, "migrations", 14))
+		testhelper.MigrateTo(t, conn, 14)
 
 		var date string
 		require.NoError(t, conn.QueryRow(`SELECT date FROM plates WHERE id = 1`).Scan(&date))
@@ -81,7 +81,7 @@ func TestMigration_DateKeyedPlates_Up(t *testing.T) {
 // date column rejects NULL values.
 func TestMigration_DateKeyedPlates_NotNull(t *testing.T) {
 	conn := setupMigration14DB(t, 2026, 17, 0)
-	require.NoError(t, goose.UpTo(conn, "migrations", 14))
+	testhelper.MigrateTo(t, conn, 14)
 
 	// Attempting to insert a plate with a NULL date must fail.
 	_, err := conn.Exec(`INSERT INTO plates (week_id, day, slot_id, date) VALUES (1, 1, 1, NULL)`)
@@ -93,7 +93,7 @@ func TestMigration_DateKeyedPlates_NotNull(t *testing.T) {
 func TestMigration_DateKeyedPlates_Down(t *testing.T) {
 	conn := setupMigration14DB(t, 2026, 17, 0)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 14))
+	testhelper.MigrateTo(t, conn, 14)
 	require.NoError(t, goose.Down(conn, "migrations"))
 
 	// date column must be gone.

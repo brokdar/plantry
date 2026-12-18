@@ -24,10 +24,10 @@ func TestMigration00058_FoodAttributesUpAndDown(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 57))
+	testhelper.MigrateTo(t, conn, 57)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (1, 'Chili', 'composed', 4)`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 58))
+	testhelper.MigrateTo(t, conn, 58)
 	mustExec(t, conn, `INSERT INTO food_attributes (food_id, version, values_json, sources_json)
 		VALUES (1, 1, '{"kind":"stew"}', '{"kind":"user"}')`)
 	var values string

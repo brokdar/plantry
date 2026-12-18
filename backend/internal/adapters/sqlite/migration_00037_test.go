@@ -28,9 +28,9 @@ func openDBAt00037(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 36))
+	testhelper.MigrateTo(t, conn, 36)
 	mustExec(t, conn, `INSERT INTO ai_runs (id, kind, started_at) VALUES (1, 'chat', '2026-11-01 10:00:00')`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 37))
+	testhelper.MigrateTo(t, conn, 37)
 	return conn
 }
 

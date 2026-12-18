@@ -34,7 +34,7 @@ func setupMigration27DB(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 26))
+	testhelper.MigrateTo(t, conn, 26)
 
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon, sort_order) VALUES (1, 'slot.lunch', 'sun', 1), (2, 'slot.dinner', 'moon', 0)`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Rice', 'leaf', 'manual')`)
@@ -78,7 +78,7 @@ func sessionOf27(t *testing.T, conn *sql.DB, componentID int64) session27 {
 
 func TestMigration00027_ComposedComponentsGetOwnSessions(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 
 	var n int
 	require.NoError(t, conn.QueryRow(`SELECT COUNT(*) FROM cook_sessions`).Scan(&n))
@@ -103,7 +103,7 @@ func TestMigration00027_ComposedComponentsGetOwnSessions(t *testing.T) {
 
 func TestMigration00027_LeafRowsUnchanged(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 
 	var (
 		plateID, foodID, sortOrder int64
@@ -128,7 +128,7 @@ func TestMigration00027_LeafRowsUnchanged(t *testing.T) {
 
 func TestMigration00027_PlatesGetEatersAndUpdatedAt(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 
 	rows, err := conn.Query(`SELECT eaters, updated_at, created_at FROM plates ORDER BY id`)
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestMigration00027_PlatesGetEatersAndUpdatedAt(t *testing.T) {
 func TestMigration00027_MissingProfileKeepsOneEater(t *testing.T) {
 	conn := setupMigration27DB(t)
 	mustExec(t, conn, `DELETE FROM user_profile`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 
 	var eaters float64
 	require.NoError(t, conn.QueryRow(`SELECT eaters FROM plates WHERE id = 12`).Scan(&eaters))
@@ -159,7 +159,7 @@ func TestMigration00027_MissingProfileKeepsOneEater(t *testing.T) {
 
 func TestMigration00027_Checks(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 	sessionID := sessionOf27(t, conn, 100).ID
 
 	reject := []struct {
@@ -199,7 +199,7 @@ func TestMigration00027_Checks(t *testing.T) {
 
 func TestMigration00027_PresetPortionsBecomeReal(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 
 	var typ string
 	require.NoError(t, conn.QueryRow(`SELECT type FROM pragma_table_info('preset_components') WHERE name = 'portions'`).Scan(&typ))
@@ -248,7 +248,7 @@ func columns27(t *testing.T, conn *sql.DB, table string) map[string]string {
 
 func TestMigration00027_DownUpRoundTrip(t *testing.T) {
 	conn := setupMigration27DB(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 	upSchema := schema27(t, conn)
 
 	// A fractional portion is rounded half-up on the way down, minimum 1.
@@ -275,6 +275,6 @@ func TestMigration00027_DownUpRoundTrip(t *testing.T) {
 	assert.Equal(t, 2, p102)
 	assert.Equal(t, 3, p103)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 	assert.Equal(t, upSchema, schema27(t, conn), "Down then Up gives the same schema")
 }

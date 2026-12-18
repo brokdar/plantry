@@ -31,7 +31,7 @@ func openDBAt00027(t *testing.T, anchor string) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 27))
+	testhelper.MigrateTo(t, conn, 27)
 	mustExec(t, conn, `INSERT INTO app_settings (key, value) VALUES ('plan.anchor', ?)`, anchor)
 	mustExec(t, conn, `INSERT INTO app_settings (key, value) VALUES ('plan.week_starts_on', 'sunday')`)
 	mustExec(t, conn, `INSERT INTO app_settings (key, value) VALUES ('plan.shopping_day', '5')`)
@@ -41,7 +41,7 @@ func openDBAt00027(t *testing.T, anchor string) *sql.DB {
 // B4-AC10 (storage half)
 func TestMigration00028_FixedWeekdayBecomesNextShoppingDay(t *testing.T) {
 	conn := openDBAt00027(t, "fixed_weekday")
-	require.NoError(t, goose.UpTo(conn, "migrations", 28))
+	testhelper.MigrateTo(t, conn, 28)
 
 	v, ok := settingRow(t, conn, "plan.anchor")
 	require.True(t, ok)
@@ -59,14 +59,14 @@ func TestMigration00028_FixedWeekdayBecomesNextShoppingDay(t *testing.T) {
 
 func TestMigration00028_KeepsTodayAnchor(t *testing.T) {
 	conn := openDBAt00027(t, "today")
-	require.NoError(t, goose.UpTo(conn, "migrations", 28))
+	testhelper.MigrateTo(t, conn, 28)
 	v, _ := settingRow(t, conn, "plan.anchor")
 	assert.Equal(t, "today", v)
 }
 
 func TestMigration00028_DownIsANoOp(t *testing.T) {
 	conn := openDBAt00027(t, "today")
-	require.NoError(t, goose.UpTo(conn, "migrations", 28))
+	testhelper.MigrateTo(t, conn, 28)
 	require.NoError(t, goose.DownTo(conn, "migrations", 27))
 	v, _ := settingRow(t, conn, "plan.anchor")
 	assert.Equal(t, "today", v)

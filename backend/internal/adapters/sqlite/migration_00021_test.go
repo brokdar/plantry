@@ -92,7 +92,7 @@ func TestMigration00021_UpDownUp(t *testing.T) {
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 21))
+	testhelper.MigrateTo(t, conn, 21)
 	require.NoError(t, goose.DownTo(conn, "migrations", 20))
 
 	var n int
@@ -100,7 +100,7 @@ func TestMigration00021_UpDownUp(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 0, n, "ai run tables should be dropped on down")
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 21))
+	testhelper.MigrateTo(t, conn, 21)
 	_, err = conn.Exec(`INSERT INTO ai_runs (kind, started_at) VALUES ('chat', '2026-01-01 00:00:00')`)
 	require.NoError(t, err)
 }

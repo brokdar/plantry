@@ -26,7 +26,7 @@ func TestMigration00069_PendingSuggestionsBecomeReadyFinds(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 68))
+	testhelper.MigrateTo(t, conn, 68)
 	ctx := context.Background()
 	_, err = conn.ExecContext(ctx, `INSERT INTO recipe_suggestions (mode, source_url, draft_json, annotations_json, image_path, grounded, status)
 		VALUES ('daily', 'https://a.example/1', '{"name":"Dal","image_url":"https://a.example/dal.jpg"}', '{}', 'suggestions/1.jpg', 1, 'pending'),
@@ -34,7 +34,7 @@ func TestMigration00069_PendingSuggestionsBecomeReadyFinds(t *testing.T) {
 	require.NoError(t, err)
 
 	// 00070 and 00074 only add placed_on and passed_on, which the repo reads.
-	require.NoError(t, goose.UpTo(conn, "migrations", 74))
+	testhelper.MigrateTo(t, conn, 74)
 	repo := sqlite.NewFindRepo(conn)
 	ready := finds.StateReady
 	got, err := repo.List(ctx, &ready, 10)
