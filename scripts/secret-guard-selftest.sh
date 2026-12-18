@@ -226,16 +226,29 @@ expect_pass "9 a clean guard-file change passes (the owner approves it as code o
 expect_pass "9 a clean PR passes" run_ci clean
 ( cd "$R" && git checkout -q main && git branch -q -D benign clean && git checkout -q -b noci main && echo q > q.txt && git add q.txt && git commit -qm "x [ci skip]" )
 expect_blocked "9 CI refuses a skip-ci commit message" "skip-ci marker" run_ci noci
-# a force-pushed branch: CI_BASE (the push's old tip) is gone from the clone. The scan
-# falls back to origin/main and still catches a leak in the branch; the python tool
-# refuses a missing revision with a clear message, never a traceback or a pass.
-( cd "$R" && git checkout -q main && git checkout -q -b forced main && printf 'token=%s\n' "$K_ANT" > f.txt && git add f.txt && git commit -qm "leak after rebase" )
+# Range tests. `--tracked` and gitleaks --all see the tip and every blob, so each
+# leak below is a DB/binary file added in a branch commit and deleted in the tip
+# (invisible to --tracked, found only by the ranged --history check) or a skip-ci
+# marker (found only by the ranged skip-ci check).
 GONE=1111111111111111111111111111111111111111
-expect_blocked "9 force-pushed range: a missing CI_BASE still scans origin/main..HEAD and finds the leak" "not in this clone.*|leaks found|matches credential" env CI_BASE=$GONE bash -c 'cd "$1" && git checkout -q forced && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED"
-( cd "$R" && git checkout -q main && git branch -q -D forced && git checkout -q -b rebased main && echo r > r.txt && git add r.txt && git commit -qm "clean rebased" )
-expect_pass "9 force-pushed range: a clean branch with a missing CI_BASE passes via origin/main" env CI_BASE=$GONE bash -c 'cd "$1" && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED"
+ci_env() { local br=$1; shift; env "$@" bash -c 'cd "$1" && git checkout -q "$3" && bash "$2/scripts/secret-ci.sh" "$1"' _ "$R" "$TRUSTED" "$br"; }
+( cd "$R" && git checkout -q main && git checkout -q -b hidden main && head -c 600 /dev/urandom > blob.dat && git add blob.dat && git commit -qm "add blob" && git rm -q blob.dat && git commit -qm "drop blob" )
+expect_blocked "9 force-pushed range: a missing CI_BASE still checks every commit not on main (blob in the middle)" "blob.dat" ci_env hidden CI_BASE=$GONE
+expect_blocked "9 branch push: an earlier push's blob stays in the range (CI_BASE = tip does not narrow it)" "blob.dat" ci_env hidden CI_BASE="$(git -C "$R" rev-parse hidden)"
+expect_blocked "9 branch push: CI_BASE = origin/main finds the same blob" "blob.dat" ci_env hidden CI_BASE=origin/main
+( cd "$R" && git checkout -q main && git checkout -q -b skipmid main && echo a > a1.txt && git add a1.txt && git commit -qm "wip [skip ci]" && echo b > a2.txt && git add a2.txt && git commit -qm "more" )
+expect_blocked "9 force-pushed range: a skip-ci marker in an earlier branch commit is found" "skip-ci marker" ci_env skipmid CI_BASE=$GONE
+expect_blocked "9 branch push: a skip-ci marker behind CI_BASE is still found" "skip-ci marker" ci_env skipmid CI_BASE="$(git -C "$R" rev-parse skipmid)"
+( cd "$R" && git checkout -q main && git checkout -q -b rebased main && echo r > r.txt && git add r.txt && git commit -qm "clean rebased" )
+expect_pass "9 force-pushed range: a clean branch with a missing CI_BASE passes" ci_env rebased CI_BASE=$GONE
+expect_blocked "9 push to the default branch with a missing previous tip fails" "previous tip" ci_env rebased CI_BASE=$GONE CI_DEFAULT_PUSH=1
+expect_blocked "9 push to the default branch with an empty range fails" "no commits between" ci_env main CI_BASE="$(git -C "$R" rev-parse main)" CI_DEFAULT_PUSH=1
+expect_pass "9 push to the default branch scans before..HEAD and passes when clean" ci_env rebased CI_BASE=main CI_DEFAULT_PUSH=1
+git -C "$R" update-ref -d refs/remotes/origin/main
+expect_blocked "9 origin/main not fetched: refused, nothing scanned" "cannot resolve origin/main" ci_env rebased CI_BASE=$GONE
+git -C "$R" fetch -q origin
 expect_blocked "9 a missing revision fails with a clear message, not a traceback" "range not scanned" env SECRET_GUARD_REPO="$R" python3 -I "$SRC/scripts/check-db-secrets.py" --history HEAD --not $GONE
-( cd "$R" && git checkout -q main && git branch -q -D rebased )
+( cd "$R" && git checkout -q main && git branch -q -D hidden skipmid rebased )
 # workflow file hygiene: no `if:` that keys off skip markers, and the limit is documented
 if grep -rniE '^\s*if:.*skip' "$SRC/.github/workflows" >/dev/null 2>&1; then no "9 workflows have no skip-ci conditions" "if: with skip found"; else ok "9 workflows have no skip-ci conditions"; fi
 if grep -q 'skip ci' "$SRC/.github/workflows/secrets.yml" && grep -qi 'skip' "$SRC/CLAUDE.md"; then ok "9 skip-ci limit documented in secrets.yml and CLAUDE.md"; else no "9 skip-ci limit documented in secrets.yml and CLAUDE.md" "missing"; fi
