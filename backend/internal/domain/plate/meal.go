@@ -20,7 +20,7 @@ import (
 //
 // The local rule: when a meal moves, each batch it eats from first
 // re-anchors its cook to the batch's earliest meal; when that would break the
-// keeping time (R2) or the batch is cooked, the named meal leaves the batch
+// keeping time (R2), the named meal leaves the batch
 // and its dish cooks fresh at its own cell. A meal the caller did not name
 // never loses its dish; at most it becomes its batch's cooking meal. A named
 // meal stays in its batch past the keeping time (on the freezer) only when it
@@ -237,7 +237,7 @@ func (s *Service) trackPortions(ctx context.Context, t *tracker, sids []int64) (
 // written): the cook re-anchors to the earliest meal when a cooking meal
 // moved or a named meal now comes before the cook (the latter only when R2
 // holds for every meal); then every named meal the batch cannot feed (before
-// the cook, past the keeping time, or the batch is cooked) cooks fresh. A
+// the cook or past the keeping time) cooks fresh. A
 // named meal that was already frozen (past the use-by of the batch as it was
 // before the move) may still rely on the freezer; any other named meal is
 // checked with freezing off. The session is kept out of settle's re-anchor.
@@ -286,51 +286,49 @@ func (s *Service) localRule(ctx context.Context, t *tracker, sid int64, named ma
 		}
 		return set
 	}
-	if sess.CookedAt == nil {
-		cook := sess.CookCell()
-		cookMoved := false
-		for _, l := range mine {
-			// A removal may have re-anchored the cook since the tracker saw it.
-			b := named[l.PlateID].before.Cell()
-			if b.Equal(t.prior[sid].cook) || b.Equal(cook) {
-				cookMoved = true
+	cook := sess.CookCell()
+	cookMoved := false
+	for _, l := range mine {
+		// A removal may have re-anchored the cook since the tracker saw it.
+		b := named[l.PlateID].before.Cell()
+		if b.Equal(t.prior[sid].cook) || b.Equal(cook) {
+			cookMoved = true
+		}
+	}
+	target := cook
+	if first, ok := earliestMeal(links, today, e.order); ok {
+		switch {
+		case cookMoved:
+			target = cookTarget(*sess, links, named, keep, e, today)
+		case Before(first, cook, e.order):
+			cand := *sess
+			cand.CookDate, cand.CookSlotID = first.Date, first.SlotID
+			if feedsAll(cand, links, keep, e, setFor) {
+				target = first
 			}
 		}
-		target := cook
-		if first, ok := earliestMeal(links, today, e.order); ok {
-			switch {
-			case cookMoved:
-				target = cookTarget(*sess, links, named, keep, e, today)
-			case Before(first, cook, e.order):
-				cand := *sess
-				cand.CookDate, cand.CookSlotID = first.Date, first.SlotID
-				if feedsAll(cand, links, keep, e, setFor) {
-					target = first
+	}
+	if !target.Equal(cook) {
+		t.j.touchSession(*sess)
+		others := len(links) > len(mine)
+		sess.CookDate, sess.CookSlotID = target.Date, target.SlotID
+		if err := s.sessions.UpdateSession(ctx, sess); err != nil {
+			return err
+		}
+		ac := AlsoChanged{
+			SessionID: sid, Date: target.Date.Format(dateLayout), SlotID: target.SlotID, What: AlsoCookMoved,
+			FromDate: cook.Date.Format(dateLayout), FromSlotID: cook.SlotID,
+		}
+		for _, l := range links {
+			if l.Cell.Equal(target) {
+				ac.PlateID = l.PlateID
+				if _, ok := named[l.PlateID]; !ok {
+					ac.What = AlsoBecameCooking
 				}
 			}
 		}
-		if !target.Equal(cook) {
-			t.j.touchSession(*sess)
-			others := len(links) > len(mine)
-			sess.CookDate, sess.CookSlotID = target.Date, target.SlotID
-			if err := s.sessions.UpdateSession(ctx, sess); err != nil {
-				return err
-			}
-			ac := AlsoChanged{
-				SessionID: sid, Date: target.Date.Format(dateLayout), SlotID: target.SlotID, What: AlsoCookMoved,
-				FromDate: cook.Date.Format(dateLayout), FromSlotID: cook.SlotID,
-			}
-			for _, l := range links {
-				if l.Cell.Equal(target) {
-					ac.PlateID = l.PlateID
-					if _, ok := named[l.PlateID]; !ok {
-						ac.What = AlsoBecameCooking
-					}
-				}
-			}
-			if others { // a batch of named meals only is no other meal's concern
-				t.moves = append(t.moves, ac)
-			}
+		if others { // a batch of named meals only is no other meal's concern
+			t.moves = append(t.moves, ac)
 		}
 	}
 	for _, l := range mine {
@@ -344,7 +342,7 @@ func (s *Service) localRule(ctx context.Context, t *tracker, sid int64, named ma
 		}
 		t.moves = append(t.moves, AlsoChanged{
 			SessionID: sid, PlateID: l.PlateID, Date: l.Cell.Date.Format(dateLayout), SlotID: l.Cell.SlotID,
-			What: AlsoCooksFresh, Why: splitReason(err, *sess),
+			What: AlsoCooksFresh, Why: splitReason(err),
 		})
 	}
 	return nil
@@ -366,10 +364,8 @@ func (s *Service) cookFresh(ctx context.Context, t *tracker, p Plate, l Link, f 
 }
 
 // splitReason is AlsoChanged.Why of a meal that left its batch.
-func splitReason(err error, sess CookSession) string {
+func splitReason(err error) string {
 	switch {
-	case sess.CookedAt != nil:
-		return "cooked"
 	case errors.Is(err, domain.ErrSessionBeforeCook):
 		return "before_cook"
 	case errors.Is(err, domain.ErrSessionPastFreezerDays):
@@ -689,9 +685,6 @@ func (s *Service) MoveCook(ctx context.Context, sessionID int64, to CellKey) (Me
 		}
 		if mode == CellNone {
 			return fmt.Errorf("%w: %s slot %d", domain.ErrCellUnavailable, to.Date.Format(dateLayout), to.SlotID)
-		}
-		if sess.CookedAt != nil {
-			return fmt.Errorf("%w: session %d is cooked", domain.ErrInvalidInput, sess.ID)
 		}
 		e, err := s.loadEnv(ctx)
 		if err != nil {

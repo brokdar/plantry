@@ -208,7 +208,7 @@ func decodeSession(raw json.RawMessage) (CookSession, error) {
 	}
 	return CookSession{
 		ID: es.ID, FoodID: es.FoodID, CookDate: d, CookSlotID: es.CookSlotID,
-		Portions: es.Portions, FrozenPortions: es.FrozenPortions, CookedAt: es.CookedAt, Note: es.Note,
+		Portions: es.Portions, FrozenPortions: es.FrozenPortions, Note: es.Note,
 		State: es.State, AIRunID: es.AIRunID, Reason: es.Reason,
 	}, nil
 }

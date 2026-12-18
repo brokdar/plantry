@@ -97,10 +97,9 @@ func TestCopySnapshot(t *testing.T) {
 	d := func(offset int) time.Time { return src.AddDate(0, 0, offset) }
 	sid := func(v int64) *int64 { return &v }
 	note := "double"
-	cooked := time.Date(2026, 11, 2, 19, 0, 0, 0, time.UTC)
 	sessions := map[int64]plate.CookSession{
 		// Mon dinner batch: cooked in the window.
-		7: {ID: 7, FoodID: 42, CookDate: d(0), CookSlotID: 2, Portions: 6, FrozenPortions: 2, CookedAt: &cooked, Note: &note},
+		7: {ID: 7, FoodID: 42, CookDate: d(0), CookSlotID: 2, Portions: 6, FrozenPortions: 2, Note: &note},
 		// Cooked the week before.
 		8: {ID: 8, FoodID: 43, CookDate: d(-2), CookSlotID: 2, Portions: 4},
 	}

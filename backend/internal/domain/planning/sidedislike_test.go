@@ -16,7 +16,7 @@ import (
 )
 
 // The builder derives the "rather not" sides from plate feedback: a side on
-// two plates rated disliked or not_eaten in the last 8 weeks is one; a
+// two plates rated disliked in the last 8 weeks is one; a
 // loved plate in that span cancels it; older feedback is ignored; with
 // plan.plate_fit off nothing is derived.
 func TestBuilder_RatherNotSides(t *testing.T) {
@@ -32,7 +32,7 @@ func TestBuilder_RatherNotSides(t *testing.T) {
 		e.exec(`INSERT INTO plate_feedback (plate_id, status) VALUES (?, ?)`, p.ID, status)
 	}
 	rated("2026-10-20", refused, "disliked")
-	rated("2026-11-02", refused, "not_eaten")
+	rated("2026-11-02", refused, "disliked")
 	rated("2026-10-21", cancelled, "disliked")
 	rated("2026-10-22", cancelled, "disliked")
 	rated("2026-10-30", cancelled, "loved")

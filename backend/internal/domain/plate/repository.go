@@ -56,8 +56,8 @@ type SessionRepository interface {
 	CreateSession(ctx context.Context, s *CookSession) error
 	// GetSession returns the session or an error wrapping domain.ErrNotFound.
 	GetSession(ctx context.Context, id int64) (*CookSession, error)
-	// UpdateSession writes cook cell, portions, frozen portions, cooked_at and
-	// note and bumps updated_at.
+	// UpdateSession writes cook cell, portions, frozen portions and note and
+	// bumps updated_at.
 	UpdateSession(ctx context.Context, s *CookSession) error
 	DeleteSession(ctx context.Context, id int64) error
 	// ListLinks returns the components linked to the session with their

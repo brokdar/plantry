@@ -421,9 +421,9 @@ func (s *Service) scanBatches(ctx context.Context, sc *replanScan, removed []pla
 		}
 		if len(v.Links) == links[id] && mutable(v, from) {
 			leaving[id] = true
-			continue // nothing left to eat it and not cooked yet: D11 removes it
+			continue // nothing left to eat it: D11 removes it
 		}
-		if v.CookedAt == nil && goneCell[idOf(v.CookCell())] && !slices.ContainsFunc(v.Links, func(l plate.Link) bool {
+		if goneCell[idOf(v.CookCell())] && !slices.ContainsFunc(v.Links, func(l plate.Link) bool {
 			return !gonePlate[l.PlateID] && l.Cell.Equal(v.CookCell())
 		}) {
 			leaving[id] = true
@@ -562,8 +562,8 @@ func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.Ses
 	return nil
 }
 
-// mutable reports whether a re-plan from from may change a batch: not cooked
-// and cooking on or after from.
+// mutable reports whether a re-plan from from may change a batch: cooking on
+// or after from.
 func mutable(v *plate.SessionView, from time.Time) bool {
-	return v.CookedAt == nil && !v.CookDate.Before(from)
+	return !v.CookDate.Before(from)
 }

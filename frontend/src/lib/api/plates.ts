@@ -118,7 +118,6 @@ export interface SnapshotSession {
   cook_slot_id: number
   portions: number
   frozen_portions: number
-  cooked_at: string | null
   note: string | null
   state?: PlanState
   ai_run_id?: number | null

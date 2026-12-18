@@ -614,8 +614,6 @@ func TestDeleteSession_RemovesLinksAndEmptyPlates(t *testing.T) {
 			}
 			_, err := e.svc.SetSessionPortions(e.ctx, sid, plate.SessionPortions{Portions: 7, Note: ptrStr("double garlic")})
 			require.NoError(t, err)
-			_, err = e.svc.SetCooked(e.ctx, sid, true)
-			require.NoError(t, err)
 			before := e.plan(sun, wed)
 
 			snap, err := e.svc.DeleteSession(e.ctx, sid)
@@ -662,8 +660,6 @@ func TestDelete_ThenApplyRecreatesAnEqualPlan(t *testing.T) {
 	require.NoError(t, err)
 	sid := sessionOf(p, 1)
 	_, err = e.svc.SetSessionPortions(e.ctx, sid, plate.SessionPortions{Portions: 8, FrozenPortions: 2, Note: ptrStr("freeze two")})
-	require.NoError(t, err)
-	_, err = e.svc.SetCooked(e.ctx, sid, true)
 	require.NoError(t, err)
 	e.exec(`INSERT INTO plate_feedback (plate_id, status, note, rated_at) VALUES (?, 'loved', 'great', '2026-11-02 08:00:00')`, p.ID)
 	before := e.plan(sun, sun)
@@ -927,19 +923,6 @@ func codes(ws []plate.Warning) []string {
 	return out
 }
 
-func TestSetCooked(t *testing.T) {
-	e := newEnv(t)
-	sid := sessionOf(e.create(sun, e.dinner, nil, composed(e.chili, 1)), 0)
-	v, err := e.svc.SetCooked(e.ctx, sid, true)
-	require.NoError(t, err)
-	require.NotNil(t, v.CookedAt)
-	v, err = e.svc.SetCooked(e.ctx, sid, false)
-	require.NoError(t, err)
-	assert.Nil(t, v.CookedAt)
-	_, err = e.svc.SetCooked(e.ctx, 999, true)
-	assert.ErrorIs(t, err, domain.ErrNotFound)
-}
-
 func TestSession_KeepDaysAndUseBy(t *testing.T) {
 	e := newEnv(t)
 	sid := sessionOf(e.create(sun, e.dinner, nil, composed(e.chili, 1)), 0)
@@ -986,16 +969,12 @@ func (e *env) plan(from, to string) planState {
 	}
 	for id := range sessions {
 		v := e.session(id)
-		cooked := "nil"
-		if v.CookedAt != nil {
-			cooked = "set"
-		}
 		links := []string{}
 		for _, l := range v.Links {
 			links = append(links, fmt.Sprintf("%s/%d:%g:%s:%d", l.Cell.Date.Format(time.DateOnly), l.Cell.SlotID, l.Portions, l.Kind, l.Position))
 		}
-		st.Sessions = append(st.Sessions, fmt.Sprintf("%s portions=%g frozen=%g cooked=%s note=%v links=%v",
-			sessionKey(v), v.Portions, v.FrozenPortions, cooked, deref(v.Note), links))
+		st.Sessions = append(st.Sessions, fmt.Sprintf("%s portions=%g frozen=%g note=%v links=%v",
+			sessionKey(v), v.Portions, v.FrozenPortions, deref(v.Note), links))
 	}
 	sort.Strings(st.Sessions)
 	return st

@@ -29,7 +29,7 @@ func openDBAt00029(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 29))
+	testhelper.MigrateTo(t, conn, 29)
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'moon')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (1, 'Chili', 'composed', 4)`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (2, 'Rice', 'leaf', 'manual')`)
@@ -53,7 +53,7 @@ func queryString(t *testing.T, conn *sql.DB, q string) string {
 
 func TestMigration00030_CreatesPlateEvents(t *testing.T) {
 	conn := openDBAt00029(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 30))
+	testhelper.MigrateTo(t, conn, 30)
 
 	for _, c := range []string{"id", "plate_id", "cook_session_id", "date", "slot_id", "action", "actor", "ai_run_id", "before_json", "after_json", "at"} {
 		assert.True(t, columnExists(t, conn, "plate_events", c), c)
@@ -74,7 +74,7 @@ func TestMigration00030_CreatesPlateEvents(t *testing.T) {
 // The rebuild keeps every row, id and link, and every index.
 func TestMigration00030_RebuildKeepsData(t *testing.T) {
 	conn := openDBAt00029(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 30))
+	testhelper.MigrateTo(t, conn, 30)
 
 	assert.Equal(t, "5|2026-11-02|2.0|n|2026-11-01 10:00:00;6|2026-11-03|2.0||",
 		queryString(t, conn, `SELECT group_concat(id || '|' || date || '|' || eaters || '|' || COALESCE(note, '') || '|' || updated_at, ';') FROM (SELECT * FROM plates ORDER BY id)`))
@@ -110,7 +110,7 @@ func TestMigration00030_RebuildKeepsData(t *testing.T) {
 // AUTOINCREMENT: a deleted highest id is never handed out again.
 func TestMigration00030_NoIDReuse(t *testing.T) {
 	conn := openDBAt00029(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 30))
+	testhelper.MigrateTo(t, conn, 30)
 
 	mustExec(t, conn, `DELETE FROM plates WHERE id = 6`)
 	res, err := conn.Exec(`INSERT INTO plates (slot_id, date) VALUES (1, '2026-11-09')`)
@@ -130,13 +130,13 @@ func TestMigration00030_NoIDReuse(t *testing.T) {
 
 func TestMigration00030_DownUpRoundTrips(t *testing.T) {
 	conn := openDBAt00029(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 30))
+	testhelper.MigrateTo(t, conn, 30)
 	require.NoError(t, goose.DownTo(conn, "migrations", 29))
 	assert.False(t, columnExists(t, conn, "plate_events", "id"))
 	assert.False(t, indexExists(t, conn, "ix_plate_events_plate"))
 	assert.Equal(t, "2", queryString(t, conn, `SELECT COUNT(*) FROM plates`))
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 30))
+	testhelper.MigrateTo(t, conn, 30)
 	assert.True(t, columnExists(t, conn, "plate_events", "id"))
 	assert.Equal(t, "2", queryString(t, conn, `SELECT COUNT(*) FROM plate_components`))
 }

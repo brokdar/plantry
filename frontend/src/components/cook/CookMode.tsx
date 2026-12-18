@@ -1,7 +1,7 @@
 import { Snowflake } from "lucide-react"
 import { useBlocker } from "@tanstack/react-router"
 import { Tabs as TabsPrimitive } from "radix-ui"
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { QuantityStepper } from "@/components/plan/QuantityStepper"
@@ -47,10 +47,6 @@ export interface CookModeProps {
   freezePortions?: number
   /** The way out, e.g. a link back to Today or the recipe. */
   close: ReactNode
-  /** Finishes and leaves. A promise that rejects (Done cooking failed)
-   *  keeps cook mode, and the leave guard, in place. */
-  onDone: () => void | Promise<unknown>
-  donePending?: boolean
 }
 
 const TAB =
@@ -76,8 +72,6 @@ export function CookMode({
   help,
   freezePortions = 0,
   close,
-  onDone,
-  donePending,
 }: CookModeProps) {
   const { t, i18n } = useTranslation()
   const [tab, setTab] = useState("ingredients")
@@ -85,11 +79,8 @@ export function CookMode({
   const [step, setStep] = useState(0)
   useWakeLock()
 
-  // Leaving drops the timers, so ask first while one still runs; Done
-  // cooking is a deliberate exit and doesn't ask.
-  const finishing = useRef(false)
-  const running = () =>
-    !finishing.current && timers.some((x) => x.endsAt > Date.now())
+  // Leaving drops the timers, so ask first while one still runs.
+  const running = () => timers.some((x) => x.endsAt > Date.now())
   const leave = useBlocker({
     shouldBlockFn: running,
     enableBeforeUnload: running,
@@ -113,26 +104,6 @@ export function CookMode({
       ]
     })
   }
-
-  const finish = (
-    <Button
-      type="button"
-      className="h-14 w-full text-h3"
-      disabled={donePending}
-      onClick={async () => {
-        finishing.current = true
-        try {
-          await onDone()
-        } catch {
-          // The mutation already reported it; stay and keep guarding.
-          finishing.current = false
-        }
-      }}
-      data-testid="cook-done"
-    >
-      {t("cook.done")}
-    </Button>
-  )
 
   return (
     <main
@@ -253,7 +224,6 @@ export function CookMode({
               steps={steps}
               onStepChange={setStep}
               onStartTimer={startTimer}
-              finish={finish}
               lastStepNote={
                 freezePortions > 0 && (
                   <p

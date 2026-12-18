@@ -29,12 +29,14 @@ func SeedReport(t testing.TB, db *sql.DB) {
 		return exec(`INSERT INTO foods (name, kind, role, reference_portions, trial, archived) VALUES (?, 'composed', 'main', 2, ?, ?)`, name, trial, archived)
 	}
 	cooked, uncooked, removed, plain := food("Dal", 1, 0), food("Soup", 0, 0), food("Stew", 1, 1), food("Chili", 0, 0)
-	session := func(f int64, cookedAt any) int64 {
-		return exec(`INSERT INTO cook_sessions (food_id, cook_date, cook_slot_id, portions, cooked_at) VALUES (?, '2026-11-20', ?, 2, ?)`, f, slot, cookedAt)
+	// A batch counts as cooked once its cook day has come (no ledger, plan
+	// redesign D4): the uncooked one cooks after ReportNow.
+	session := func(f int64, cookDate string) int64 {
+		return exec(`INSERT INTO cook_sessions (food_id, cook_date, cook_slot_id, portions) VALUES (?, ?, ?, 2)`, f, cookDate, slot)
 	}
-	sCooked := session(cooked, "2026-11-20 18:00:00")
-	session(uncooked, nil)
-	sPlain := session(plain, "2026-11-21 18:00:00")
+	sCooked := session(cooked, "2026-11-20")
+	session(uncooked, "2026-12-02")
+	sPlain := session(plain, "2026-11-21")
 	_ = removed
 
 	run := func(kind, status, startedAt string, durMs any, usd float64, extra ...any) int64 {

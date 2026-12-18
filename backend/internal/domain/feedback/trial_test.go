@@ -90,9 +90,8 @@ func TestRecordFeedback_TrialRecipes(t *testing.T) {
 	now = time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC)
 	assert.False(t, onTrial(id("Stew")), "eaten two days ago without a bad rating")
 
-	// Not eaten keeps the trial running.
-	_, err = fb.RecordFeedback(ctx, eat(2, id("Dal")), feedback.StatusNotEaten, nil)
-	require.NoError(t, err)
+	// A meal planned after today keeps the trial running.
+	eat(8, id("Dal"))
 	assert.True(t, onTrial(id("Dal")))
 
 	// A later cooking disliked after the trial archives nothing.

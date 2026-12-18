@@ -67,7 +67,6 @@ describe("useUndoApply", () => {
           cook_slot_id: 1,
           portions: 2,
           frozen_portions: 0,
-          cooked_at: null,
           note: null,
         },
       ],

@@ -420,7 +420,7 @@ function BatchControls({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {plan && session.cooked_at === null && (
+      {plan && (
         <MoveCook
           plan={plan}
           session={session}

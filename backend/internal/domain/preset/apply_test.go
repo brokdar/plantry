@@ -370,8 +370,6 @@ func TestCopyWeek_BatchStaysOneSession(t *testing.T) {
 	src, err := e.plateSvc.Session(e.ctx, sid)
 	require.NoError(t, err)
 	require.InDelta(t, 6.0, src.Portions, 1e-9)
-	_, err = e.plateSvc.SetCooked(e.ctx, sid, true)
-	require.NoError(t, err)
 
 	res, err := e.presetSvc.CopyWeek(e.ctx, preset.CopyWeekRequest{SourceStart: copySource, TargetStart: copyTarget})
 	require.NoError(t, err)
@@ -392,7 +390,6 @@ func TestCopyWeek_BatchStaysOneSession(t *testing.T) {
 	assert.Equal(t, e.slotID, v.CookSlotID)
 	assert.InDelta(t, 6.0, v.Portions, 1e-9)
 	assert.Zero(t, v.FrozenPortions)
-	assert.Nil(t, v.CookedAt, "the copy is not cooked yet")
 	assert.Equal(t, 3, v.Meals)
 	assert.Equal(t, []plate.LinkKind{plate.KindFresh, plate.KindLeftover, plate.KindLeftover},
 		[]plate.LinkKind{v.Links[0].Kind, v.Links[1].Kind, v.Links[2].Kind})

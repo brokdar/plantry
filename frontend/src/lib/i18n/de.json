@@ -2131,8 +2131,7 @@
     },
     "feedback": {
       "loved": "Lecker",
-      "disliked": "Nicht nochmal",
-      "not_eaten": "Nicht gegessen"
+      "disliked": "Nicht nochmal"
     },
     "warning": {
       "deficit_one": "Bei {{name}} fehlt {{amount}} Portion.",
@@ -2742,7 +2741,6 @@
     "use_by_today": "heute aufessen",
     "cook": {
       "start": "Kochen starten",
-      "cooked": "Gekocht",
       "minutes": "Etwa {{minutes}} Min."
     },
     "leftover": {
@@ -2770,7 +2768,6 @@
       "question": "Wie war {{name}} am {{weekday}}?",
       "loved": "Lecker",
       "disliked": "Nicht nochmal",
-      "not_eaten": "Nicht gegessen",
       "saved": "Bewertung gespeichert"
     },
     "banner": {
@@ -3091,7 +3088,6 @@
     "buy_hint": "{{buy}}, davon {{use}}",
     "freeze_one": "{{portions}} Portion einfrieren",
     "freeze_other": "{{portions}} Portionen einfrieren",
-    "done": "Fertig gekocht",
     "missing": "Dieses Vorkochen gibt es nicht mehr.",
     "loading": "Rezept wird geladen",
     "recipe_missing": "Dieses Rezept gibt es nicht mehr.",

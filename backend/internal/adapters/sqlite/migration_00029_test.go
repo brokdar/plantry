@@ -28,7 +28,7 @@ func openDBAt00028(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 28))
+	testhelper.MigrateTo(t, conn, 28)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions, cook_count, last_cooked_at)
 		VALUES (1, 'Chili', 'composed', 4, 3, '2026-10-20 18:00:00')`)
 	mustExec(t, conn, `INSERT INTO time_slots (id, name_key, icon) VALUES (1, 'slot.dinner', 'moon')`)
@@ -75,7 +75,7 @@ func feedbackRows(t *testing.T, conn *sql.DB) map[int64]string {
 // B7-AC7
 func TestMigration00029_DropsCookCountersAndRewritesFeedback(t *testing.T) {
 	conn := openDBAt00028(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 29))
+	testhelper.MigrateTo(t, conn, 29)
 
 	assert.False(t, columnExists(t, conn, "foods", "cook_count"))
 	assert.False(t, columnExists(t, conn, "foods", "last_cooked_at"))
@@ -102,7 +102,7 @@ func TestMigration00029_DropsCookCountersAndRewritesFeedback(t *testing.T) {
 
 func TestMigration00029_DownUpRoundTrips(t *testing.T) {
 	conn := openDBAt00028(t)
-	require.NoError(t, goose.UpTo(conn, "migrations", 29))
+	testhelper.MigrateTo(t, conn, 29)
 	require.NoError(t, goose.DownTo(conn, "migrations", 28))
 
 	assert.True(t, columnExists(t, conn, "foods", "cook_count"))
@@ -116,7 +116,7 @@ func TestMigration00029_DownUpRoundTrips(t *testing.T) {
 	mustExec(t, conn, `INSERT INTO plate_feedback (plate_id, status) VALUES (1, 'cooked')`)
 	mustExec(t, conn, `DELETE FROM plate_feedback WHERE plate_id = 1`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 29))
+	testhelper.MigrateTo(t, conn, 29)
 	assert.False(t, columnExists(t, conn, "foods", "cook_count"))
 	assert.Equal(t, "not_eaten/nskipped", feedbackRows(t, conn)[2])
 }

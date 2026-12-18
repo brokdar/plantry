@@ -142,7 +142,7 @@ func TestMigration00084_FoodNames(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 82))
+	testhelper.MigrateTo(t, conn, 82)
 	mustExec(t, conn, `UPDATE user_profile SET locale = 'de' WHERE id = 1`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES
 		(1, 'Garlic', 'leaf', 'fdc'), (2, 'Onion', 'leaf', 'fdc'), (3, 'Zwiebel', 'leaf', 'manual'),
@@ -150,7 +150,7 @@ func TestMigration00084_FoodNames(t *testing.T) {
 		(6, 'carrot', 'leaf', 'manual'), (7, 'Carrot', 'leaf', 'manual')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (8, 'Shallot', 'composed', 2)`)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 84))
+	testhelper.MigrateTo(t, conn, 84)
 
 	ctx := context.Background()
 	repo := sqlite.NewFoodRepo(conn)

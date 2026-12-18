@@ -50,13 +50,13 @@ func TestMigration00022_UpDownUp(t *testing.T) {
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 22))
+	testhelper.MigrateTo(t, conn, 22)
 	require.NoError(t, goose.DownTo(conn, "migrations", 21))
 	cols := foodColumns(t, conn)
 	assert.False(t, cols["source_url"], "source_url should be dropped on down")
 	assert.False(t, cols["description"], "description should be dropped on down")
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 22))
+	testhelper.MigrateTo(t, conn, 22)
 	cols = foodColumns(t, conn)
 	assert.True(t, cols["source_url"])
 	assert.True(t, cols["description"])

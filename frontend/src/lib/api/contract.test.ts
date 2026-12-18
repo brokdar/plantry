@@ -67,7 +67,6 @@ import {
   deleteSession,
   getLeftoverCells,
   getSession,
-  setSessionCooked,
   unlockSession,
   updateSession,
 } from "./sessions"
@@ -145,10 +144,10 @@ const cases: Case[] = [
   },
   {
     name: "putFeedback",
-    call: () => putFeedback(1, { status: "not_eaten", note: null }),
+    call: () => putFeedback(1, { status: "disliked", note: null }),
     method: "PUT",
     path: "/plates/1/feedback",
-    body: { status: "not_eaten", note: null },
+    body: { status: "disliked", note: null },
   },
   {
     name: "deleteFeedback",
@@ -170,13 +169,6 @@ const cases: Case[] = [
     method: "PUT",
     path: "/cook-sessions/7",
     body: { portions: 8, frozen_portions: 2, note: null },
-  },
-  {
-    name: "setSessionCooked",
-    call: () => setSessionCooked(7, true),
-    method: "POST",
-    path: "/cook-sessions/7/cooked",
-    body: { cooked: true },
   },
   {
     name: "getLeftoverCells",

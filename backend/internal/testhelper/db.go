@@ -1,7 +1,9 @@
 package testhelper
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -9,7 +11,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 
 	"github.com/jaltszeimer/plantry/backend/db"
 	_ "github.com/jaltszeimer/plantry/backend/db/migrations"
@@ -131,4 +133,106 @@ func SnapshotDB(t testing.TB, db *sql.DB) []byte {
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return b
+}
+
+// versionDBs holds, per schema version a test asked for, the file of a
+// database migrated to it: built once per process, each from the highest
+// version below it that is already built.
+var (
+	versionMu  sync.Mutex
+	versionDBs = map[int64][]byte{}
+)
+
+// MigrateTo brings conn up to schema version (goose.UpTo). On a fresh
+// database it restores a copy of one migrated there once per process, so the
+// migration tests, which each set up data at an old version, do not all run
+// the migrations from the start (they were most of this package's test CPU).
+func MigrateTo(t testing.TB, conn *sql.DB, version int64) {
+	t.Helper()
+	var tables int
+	require.NoError(t, conn.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&tables))
+	if tables > 0 {
+		require.NoError(t, upTo(conn, version))
+		return
+	}
+	src, err := migratedTo(version)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), fmt.Sprintf("v%d.db", version))
+	require.NoError(t, os.WriteFile(path, src, 0o600))
+	c, err := conn.Conn(context.Background())
+	require.NoError(t, err)
+	defer func() { _ = c.Close() }()
+	require.NoError(t, c.Raw(func(dc any) error {
+		r, ok := dc.(interface {
+			NewRestore(string) (*sqlite.Backup, error)
+		})
+		if !ok {
+			return fmt.Errorf("driver conn %T cannot restore", dc)
+		}
+		b, err := r.NewRestore(path)
+		if err != nil {
+			return err
+		}
+		if _, err := b.Step(-1); err != nil {
+			_ = b.Finish()
+			return err
+		}
+		return b.Finish()
+	}))
+}
+
+func upTo(conn *sql.DB, version int64) error {
+	gooseMu.Lock()
+	defer gooseMu.Unlock()
+	goose.SetBaseFS(db.Migrations)
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		return err
+	}
+	return goose.UpTo(conn, "migrations", version)
+}
+
+// migratedTo returns the file of a database at version, building it from
+// the highest version below it that is already built.
+func migratedTo(version int64) ([]byte, error) {
+	versionMu.Lock()
+	defer versionMu.Unlock()
+	if b, ok := versionDBs[version]; ok {
+		return b, nil
+	}
+	var from int64 = -1
+	for v := range versionDBs {
+		if v < version && v > from {
+			from = v
+		}
+	}
+	dir, err := os.MkdirTemp("", "plantry-version-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "db.db")
+	if from >= 0 {
+		if err := os.WriteFile(path, versionDBs[from], 0o600); err != nil {
+			return nil, err
+		}
+	}
+	conn, err := sql.Open("sqlite", DSN(path))
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(1)
+	err = upTo(conn, version)
+	// Closing the last connection checkpoints and removes the WAL file.
+	if cerr := conn.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	versionDBs[version] = b
+	return b, nil
 }

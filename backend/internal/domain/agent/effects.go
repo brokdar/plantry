@@ -46,7 +46,6 @@ type effectSession struct {
 	FrozenConsumed float64  `json:"frozen_consumed"`
 	Surplus        float64  `json:"surplus"`
 	State          string   `json:"state"`
-	Cooked         bool     `json:"cooked"`
 	Warnings       []string `json:"warnings"`
 }
 
@@ -135,7 +134,7 @@ func changeEffect(ctx context.Context, svc Services, a affected) map[string]any 
 			ID: v.ID, Food: food.Data(v.FoodName), CookDate: v.CookDate.Format(time.DateOnly),
 			Portions: v.Portions, FrozenPortions: v.FrozenPortions, Consumed: v.Consumed,
 			FrozenConsumed: v.FrozenConsumed, Surplus: v.Surplus, State: string(v.State),
-			Cooked: v.CookedAt != nil, Warnings: warn,
+			Warnings: warn,
 		})
 	}
 	out := map[string]any{"plates": plates, "sessions": sessions}

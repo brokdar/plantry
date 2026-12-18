@@ -654,7 +654,7 @@ func (y *run) leftBatch(st planning.State, p planning.Plate, sess int64) []plann
 	case i < 0:
 	case !eaten:
 		out = slices.Delete(out, i, i+1)
-	case first != nil && out[i].CookedAt == nil && out[i].CookCell().Equal(p.Cell()):
+	case first != nil && out[i].CookCell().Equal(p.Cell()):
 		out[i].CookDate, out[i].CookSlotID = first.Date, first.SlotID
 	}
 	return out

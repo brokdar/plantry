@@ -550,8 +550,8 @@ func alsoChanged(st planning.State, applied []map[string]any, sink *factSink) {
 			why := fmt.Sprint(m["why"])
 			en := fmt.Sprintf("%s now cooks its own %s instead of eating the one cooked earlier", cell, dish)
 			de := fmt.Sprintf("%s kocht jetzt selbst %s, statt das früher Gekochte zu essen", deCell(cell), deQuote(dish))
-			reasonEN := map[string]string{"before_cook": "it comes before the batch is cooked", "past_keep_days": "the batch would be too old by then", "cooked": "the batch is already cooked"}[why]
-			reasonDE := map[string]string{"before_cook": "es kommt vor dem Kochen", "past_keep_days": "es wäre dann zu alt", "cooked": "es ist schon gekocht"}[why]
+			reasonEN := map[string]string{"before_cook": "it comes before the batch is cooked", "past_keep_days": "the batch would be too old by then"}[why]
+			reasonDE := map[string]string{"before_cook": "es kommt vor dem Kochen", "past_keep_days": "es wäre dann zu alt"}[why]
 			if reasonEN != "" {
 				if why == "past_keep_days" {
 					if keep := keepDaysOf(st, asInt64(m["session_id"])); keep > 0 {

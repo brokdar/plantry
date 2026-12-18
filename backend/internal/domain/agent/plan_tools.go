@@ -197,7 +197,6 @@ type planSessionOut struct {
 	Portions       float64          `json:"portions"`
 	FrozenPortions float64          `json:"frozen_portions"`
 	State          string           `json:"state"`
-	Cooked         bool             `json:"cooked"`
 	Consumed       float64          `json:"consumed"`
 	FrozenConsumed float64          `json:"frozen_consumed"`
 	UseBy          string           `json:"use_by"`
@@ -256,7 +255,7 @@ func planSession(v plate.SessionView) planSessionOut {
 		ID: v.ID, FoodID: v.FoodID, Name: food.Data(v.FoodName),
 		CookDate: v.CookDate.Format(time.DateOnly), CookSlotID: v.CookSlotID,
 		Portions: v.Portions, FrozenPortions: v.FrozenPortions, State: string(v.State),
-		Cooked: v.CookedAt != nil, Consumed: v.Consumed, FrozenConsumed: v.FrozenConsumed,
+		Consumed: v.Consumed, FrozenConsumed: v.FrozenConsumed,
 		UseBy: v.UseBy.Format(time.DateOnly),
 		Links: make([]planLinkOut, len(v.Links)), Warnings: make([]planWarningOut, len(v.Warnings)),
 	}

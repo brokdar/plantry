@@ -41,7 +41,6 @@ export interface Session {
   routine: boolean
   portions: number
   frozen_portions: number
-  cooked_at: string | null
   note: string | null
   keep_days: number
   use_by: string
@@ -81,16 +80,6 @@ export function updateSession(
   return apiFetch(`/cook-sessions/${id}`, {
     method: "PUT",
     body: JSON.stringify(input),
-  })
-}
-
-export function setSessionCooked(
-  id: number,
-  cooked: boolean
-): Promise<Session> {
-  return apiFetch(`/cook-sessions/${id}/cooked`, {
-    method: "POST",
-    body: JSON.stringify({ cooked }),
   })
 }
 

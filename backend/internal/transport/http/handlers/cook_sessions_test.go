@@ -132,7 +132,7 @@ func TestCookSessionsHTTP_GetShape(t *testing.T) {
 	assert.EqualValues(t, a.dinner, body["cook_slot_id"])
 	assert.EqualValues(t, 2, body["portions"])
 	assert.EqualValues(t, 0, body["frozen_portions"])
-	assert.Nil(t, body["cooked_at"])
+	assert.NotContains(t, body, "cooked_at", "no ledger (plan redesign D4)")
 	assert.Nil(t, body["note"])
 	assert.EqualValues(t, 3, body["keep_days"])
 	assert.Equal(t, "2026-11-04", body["use_by"])
@@ -194,13 +194,6 @@ func TestCookSessionsHTTP_Edits(t *testing.T) {
 	code, body = a.do(http.MethodPut, path, `{"portions":5,"frozen_portions":2}`)
 	assert.Equal(t, http.StatusConflict, code)
 	assert.Equal(t, "error.session.freezing_disabled", body["message_key"])
-
-	code, body = a.do(http.MethodPost, path+"/cooked", `{"cooked":true}`)
-	require.Equal(t, http.StatusOK, code, body)
-	assert.NotNil(t, body["cooked_at"])
-	code, body = a.do(http.MethodPost, path+"/cooked", `{"cooked":false}`)
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Nil(t, body["cooked_at"])
 }
 
 func TestCookSessionsHTTP_Leftovers(t *testing.T) {
@@ -266,7 +259,6 @@ func TestCookSessionsHTTP_BadRequests(t *testing.T) {
 		{"put without portions", http.MethodPut, path, `{"frozen_portions":0}`, http.StatusBadRequest, "error.invalid_body"},
 		{"put malformed", http.MethodPut, path, `{`, http.StatusBadRequest, "error.invalid_body"},
 		{"put zero portions", http.MethodPut, path, `{"portions":0}`, http.StatusBadRequest, "error.invalid_body"},
-		{"cooked without flag", http.MethodPost, path + "/cooked", `{}`, http.StatusBadRequest, "error.invalid_body"},
 		{"cells without count", http.MethodGet, path + "/leftover-cells", "", http.StatusBadRequest, "error.invalid_query"},
 		{"cells with non-numeric count", http.MethodGet, path + "/leftover-cells?count=x", "", http.StatusBadRequest, "error.invalid_query"},
 		{"cells with zero count", http.MethodGet, path + "/leftover-cells?count=0", "", http.StatusBadRequest, "error.invalid_body"},

@@ -122,7 +122,6 @@ func TestFrozenSpare(t *testing.T) {
 	before := rows{sessions: map[int64]sessionRow{
 		1: {CookDate: "2026-11-10", Portions: 6},
 		2: {CookDate: "2026-11-09", Portions: 6},
-		3: {CookDate: "2026-11-11", Portions: 6, Cooked: true},
 	}}
 	frozenAt := func(id int64) rows {
 		after := rows{sessions: map[int64]sessionRow{}}
@@ -136,7 +135,6 @@ func TestFrozenSpare(t *testing.T) {
 	}
 	assert.True(t, frozenSpare(st, before, frozenAt(1)).OK)
 	assert.False(t, frozenSpare(st, before, frozenAt(2)).OK, "cooks before from")
-	assert.False(t, frozenSpare(st, before, frozenAt(3)).OK, "already cooked")
 	assert.False(t, frozenSpare(st, before, before).OK)
 }
 

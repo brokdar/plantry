@@ -8,12 +8,12 @@ import { focusPageStart } from "@/lib/focus"
 import type { TodayRateView } from "@/lib/plan/today"
 import { useRatePlate } from "@/lib/queries/feedback"
 
-const ANSWERS: PlateFeedbackStatus[] = ["loved", "disliked", "not_eaten"]
+const ANSWERS: PlateFeedbackStatus[] = ["loved", "disliked"]
 
 /**
  * One rating question at a time (UX §5.2): "How was Sunday's Chili?" with
- * Loved it, Not again and Didn't eat it. It hides as soon as it is
- * answered; the toast offers Undo.
+ * Loved it and Not again. It hides as soon as it is answered; the toast
+ * offers Undo.
  */
 export function RateQuestion({ rate }: { rate: TodayRateView | null }) {
   const { t } = useTranslation()

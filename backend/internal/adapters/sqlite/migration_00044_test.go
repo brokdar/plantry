@@ -27,13 +27,13 @@ func TestMigration00044_StepsRebuiltForCodeExecution(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 43))
+	testhelper.MigrateTo(t, conn, 43)
 	mustExec(t, conn, `INSERT INTO ai_runs (id, kind, started_at) VALUES (1, 'chat', '2026-10-31 10:00:00')`)
 	mustExec(t, conn, `INSERT INTO ai_run_steps (run_id, seq, type, name, args_json, provider_request_id, web_search_requests) VALUES (1, 1, 'llm_call', 'm', 'a', 'req_1', 2)`)
 	_, err = conn.Exec(`INSERT INTO ai_run_steps (run_id, seq, type, name) VALUES (1, 2, 'code_execution', 'x')`)
 	require.Error(t, err, "the old CHECK refuses the new type")
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 44))
+	testhelper.MigrateTo(t, conn, 44)
 	var name, args, reqID string
 	var searches int
 	var caller sql.NullString

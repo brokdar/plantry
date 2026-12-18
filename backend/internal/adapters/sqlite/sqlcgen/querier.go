@@ -138,13 +138,11 @@ type Querier interface {
 	// needs_check find shows as pending in Discover; a failed one stays hidden.
 	FinishFind(ctx context.Context, arg FinishFindParams) (RecipeSuggestion, error)
 	// Derived eating history (D16) relative to today, over every row: a planned
-	// meal counts as eaten (plan redesign D1). last_eaten is the latest plate
-	// dated on or before today
-	// that holds the food and is not marked not_eaten (empty when none);
-	// times_cooked counts the food's sessions cooked on or before today
-	// with at least one linked plate not marked not_eaten. trial_done: a trial
-	// recipe was eaten on a plate at least two days ago that is not
-	// rated disliked or not_eaten (NEW-2). A hidden substitution variant's plates
+	// meal counts as eaten (plan redesign D1, D4). last_eaten is the latest
+	// plate dated on or before today that holds the food (empty when none);
+	// times_cooked counts the food's sessions cooked on or before today with
+	// at least one linked plate. trial_done: a trial recipe was eaten on a
+	// plate at least two days ago that is not rated disliked (NEW-2). A hidden substitution variant's plates
 	// and sessions count for its base recipe.
 	FoodHistory(ctx context.Context, arg FoodHistoryParams) ([]FoodHistoryRow, error)
 	FreeLibraryGap(ctx context.Context, kind string) error
@@ -298,7 +296,7 @@ type Querier interface {
 	// Recipes that are staples (THEME-1): pinned by the favourite star, or at
 	// least @min_sessions cook sessions since @sessions_since (a hidden
 	// substitution variant's sessions count for its base recipe, a session counts
-	// when a linked plate was not marked not_eaten), a positive signal. A dislike
+	// when a plate eats from it), a positive signal. A dislike
 	// (signal or rated plate) since @dislike_since rules out even a favourite. Only a main is a staple: a side, a
 	// breakfast or a dessert is not a dish the week is built on.
 	ListStapleFoods(ctx context.Context, arg ListStapleFoodsParams) ([]int64, error)
@@ -308,9 +306,8 @@ type Querier interface {
 	ListTasteItems(ctx context.Context) ([]TasteItem, error)
 	ListTimeSlots(ctx context.Context) ([]TimeSlot, error)
 	ListUndoneAIChangesAfter(ctx context.Context, firstEventID sql.NullInt64) ([]AiChange, error)
-	// Recipes no plate dated in [since, today] holds, plates marked
-	// not_eaten aside: FoodHistory's last_eaten is before since, or there is
-	// none. A hidden substitution variant counts as its base recipe. The
+	// Recipes no plate dated in [since, today] holds: FoodHistory's
+	// last_eaten is before since, or there is none. A hidden substitution variant counts as its base recipe. The
 	// variety rule H8 counts them (D21). The eaten set is one
 	// uncorrelated scan of the date range (ix_plates_date).
 	ListUneatenRecipes(ctx context.Context, arg ListUneatenRecipesParams) ([]ListUneatenRecipesRow, error)
@@ -359,8 +356,9 @@ type Querier interface {
 	// generate or regenerate run of the window.
 	ReportClosingEvaluations(ctx context.Context, fromTs string) ([]ReportClosingEvaluationsRow, error)
 	// Accepted finds of the window: still a recipe (food_id is cleared when the
-	// recipe is deleted), cooked at least once, eaten on a rated plate.
-	ReportFindFunnel(ctx context.Context, fromTs string) (ReportFindFunnelRow, error)
+	// recipe is deleted), cooked at least once (a batch whose cook day is today
+	// or past: the plan is not a ledger), eaten on a rated plate.
+	ReportFindFunnel(ctx context.Context, arg ReportFindFunnelParams) (ReportFindFunnelRow, error)
 	ReportFindRejectReasons(ctx context.Context, fromTs string) ([]ReportFindRejectReasonsRow, error)
 	ReportFindStates(ctx context.Context, fromTs string) ([]ReportFindStatesRow, error)
 	// Answered help runs of the window by verdict ('none' when not given).
@@ -379,8 +377,9 @@ type Querier interface {
 	// Runs of the window by kind, chooser and status, with their cost.
 	ReportRunStats(ctx context.Context, fromTs string) ([]ReportRunStatsRow, error)
 	// Recipes the Chef put on trial (a snapshot, not windowed): still in the
-	// library (not archived), archived, and cooked at least once.
-	ReportTrialFoods(ctx context.Context) (ReportTrialFoodsRow, error)
+	// library (not archived), archived, and cooked at least once (as in
+	// ReportFindFunnel).
+	ReportTrialFoods(ctx context.Context, today string) (ReportTrialFoodsRow, error)
 	RestorePlateFeedback(ctx context.Context, arg RestorePlateFeedbackParams) error
 	SaveLibraryReview(ctx context.Context, arg SaveLibraryReviewParams) error
 	SetChefTipState(ctx context.Context, arg SetChefTipStateParams) error

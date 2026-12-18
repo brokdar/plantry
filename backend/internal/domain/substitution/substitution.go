@@ -450,16 +450,12 @@ func diffSwaps(base, variant []food.FoodComponent) (changes, targets []string) {
 	return changes, targets
 }
 
-// guardPast refuses a session that is already cooked ("Done cooking") or has a
-// plate dated before today: what was eaten stays as it was. Confirmed
-// sessions of today and later stay allowed (the swap happens at the stove).
+// guardPast refuses a session that has a plate dated before today: what was
+// eaten stays as it was. Pinned sessions of today and later stay allowed
+// (the swap happens at the stove).
 func (s *Service) guardPast(ctx context.Context, sessionID int64) error {
-	sess, err := s.sessions.GetSession(ctx, sessionID)
-	if err != nil {
+	if _, err := s.sessions.GetSession(ctx, sessionID); err != nil {
 		return err
-	}
-	if sess.CookedAt != nil {
-		return fmt.Errorf("%w: cook session %d is already cooked", domain.ErrInvalidInput, sessionID)
 	}
 	links, err := s.sessions.ListLinks(ctx, sessionID)
 	if err != nil {

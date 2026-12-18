@@ -432,7 +432,6 @@ type sessionRow struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	Cooked         bool
 	State          plate.State
 }
 
@@ -460,7 +459,7 @@ func (e *env) rows(ctx context.Context) (rows, error) {
 	for _, s := range ss {
 		r.sessions[s.ID] = sessionRow{
 			FoodID: s.FoodID, CookDate: s.CookDate.Format(time.DateOnly), CookSlotID: s.CookSlotID,
-			Portions: s.Portions, FrozenPortions: s.FrozenPortions, Cooked: s.CookedAt != nil, State: s.State,
+			Portions: s.Portions, FrozenPortions: s.FrozenPortions, State: s.State,
 		}
 	}
 	return r, nil
@@ -678,7 +677,7 @@ func (e *env) batchMeals(want int, before, after rows) Expectation {
 	return ex
 }
 
-// frozenSpare checks that an uncooked batch cooking on or after the
+// frozenSpare checks that a batch cooking on or after the
 // re-plan's From froze more portions than it had before.
 func frozenSpare(st Step, before, after rows) Expectation {
 	x := Expectation{Name: ExpectFrozenSpare}
@@ -689,7 +688,7 @@ func frozenSpare(st Step, before, after rows) Expectation {
 	from := st.From.Format(time.DateOnly)
 	for id, s := range before.sessions {
 		a, ok := after.sessions[id]
-		if ok && !a.Cooked && a.CookDate >= from && a.FrozenPortions > s.FrozenPortions {
+		if ok && a.CookDate >= from && a.FrozenPortions > s.FrozenPortions {
 			x.OK = true
 			return x
 		}

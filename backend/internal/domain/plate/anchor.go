@@ -84,12 +84,12 @@ type anchorInput struct {
 // one of its meals moves to its earliest meal unless it was cooked ahead; a
 // cooked-ahead batch moves only when its cook cell became "none". The target
 // is the earliest meal that is neither frozen (it eats from the freezer, not
-// from the fresh cook) nor before Today; with none, the batch stays. A cooked
-// batch never moves, nor does a move that would add a past_keep_days warning.
+// from the fresh cook) nor before Today; with none, the batch stays. A move
+// that would add a past_keep_days warning never happens.
 // The returned link is the meal now cooking.
 func reanchor(in anchorInput) (Link, bool) {
 	s := in.Session
-	if s.CookedAt != nil || len(in.Links) == 0 {
+	if len(in.Links) == 0 {
 		return Link{}, false
 	}
 	ordered := OrderLinks(s, in.Links, in.KeepDays, in.Order)

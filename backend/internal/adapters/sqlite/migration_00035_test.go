@@ -28,10 +28,10 @@ func openDBAt00035(t *testing.T) *sql.DB {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 33))
+	testhelper.MigrateTo(t, conn, 33)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, source) VALUES (1, 'Feta', 'leaf', 'manual')`)
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (2, 'Chili', 'composed', 4)`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 35))
+	testhelper.MigrateTo(t, conn, 35)
 	return conn
 }
 

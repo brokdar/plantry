@@ -42,29 +42,24 @@ func TestCookSessionRepo_RoundTrip(t *testing.T) {
 	assert.Equal(t, sun, got.CookDate)
 	assert.InDelta(t, 6.0, got.Portions, 1e-9)
 	assert.Zero(t, got.FrozenPortions)
-	assert.Nil(t, got.CookedAt)
 	assert.Nil(t, got.Note)
 
-	cooked := time.Date(2026, 11, 1, 18, 30, 0, 0, time.UTC)
 	note := "double garlic"
-	got.Portions, got.FrozenPortions, got.CookedAt, got.Note = 8, 2, &cooked, &note
+	got.Portions, got.FrozenPortions, got.Note = 8, 2, &note
 	got.CookDate = sun.AddDate(0, 0, 1)
 	require.NoError(t, repo.UpdateSession(ctx, got))
 	got, err = repo.GetSession(ctx, s.ID)
 	require.NoError(t, err)
 	assert.InDelta(t, 8.0, got.Portions, 1e-9)
 	assert.InDelta(t, 2.0, got.FrozenPortions, 1e-9)
-	require.NotNil(t, got.CookedAt)
-	assert.True(t, cooked.Equal(*got.CookedAt))
 	assert.Equal(t, "double garlic", *got.Note)
 	assert.Equal(t, sun.AddDate(0, 0, 1), got.CookDate)
 
-	got.CookedAt, got.Note = nil, nil
+	got.Note = nil
 	require.NoError(t, repo.UpdateSession(ctx, got))
 	got, err = repo.GetSession(ctx, s.ID)
 	require.NoError(t, err)
-	assert.Nil(t, got.CookedAt, "nullable round trip")
-	assert.Nil(t, got.Note)
+	assert.Nil(t, got.Note, "nullable round trip")
 
 	require.NoError(t, repo.DeleteSession(ctx, s.ID))
 	_, err = repo.GetSession(ctx, s.ID)
@@ -205,14 +200,6 @@ func TestRepos_CorruptDatesFail(t *testing.T) {
 		},
 		{
 			"session cook_date", `UPDATE cook_sessions SET cook_date = 'garbage'`,
-			func(db *sql.DB, s *plate.CookSession, _ *plate.Plate) error {
-				_, err := NewCookSessionRepo(db).GetSession(ctx, s.ID)
-				return err
-			},
-			func(s *plate.CookSession, _ *plate.Plate) string { return fmt.Sprintf("cook session %d", s.ID) },
-		},
-		{
-			"session cooked_at", `UPDATE cook_sessions SET cooked_at = 'garbage'`,
 			func(db *sql.DB, s *plate.CookSession, _ *plate.Plate) error {
 				_, err := NewCookSessionRepo(db).GetSession(ctx, s.ID)
 				return err

@@ -26,10 +26,10 @@ func TestMigration00040_ExistingRowsCountZeroSearches(t *testing.T) {
 
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 38))
+	testhelper.MigrateTo(t, conn, 38)
 	mustExec(t, conn, `INSERT INTO ai_runs (id, kind, started_at) VALUES (1, 'chat', '2026-10-31 10:00:00')`)
 	mustExec(t, conn, `INSERT INTO ai_run_steps (run_id, seq, type, name) VALUES (1, 1, 'llm_call', 'm')`)
-	require.NoError(t, goose.UpTo(conn, "migrations", 40))
+	testhelper.MigrateTo(t, conn, 40)
 
 	var runN, stepN int
 	require.NoError(t, conn.QueryRow(`SELECT web_search_requests FROM ai_runs WHERE id = 1`).Scan(&runN))

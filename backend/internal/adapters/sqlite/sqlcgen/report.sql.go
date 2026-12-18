@@ -110,15 +110,20 @@ const reportFindFunnel = `-- name: ReportFindFunnel :one
 SELECT COUNT(*) AS accepted,
        CAST(COALESCE(SUM(CASE WHEN food_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS INTEGER) AS in_library,
        CAST(COALESCE(SUM(CASE WHEN EXISTS (
-           SELECT 1 FROM cook_sessions cs WHERE cs.food_id = rs.food_id AND cs.cooked_at IS NOT NULL
+           SELECT 1 FROM cook_sessions cs WHERE cs.food_id = rs.food_id AND cs.cook_date <= ?1
        ) THEN 1 ELSE 0 END), 0) AS INTEGER) AS cooked,
        CAST(COALESCE(SUM(CASE WHEN EXISTS (
            SELECT 1 FROM plate_components pc JOIN plate_feedback pf ON pf.plate_id = pc.plate_id
            WHERE pc.food_id = rs.food_id
        ) THEN 1 ELSE 0 END), 0) AS INTEGER) AS rated
 FROM recipe_suggestions rs
-WHERE rs.mode = 'find' AND rs.status = 'accepted' AND rs.created_at >= ?1
+WHERE rs.mode = 'find' AND rs.status = 'accepted' AND rs.created_at >= ?2
 `
+
+type ReportFindFunnelParams struct {
+	Today  string
+	FromTs string
+}
 
 type ReportFindFunnelRow struct {
 	Accepted  int64
@@ -128,9 +133,10 @@ type ReportFindFunnelRow struct {
 }
 
 // Accepted finds of the window: still a recipe (food_id is cleared when the
-// recipe is deleted), cooked at least once, eaten on a rated plate.
-func (q *Queries) ReportFindFunnel(ctx context.Context, fromTs string) (ReportFindFunnelRow, error) {
-	row := q.db.QueryRowContext(ctx, reportFindFunnel, fromTs)
+// recipe is deleted), cooked at least once (a batch whose cook day is today
+// or past: the plan is not a ledger), eaten on a rated plate.
+func (q *Queries) ReportFindFunnel(ctx context.Context, arg ReportFindFunnelParams) (ReportFindFunnelRow, error) {
+	row := q.db.QueryRowContext(ctx, reportFindFunnel, arg.Today, arg.FromTs)
 	var i ReportFindFunnelRow
 	err := row.Scan(
 		&i.Accepted,
@@ -535,7 +541,7 @@ const reportTrialFoods = `-- name: ReportTrialFoods :one
 SELECT COUNT(*) AS total,
        CAST(COALESCE(SUM(archived), 0) AS INTEGER) AS archived,
        CAST(COALESCE(SUM(CASE WHEN EXISTS (
-           SELECT 1 FROM cook_sessions cs WHERE cs.food_id = f.id AND cs.cooked_at IS NOT NULL
+           SELECT 1 FROM cook_sessions cs WHERE cs.food_id = f.id AND cs.cook_date <= ?1
        ) THEN 1 ELSE 0 END), 0) AS INTEGER) AS cooked
 FROM foods f
 WHERE trial = 1
@@ -548,9 +554,10 @@ type ReportTrialFoodsRow struct {
 }
 
 // Recipes the Chef put on trial (a snapshot, not windowed): still in the
-// library (not archived), archived, and cooked at least once.
-func (q *Queries) ReportTrialFoods(ctx context.Context) (ReportTrialFoodsRow, error) {
-	row := q.db.QueryRowContext(ctx, reportTrialFoods)
+// library (not archived), archived, and cooked at least once (as in
+// ReportFindFunnel).
+func (q *Queries) ReportTrialFoods(ctx context.Context, today string) (ReportTrialFoodsRow, error) {
+	row := q.db.QueryRowContext(ctx, reportTrialFoods, today)
 	var i ReportTrialFoodsRow
 	err := row.Scan(&i.Total, &i.Archived, &i.Cooked)
 	return i, err

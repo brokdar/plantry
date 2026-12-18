@@ -180,8 +180,6 @@ func TestCapture_RatingsFavouritesTips(t *testing.T) {
 	_, err = r.fb.RecordFeedback(r.ctx, p.ID, feedback.StatusLoved, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 3, r.signals(taste.SignalLoved), "one rating (hero, cuisine, format), not two")
-	_, err = r.fb.RecordFeedback(r.ctx, p.ID, feedback.StatusNotEaten, nil)
-	require.NoError(t, err)
 	_, err = r.fb.RecordFeedback(r.ctx, p.ID, feedback.StatusDisliked, nil)
 	require.NoError(t, err)
 	salmon, _ := r.item(taste.LevelHero, "salmon")

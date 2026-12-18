@@ -148,8 +148,9 @@ func TestPlanReplanHTTP_Errors(t *testing.T) {
 	}
 }
 
-// F4: a cooked batch's freed portion is reported unassigned in the preview
-// and in the response (freezing is off, so it cannot be frozen).
+// F4: the freed portion of a batch cooked before from is reported unassigned
+// in the preview and in the response (freezing is off, so it cannot be
+// frozen).
 func TestPlanReplanHTTP_CookedBatchUnassigned(t *testing.T) {
 	a := newGenAPI(t)
 	var lunch, food int64
@@ -160,8 +161,6 @@ func TestPlanReplanHTTP_CookedBatchUnassigned(t *testing.T) {
 	sid := body["components"].([]any)[0].(map[string]any)["cook_session_id"]
 	code, body = a.do(http.MethodPost, "/api/plates", fmt.Sprintf(`{"date":"2026-11-12","slot_id":%d,"components":[{"food_id":%d,"cook_session_id":%v}]}`, lunch, food, sid))
 	require.Equal(t, http.StatusCreated, code, body)
-	_, err := a.db.Exec(`UPDATE cook_sessions SET cooked_at = datetime('now') WHERE id = ?`, sid)
-	require.NoError(t, err)
 
 	code, pv := a.do(http.MethodGet, fmt.Sprintf("/api/plan/replan/preview?from=2026-11-12&to=2026-11-13&none=2026-11-12:%d&today=2026-11-12", lunch), "")
 	require.Equal(t, http.StatusOK, code, pv)

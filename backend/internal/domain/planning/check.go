@@ -272,7 +272,7 @@ func (x *index) h1() []Issue {
 		}
 	}
 	for _, ss := range x.s.Sessions {
-		if c, ok := x.cells[idOf(ss.CookCell())]; ok && c.Mode == availability.ModeNone && ss.CookedAt == nil && x.checked(ss) {
+		if c, ok := x.cells[idOf(ss.CookCell())]; ok && c.Mode == availability.ModeNone && x.checked(ss) {
 			out = append(out, issue("H1", CodeCookInNoneCell, SeverityViolation).onSession(ss))
 		}
 	}

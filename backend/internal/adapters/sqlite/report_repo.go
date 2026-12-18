@@ -225,12 +225,12 @@ func (r *ReportRepo) collectChef(ctx context.Context, q *sqlcgen.Queries, from, 
 	for _, s := range reasons {
 		c.FindRejectReasons = append(c.FindRejectReasons, report.KeyCount{Key: s.Reason, N: int(s.N)})
 	}
-	f, err := q.ReportFindFunnel(ctx, fromTs)
+	f, err := q.ReportFindFunnel(ctx, sqlcgen.ReportFindFunnelParams{FromTs: fromTs, Today: now.Format(dateLayout)})
 	if err != nil {
 		return c, fmt.Errorf("report find funnel: %w", err)
 	}
 	c.Funnel = report.Funnel{Accepted: int(f.Accepted), InLibrary: int(f.InLibrary), Cooked: int(f.Cooked), Rated: int(f.Rated)}
-	t, err := q.ReportTrialFoods(ctx)
+	t, err := q.ReportTrialFoods(ctx, now.Format(dateLayout))
 	if err != nil {
 		return c, fmt.Errorf("report trial foods: %w", err)
 	}
@@ -355,8 +355,6 @@ func (r *ReportRepo) collectRatings(ctx context.Context, q *sqlcgen.Queries, fro
 			c.Loved += int(row.N)
 		case "disliked":
 			c.Disliked += int(row.N)
-		case "not_eaten":
-			c.NotEaten += int(row.N)
 		}
 	}
 	return out, nil

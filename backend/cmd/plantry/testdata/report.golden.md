@@ -13,7 +13,7 @@ Generated 2026-11-28 12:00 UTC, window: last 30 days.
 ## Build
 
 - App version: dev
-- Schema version: 84
+- Schema version: 85
 - Database size: N MB
 - chef.enabled: true (stored)
 - ai.provider: (none) (default)
@@ -66,7 +66,7 @@ Chef spend per month (capped kinds):
 
 ## Ratings
 
-| Plates | Rated | Loved | Disliked | Not eaten |
-|---|---:|---:|---:|---:|
-| With a Chef dish | 1 | 100 % | 0 % | 0 % |
-| Others | 1 | 0 % | 100 % | 0 % |
+| Plates | Rated | Loved | Disliked |
+|---|---:|---:|---:|
+| With a Chef dish | 1 | 100 % | 0 % |
+| Others | 1 | 0 % | 100 % |

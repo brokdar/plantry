@@ -69,6 +69,6 @@ func TestRender_ZeroDivisionShowsDashes(t *testing.T) {
 		Ratings: report.Ratings{Other: report.RatingCounts{Loved: 1}},
 	})
 	assert.Contains(t, out, "| chef_help | 0 | 0 (-) | - | - | $0.0000 |")
-	assert.Contains(t, out, "| With a Chef dish | 0 | - | - | - |")
-	assert.Contains(t, out, "| Others | 1 | 100 % | 0 % | 0 % |")
+	assert.Contains(t, out, "| With a Chef dish | 0 | - | - |")
+	assert.Contains(t, out, "| Others | 1 | 100 % | 0 % |")
 }

@@ -12,9 +12,7 @@ type CookSession struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	// CookedAt is set by "Done cooking"; nil while not cooked.
-	CookedAt *time.Time
-	Note     *string
+	Note           *string
 	// State, AIRunID and Reason as on Plate (D1).
 	State     State
 	AIRunID   *int64

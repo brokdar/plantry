@@ -99,7 +99,6 @@ async function getSession(id: number) {
   expect(res.ok()).toBeTruthy()
   const body = (await res.json()) as {
     portions: number
-    cooked_at: string | null
   }
   await ctx.dispose()
   return body
@@ -208,36 +207,31 @@ test.describe("Cook mode", () => {
     }
   })
 
-  // F6-AC4
-  test("Done cooking marks the batch cooked and Today says Cooked", async ({
+  // F6-AC4, plan redesign D4: the plan is no ledger. The last step has no
+  // "Done cooking", nothing records the batch as cooked, and Today still
+  // offers Start cooking.
+  test("the last step has no Done cooking and records nothing", async ({
     page,
   }) => {
     const seed = await seedBatch()
     try {
+      const writes = recordWrites(page)
       await page.goto(`/cook/${seed.sessionId}`)
       for (let i = 1; i < STEPS.length; i++) {
         await page.getByRole("button", { name: "Next" }).click()
       }
       await expect(page.getByTestId("step-position")).toHaveText("Step 5 of 5")
-
-      const cooked = page.waitForResponse(
-        (r) =>
-          r.url().endsWith(`/api/cook-sessions/${seed.sessionId}/cooked`) &&
-          r.request().method() === "POST"
-      )
-      await page.getByRole("button", { name: "Done cooking" }).click()
-      expect((await cooked).ok()).toBeTruthy()
+      await expect(
+        page.getByRole("button", { name: "Done cooking" })
+      ).toHaveCount(0)
+      await page.getByRole("link", { name: "Close cook mode" }).click()
       await expect(page).toHaveURL(/\/today$/)
-      expect((await getSession(seed.sessionId)).cooked_at).not.toBeNull()
+      expect(writes).toEqual([])
+      expect(await getSession(seed.sessionId)).not.toHaveProperty("cooked_at")
 
       await page.goto(`/today?date=${seed.cookDay}`)
       const card = page.getByTestId("today-cook-card")
-      await expect(card.getByTestId("today-cooked")).toHaveText("Cooked")
-      await expect(card.getByTestId("today-start-cooking")).toHaveCount(0)
-      // A cooked batch no longer heads the day.
-      await expect(page.getByTestId("today-verdict")).not.toContainText(
-        seed.name
-      )
+      await expect(card.getByTestId("today-start-cooking")).toBeVisible()
     } finally {
       await seed.cleanup()
     }
@@ -263,7 +257,7 @@ test.describe("Cook mode", () => {
       for (let i = 1; i < STEPS.length; i++) {
         await page.getByRole("button", { name: "Next" }).click()
       }
-      await page.getByRole("button", { name: "Done cooking" }).click()
+      await page.getByRole("link", { name: "Close cook mode" }).click()
       await expect(page).toHaveURL(new RegExp(`/recipes/${seed.recipeId}$`))
       expect(writes).toEqual([])
     } finally {

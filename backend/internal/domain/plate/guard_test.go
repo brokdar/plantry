@@ -45,7 +45,7 @@ func (e *env) dump() string {
 	for _, q := range []string{
 		`SELECT id, date, slot_id, eaters, state, COALESCE(note, '') FROM plates ORDER BY id`,
 		`SELECT id, plate_id, food_id, COALESCE(portions, 0), COALESCE(amount, 0), COALESCE(cook_session_id, 0) FROM plate_components ORDER BY id`,
-		`SELECT id, cook_date || ' ' || cook_slot_id, portions, frozen_portions, state, COALESCE(cooked_at, '') FROM cook_sessions ORDER BY id`,
+		`SELECT id, cook_date || ' ' || cook_slot_id, portions, frozen_portions, state, COALESCE(note, '') FROM cook_sessions ORDER BY id`,
 		`SELECT COUNT(*), '', '', '', '', '' FROM plate_events`,
 	} {
 		rows, err := e.db.Query(q)
@@ -96,10 +96,6 @@ func TestGuard_AgentCannotWriteConfirmedRows(t *testing.T) {
 		}},
 		{"set session portions", func(e *env, ctx context.Context, g guarded) error {
 			_, err := e.svc.SetSessionPortions(ctx, g.sid, plate.SessionPortions{Portions: 8})
-			return err
-		}},
-		{"set cooked", func(e *env, ctx context.Context, g guarded) error {
-			_, err := e.svc.SetCooked(ctx, g.sid, true)
 			return err
 		}},
 		{"add leftovers", func(e *env, ctx context.Context, g guarded) error {

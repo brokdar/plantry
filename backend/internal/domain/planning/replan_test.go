@@ -67,8 +67,6 @@ func newReplanEnv(t *testing.T, freezing bool) *replanEnv {
 	var ids []int64
 	e.monBatch, ids = batch(e.mains[5], mon, ck(tue, e.lunch), ck(thu, e.dinner))
 	e.monDinner, e.tueLunch, e.thuDinner = ids[0], ids[1], ids[2]
-	_, err := e.plates.SetCooked(e.ctx, e.monBatch, true)
-	require.NoError(t, err)
 	e.chiliBatch, ids = batch(e.mains[4], wed, ck(thu, e.lunch), ck(fri, e.lunch))
 	e.wedDinner, e.thuLunch, e.friLunch = ids[0], ids[1], ids[2]
 
@@ -225,8 +223,7 @@ func TestReplan_RemovesAndSettlesBatches(t *testing.T) {
 			assert.InDelta(t, tc.froz, chili.FrozenPortions, 1e-9)
 			assert.Len(t, chili.Links, 1)
 			after := e.session(e.monBatch)
-			assert.Equal(t, mon.Portions, after.Portions, "a cooked batch keeps its portions")
-			assert.Equal(t, mon.CookedAt, after.CookedAt)
+			assert.Equal(t, mon.Portions, after.Portions, "an earlier batch keeps its portions")
 			_, err = e.plates.CookSession(e.ctx, e.friBatch)
 			require.ErrorIs(t, err, domain.ErrNotFound, "the draft's own batch goes with it")
 			assert.Equal(t, past, e.beforeFrom(), "days before from are untouched")
@@ -241,18 +238,23 @@ func TestReplan_RemovesAndSettlesBatches(t *testing.T) {
 	}
 }
 
-// A cooked batch is never deleted, not even when every plate eating it goes.
-func TestReplan_KeepsACookedBatchWithoutPlates(t *testing.T) {
+// A batch cooked before from is kept: the re-plan takes its later meal
+// (Thu dinner) but the batch, its cook cell (Mon dinner) and its meal before
+// from (Tue lunch) stay.
+func TestReplan_KeepsABatchCookedBeforeFrom(t *testing.T) {
 	e := newReplanEnv(t, false)
-	_, err := e.plates.SetCooked(e.ctx, e.friBatch, true)
-	require.NoError(t, err)
+	before := e.session(e.monBatch)
 
-	_, err = e.replan(true, planning.SpareKeep, false)
+	_, err := e.replan(true, planning.SpareKeep, false)
 
 	require.NoError(t, err)
-	v := e.session(e.friBatch)
-	assert.Empty(t, v.Links)
-	assert.InDelta(t, 1, v.Portions, 1e-9)
+	after := e.session(e.monBatch)
+	assert.True(t, before.CookCell().Equal(after.CookCell()), "the cook cell stays")
+	assert.True(t, ck(mon, e.dinner).Equal(after.CookCell()))
+	assert.False(t, e.plateGone(e.monDinner))
+	assert.False(t, e.plateGone(e.tueLunch))
+	assert.True(t, e.plateGone(e.thuDinner))
+	assert.Equal(t, before.Portions, after.Portions, "a batch cooked before from keeps its portions")
 }
 
 // B8-AC2: a re-plan starts today at the earliest; its range lies in one
@@ -478,19 +480,6 @@ func TestReplan_MovesAnOrphanedCookToItsFirstPlate(t *testing.T) {
 			assert.Empty(t, v.Warnings)
 		})
 	}
-}
-
-// A cooked batch keeps its cook cell even when its cook plate goes.
-func TestReplan_KeepsACookedBatchsCookCell(t *testing.T) {
-	e, cook, q := orphanEnv(t)
-	sid := *cook.Components[0].CookSessionID
-	_, err := e.plates.SetCooked(e.ctx, sid, true)
-	require.NoError(t, err)
-
-	_, err = e.svc.Replan(e.ctx, planning.ReplanRequest{ReplanQuery: q, UnlockConfirmed: true, Spare: planning.SpareKeep})
-
-	require.NoError(t, err)
-	assert.True(t, ck(thu, e.lunch).Equal(e.session(sid).CookCell()))
 }
 
 // F4 (UC-15.1, 15.5): a cooked batch's freed portions go to the freezer when

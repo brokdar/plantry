@@ -395,7 +395,7 @@ func (b *Builder) addFoods(ctx context.Context, s *State, foods map[int64]*food.
 const ratherNotMin = 2
 
 // RatherNotSides returns the foods served as a side or add-on on at least
-// ratherNotMin plates rated disliked or not_eaten and on no loved plate
+// ratherNotMin plates rated disliked and on no loved plate
 // among the given rated plates (the builder passes those of the last
 // timesEatenIn days): a side the household refuses, which the heuristic's
 // side choice never picks (pickSide, batch variation) or ranks after every
@@ -413,7 +413,7 @@ func RatherNotSides(rated []plate.Plate) map[int64]bool {
 			switch feedback.Status(p.Feedback.Status) {
 			case feedback.StatusLoved:
 				loved[c.FoodID] = true
-			case feedback.StatusDisliked, feedback.StatusNotEaten:
+			case feedback.StatusDisliked:
 				refused[c.FoodID]++
 			}
 		}

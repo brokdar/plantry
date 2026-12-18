@@ -29,7 +29,6 @@ func (r *CookSessionRepo) CreateSession(ctx context.Context, s *plate.CookSessio
 		CookSlotID:     s.CookSlotID,
 		Portions:       s.Portions,
 		FrozenPortions: s.FrozenPortions,
-		CookedAt:       toNullTime(s.CookedAt),
 		Note:           toNullString(s.Note),
 		State:          string(s.State),
 		AiRunID:        toNullInt64(s.AIRunID),
@@ -54,7 +53,6 @@ func (r *CookSessionRepo) UpsertSession(ctx context.Context, s plate.CookSession
 		CookSlotID:     s.CookSlotID,
 		Portions:       s.Portions,
 		FrozenPortions: s.FrozenPortions,
-		CookedAt:       toNullTime(s.CookedAt),
 		Note:           toNullString(s.Note),
 		State:          string(s.State),
 		AiRunID:        toNullInt64(s.AIRunID),
@@ -88,7 +86,6 @@ func (r *CookSessionRepo) UpdateSession(ctx context.Context, s *plate.CookSessio
 		CookSlotID:     s.CookSlotID,
 		Portions:       s.Portions,
 		FrozenPortions: s.FrozenPortions,
-		CookedAt:       toNullTime(s.CookedAt),
 		Note:           toNullString(s.Note),
 	})
 	if err != nil {
@@ -232,15 +229,6 @@ func mapCookSessionToDomain(row *sqlcgen.CookSession, s *plate.CookSession) erro
 	s.CookSlotID = row.CookSlotID
 	s.Portions = row.Portions
 	s.FrozenPortions = row.FrozenPortions
-	s.CookedAt = nil
-	if row.CookedAt.Valid {
-		t, err := time.Parse(timeLayout, row.CookedAt.String)
-		if err != nil {
-			return fmt.Errorf("cook session %d cooked_at: %w", row.ID, err)
-		}
-		t = t.UTC()
-		s.CookedAt = &t
-	}
 	s.Note = fromNullString(row.Note)
 	s.State = plate.State(row.State)
 	s.AIRunID = fromNullInt64(row.AiRunID)
@@ -252,11 +240,4 @@ func mapCookSessionToDomain(row *sqlcgen.CookSession, s *plate.CookSession) erro
 		return fmt.Errorf("cook session %d updated_at: %w", row.ID, err)
 	}
 	return nil
-}
-
-func toNullTime(t *time.Time) sql.NullString {
-	if t == nil {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: t.UTC().Format(timeLayout), Valid: true}
 }

@@ -99,8 +99,8 @@ var _ foodevent.Restorer = (*Service)(nil)
 // ── Capture (TASTE-2) ───────────────────────────────────────────────────
 
 // Rating records a plate rating that changed from old to status: loved and
-// disliked are evidence on the plate's recipes; not eaten and an unchanged
-// rating teach nothing.
+// disliked are evidence on the plate's recipes; an unchanged rating teaches
+// nothing.
 func (s *Service) Rating(ctx context.Context, p *plate.Plate, old, status string) error {
 	if status == old {
 		return nil

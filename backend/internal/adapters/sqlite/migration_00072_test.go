@@ -23,12 +23,12 @@ func TestMigration00072_UpDown(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	goose.SetBaseFS(db.Migrations)
 	require.NoError(t, goose.SetDialect("sqlite3"))
-	require.NoError(t, goose.UpTo(conn, "migrations", 70))
+	testhelper.MigrateTo(t, conn, 70)
 	ctx := context.Background()
 	_, err = conn.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('plan.explore_per_week', '2')`)
 	require.NoError(t, err)
 
-	require.NoError(t, goose.UpTo(conn, "migrations", 72))
+	testhelper.MigrateTo(t, conn, 72)
 	var v string
 	require.NoError(t, conn.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE key = 'chef.new_dishes_per_week'`).Scan(&v))
 	require.Equal(t, "2", v)

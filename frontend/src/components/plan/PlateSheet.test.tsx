@@ -301,11 +301,11 @@ describe("PlateSheet", () => {
     expect(onPick).toHaveBeenLastCalledWith({ kind: "add", plateId: 1 })
   })
 
-  // F4-AC9: the three statuses, and a second tap clears.
+  // F4-AC9: the two statuses (no "Didn't eat it", plan redesign D4), and a
+  // second tap clears.
   it.each([
     ["Loved", "loved"],
     ["Not again", "disliked"],
-    ["Didn't eat it", "not_eaten"],
   ] as const)("records %s as %s", async (label, status) => {
     await renderSheet()
     await userEvent.click(screen.getByRole("button", { name: label }))
