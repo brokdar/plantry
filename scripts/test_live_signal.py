@@ -1,9 +1,11 @@
 """Tests of scripts/live-signal.py against a fake instance."""
 import importlib.util
+import os
 import pathlib
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("live_signal", pathlib.Path(__file__).with_name("live-signal.py"))
 ls = importlib.util.module_from_spec(spec)
@@ -131,6 +133,36 @@ class Collector(unittest.TestCase):
         ]
         self.assertIn("\n- `short`", self.pull())
 
+    def test_a_status_on_a_cause_covers_all_its_entries(self):
+        key = "anthropic: 401 authentication_error: invalid x-api-key"
+        self.app.events = [
+            event(1, "head", step="POST /extract", detail=f"import fallback: {key}", request_id="r1"),
+            event(2, "call", source="log", step="match: call", detail=key, request_id="r2"),
+            event(3, "llm", source="log", step="ai.llm.call", detail="", request_id="r2"),
+            event(4, "other", step="POST /plan", detail="plan: database is locked", request_id="r2"),
+        ]
+        self.pull()
+        with mock.patch.dict(os.environ, {"PLANTRY_LIVE_DIR": self.tmp.name}):
+            self.assertEqual(0, ls.main(["set", "head", "known", "--note", "expired key"]))
+        self.assertEqual(["known", "known", "known", "new"], [self.status(fp)["status"] for fp in ("head", "call", "llm", "other")])
+        report = ls.render_report(self.db)
+        new = report.split("## New")[1].split("##")[0]
+        self.assertIn("`other`", new)  # another cause in a shared request stays new
+        self.assertNotIn("`call`", new)
+        self.assertNotIn("`llm`", new)
+
+    def test_a_status_leaves_a_cause_of_another_status_alone(self):
+        key = "anthropic: 401 authentication_error: invalid x-api-key"
+        self.app.events = [event(1, "old", step="POST /extract", detail=f"import fallback: {key}", request_id="r1")]
+        self.pull()
+        with mock.patch.dict(os.environ, {"PLANTRY_LIVE_DIR": self.tmp.name}):
+            self.assertEqual(0, ls.main(["set", "old", "fixed", "--commit", "abc1234"]))
+        self.app.events.append(event(2, "again", source="log", step="match: call", detail=key, request_id="r2"))
+        self.pull()
+        with mock.patch.dict(os.environ, {"PLANTRY_LIVE_DIR": self.tmp.name}):
+            self.assertEqual(0, ls.main(["set", "again", "known"]))
+        self.assertEqual(["fixed", "known"], [self.status(fp)["status"] for fp in ("old", "again")])
+
     def test_food_findings_appear_and_go(self):
         leaf = {"id": 1, "kind": "leaf", "name": "Butter", "updated_at": "a", "kcal_100g": 74, "fat_100g": 82, "protein_100g": 1, "carbs_100g": 1}
         self.app.foods = [leaf]
@@ -162,6 +194,16 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.codes(kcal_100g=884, fat_100g=100), [])
         self.assertEqual(self.codes(kcal_100g=0), [])
         self.assertEqual(self.codes(kcal_100g=3700, carbs_100g=80), ["kcal_high", "kcal_vs_macros"])
+
+    def test_alcohol_is_energy_the_macros_do_not_hold(self):
+        wine = {"kcal_100g": 82, "protein_100g": 0.07, "carbs_100g": 2.6}
+        self.assertEqual(self.codes(name="Weißwein", **wine), [])
+        self.assertEqual(self.codes(name="Vin blanc", names={"en": "White wine"}, **wine), [])
+        self.assertEqual(self.codes(name="Rum", kcal_100g=231), [])
+        self.assertEqual(self.codes(name="Wodka", kcal_100g=231), [])
+        self.assertEqual(self.codes(name="Eierlikör", kcal_100g=280, protein_100g=4, fat_100g=6, carbs_100g=20), [])
+        self.assertEqual(self.codes(name="Zorbel", **wine), ["kcal_vs_macros"])
+        self.assertEqual(self.codes(name="Schwein", kcal_100g=300, protein_100g=20, fat_100g=5), ["kcal_vs_macros"])
 
     def test_recipes(self):
         line = {"child_id": 5, "child_name": "Salz", "amount": 1, "unit": "pinch", "grams": 0, "to_taste": True}
