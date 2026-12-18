@@ -155,9 +155,11 @@ export function PlateCell({
       }
       className={cn(
         "group/tile @container/tile relative flex min-w-0 snap-start flex-col overflow-hidden rounded-[12px] border bg-panel text-left shadow-card",
-        "transition-[opacity,box-shadow,translate] duration-200 ease-out motion-reduce:transition-opacity",
+        "transition-[opacity,box-shadow] duration-200 ease-out motion-reduce:transition-opacity",
         // A subtle lift under a fine pointer (PLAN §3); a tap leaves none.
-        "pointer-fine:hover:-translate-y-px pointer-fine:hover:shadow-[0_4px_12px_-4px_rgb(16_24_20/0.18)]",
+        // The lift is a shadow only: a moving tile moves its own hover area,
+        // and a pointer on its edge would flip hover on and off.
+        "pointer-fine:hover:shadow-[0_4px_12px_-4px_rgb(16_24_20/0.18)]",
         TILE,
         meal || cell.mode !== "plan"
           ? "border-line"
