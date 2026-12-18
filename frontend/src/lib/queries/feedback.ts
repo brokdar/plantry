@@ -10,8 +10,8 @@ import { toast, toastError } from "@/lib/toast"
 import { foodKeys } from "./keys"
 import { invalidatePlanViews, UNDO_MS } from "./plan"
 
-/** Feedback changes the plan views (Today's rate card) and, through
- *  `not_eaten`, the derived eating history of the food (D16). */
+/** Feedback changes the plan views (Today's rate card) and the food's
+ *  taste data. */
 function invalidateFeedback(qc: ReturnType<typeof useQueryClient>) {
   void invalidatePlanViews(qc)
   void qc.invalidateQueries({ queryKey: foodKeys.all })

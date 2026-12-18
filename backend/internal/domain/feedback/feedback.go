@@ -12,15 +12,12 @@ type Status string
 const (
 	StatusLoved    Status = "loved"
 	StatusDisliked Status = "disliked"
-	// StatusNotEaten ("Didn't eat it") removes the plate from the food's
-	// derived eating history (D16).
-	StatusNotEaten Status = "not_eaten"
 )
 
 // Valid reports whether s is one of the allowed feedback statuses.
 func (s Status) Valid() bool {
 	switch s {
-	case StatusLoved, StatusDisliked, StatusNotEaten:
+	case StatusLoved, StatusDisliked:
 		return true
 	}
 	return false

@@ -2,7 +2,7 @@ import { useQueries } from "@tanstack/react-query"
 import { getPlate } from "@/lib/api/plates"
 import type { SessionLink } from "@/lib/api/sessions"
 import { planKeys } from "@/lib/queries/keys"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -12,7 +12,7 @@ import type { Food } from "@/lib/api/foods"
 import { batchBadgeText, coverageText } from "@/lib/plan/format"
 import { useFood, useScaled } from "@/lib/queries/foods"
 import { useSettingItems } from "@/lib/queries/settings"
-import { useSession, useSetSessionCooked } from "@/lib/queries/sessions"
+import { useSession } from "@/lib/queries/sessions"
 import { useTimeSlots } from "@/lib/queries/slots"
 import { slotLabel } from "@/lib/slot-label"
 
@@ -67,19 +67,17 @@ function CookShell({ message }: { message?: string }) {
 
 /**
  * `/cook/$sessionId`: cooks a planned batch. The stepper writes the batch's
- * portions (debounced) and says what they cover; Done cooking marks the
- * batch cooked and returns to Today.
+ * portions (debounced, flushed on leaving) and says what they cover. Nothing
+ * records that it was cooked (the plan is no ledger, plan redesign D4).
  */
 export function CookSessionPage({ sessionId }: { sessionId: number }) {
   const { t, i18n } = useTranslation()
-  const navigate = useNavigate()
   const valid = Number.isInteger(sessionId) && sessionId > 0
   const session = useSession(valid ? sessionId : 0)
   const food = useFood(session.data?.food_id ?? 0)
   const slots = useTimeSlots()
-  const { portions, change, flush } = useSessionPortions(session.data)
+  const { portions, change } = useSessionPortions(session.data)
   const scaled = useScaled(session.data?.food_id ?? 0, portions)
-  const cooked = useSetSessionCooked()
   const finish = useFinishingTouches(session.data?.links ?? [])
   // Chef off keeps today's substitute button exactly (ON-1).
   const settings = useSettingItems()
@@ -139,19 +137,13 @@ export function CookSessionPage({ sessionId }: { sessionId: number }) {
           </Link>
         </CloseButton>
       }
-      donePending={cooked.isPending}
-      onDone={async () => {
-        flush()
-        await cooked.mutateAsync({ id: s.id, cooked: true })
-        await navigate({ to: "/today" })
-      }}
     />
   )
 }
 
 /**
  * `/recipes/$id/cook?portions=`: "Cook now" without a plan (D30). The
- * stepper is local and nothing is written; Done returns to the recipe.
+ * stepper is local and nothing is written; close returns to the recipe.
  */
 export function CookRecipePage({
   id,
@@ -161,7 +153,6 @@ export function CookRecipePage({
   portions?: number
 }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const food = useFood(id)
   const [chosen, setChosen] = useState<number | null>(initial ?? null)
   const reference =
@@ -189,7 +180,6 @@ export function CookRecipePage({
           </Link>
         </CloseButton>
       }
-      onDone={() => void navigate(back)}
     />
   )
 }

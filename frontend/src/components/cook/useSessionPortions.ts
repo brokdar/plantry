@@ -16,8 +16,7 @@ export const PORTIONS_DEBOUNCE_MS = 400
  *   reach the server in order, and the shown value only falls back to the
  *   server's once the newest edit has been written and settled.
  * - **Leaving mid-debounce flushes:** an edit the user made is written even
- *   if they leave (or tap Done cooking) within the 400 ms. `flush` does it
- *   on demand.
+ *   if they leave within the 400 ms.
  */
 export function useSessionPortions(session: Session | undefined) {
   const update = useUpdateSession()
@@ -72,6 +71,5 @@ export function useSessionPortions(session: Session | undefined) {
   return {
     portions: draft ?? session?.portions ?? 0,
     change,
-    flush,
   }
 }

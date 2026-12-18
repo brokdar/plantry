@@ -294,26 +294,16 @@ func TestSubstitution_OptionsListApplicableSessions(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code, out)
 }
 
-// Confirmed sessions of today and later stay open to a swap; cooked ones and
-// ones with a plate before today are refused.
+// Pinned sessions of today and later stay open to a swap; ones with a plate
+// before today are refused.
 func TestSubstitution_PastSessionsAreRefused(t *testing.T) {
 	e := newSubEnv(t)
 	swap := func() (int, map[string]any) {
 		return e.do(t, http.MethodPost, "/api/cook-sessions/"+strconv.FormatInt(e.b, 10)+"/overrides",
 			map[string]int64{"from_food_id": e.onion.ID, "to_food_id": e.shallot.ID})
 	}
-	sess, err := e.sessions.GetSession(context.Background(), e.b)
-	require.NoError(t, err)
-	cooked := day(t, "2026-11-05")
-	sess.CookedAt = &cooked
-	require.NoError(t, e.sessions.UpdateSession(context.Background(), sess))
-	code, out := swap()
-	assert.Equal(t, http.StatusBadRequest, code, "cooked: %v", out)
-	sess.CookedAt = nil
-	require.NoError(t, e.sessions.UpdateSession(context.Background(), sess))
-
 	*e.now = day(t, "2026-11-06")
-	code, out = swap()
+	code, out := swap()
 	assert.Equal(t, http.StatusBadRequest, code, "plate in the past: %v", out)
 	*e.now = day(t, "2026-11-05")
 	code, out = swap()

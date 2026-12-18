@@ -244,8 +244,8 @@ func (s *Service) prep(ctx context.Context, out *Today, sessions []plate.Session
 
 // verdict applies the §3.2 rules in order: no plate in the window, no
 // plate on the date, a session still to cook (the main with the most
-// portions), otherwise nothing to cook. Sessions already marked cooked never
-// head it; zero recorded minutes count as unknown, never quick.
+// portions), otherwise nothing to cook. Zero recorded minutes count as
+// unknown, never quick.
 func verdict(inWindow, onDate int, cook []Cook, foods map[int64]*food.Food) Verdict {
 	switch {
 	case inWindow == 0:
@@ -256,9 +256,6 @@ func verdict(inWindow, onDate int, cook []Cook, foods map[int64]*food.Food) Verd
 	var best *Cook
 	for i := range cook {
 		c := &cook[i]
-		if c.Session.CookedAt != nil {
-			continue
-		}
 		if best == nil || better(*c, *best, foods) {
 			best = c
 		}

@@ -303,13 +303,9 @@ func writeSummarySessions(b *strings.Builder, x *index) {
 		if ss.Confirmed {
 			state = "confirmed"
 		}
-		cooked := "not cooked"
-		if ss.CookedAt != nil {
-			cooked = "cooked"
-		}
 		keep := x.keepDays(ss.FoodID)
-		lines = append(lines, fmt.Sprintf("session_id %d | food_id %d %s | cook %s slot_id %d | %s, %s | portions %s, frozen %s | eaten %s, of which frozen %s | keeps until %s",
-			ss.ID, ss.FoodID, foodName(s, ss.FoodID), ss.CookDate.Format(time.DateOnly), ss.CookSlotID, state, cooked,
+		lines = append(lines, fmt.Sprintf("session_id %d | food_id %d %s | cook %s slot_id %d | %s | portions %s, frozen %s | eaten %s, of which frozen %s | keeps until %s",
+			ss.ID, ss.FoodID, foodName(s, ss.FoodID), ss.CookDate.Format(time.DateOnly), ss.CookSlotID, state,
 			num(ss.Portions), num(ss.FrozenPortions), num(use.Total), num(use.Frozen),
 			ss.CookDate.AddDate(0, 0, keep).Format(time.DateOnly)))
 	}

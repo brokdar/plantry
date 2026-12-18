@@ -11,7 +11,6 @@ import {
   deleteSession,
   getLeftoverCells,
   getSession,
-  setSessionCooked,
   updateSession,
   type Cell,
   type UpdateSessionInput,
@@ -54,19 +53,6 @@ export function useUpdateSession() {
     scope: { id: "session-update" },
     mutationFn: ({ id, input }: { id: number; input: UpdateSessionInput }) =>
       updateSession(id, input),
-    onSuccess: (_data, { id }) => invalidateSession(qc, id),
-    onError: (err) => toastError(err, t),
-  })
-}
-
-export function useSetSessionCooked() {
-  const qc = useQueryClient()
-  const { t } = useTranslation()
-  return useMutation({
-    // After any pending portion write (Done cooking flushes it first).
-    scope: { id: "session-update" },
-    mutationFn: ({ id, cooked }: { id: number; cooked: boolean }) =>
-      setSessionCooked(id, cooked),
     onSuccess: (_data, { id }) => invalidateSession(qc, id),
     onError: (err) => toastError(err, t),
   })

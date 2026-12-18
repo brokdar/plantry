@@ -197,8 +197,9 @@ test.describe("Plate sheet", () => {
     }
   })
 
-  // F4-AC9 (replaces feedback.spec)
-  test("feedback writes loved, disliked and not_eaten; tapping the active one clears it", async ({
+  // F4-AC9 (replaces feedback.spec); "Didn't eat it" went with the ledger
+  // (plan redesign D4).
+  test("feedback writes loved and disliked; tapping the active one clears it", async ({
     page,
   }) => {
     const s = await setup()
@@ -214,7 +215,6 @@ test.describe("Plate sheet", () => {
       for (const [label, status] of [
         ["Loved", "loved"],
         ["Not again", "disliked"],
-        ["Didn't eat it", "not_eaten"],
       ] as const) {
         const req = page.waitForRequest(
           (r) => r.url().endsWith("/feedback") && r.method() === "PUT"
@@ -227,11 +227,14 @@ test.describe("Plate sheet", () => {
       }
 
       const cleared = waitForWrite(page, /\/feedback$/, "DELETE")
-      await sheet.getByRole("button", { name: "Didn't eat it" }).click()
+      await sheet.getByRole("button", { name: "Not again" }).click()
       await cleared
       await expect(
-        sheet.getByRole("button", { name: "Didn't eat it" })
+        sheet.getByRole("button", { name: "Not again" })
       ).toHaveAttribute("aria-pressed", "false")
+      await expect(
+        sheet.getByRole("button", { name: "Didn't eat it" })
+      ).toHaveCount(0)
     } finally {
       await s.cleanup()
     }

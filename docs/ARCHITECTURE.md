@@ -219,8 +219,8 @@ The authoritative DDL is the migrations; this is the shape as of migration 00033
 | `time_slots` | `name_key`, `icon`, `sort_order`, `active`. Not seeded; the user defines them. |
 | `plates` | One plate per cell: `date`, `slot_id`, `eaters` (REAL, > 0), `note`. `(date, slot_id)` is unique; `AUTOINCREMENT` since 00030. |
 | `plate_components` | Either a composed component (`portions` per eater, `cook_session_id` required) or a leaf (`amount`, `unit`, `grams`, `grams_source`, no session). `sort_order` orders them. A CHECK enforces the two shapes. |
-| `cook_sessions` | "Food X is cooked at (`cook_date`, `cook_slot_id`) producing `portions`", with `frozen_portions` (<= portions), `cooked_at`, `note`. `AUTOINCREMENT`. Plate components eat from it. |
-| `plate_feedback` | `plate_id` primary key, `status` in `loved` / `disliked` / `not_eaten`, `note`. |
+| `cook_sessions` | "Food X is cooked at (`cook_date`, `cook_slot_id`) producing `portions`", with `frozen_portions` (<= portions) and `note`. Nothing records that it was cooked (no ledger). `AUTOINCREMENT`. Plate components eat from it. |
+| `plate_feedback` | `plate_id` primary key, `status` in `loved` / `disliked`, `note`. |
 | `plate_events` | Audit trail (D20): `plate_id`, `cook_session_id`, `date`, `slot_id`, `action`, `actor` (`user` / `agent`), `ai_run_id`, `before_json`, `after_json`, `at`. No foreign keys, so rows outlive what they describe. |
 | `presets`, `preset_plates`, `preset_components`, `preset_tags` | Saved day or week compositions by slot; `presets.id` is `AUTOINCREMENT` (00033). Components hold a quantity like plate components, without sessions. |
 | `availability_defaults`, `availability_overrides` | Cell mode `plan` / `routine` / `none`; routine needs a `preset_id`. Defaults are by weekday (0 = Monday) and slot, overrides by date and slot. |
@@ -296,7 +296,7 @@ Run lifecycle:
 4. The client polls `GET /api/plan/runs/{id}` every 500 ms (there is no SSE for runs) and reloads the plan views once when the run is final. A reloaded page re-attaches through `running_run_id` on `GET /api/plan`.
 5. The user reviews the drafts on the board and confirms single batches, accepts the window (confirms all drafts) or discards it. The run's `outcome` (`accepted`, `partially_accepted`, `discarded`) is written by those actions in the same transaction; accept and discard have Undo.
 
-The **mid-week re-plan** reuses the pieces: it marks cells No plate, removes the plates they held with `plate.Service.RemovePlates` (cooked batches keep their portions, spare portions of uncooked batches freeze or shrink, an orphaned cook moves to the earliest remaining plate), then starts an `empty_cells` generation limited to the range on the window reservation it already holds. It has no Undo. Tests: the checker and choosers with fixtures, the runner with a synchronous `Go`, and the offline `cmd/plantry-eval` suite (scenarios on an embedded recipe library) for quality over several runs.
+The **mid-week re-plan** reuses the pieces: it marks cells No plate, removes the plates they held with `plate.Service.RemovePlates` (batches cooked before the re-plan keep their portions, spare portions of the others freeze or shrink, an orphaned cook moves to the earliest remaining plate), then starts an `empty_cells` generation limited to the range on the window reservation it already holds. It has no Undo. Tests: the checker and choosers with fixtures, the runner with a synchronous `Go`, and the offline `cmd/plantry-eval` suite (scenarios on an embedded recipe library) for quality over several runs.
 
 ### 5.4 LLM port
 
@@ -440,13 +440,12 @@ DELETE /api/plates/{id}                             returns the restoring PlanSn
 POST   /api/plates/{id}/components
 PUT    /api/plates/{id}/components/{pcId}           change quantity or swap food
 DELETE /api/plates/{id}/components/{pcId}
-PUT    /api/plates/{id}/feedback                    loved | disliked | not_eaten (+ note)
+PUT    /api/plates/{id}/feedback                    loved | disliked (+ note)
 DELETE /api/plates/{id}/feedback
 
 GET    /api/cook-sessions/{id}
 PUT    /api/cook-sessions/{id}                      portions, frozen portions, note
 DELETE /api/cook-sessions/{id}                      returns the restoring PlanSnapshot
-POST   /api/cook-sessions/{id}/cooked               mark (un)cooked
 GET    /api/cook-sessions/{id}/leftover-cells       ?count=
 POST   /api/cook-sessions/{id}/leftovers            add leftover plates
 ```

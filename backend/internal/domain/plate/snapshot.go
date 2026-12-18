@@ -66,14 +66,13 @@ type SessionLink struct {
 
 // SnapshotSession is a session the snapshot recreates.
 type SnapshotSession struct {
-	Ref            string     `json:"ref,omitempty"`
-	FoodID         int64      `json:"food_id"`
-	CookDate       string     `json:"cook_date"`
-	CookSlotID     int64      `json:"cook_slot_id"`
-	Portions       float64    `json:"portions"`
-	FrozenPortions float64    `json:"frozen_portions"`
-	CookedAt       *time.Time `json:"cooked_at"`
-	Note           *string    `json:"note"`
+	Ref            string  `json:"ref,omitempty"`
+	FoodID         int64   `json:"food_id"`
+	CookDate       string  `json:"cook_date"`
+	CookSlotID     int64   `json:"cook_slot_id"`
+	Portions       float64 `json:"portions"`
+	FrozenPortions float64 `json:"frozen_portions"`
+	Note           *string `json:"note"`
 	// State, AIRunID and Reason as on SnapshotPlate (D5).
 	State   State   `json:"state,omitempty"`
 	AIRunID *int64  `json:"ai_run_id,omitempty"`

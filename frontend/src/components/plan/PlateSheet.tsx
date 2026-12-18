@@ -62,7 +62,7 @@ import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
 import { ToTryBadge } from "@/components/recipes/ToTryBadge"
 import { QuantityStepper } from "./QuantityStepper"
 
-const FEEDBACK: PlateFeedbackStatus[] = ["loved", "disliked", "not_eaten"]
+const FEEDBACK: PlateFeedbackStatus[] = ["loved", "disliked"]
 
 interface PlateSheetProps {
   cell: BoardCell & { plate: Plate }

@@ -11,7 +11,6 @@ import { createHookWrapper, invalidatedBy } from "@/test/render"
 vi.mock("@/lib/api/sessions", () => ({
   getSession: vi.fn(),
   updateSession: vi.fn(),
-  setSessionCooked: vi.fn(),
   getLeftoverCells: vi.fn(),
   addLeftovers: vi.fn(),
   deleteSession: vi.fn(),
@@ -26,7 +25,6 @@ import {
   deleteSession,
   getLeftoverCells,
   getSession,
-  setSessionCooked,
   updateSession,
 } from "@/lib/api/sessions"
 
@@ -36,7 +34,6 @@ import {
   useDeleteSession,
   useLeftoverCells,
   useSession,
-  useSetSessionCooked,
   useUpdateSession,
 } from "./sessions"
 
@@ -89,14 +86,6 @@ describe("session mutations", () => {
       await invalidatedBy(() => useUpdateSession(), { id: 7, input })
     ).toEqual(SESSION_VIEWS)
     expect(updateSession).toHaveBeenCalledWith(7, input)
-  })
-
-  it("useSetSessionCooked", async () => {
-    vi.mocked(setSessionCooked).mockResolvedValue(mockSession)
-    expect(
-      await invalidatedBy(() => useSetSessionCooked(), { id: 7, cooked: true })
-    ).toEqual(SESSION_VIEWS)
-    expect(setSessionCooked).toHaveBeenCalledWith(7, true)
   })
 
   it("useAddLeftovers", async () => {

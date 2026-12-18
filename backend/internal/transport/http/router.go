@@ -192,7 +192,6 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 				r.Get("/", h.CookSessions.Get)
 				r.Put("/", h.CookSessions.Update)
 				r.Delete("/", h.CookSessions.Delete)
-				r.Post("/cooked", h.CookSessions.Cooked)
 				r.Get("/leftover-cells", h.CookSessions.LeftoverCells)
 				r.Post("/leftovers", h.CookSessions.Leftovers)
 				r.Post("/move-cook", h.CookSessions.MoveCook)

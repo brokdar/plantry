@@ -115,7 +115,7 @@ func existingBatchOffer(ctx context.Context, svc Services, w window.Window, st p
 	}
 	targets = append(targets, planning.OptionCell{Date: date, SlotID: slotID})
 	for _, s := range st.Sessions {
-		if s.FoodID != op.FoodID || s.CookedAt != nil || s.Confirmed || s.Proposed() || s.CookDate.Format(time.DateOnly) == date {
+		if s.FoodID != op.FoodID || s.Confirmed || s.Proposed() || s.CookDate.Format(time.DateOnly) == date {
 			continue
 		}
 		sid := s.ID

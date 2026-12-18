@@ -13,8 +13,8 @@ import { deleteFeedback, putFeedback } from "@/lib/api/feedback"
 import { useClearFeedback, useRecordFeedback } from "./feedback"
 import { foodKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 
-// F1-AC2: feedback refreshes the plan views and, because `not_eaten` changes
-// the derived eating history (D16), the foods.
+// F1-AC2: feedback refreshes the plan views and, because a rating changes the
+// food's taste data and trial state, the foods.
 const FEEDBACK_VIEWS = [
   planKeys.all,
   todayKeys.all,
@@ -28,10 +28,10 @@ describe("feedback mutations", () => {
   it("useRecordFeedback", async () => {
     vi.mocked(putFeedback).mockResolvedValue({
       plate_id: 1,
-      status: "not_eaten",
+      status: "disliked",
       rated_at: "2026-11-02T20:00:00Z",
     })
-    const input = { status: "not_eaten" as const, note: null }
+    const input = { status: "disliked" as const, note: null }
     expect(
       await invalidatedBy(() => useRecordFeedback(), { plateId: 1, input })
     ).toEqual(FEEDBACK_VIEWS)

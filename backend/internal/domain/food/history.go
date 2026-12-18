@@ -15,13 +15,13 @@ type RecipeRole struct {
 // is derived from plates and cook sessions, never stored.
 type History struct {
 	// LastEaten is the latest plate on or before the date that holds the
-	// food and is not marked not_eaten; nil when there is none.
+	// food; nil when there is none.
 	LastEaten *time.Time
 	// TimesCooked counts the food's cook sessions on or before the date that
-	// have at least one linked plate not marked not_eaten.
+	// have at least one linked plate.
 	TimesCooked int
-	// TrialDone: the recipe is on trial and was eaten on a confirmed plate
-	// at least two days ago that is not rated disliked or not eaten (NEW-2).
+	// TrialDone: the recipe is on trial and was eaten on a plate at least
+	// two days ago that is not rated disliked (NEW-2).
 	TrialDone bool
 }
 

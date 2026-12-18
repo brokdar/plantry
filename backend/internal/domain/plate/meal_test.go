@@ -545,11 +545,6 @@ func TestMoveCook_Refusals(t *testing.T) {
 	assert.Contains(t, err.Error(), "past the keeping time")
 	e.set("plan.default_keep_days", "3")
 
-	_, err = e.svc.SetCooked(e.ctx, sid, true)
-	require.NoError(t, err)
-	_, err = e.svc.MoveCook(e.ctx, sid, cell(sun, e.lunch))
-	require.ErrorIs(t, err, domain.ErrInvalidInput, "cooked")
-
 	assert.Equal(t, before, e.week())
 }
 

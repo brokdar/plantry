@@ -114,7 +114,7 @@ type Planning struct {
 }
 
 // RatingCounts counts rated plates by status.
-type RatingCounts struct{ Loved, Disliked, NotEaten int }
+type RatingCounts struct{ Loved, Disliked int }
 
 // Ratings is the "Ratings" section.
 type Ratings struct{ Chef, Other RatingCounts }
@@ -287,17 +287,17 @@ func renderPlanning(b *strings.Builder, p Planning) {
 func renderRatings(b *strings.Builder, r Ratings) {
 	b.WriteString("\n## Ratings\n\n")
 	row := func(name string, c RatingCounts) string {
-		n := c.Loved + c.Disliked + c.NotEaten
+		n := c.Loved + c.Disliked
 		if n == 0 {
-			return fmt.Sprintf("| %s | 0 | - | - | - |\n", name)
+			return fmt.Sprintf("| %s | 0 | - | - |\n", name)
 		}
-		return fmt.Sprintf("| %s | %d | %s | %s | %s |\n", name, n, pct(c.Loved, n), pct(c.Disliked, n), pct(c.NotEaten, n))
+		return fmt.Sprintf("| %s | %d | %s | %s |\n", name, n, pct(c.Loved, n), pct(c.Disliked, n))
 	}
 	if r.Chef == (RatingCounts{}) && r.Other == (RatingCounts{}) {
 		b.WriteString("No data: no rated plates in the window.\n")
 		return
 	}
-	b.WriteString("| Plates | Rated | Loved | Disliked | Not eaten |\n|---|---:|---:|---:|---:|\n")
+	b.WriteString("| Plates | Rated | Loved | Disliked |\n|---|---:|---:|---:|\n")
 	b.WriteString(row("With a Chef dish", r.Chef))
 	b.WriteString(row("Others", r.Other))
 }

@@ -1,7 +1,7 @@
 import { apiFetch } from "./client"
 
-/** D17: "Didn't eat it" is `not_eaten`. */
-export type PlateFeedbackStatus = "loved" | "disliked" | "not_eaten"
+/** D17; "Didn't eat it" went with the ledger (plan redesign D4). */
+export type PlateFeedbackStatus = "loved" | "disliked"
 
 /** Feedback as embedded in Plate JSON (`plate.feedback`). */
 export interface PlateFeedback {

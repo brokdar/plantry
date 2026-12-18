@@ -341,7 +341,7 @@ func TestPresetHandler_CopyWeek_AvailabilityJSON(t *testing.T) {
 			"plates": [{"date": "2026-05-19", "slot_id": 1, "eaters": 2, "note": "kept",
 				"components": [{"food_id": 4, "portions": 1, "sort_order": 0, "session": {"ref": "s1"}}]}],
 			"sessions": [{"ref": "s1", "food_id": 4, "cook_date": "2026-05-19", "cook_slot_id": 1,
-				"portions": 2, "frozen_portions": 0, "cooked_at": null, "note": null}]
+				"portions": 2, "frozen_portions": 0, "note": null}]
 		},
 		"created_overrides": [{"date": "2026-05-20", "slot_id": 3}],
 		"skipped_overrides": [{"date": "2026-05-21", "slot_id": 3}]

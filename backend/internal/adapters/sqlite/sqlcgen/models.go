@@ -221,7 +221,6 @@ type CookSession struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	CookedAt       sql.NullString
 	Note           sql.NullString
 	CreatedAt      string
 	UpdatedAt      string

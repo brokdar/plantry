@@ -13,8 +13,6 @@ interface StepPagerProps {
   steps: readonly string[]
   /** A duration button in step `step` (0-based) was pressed. */
   onStartTimer: (timer: DetectedTimer, step: number) => void
-  /** Shown under the last step (or alone without steps): "Done cooking". */
-  finish: ReactNode
   /** Shown on the last step only, e.g. "Freeze 2 portions". */
   lastStepNote?: ReactNode
   /** The step on screen changed (0-based); also called once on mount. */
@@ -33,13 +31,12 @@ function isTyping(target: EventTarget | null) {
 /**
  * One recipe step per screen (UX §5.3) in 22 px heading face, with durations
  * as timer buttons. Previous and Next are 56 px targets at the bottom; the
- * arrow keys and a horizontal swipe turn the page too. The last step
- * swaps Next for `finish`.
+ * arrow keys and a horizontal swipe turn the page too. The close button in
+ * the header is the way out (no "Done cooking": the plan is no ledger, D4).
  */
 export function StepPager({
   steps,
   onStartTimer,
-  finish,
   lastStepNote,
   onStepChange,
 }: StepPagerProps) {
@@ -67,7 +64,6 @@ export function StepPager({
     return (
       <div className="flex flex-col gap-6">
         <p className="text-h3 text-ink-muted">{t("cook.no_steps")}</p>
-        {finish}
       </div>
     )
   }
@@ -129,7 +125,6 @@ export function StepPager({
         {last && lastStepNote}
       </section>
       <div className="flex flex-col gap-3">
-        {last && finish}
         <div className="grid grid-cols-2 gap-3">
           <Button
             type="button"

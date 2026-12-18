@@ -42,7 +42,7 @@ func TestMigratePhase2FixtureToHead(t *testing.T) {
 		assert.Equal(t, before[table], scalar(t, conn, "SELECT COUNT(*) FROM "+table), table)
 	}
 	assert.Equal(t, 12, scalar(t, conn, "SELECT COUNT(*) FROM foods WHERE kind = 'composed'"))
-	assert.Equal(t, 10, scalar(t, conn, "SELECT COUNT(*) FROM cook_sessions WHERE cooked_at IS NOT NULL"))
+	assert.Zero(t, scalar(t, conn, "SELECT COUNT(*) FROM pragma_table_info('cook_sessions') WHERE name = 'cooked_at'"), "no ledger (00085)")
 
 	// Invariants.
 	assert.Zero(t, scalar(t, conn, "SELECT COUNT(*) FROM pragma_foreign_key_check"), "foreign keys")

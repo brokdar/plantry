@@ -164,21 +164,6 @@ func TestRemoveMeals_ReportsTheMove(t *testing.T) {
 	assert.Equal(t, e.dinner, res.AlsoChanged[0].FromSlotID)
 }
 
-func TestDelete_CookedBatchKeepsItsCook(t *testing.T) {
-	e := newEnv(t)
-	sunPlate, sid := e.batch()
-	_, err := e.svc.SetCooked(e.ctx, sid, true)
-	require.NoError(t, err)
-
-	res, err := e.svc.RemoveMeals(e.ctx, []int64{sunPlate.ID})
-
-	require.NoError(t, err)
-	assert.Empty(t, res.AlsoChanged)
-	v := e.session(sid)
-	assert.True(t, cell(sun, e.dinner).Equal(v.CookCell()))
-	assert.InDelta(t, 4, v.Portions, 1e-9, "portions follow D11 as before")
-}
-
 // A batch cooked ahead on Tue dinner (no plate there) for Wed and Thu keeps
 // its cook when Wed's plate goes.
 func TestDelete_CookedAheadBatchKeepsItsCook(t *testing.T) {

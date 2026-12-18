@@ -256,7 +256,7 @@ How was Sunday's Chili?   [Loved it] [Not again]
   - **Steps:** one step per screen. Swipe or tap Next/Previous, with large 56 px hit areas at the bottom.
 - **Timers:** detected durations ("5 min", "20 Minuten") become a timer button inside the step. A running timer stays visible as a pill across steps.
 - **"Freeze 2 portions"** reminder on the last step when `frozen_portions > 0`.
-- **End:** **Done cooking** marks the session cooked and returns to Today.
+- **End:** the close button returns to Today. Nothing records the session as cooked (the plan is no ledger).
 - **Tablet:** ingredients and steps side by side.
 
 ### 5.4 Plan wizard (`/plan/new`)

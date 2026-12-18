@@ -994,45 +994,6 @@ func (s *Service) SetSessionPortions(ctx context.Context, id int64, in SessionPo
 	return out, nil
 }
 
-// SetCooked marks a session cooked now, or not cooked.
-func (s *Service) SetCooked(ctx context.Context, id int64, cooked bool) (*SessionView, error) {
-	var out *SessionView
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		sess, err := s.sessions.GetSession(ctx, id)
-		if err != nil {
-			return err
-		}
-		if err := s.guardSession(ctx, *sess); err != nil {
-			return err
-		}
-		j, err := s.sessionJournal(ctx, *sess)
-		if err != nil {
-			return err
-		}
-		sess.CookedAt = nil
-		if cooked {
-			at := s.now().UTC().Truncate(time.Second)
-			sess.CookedAt = &at
-		}
-		if err := s.sessions.UpdateSession(ctx, sess); err != nil {
-			return err
-		}
-		if err := s.commit(ctx, j); err != nil {
-			return err
-		}
-		e, err := s.loadEnv(ctx)
-		if err != nil {
-			return err
-		}
-		out, err = s.view(ctx, sess, e)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // LeftoverCells returns the next count cells, in cell order, a leftover of the
 // session may go to (D29): after the cook cell, on or before use-by, mode
 // "plan" and without a plate.
@@ -1474,7 +1435,7 @@ func (s *Service) snapshotComponents(ctx context.Context, j *journal, in []Snaps
 					sess := &CookSession{
 						FoodID: ss.FoodID, CookDate: ss.cookDate, CookSlotID: ss.CookSlotID,
 						Portions: ss.Portions, FrozenPortions: ss.FrozenPortions,
-						CookedAt: ss.CookedAt, Note: ss.Note,
+						Note:  ss.Note,
 						State: o.state, AIRunID: o.runID, Reason: o.reason,
 					}
 					if err := s.sessions.CreateSession(ctx, sess); err != nil {
@@ -1630,7 +1591,7 @@ func (s *Service) remove(ctx context.Context, plates []Plate, pick func(PlateCom
 		refOf[sid] = ref
 		snap.Sessions = append(snap.Sessions, SnapshotSession{
 			Ref: ref, FoodID: sess.FoodID, CookDate: sess.CookDate.Format(dateLayout), CookSlotID: sess.CookSlotID,
-			Portions: sess.Portions, FrozenPortions: sess.FrozenPortions, CookedAt: sess.CookedAt, Note: sess.Note,
+			Portions: sess.Portions, FrozenPortions: sess.FrozenPortions, Note: sess.Note,
 			State: sess.State, AIRunID: sess.AIRunID, Reason: sess.Reason,
 		})
 	}
@@ -1793,7 +1754,7 @@ func (s *Service) settle(ctx context.Context, t *tracker) error {
 		portions, frozen := Sync(Usage{Total: t.before[id]}, Usage{Total: totalPortions(links)}, sess.Portions, sess.FrozenPortions)
 		changed := portions != sess.Portions || frozen != sess.FrozenPortions
 		sess.Portions, sess.FrozenPortions = portions, frozen
-		if !t.noMove[id] && sess.CookedAt == nil {
+		if !t.noMove[id] {
 			if e == nil {
 				loaded, err := s.loadEnv(ctx)
 				if err != nil {

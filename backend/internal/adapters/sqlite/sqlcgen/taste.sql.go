@@ -180,10 +180,7 @@ WHERE f.kind = 'composed' AND f.archived = 0 AND f.role = 'main'
         (SELECT COUNT(*) FROM cook_sessions cs
           WHERE (cs.food_id = f.id OR cs.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = f.id))
             AND cs.cook_date >= ?2 AND cs.cook_date <= ?3
-            AND EXISTS (SELECT 1 FROM plate_components pc
-                        WHERE pc.cook_session_id = cs.id
-                          AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
-                                          WHERE pf.plate_id = pc.plate_id AND pf.status = 'not_eaten'))
+            AND EXISTS (SELECT 1 FROM plate_components pc WHERE pc.cook_session_id = cs.id)
         ) >= ?4
         AND EXISTS (SELECT 1 FROM taste_signals ts WHERE ts.food_id = f.id AND ts.kind IN ('loved', 'favourite', 'plate_added'))))
 ORDER BY f.id
@@ -199,7 +196,7 @@ type ListStapleFoodsParams struct {
 // Recipes that are staples (THEME-1): pinned by the favourite star, or at
 // least @min_sessions cook sessions since @sessions_since (a hidden
 // substitution variant's sessions count for its base recipe, a session counts
-// when a linked plate was not marked not_eaten), a positive signal. A dislike
+// when a plate eats from it), a positive signal. A dislike
 // (signal or rated plate) since @dislike_since rules out even a favourite. Only a main is a staple: a side, a
 // breakfast or a dessert is not a dish the week is built on.
 func (q *Queries) ListStapleFoods(ctx context.Context, arg ListStapleFoodsParams) ([]int64, error) {

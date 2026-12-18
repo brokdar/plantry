@@ -18,7 +18,6 @@ import { renderWithRouter } from "@/test/render"
 vi.mock("@/lib/api/sessions", () => ({
   getSession: vi.fn(),
   updateSession: vi.fn(),
-  setSessionCooked: vi.fn(),
 }))
 vi.mock("@/lib/api/foods", () => ({
   getFood: vi.fn(),
@@ -32,7 +31,7 @@ vi.mock("@/lib/toast", () => ({ toast: vi.fn(), toastError: vi.fn() }))
 import { getFood, getScaled } from "@/lib/api/foods"
 import { getPlate } from "@/lib/api/plates"
 import { listSettings } from "@/lib/api/settings"
-import { getSession, setSessionCooked, updateSession } from "@/lib/api/sessions"
+import { getSession, updateSession } from "@/lib/api/sessions"
 import { listTimeSlots } from "@/lib/api/slots"
 
 import { CookRecipePage, CookSessionPage } from "./CookPages"
@@ -82,10 +81,6 @@ describe("cook pages", () => {
       ...mockSession,
       ...input,
     }))
-    vi.mocked(setSessionCooked).mockResolvedValue({
-      ...mockSession,
-      cooked_at: "2026-11-01T18:30:00Z",
-    })
   })
 
   describe("session mode", () => {
@@ -135,46 +130,13 @@ describe("cook pages", () => {
       expect(await screen.findByTestId("step-text")).toHaveTextContent("Chop.")
     })
 
-    // F6-AC4 (the write; e2e covers Today).
-    it("Done cooking marks the batch cooked", async () => {
+    // Plan redesign D4: the plan is no ledger, so the last step has no
+    // "Done cooking"; the close button leaves.
+    it("offers no Done cooking on the last step", async () => {
       renderWithRouter(<CookSessionPage sessionId={7} />)
       await userEvent.click(await screen.findByRole("button", { name: "Next" }))
-      await userEvent.click(screen.getByTestId("cook-done"))
-      await waitFor(() =>
-        expect(setSessionCooked).toHaveBeenCalledWith(7, true)
-      )
-    })
-
-    it("Done cooking within the debounce writes the pending portions first", async () => {
-      let settlePut!: () => void
-      vi.mocked(updateSession).mockImplementationOnce(
-        (_id, input) =>
-          new Promise((resolve) => {
-            settlePut = () => resolve({ ...mockSession, ...input })
-          })
-      )
-      renderWithRouter(<CookSessionPage sessionId={7} />)
-      await userEvent.click(
-        await screen.findByRole("button", { name: /increase portions/i })
-      )
-      await userEvent.click(screen.getByRole("button", { name: "Next" }))
-      await userEvent.click(screen.getByTestId("cook-done"))
-
-      // POST /cooked waits for the PUT (one mutation scope).
-      await waitFor(() => expect(updateSession).toHaveBeenCalledTimes(1))
-      expect(setSessionCooked).not.toHaveBeenCalled()
-      settlePut()
-      await waitFor(() =>
-        expect(setSessionCooked).toHaveBeenCalledWith(7, true)
-      )
-      expect(updateSession).toHaveBeenCalledTimes(1)
-      expect(updateSession).toHaveBeenCalledWith(
-        7,
-        expect.objectContaining({ portions: 7 })
-      )
-      expect(vi.mocked(updateSession).mock.invocationCallOrder[0]).toBeLessThan(
-        vi.mocked(setSessionCooked).mock.invocationCallOrder[0]
-      )
+      expect(screen.queryByTestId("cook-done")).toBeNull()
+      expect(screen.getByRole("link", { name: /close/i })).toBeVisible()
     })
 
     it("says so when the batch is gone", async () => {
@@ -301,7 +263,6 @@ describe("cook pages", () => {
       )
       await waitFor(() => expect(getScaled).toHaveBeenCalledWith(42, 3))
       expect(updateSession).not.toHaveBeenCalled()
-      expect(setSessionCooked).not.toHaveBeenCalled()
     })
 
     it("defaults to the recipe's reference portions", async () => {

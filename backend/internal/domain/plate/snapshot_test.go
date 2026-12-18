@@ -26,7 +26,7 @@ func TestPlanSnapshot_JSONShape(t *testing.T) {
 				{FoodID: 6, Amount: &ten, Unit: &unit, Grams: &ten, SortOrder: 2},
 			},
 		}},
-		Sessions: []plate.SnapshotSession{{Ref: "s1", FoodID: 4, CookDate: "2026-11-01", CookSlotID: 2, Portions: 6, CookedAt: &cooked}},
+		Sessions: []plate.SnapshotSession{{Ref: "s1", FoodID: 4, CookDate: "2026-11-01", CookSlotID: 2, Portions: 6}},
 	}
 	raw, err := json.Marshal(snap)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestPlanSnapshot_JSONShape(t *testing.T) {
 			]
 		}],
 		"sessions": [{"ref": "s1", "food_id": 4, "cook_date": "2026-11-01", "cook_slot_id": 2,
-			"portions": 6, "frozen_portions": 0, "cooked_at": "2026-11-01T18:00:00Z", "note": null}]
+			"portions": 6, "frozen_portions": 0, "note": null}]
 	}`, string(raw))
 
 	var back plate.PlanSnapshot

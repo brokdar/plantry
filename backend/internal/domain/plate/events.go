@@ -278,7 +278,7 @@ func sessionJSON(sess *CookSession) (json.RawMessage, error) {
 	}
 	return marshalEvent(eventSession{ID: sess.ID, SnapshotSession: SnapshotSession{
 		FoodID: sess.FoodID, CookDate: sess.CookDate.Format(dateLayout), CookSlotID: sess.CookSlotID,
-		Portions: sess.Portions, FrozenPortions: sess.FrozenPortions, CookedAt: sess.CookedAt, Note: sess.Note,
+		Portions: sess.Portions, FrozenPortions: sess.FrozenPortions, Note: sess.Note,
 		State: sess.State, AIRunID: sess.AIRunID, Reason: sess.Reason,
 	}})
 }

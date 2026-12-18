@@ -16,7 +16,6 @@ import (
 type cookSessionsService interface {
 	Session(ctx context.Context, id int64) (*plate.SessionView, error)
 	SetSessionPortions(ctx context.Context, id int64, in plate.SessionPortions) (*plate.SessionView, error)
-	SetCooked(ctx context.Context, id int64, cooked bool) (*plate.SessionView, error)
 	LeftoverCells(ctx context.Context, id int64, count int) ([]plate.CellKey, error)
 	AddLeftovers(ctx context.Context, id int64, cells []plate.CellKey) (*plate.SessionView, error)
 	DeleteSession(ctx context.Context, id int64) (plate.PlanSnapshot, error)
@@ -59,7 +58,6 @@ type sessionResponse struct {
 	CookSlotID     int64                    `json:"cook_slot_id"`
 	Portions       float64                  `json:"portions"`
 	FrozenPortions float64                  `json:"frozen_portions"`
-	CookedAt       *string                  `json:"cooked_at"`
 	Note           *string                  `json:"note"`
 	State          string                   `json:"state"`
 	AIRunID        *int64                   `json:"ai_run_id"`
@@ -90,10 +88,6 @@ func toSessionResponse(v *plate.SessionView) sessionResponse {
 		Links: make([]sessionLinkResponse, len(v.Links)), Meals: v.Meals,
 		Warnings: make([]sessionWarningResponse, len(v.Warnings)),
 		Routine:  v.Routine,
-	}
-	if v.CookedAt != nil {
-		s := v.CookedAt.UTC().Format(time.RFC3339)
-		resp.CookedAt = &s
 	}
 	for i, l := range v.Links {
 		resp.Links[i] = toSessionLinkResponse(l)
@@ -175,27 +169,6 @@ func (h *CookSessionHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	if id, ok := parseIDParam(w, r, "id"); ok {
 		writeStateChange(w, r, plate.RowSet{SessionIDs: []int64{id}}, h.svc.Unlock)
 	}
-}
-
-// Cooked handles POST /api/cook-sessions/{id}/cooked with {cooked: bool}.
-func (h *CookSessionHandler) Cooked(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseIDParam(w, r, "id")
-	if !ok {
-		return
-	}
-	var req struct {
-		Cooked *bool `json:"cooked"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Cooked == nil {
-		writeError(w, http.StatusBadRequest, "error.invalid_body")
-		return
-	}
-	v, err := h.svc.SetCooked(r.Context(), id, *req.Cooked)
-	if err != nil {
-		writePlateError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, toSessionResponse(v))
 }
 
 // LeftoverCells handles GET /api/cook-sessions/{id}/leftover-cells?count=N.

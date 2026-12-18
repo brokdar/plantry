@@ -12,9 +12,9 @@ import (
 )
 
 const createCookSession = `-- name: CreateCookSession :one
-INSERT INTO cook_sessions (food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, state, ai_run_id, reason)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, created_at, updated_at, state, ai_run_id, reason
+INSERT INTO cook_sessions (food_id, cook_date, cook_slot_id, portions, frozen_portions, note, state, ai_run_id, reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, created_at, updated_at, state, ai_run_id, reason
 `
 
 type CreateCookSessionParams struct {
@@ -23,7 +23,6 @@ type CreateCookSessionParams struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	CookedAt       sql.NullString
 	Note           sql.NullString
 	State          string
 	AiRunID        sql.NullInt64
@@ -37,7 +36,6 @@ func (q *Queries) CreateCookSession(ctx context.Context, arg CreateCookSessionPa
 		arg.CookSlotID,
 		arg.Portions,
 		arg.FrozenPortions,
-		arg.CookedAt,
 		arg.Note,
 		arg.State,
 		arg.AiRunID,
@@ -51,7 +49,6 @@ func (q *Queries) CreateCookSession(ctx context.Context, arg CreateCookSessionPa
 		&i.CookSlotID,
 		&i.Portions,
 		&i.FrozenPortions,
-		&i.CookedAt,
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -71,7 +68,7 @@ func (q *Queries) DeleteCookSession(ctx context.Context, id int64) (sql.Result, 
 }
 
 const getCookSession = `-- name: GetCookSession :one
-SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions WHERE id = ?
+SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions WHERE id = ?
 `
 
 func (q *Queries) GetCookSession(ctx context.Context, id int64) (CookSession, error) {
@@ -84,7 +81,6 @@ func (q *Queries) GetCookSession(ctx context.Context, id int64) (CookSession, er
 		&i.CookSlotID,
 		&i.Portions,
 		&i.FrozenPortions,
-		&i.CookedAt,
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -209,7 +205,7 @@ func (q *Queries) ListCookSessionLinksInRange(ctx context.Context, arg ListCookS
 }
 
 const listCookSessionsByIDs = `-- name: ListCookSessionsByIDs :many
-SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions WHERE id IN (/*SLICE:ids*/?) ORDER BY id
+SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions WHERE id IN (/*SLICE:ids*/?) ORDER BY id
 `
 
 func (q *Queries) ListCookSessionsByIDs(ctx context.Context, ids []int64) ([]CookSession, error) {
@@ -238,7 +234,6 @@ func (q *Queries) ListCookSessionsByIDs(ctx context.Context, ids []int64) ([]Coo
 			&i.CookSlotID,
 			&i.Portions,
 			&i.FrozenPortions,
-			&i.CookedAt,
 			&i.Note,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -260,7 +255,7 @@ func (q *Queries) ListCookSessionsByIDs(ctx context.Context, ids []int64) ([]Coo
 }
 
 const listCookSessionsInRange = `-- name: ListCookSessionsInRange :many
-SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions
+SELECT id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, created_at, updated_at, state, ai_run_id, reason FROM cook_sessions
 WHERE cook_date BETWEEN ?1 AND ?2
    OR id IN (
        SELECT pc.cook_session_id FROM plate_components pc
@@ -292,7 +287,6 @@ func (q *Queries) ListCookSessionsInRange(ctx context.Context, arg ListCookSessi
 			&i.CookSlotID,
 			&i.Portions,
 			&i.FrozenPortions,
-			&i.CookedAt,
 			&i.Note,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -382,11 +376,10 @@ UPDATE cook_sessions SET
     cook_slot_id    = ?,
     portions        = ?,
     frozen_portions = ?,
-    cooked_at       = ?,
     note            = ?,
     updated_at      = datetime('now')
 WHERE id = ?
-RETURNING id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, created_at, updated_at, state, ai_run_id, reason
+RETURNING id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, created_at, updated_at, state, ai_run_id, reason
 `
 
 type UpdateCookSessionParams struct {
@@ -394,7 +387,6 @@ type UpdateCookSessionParams struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	CookedAt       sql.NullString
 	Note           sql.NullString
 	ID             int64
 }
@@ -405,7 +397,6 @@ func (q *Queries) UpdateCookSession(ctx context.Context, arg UpdateCookSessionPa
 		arg.CookSlotID,
 		arg.Portions,
 		arg.FrozenPortions,
-		arg.CookedAt,
 		arg.Note,
 		arg.ID,
 	)
@@ -417,7 +408,6 @@ func (q *Queries) UpdateCookSession(ctx context.Context, arg UpdateCookSessionPa
 		&i.CookSlotID,
 		&i.Portions,
 		&i.FrozenPortions,
-		&i.CookedAt,
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -429,15 +419,14 @@ func (q *Queries) UpdateCookSession(ctx context.Context, arg UpdateCookSessionPa
 }
 
 const upsertCookSession = `-- name: UpsertCookSession :exec
-INSERT INTO cook_sessions (id, food_id, cook_date, cook_slot_id, portions, frozen_portions, cooked_at, note, state, ai_run_id, reason)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO cook_sessions (id, food_id, cook_date, cook_slot_id, portions, frozen_portions, note, state, ai_run_id, reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     food_id         = excluded.food_id,
     cook_date       = excluded.cook_date,
     cook_slot_id    = excluded.cook_slot_id,
     portions        = excluded.portions,
     frozen_portions = excluded.frozen_portions,
-    cooked_at       = excluded.cooked_at,
     note            = excluded.note,
     state           = excluded.state,
     ai_run_id       = excluded.ai_run_id,
@@ -452,7 +441,6 @@ type UpsertCookSessionParams struct {
 	CookSlotID     int64
 	Portions       float64
 	FrozenPortions float64
-	CookedAt       sql.NullString
 	Note           sql.NullString
 	State          string
 	AiRunID        sql.NullInt64
@@ -467,7 +455,6 @@ func (q *Queries) UpsertCookSession(ctx context.Context, arg UpsertCookSessionPa
 		arg.CookSlotID,
 		arg.Portions,
 		arg.FrozenPortions,
-		arg.CookedAt,
 		arg.Note,
 		arg.State,
 		arg.AiRunID,

@@ -88,33 +88,6 @@ func TestFoodHistory_BatchCountsOnceAndLastEatenIsTheLatestLeftover(t *testing.T
 	assert.EqualValues(t, 1, got["times_cooked"])
 }
 
-// B7-AC2
-func TestFoodHistory_NotEatenPlatesLeaveTheHistory(t *testing.T) {
-	a := newHistoryAPI(t)
-	plates := a.chiliBatch()
-
-	code, body := a.feedback(plates["2026-10-27"], "not_eaten")
-	require.Equal(t, http.StatusOK, code, body)
-	chili := a.recipe("today=2026-10-30", a.chili)
-	assert.Equal(t, "2026-10-26", chili["last_eaten"])
-	assert.EqualValues(t, 1, chili["times_cooked"])
-
-	for _, d := range []string{"2026-10-25", "2026-10-26"} {
-		code, body := a.feedback(plates[d], "not_eaten")
-		require.Equal(t, http.StatusOK, code, body)
-	}
-	chili = a.recipe("today=2026-10-30", a.chili)
-	assert.Contains(t, chili, "last_eaten")
-	assert.Nil(t, chili["last_eaten"])
-	assert.EqualValues(t, 0, chili["times_cooked"])
-
-	code, _ = a.do(http.MethodDelete, fmt.Sprintf("/api/plates/%d/feedback", plates["2026-10-25"]), "")
-	require.Equal(t, http.StatusNoContent, code)
-	chili = a.recipe("today=2026-10-30", a.chili)
-	assert.Equal(t, "2026-10-25", chili["last_eaten"], "clearing the feedback restores the plate")
-	assert.EqualValues(t, 1, chili["times_cooked"])
-}
-
 // B7-AC3
 func TestFoodHistory_FuturePlatesDoNotCount(t *testing.T) {
 	a := newHistoryAPI(t)
@@ -267,7 +240,7 @@ func TestFeedback_StatusesAndSideEffects(t *testing.T) {
 	}
 	before := foodRow()
 
-	for _, status := range []string{"cooked", "skipped", "", "LOVED"} {
+	for _, status := range []string{"cooked", "skipped", "not_eaten", "", "LOVED"} {
 		t.Run("rejects "+status, func(t *testing.T) {
 			code, body := a.feedback(plate, status)
 			assert.Equal(t, http.StatusBadRequest, code)
@@ -279,11 +252,9 @@ func TestFeedback_StatusesAndSideEffects(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, "loved", body["status"])
 
-	for _, status := range []string{"disliked", "not_eaten"} {
-		code, body := a.feedback(plate, status)
-		require.Equal(t, http.StatusOK, code, body)
-		assert.Equal(t, status, body["status"])
-	}
+	code, body = a.feedback(plate, "disliked")
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, "disliked", body["status"])
 	assert.Equal(t, before, foodRow(), "no feedback status changes the food row")
 
 	code, got := a.do(http.MethodGet, "/api/plan?start=2026-10-19&today=2026-10-30", "")
@@ -295,7 +266,7 @@ func TestFeedback_StatusesAndSideEffects(t *testing.T) {
 		}
 	}
 	require.NotNil(t, fb, "the plan's plate JSON carries its feedback")
-	assert.Equal(t, "not_eaten", fb["status"])
+	assert.Equal(t, "disliked", fb["status"])
 }
 
 // B7-AC6: GET /api/foods/insights is gone. The path now falls through to the

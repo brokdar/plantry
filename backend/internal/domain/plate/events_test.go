@@ -180,10 +180,6 @@ func TestEvents_EveryMutatorWrites(t *testing.T) {
 			_, err := e.svc.SetSessionPortions(e.ctx, sessionOf(e.plateAt(sun, e.dinner), 0), plate.SessionPortions{Portions: 8})
 			return err
 		}, []string{"plate:update", "plate:update", "plate:update", "session:update"}},
-		{"SetCooked", func(e *env) error {
-			_, err := e.svc.SetCooked(e.ctx, sessionOf(e.plateAt(sun, e.dinner), 0), true)
-			return err
-		}, []string{"plate:update", "plate:update", "plate:update", "session:update"}},
 		{"AddLeftovers", func(e *env) error {
 			_, err := e.svc.AddLeftovers(e.ctx, sessionOf(e.plateAt(sun, e.dinner), 0), []plate.CellKey{cell(tue, lunch)})
 			return err

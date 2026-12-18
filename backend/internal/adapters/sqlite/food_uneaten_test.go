@@ -14,8 +14,8 @@ import (
 )
 
 // UneatenRecipes counts eating as FoodHistory does: plates in [since, today],
-// pinned or not (a planned meal is assumed eaten, plan redesign D1), that are
-// not marked not_eaten.
+// pinned or not, rated or not (a planned meal is assumed eaten, plan redesign
+// D1 and D4).
 func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	db := testhelper.NewTestDB(t)
 	exec := func(q string, args ...any) int64 {
@@ -34,7 +34,7 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	early := recipe("Eaten before since", "main")
 	late := recipe("Planned after today", "main")
 	draft := recipe("An unpinned plate", "side_veg")
-	skipped := recipe("Not eaten", nil)
+	disliked := recipe("Rated disliked", nil)
 	never := recipe("Never", nil)
 	exec(`INSERT INTO foods (name, kind, source) VALUES ('Leaf', 'leaf', 'manual')`)
 	plateOf := func(foodID int64, date, state string) int64 {
@@ -47,8 +47,8 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	plateOf(early, "2026-10-01", "confirmed")
 	plateOf(late, "2026-11-05", "confirmed")
 	plateOf(draft, "2026-10-19", "draft")
-	p := plateOf(skipped, "2026-10-21", "confirmed")
-	exec(`INSERT INTO plate_feedback (plate_id, status) VALUES (?, 'not_eaten')`, p)
+	p := plateOf(disliked, "2026-10-21", "confirmed")
+	exec(`INSERT INTO plate_feedback (plate_id, status) VALUES (?, 'disliked')`, p)
 
 	got, err := sqlite.NewFoodRepo(db).UneatenRecipes(context.Background(),
 		time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
@@ -56,8 +56,9 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	require.NoError(t, err)
 	main, side := food.RoleMain, food.RoleSideVeg
 	assert.Equal(t, []food.RecipeRole{
-		{ID: early, Role: &main}, {ID: late, Role: &main}, {ID: skipped}, {ID: never},
+		{ID: early, Role: &main}, {ID: late, Role: &main}, {ID: never},
 	}, got)
 	assert.NotContains(t, got, food.RecipeRole{ID: eaten, Role: &main})
 	assert.NotContains(t, got, food.RecipeRole{ID: draft, Role: &side}, "an unpinned plate was eaten too")
+	assert.NotContains(t, got, food.RecipeRole{ID: disliked}, "a disliked plate was eaten too")
 }

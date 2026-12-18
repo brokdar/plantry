@@ -23,7 +23,7 @@ func TestApplyChanges_MoveCookAfterItsMealsIsARefusal(t *testing.T) {
 	var last string
 	for _, s := range gp["batches"].([]any) {
 		m := s.(map[string]any)
-		if links, _ := m["links"].([]any); len(links) > 0 && sid == 0 && m["cooked"] != true {
+		if links, _ := m["links"].([]any); len(links) > 0 && sid == 0 {
 			sid = m["id"].(float64)
 		}
 	}

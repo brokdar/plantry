@@ -2131,8 +2131,7 @@
     },
     "feedback": {
       "loved": "Loved",
-      "disliked": "Not again",
-      "not_eaten": "Didn't eat it"
+      "disliked": "Not again"
     },
     "warning": {
       "deficit_one": "{{name}} is {{amount}} portion short.",
@@ -2742,7 +2741,6 @@
     "use_by_today": "use by today",
     "cook": {
       "start": "Start cooking",
-      "cooked": "Cooked",
       "minutes": "About {{minutes}} min"
     },
     "leftover": {
@@ -2770,7 +2768,6 @@
       "question": "How was {{weekday}}'s {{name}}?",
       "loved": "Loved it",
       "disliked": "Not again",
-      "not_eaten": "Didn't eat it",
       "saved": "Rating saved"
     },
     "banner": {
@@ -3091,7 +3088,6 @@
     "buy_hint": "{{buy}}, using {{use}}",
     "freeze_one": "Freeze {{portions}} portion",
     "freeze_other": "Freeze {{portions}} portions",
-    "done": "Done cooking",
     "missing": "This batch no longer exists.",
     "loading": "Loading the recipe",
     "recipe_missing": "This recipe no longer exists.",

@@ -18,7 +18,6 @@ const STEPS = [
 ]
 
 function renderCook(props: Partial<CookModeProps> = {}) {
-  const onDone = vi.fn()
   const onPortionsChange = vi.fn()
   renderWithRouter(
     <CookMode
@@ -28,11 +27,10 @@ function renderCook(props: Partial<CookModeProps> = {}) {
       portions={6}
       onPortionsChange={onPortionsChange}
       close={<span />}
-      onDone={onDone}
       {...props}
     />
   )
-  return { onDone, onPortionsChange }
+  return { onPortionsChange }
 }
 
 describe("CookMode", () => {
@@ -140,8 +138,9 @@ describe("CookMode", () => {
     expect(screen.getByTestId("step-position")).toHaveTextContent("Step 1 of 5")
   })
 
-  it("on the last step: the freeze reminder and Done cooking", async () => {
-    const { onDone } = renderCook({ freezePortions: 2 })
+  // Plan redesign D4: no "Done cooking" on the last step; close leaves.
+  it("on the last step: the freeze reminder and no Done cooking", async () => {
+    renderCook({ freezePortions: 2 })
     await screen.findByTestId("step-pager")
     expect(screen.queryByTestId("cook-freeze")).toBeNull()
     expect(screen.queryByTestId("cook-done")).toBeNull()
@@ -152,22 +151,20 @@ describe("CookMode", () => {
       "Freeze 2 portions"
     )
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
-    await userEvent.click(screen.getByTestId("cook-done"))
-    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId("cook-done")).toBeNull()
   })
 
   it("has no freeze reminder without frozen portions", async () => {
     renderCook({ steps: ["Serve."] })
-    expect(await screen.findByTestId("cook-done")).toBeVisible()
+    expect(await screen.findByTestId("step-pager")).toBeVisible()
     expect(screen.queryByTestId("cook-freeze")).toBeNull()
   })
 
-  it("offers Done cooking for a recipe without steps", async () => {
+  it("says so for a recipe without steps", async () => {
     renderCook({ steps: [] })
     expect(
       await screen.findByText("This recipe has no steps yet.")
     ).toBeVisible()
-    expect(screen.getByTestId("cook-done")).toBeVisible()
   })
 
   it("speaks German", async () => {
@@ -182,7 +179,6 @@ describe("CookMode", () => {
     expect(screen.getByTestId("cook-freeze")).toHaveTextContent(
       "1 Portion einfrieren"
     )
-    expect(screen.getByTestId("cook-done")).toHaveTextContent("Fertig gekocht")
   })
 
   // F6-AC6
@@ -264,32 +260,6 @@ describe("CookMode", () => {
       )
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
       expect(screen.getByTestId("cook-timer")).toBeVisible()
-    })
-
-    it("still asks before leaving after a failed Done cooking", async () => {
-      renderCook({
-        onDone: vi.fn().mockRejectedValue(new Error("offline")),
-        close: (
-          <Link to="/today" data-testid="cook-close">
-            x
-          </Link>
-        ),
-      })
-      await screen.findByTestId("step-pager")
-      fireEvent.keyDown(window, { key: "ArrowRight" })
-      fireEvent.click(
-        screen.getByRole("button", { name: "Start timer: 5 min" })
-      )
-      for (let i = 0; i < 3; i++) {
-        fireEvent.keyDown(window, { key: "ArrowRight" })
-      }
-      await act(async () => {
-        fireEvent.click(screen.getByTestId("cook-done"))
-      })
-      fireEvent.click(screen.getByTestId("cook-close"))
-      expect(
-        await screen.findByRole("dialog", { name: "Leave cook mode?" })
-      ).toBeVisible()
     })
 
     it("leaves without asking when no timer runs", async () => {
