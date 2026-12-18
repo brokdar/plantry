@@ -206,10 +206,10 @@ test.describe("Substitutions", () => {
       await request.delete(`${API}/api/cook-sessions/${s.sessionId}/overrides`)
       await page.reload()
 
-      // The batch's plate is confirmed, so the recipe change warns first.
+      // The batch's plate is planned, so the recipe change warns first.
       const dialog = await pickShallot()
       await dialog.getByTestId("substitute-always").click()
-      await expect(dialog.getByRole("status")).toContainText("confirmed day")
+      await expect(dialog.getByRole("status")).toContainText("planned day")
       await dialog.getByTestId("substitute-always-confirm").click()
       await expect(
         page.getByTestId("cook-ingredient").filter({ hasText: "Schalotte" })
