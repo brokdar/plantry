@@ -143,7 +143,7 @@ def go_tests(path):
     return counts, leaves
 
 
-PKG_SPEED = {}  # package -> slowdown measured right after its binary ran (1.0 = baseline)
+PKG_SPEED = {}  # package -> slowdown probed while its binary ran (1.0 = baseline); unprobed packages are absent
 
 
 def leaf_wall(elapsed):
@@ -153,7 +153,10 @@ def leaf_wall(elapsed):
     from scripts/cpu-exec.py, else the end-of-run FACTOR), never below 1, so
     a load correction can only shrink a time by the slowdown measured. A test
     that waits on a channel or I/O is not shrunk by what other tests do, and
-    with no calibration (CI) the raw wall time is checked."""
+    in CI (a loaded probe is not a slowdown there, a waiting test counts in
+    full) and with no calibration the raw wall time is checked."""
+    if os.environ.get("CI"):
+        return dict(elapsed)
     return {name: secs / max(1.0, PKG_SPEED.get(name.split(".", 1)[0], FACTOR)) for name, secs in elapsed.items()}
 
 
@@ -187,6 +190,11 @@ def go_cpu(path):
                 rel = r["dir"].split("/backend/", 1)[-1]
             recs.append((rel, r))
     base = base_calib()
+    if any(r.get("probing") for _, r in recs) and not any(r.get("calib_s") for _, r in recs):
+        # CALIB_BIN was set but no probe ran: raw idle CPU against budgets
+        # re-based to the loaded probe would hide a regression.
+        msg = "CALIB_BIN was set but no test binary got a speed probe (does the probe binary run?): CPU is compared unscaled"
+        (failures if os.environ.get("CI") else notes).append(msg)
     owns = [min(max(r["calib_s"] / base, 0.33), 3.0) for _, r in recs if r.get("calib_s") and base]
     typical = statistics.median(owns) if owns else None
     cpu = {}

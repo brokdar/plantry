@@ -32,7 +32,7 @@ env.setdefault("GOMAXPROCS", "4")
 # samples of a core whose sibling thread comes and goes, so the best of them
 # is a moment the tests never saw (it made the same agent package measure
 # 15 % apart) and the median is the speed they ran at. A run that ends before
-# the first probe is probed once afterwards if it used over a second of CPU.
+# the first probe takes the run's typical speed (scripts/test-budget.py).
 PROBE_FROM, PROBE_EVERY = 2.0, 4.0
 calib_bin = os.environ.get("CALIB_BIN")
 
@@ -44,30 +44,42 @@ def probe():
         return None
 
 
-proc = subprocess.Popen(sys.argv[1:], env=env)
-# wait4 on the test binary alone: its rusage does not include the probes.
-start, next_probe, samples = time.monotonic(), PROBE_FROM, []
-while True:
-    pid, status, use = os.wait4(proc.pid, os.WNOHANG)
-    if pid:
-        break
-    if calib_bin and time.monotonic() - start >= next_probe:
-        v = probe()
-        if v:
-            samples.append(v)
-        next_probe += PROBE_EVERY
-    else:
-        time.sleep(0.1)
-rc = os.waitstatus_to_exitcode(status)
-cpu = round(use.ru_utime + use.ru_stime, 2)
-calib = statistics.median(samples) if samples else None
-if calib_bin and calib is None and cpu > 1.0:
-    calib = probe()
-log = os.environ.get("GO_TEST_CPU_LOG")
-if log:
-    with open(log, "a", encoding="utf-8") as f:
-        rec = {"dir": os.getcwd(), "cpu_s": cpu}
-        if calib:
-            rec["calib_s"] = calib
-        f.write(json.dumps(rec) + "\n")
-sys.exit(rc)
+def speed(samples):
+    """The speed a binary ran at: the median of its in-run probes, None when it
+    ended before the first one (its record then takes the run's typical speed:
+    a probe after the run would read an unloaded machine)."""
+    return statistics.median(samples) if samples else None
+
+
+def main():
+    proc = subprocess.Popen(sys.argv[1:], env=env)
+    # wait4 on the test binary alone: its rusage does not include the probes.
+    start, next_probe, samples = time.monotonic(), PROBE_FROM, []
+    while True:
+        pid, status, use = os.wait4(proc.pid, os.WNOHANG)
+        if pid:
+            break
+        if calib_bin and time.monotonic() - start >= next_probe:
+            v = probe()
+            if v:
+                samples.append(v)
+            next_probe += PROBE_EVERY
+        else:
+            time.sleep(0.1)
+    rc = os.waitstatus_to_exitcode(status)
+    cpu = round(use.ru_utime + use.ru_stime, 2)
+    calib = speed(samples)
+    log = os.environ.get("GO_TEST_CPU_LOG")
+    if log:
+        with open(log, "a", encoding="utf-8") as f:
+            rec = {"dir": os.getcwd(), "cpu_s": cpu}
+            if calib:
+                rec["calib_s"] = calib
+            if calib_bin:
+                rec["probing"] = True  # scripts/test-budget.py fails when no record got a probe
+            f.write(json.dumps(rec) + "\n")
+    sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main()

@@ -3,7 +3,7 @@
   "e2e_serial_projects_max": 4,
   "machines": {
     "ci": {
-      "calib_s": 0.52,
+      "calib_s": 0.45,
       "probe_s": 1.2,
       "e2e": {
         "tests": 186,

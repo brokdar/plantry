@@ -3,10 +3,14 @@ Run: python3 -I -m unittest discover -s scripts -p test_test_budget.py"""
 import importlib.util
 import os
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("tb", os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-budget.py"))
 tb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tb)
+spec = importlib.util.spec_from_file_location("ce", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cpu-exec.py"))
+ce = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ce)
 CAP = 10
 
 
@@ -18,6 +22,15 @@ class LeafWall(unittest.TestCase):
     def setUp(self):
         tb.PKG_SPEED.clear()
         tb.FACTOR = 1.0
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("CI", None)
+
+    def test_ci_counts_a_leaf_in_full(self):
+        os.environ["CI"] = "1"
+        tb.PKG_SPEED["pkg"] = 3.0
+        self.assertEqual(over({"pkg.TestWaits": 10.5}), ["pkg.TestWaits"])
 
     def test_idle_waiting_leaf_in_parallel_package_fails(self):
         el = {f"pkg.TestP{i}": 5.0 for i in range(100)}
@@ -55,10 +68,12 @@ class GoCpu(unittest.TestCase):
         import tempfile
 
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-            for pkg, cpu, calib in recs:
+            for pkg, cpu, calib, *probing in recs:
                 rec = {"dir": os.path.join(tb.ROOT, "backend", pkg), "cpu_s": cpu}
                 if calib:
                     rec["calib_s"] = calib
+                if probing:
+                    rec["probing"] = True
                 f.write(json.dumps(rec) + "\n")
         self.addCleanup(os.unlink, f.name)
         return tb.go_cpu(f.name)
@@ -67,8 +82,39 @@ class GoCpu(unittest.TestCase):
         got = self.cpu([("a", 20.0, 2.0), ("b", 10.0, 1.0), ("c", 12.0, 3.0), ("d", 1.0, None)])
         self.assertEqual({k: round(v, 2) for k, v in got.items()}, {"a": 10.0, "b": 10.0, "c": 4.0, "d": 0.5})
 
+    def test_unprobed_package_has_no_package_speed(self):
+        self.cpu([("a", 20.0, 2.0), ("d", 1.0, None)])
+        self.assertEqual(set(tb.PKG_SPEED), {"a"})
+
+    def test_probing_without_any_probe_fails_in_ci_and_notes_locally(self):
+        tb.failures.clear()
+        tb.notes.clear()
+        with mock.patch.dict(os.environ, {"CI": "1"}):
+            self.cpu([("a", 3.0, None, True)])
+        self.assertEqual(len(tb.failures), 1)
+        tb.failures.clear()
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CI", None)
+            self.cpu([("a", 3.0, None, True)])
+        self.assertEqual((len(tb.failures), len(tb.notes)), (0, 1))
+        tb.notes.clear()
+
     def test_without_any_probe_nothing_is_scaled(self):
         self.assertEqual(self.cpu([("a", 3.0, None)]), {"a": 3.0})
+
+
+class Speed(unittest.TestCase):
+    """cpu-exec.py: the median of the in-run probes, nothing for a binary that ended before the first."""
+
+    def test_no_samples_means_the_runs_typical_speed(self):
+        self.assertIsNone(ce.speed([]))
+
+    def test_one_sample(self):
+        self.assertEqual(ce.speed([0.7]), 0.7)
+
+    def test_median_not_best(self):
+        self.assertEqual(ce.speed([0.4, 1.0, 0.9, 1.1]), 0.95)
+        self.assertEqual(ce.speed([0.4, 1.0, 1.1]), 1.0)
 
 
 class StaleBaseline(unittest.TestCase):
