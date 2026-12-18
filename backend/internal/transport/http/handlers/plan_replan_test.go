@@ -46,8 +46,13 @@ func TestPlanReplanHTTP(t *testing.T) {
 	require.IsType(t, float64(0), body["run_id"])
 	assert.NotContains(t, body, "regenerate_error", "the run started")
 	assert.InDelta(t, 0, body["unassigned"], 1e-9)
+	// The Undo: the removal's event range and the cell it marked No plate.
+	undo := body["undo"].(map[string]any)
+	assert.Positive(t, undo["first_event_id"])
+	assert.Equal(t, []any{map[string]any{"date": "2026-11-12", "slot_id": float64(lunch), "before": nil, "after": map[string]any{"mode": "none"}}}, undo["cells"])
 	a.drain()
 	_, run := a.do(http.MethodGet, fmt.Sprintf("/api/plan/runs/%.0f", body["run_id"]), "")
+	assert.NotNil(t, run["undo"], "the run it started has its own Undo")
 	assert.Equal(t, "regenerate", run["kind"])
 	assert.Equal(t, "ok", run["status"], run)
 	assert.Equal(t, "heuristic", run["chooser"])

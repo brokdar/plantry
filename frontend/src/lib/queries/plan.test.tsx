@@ -103,6 +103,7 @@ beforeEach(() => {
   vi.mocked(restorePlan).mockResolvedValue({ plate_ids: [1, 2, 3] })
 })
 
+const replanUndo = { first_event_id: 5, last_event_id: 7, cells: [] }
 describe("read models", () => {
   it("usePlan(start) fetches that window", async () => {
     vi.mocked(getPlan).mockResolvedValue(mockPlan)
@@ -557,6 +558,7 @@ describe("re-plan", () => {
   it("useReplan with a started run attaches the board to it", async () => {
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: 14,
       unassigned: 0,
     })
@@ -577,6 +579,7 @@ describe("re-plan", () => {
   it("useReplan without a run stays on the board", async () => {
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: null,
       unassigned: 0,
     })
@@ -587,6 +590,7 @@ describe("re-plan", () => {
   it("a failed refresh after the saved re-plan is no mutation error; the board still opens the run", async () => {
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: 14,
       unassigned: 0,
     })

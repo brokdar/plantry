@@ -15,6 +15,10 @@ vi.mock("@/lib/api/plan", async (importOriginal) => ({
   replan: vi.fn(),
 }))
 vi.mock("@/lib/api/settings", () => ({ listSettings: vi.fn() }))
+vi.mock("@/lib/api/meal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/meal")>()),
+  revertPlan: vi.fn(),
+}))
 const navigateMock = vi.hoisted(() => vi.fn())
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -25,6 +29,7 @@ const toastMock = vi.hoisted(() =>
 )
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
+import { revertPlan } from "@/lib/api/meal"
 import { getReplanPreview, replan } from "@/lib/api/plan"
 import { listSettings } from "@/lib/api/settings"
 
@@ -103,6 +108,7 @@ async function clickWhenEnabled(s: HTMLElement, name: string) {
   await userEvent.click(button)
 }
 
+const replanUndo = { first_event_id: 5, last_event_id: 7, cells: [] }
 describe("ReplanSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -110,6 +116,7 @@ describe("ReplanSheet", () => {
     vi.mocked(getReplanPreview).mockResolvedValue(EMPTY)
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: null,
       unassigned: 0,
     })
@@ -183,6 +190,7 @@ describe("ReplanSheet", () => {
     )
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: 21,
       unassigned: 0,
     })
@@ -349,9 +357,15 @@ describe("ReplanSheet", () => {
         })
       )
     )
-    expect(toastMock.success).toHaveBeenCalledWith(
-      "Re-planned. 3 plates removed."
-    )
+    // The re-plan's Undo takes it back: plates, batches and cells.
+    const [message, opts] = toastMock.mock.calls.at(-1)! as [
+      string,
+      { action: { onClick: () => void } },
+    ]
+    expect(message).toBe("Re-planned. 3 plates removed.")
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [], session_ids: [] })
+    opts.action.onClick()
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledWith(replanUndo))
   })
 
   it("No plate cells are shown ticked and can't be unticked", async () => {
@@ -425,6 +439,7 @@ describe("ReplanSheet", () => {
   it("a re-plan whose new run didn't start warns instead of reporting success", async () => {
     vi.mocked(replan).mockResolvedValue({
       ...mockRemovedBatch,
+      undo: replanUndo,
       run_id: null,
       unassigned: 0,
       regenerate_error: "error.ai.provider_error",
@@ -441,6 +456,11 @@ describe("ReplanSheet", () => {
       { description: expect.any(String) }
     )
     expect(toastMock.success).not.toHaveBeenCalled()
+    // The removal stands, so it has its Undo.
+    expect(toastMock).toHaveBeenCalledWith(
+      "Re-planned. 3 plates removed.",
+      expect.objectContaining({ action: expect.anything() })
+    )
     expect(navigateMock).not.toHaveBeenCalled()
   })
 })

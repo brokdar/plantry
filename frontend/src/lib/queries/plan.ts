@@ -188,7 +188,13 @@ export function useRevertUndo() {
   const { t } = useTranslation()
   const offer = useUndoToast()
   const revert = useMutation({
-    mutationFn: (undo: Undo) => revertPlan(undo),
+    // Several tokens are taken back in order, newest first (a re-plan's
+    // run, then the re-plan).
+    mutationFn: async (undo: Undo | Undo[]) => {
+      for (const u of [undo].flat()) {
+        if (!emptyUndo(u)) await revertPlan(u)
+      }
+    },
     onSuccess: () => {
       toast.success(t("plan.undo.restored"))
       return invalidatePlanViews(qc)
@@ -199,11 +205,11 @@ export function useRevertUndo() {
     },
   })
   return function offerRevert(
-    undo: Undo | undefined,
+    undo: Undo | Undo[] | undefined,
     message: string,
     description?: string
   ) {
-    if (!undo || emptyUndo(undo)) return
+    if (!undo || [undo].flat().every((u) => emptyUndo(u))) return
     offer(message, () => revert.mutate(undo), description)
   }
 }

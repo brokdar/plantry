@@ -367,6 +367,7 @@ type replanRequest struct {
 // was asked for but its run did not start; the removal stands.
 type replanResponse struct {
 	Removed         plate.PlanSnapshot `json:"removed"`
+	Undo            plate.Undo         `json:"undo"`
 	RunID           *int64             `json:"run_id"`
 	Unassigned      float64            `json:"unassigned"`
 	RegenerateError string             `json:"regenerate_error,omitempty"`
@@ -449,7 +450,7 @@ func (h *PlanGenerateHandler) Replan(w http.ResponseWriter, r *http.Request) {
 		writePlanError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, replanResponse{Removed: res.Removed, RunID: res.RunID, Unassigned: res.Unassigned, RegenerateError: res.RegenerateError})
+	writeJSON(w, http.StatusOK, replanResponse{Removed: res.Removed, Undo: res.Undo, RunID: res.RunID, Unassigned: res.Unassigned, RegenerateError: res.RegenerateError})
 }
 
 func (h *PlanGenerateHandler) replanQuery(w http.ResponseWriter, r *http.Request, from, to string, cells []replanCell) (planning.ReplanQuery, bool) {

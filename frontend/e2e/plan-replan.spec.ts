@@ -286,6 +286,37 @@ test("F4-AC1: re-plan from today: Keep them changes nothing; Change them removes
     const drafts = plates.filter((p) => p.state === "draft")
     expect(drafts.length).toBeGreaterThan(0)
     expect(drafts.every((p) => p.date >= today)).toBe(true)
+
+    // One Undo takes back the run and the re-plan: the drafts go, the
+    // plates, the batch and the cells are as before.
+    let reverts = 0
+    page.on("response", (r) => {
+      if (r.url().endsWith("/api/plan/revert") && r.ok()) reverts++
+    })
+    await page
+      .locator("[data-sonner-toast]", {
+        hasText: "Re-planned from today, the rest is filled",
+      })
+      .getByRole("button", { name: "Undo", exact: true })
+      .click()
+    await expect.poll(() => reverts).toBe(2)
+    await expect(page.getByText("Restored")).toBeVisible()
+    cells = await windowPlates(ctx, start, today)
+    for (const id of leftovers)
+      expect(cells.some((c) => c.plate?.id === id)).toBe(true)
+    for (const d of [days[4], days[5]]) {
+      const c = cells.find((x) => x.date === d && x.slot_id === slot.id)!
+      expect(c.mode).not.toBe("none")
+    }
+    expect(
+      cells.filter((c) => c.plate?.state === "draft" && c.date >= today)
+    ).toEqual([])
+    // The restored links are new component rows: compare without their ids.
+    const links = (x: Session) =>
+      JSON.parse(JSON.stringify(x), (k, v) =>
+        k === "component_id" ? undefined : v
+      ) as Session
+    expect(links(await session(ctx, sessionId))).toMatchObject(links(before))
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     // Each step on its own, so one failure can't skip the rest.
