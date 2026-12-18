@@ -33,6 +33,9 @@ export interface PlanCell {
   preset_name: string | null
   note: string | null
   plate: Plate | null
+  /** The plate's macros per eater (the tile's numbers, D7); null without a
+   *  plate. */
+  macros?: DayMacros | null
 }
 
 export interface DayMacros {

@@ -286,7 +286,7 @@ test.describe("Plate sheet", () => {
       let sheet = await openCellSheet(page, s.days[4], s.slot)
       await sheet.getByRole("button", { name: "Mark as No plate" }).click()
       const cell = planCell(page, s.days[4], s.slot)
-      await expect(cell).toContainText("No plate")
+      await expect(cell).toContainText("Not eating")
 
       sheet = await openCellSheet(page, s.days[4], s.slot)
       await sheet.getByTestId("cell-note").fill("Eating out")
@@ -294,7 +294,7 @@ test.describe("Plate sheet", () => {
       await expect(cell).toContainText("Eating out")
 
       await sheet.getByRole("button", { name: "Plan this meal" }).click()
-      await expect(cell).toContainText("Add")
+      await expect(cell).toContainText("Choose a dish")
     } finally {
       await s.cleanup()
     }

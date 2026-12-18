@@ -32,13 +32,14 @@ export function SideNavItem({
         "focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
         "data-[active=true]:bg-accent/10 data-[active=true]:font-semibold data-[active=true]:text-accent",
         variant === "rail"
-          ? "flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs"
+          ? "size-11 items-center justify-center self-center rounded-lg"
           : "items-center gap-3 rounded-lg px-4 py-2.5 text-sm"
       )}
       data-testid={testId}
+      data-tip={variant === "rail" ? label : undefined}
     >
       <Icon className="size-5 shrink-0" strokeWidth={1.5} aria-hidden />
-      <span>{label}</span>
+      <span className={cn(variant === "rail" && "sr-only")}>{label}</span>
     </Link>
   )
 }

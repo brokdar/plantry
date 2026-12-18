@@ -50,6 +50,7 @@
   --color-batch-6-tint: var(--batch-6-tint);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
   --color-danger: var(--danger);
 
   /* Type scale — UX_DESIGN_SPEC §3.2 (fixed rem, ratio ~1.2). Small and body
@@ -126,6 +127,7 @@
 
   --success: #2e6b3f;
   --warning: #a15c00;
+  --warning-tint: #fdf1e0;
   --danger: #b42318;
 
   --shadow-soft:
@@ -165,6 +167,7 @@
 
   --success: #6fcf8f;
   --warning: #e3a54f;
+  --warning-tint: #33260f;
   --danger: #f08b7b;
 
   --shadow-soft:

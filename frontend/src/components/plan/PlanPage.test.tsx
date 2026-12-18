@@ -127,18 +127,13 @@ describe("PlanPage", () => {
     await waitFor(() => expect(getPlan).toHaveBeenCalledWith("2026-11-07"))
   })
 
-  it("renders the toolbar, the cook strip and the AC-1 badges", async () => {
+  it("renders the toolbar, the week summary and the AC-1 badges", async () => {
     renderWithRouter(<PlanPage />)
     const grid = await screen.findByRole("grid")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/31.*6/)
     expect(screen.getByText("3 plates, 1 cook day")).toBeInTheDocument()
-    expect(
-      within(screen.getByRole("region", { name: "Cook days" })).getByRole(
-        "button",
-        { name: /Chili × 6/ }
-      )
-    ).toBeInTheDocument()
-    expect(within(grid).getByText("Cook × 6")).toBeInTheDocument()
+    expect(screen.getByTestId("week-summary")).toBeInTheDocument()
+    expect(within(grid).getByText("1/3")).toBeInTheDocument()
     expect(within(grid).getByText("2/3")).toBeInTheDocument()
     expect(within(grid).getByText("3/3")).toBeInTheDocument()
   })
@@ -157,7 +152,7 @@ describe("PlanPage", () => {
     const thisWeek = screen.getByRole("link", { name: "This week" })
     expect(thisWeek).toHaveAttribute("href", "/plan?start=2026-10-31")
     expect(thisWeek).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("link", { name: "Shop" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Shopping list" })).toHaveAttribute(
       "href",
       "/shop?from=2026-10-31&to=2026-11-06"
     )
@@ -543,7 +538,7 @@ describe("PlanPage", () => {
     await screen.findByRole("grid")
     const controls = [
       screen.getByRole("button", { name: "Ask assistant" }),
-      screen.getByRole("link", { name: "Shop" }),
+      screen.getByRole("link", { name: "Shopping list" }),
       screen.getByRole("button", { name: "More plan actions" }),
       screen.getByRole("link", { name: "Previous week" }),
       screen.getByRole("link", { name: "This week" }),

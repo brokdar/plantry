@@ -24,7 +24,9 @@ test("opens as an aside beside the board and closes again", async ({
   await page.goto("/plan")
   const grid = page.getByRole("grid")
   await expect(grid).toBeVisible()
-  const before = (await grid.boundingBox())!.width
+  // The week keeps its tile width and scrolls: measure its scroller.
+  const board = grid.locator("..")
+  const before = (await board.boundingBox())!.width
   const nav = page.getByTestId("sidenav")
   const navBefore = (await nav.boundingBox())!.width
 
@@ -38,7 +40,7 @@ test("opens as an aside beside the board and closes again", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const taken = async () =>
     before -
-    (await grid.boundingBox())!.width +
+    (await board.boundingBox())!.width +
     (navBefore - (await nav.boundingBox())!.width)
   await expect.poll(taken).toBeGreaterThan(330)
   await expect.poll(taken).toBeLessThan(430)
@@ -126,7 +128,9 @@ test("on a phone it is a bottom sheet that a plate sheet replaces", async ({
 }) => {
   await page.setViewportSize(PHONE)
   await page.goto("/plan")
-  await page.getByRole("button", { name: "Ask assistant" }).click()
+  // Phones: the one-line header has the assistant in its menu.
+  await page.getByRole("button", { name: "More plan actions" }).click()
+  await page.getByRole("menuitem", { name: "Assistant" }).click()
   const panel = page.getByRole("dialog", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect(page.getByRole("complementary")).toHaveCount(0)
@@ -246,7 +250,9 @@ test("from 768 to 1279 px it floats over the board, which keeps its width", asyn
 test("on a phone the sheet is tall even when empty", async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto("/plan")
-  await page.getByRole("button", { name: "Ask assistant" }).click()
+  // Phones: the one-line header has the assistant in its menu.
+  await page.getByRole("button", { name: "More plan actions" }).click()
+  await page.getByRole("menuitem", { name: "Assistant" }).click()
   const panel = page.getByRole("dialog", { name: "Assistant" })
   await expect(panel).toBeVisible()
   await expect

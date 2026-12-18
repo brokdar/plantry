@@ -4,7 +4,6 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { BatchHighlightProvider } from "@/components/batch/BatchHighlightProvider"
-import { CookStrip } from "@/components/batch/CookStrip"
 import { AssistantPanel } from "@/components/assistant/AssistantPanel"
 import { CopyFromWeekDialog } from "@/components/plan/CopyFromWeekDialog"
 import { Button } from "@/components/ui/button"
@@ -46,7 +45,7 @@ import { ReplanSheet } from "./ReplanSheet"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { ThemeBar } from "./ThemeBar"
 import { useIsPhone, useIsWide } from "./use-is-phone"
-import { WeekLedger } from "./WeekLedger"
+import { WeekSummary } from "./WeekSummary"
 
 interface PlanPageProps {
   /** The window start from the URL; undefined opens the anchored window. */
@@ -148,6 +147,8 @@ function PlanView({
   )
   const boardRef = useRef<HTMLDivElement>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  // Tiles a week hint marks (D10); null marks none.
+  const [marked, setMarked] = useState<ReadonlySet<string> | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The re-plan sheet, the cells it opened with (UX §5.10) and the board
   // cell it was opened from, which gets focus back when it closes.
@@ -523,7 +524,19 @@ function PlanView({
             enabled={chefPlanning(settings.data) && !board.readOnly}
           />
           <AssistantDid start={win.start} enabled={chefOn} />
-          {plan.week && <WeekLedger week={plan.week} soft={plan.soft} />}
+          <WeekSummary
+            plan={plan}
+            board={board}
+            onMark={(keys) => setMarked(keys ? new Set(keys) : null)}
+            onAsk={
+              assistantEnabled
+                ? (text) => {
+                    assistantStream.setDraft(text)
+                    setAssistant(true)
+                  }
+                : undefined
+            }
+          />
           <BatchHighlightProvider>
             {board.empty && !board.readOnly && !running && (
               <EmptyWindow
@@ -535,8 +548,6 @@ function PlanView({
                 assistantEnabled={assistantEnabled}
               />
             )}
-            {/* Phones keep the strip; the grid draws the batch lines. */}
-            {phone && <CookStrip batches={board.cookStrip} />}
             <div
               ref={boardRef}
               // The overlay panel (768-1279 px) covers the board's right
@@ -560,6 +571,7 @@ function PlanView({
                 // While a run goes, R/S and the quick actions wait for it.
                 onReplace={running ? undefined : replace}
                 onDifferentSide={running ? undefined : differentSide}
+                marked={marked}
               />
             </div>
           </BatchHighlightProvider>

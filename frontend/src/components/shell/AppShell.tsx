@@ -10,6 +10,7 @@ import { useProfile } from "@/lib/queries/profile"
 import { MobileBottomNav } from "./MobileBottomNav"
 import { OfflineBanner } from "./OfflineBanner"
 import { SideNav } from "./SideNav"
+import { TipLayer } from "./TipLayer"
 
 type AppShellProps = {
   children: React.ReactNode
@@ -102,6 +103,7 @@ export function AppShell({ children }: AppShellProps) {
         </main>
       </div>
       <MobileBottomNav />
+      <TipLayer />
       <Toaster
         position="bottom-right"
         offset={phone ? phoneOffset : "1.5rem"}

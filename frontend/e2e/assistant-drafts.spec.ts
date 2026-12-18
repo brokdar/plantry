@@ -266,13 +266,9 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     expect((await panel.boundingBox())!.width).toBe(380)
     await expect(panel).toContainText("Pinned meals stay unless you agree.")
     await expect(panel.getByRole("button", { name: /freeze 2/ })).toBeVisible()
-    // AC-1.3: the Chili's cook badge reads 4 now, 6 after the turn.
-    const chiliBadge = (portions: number) =>
-      page
-        .locator("[data-batch-badge]")
-        .filter({ hasText: `× ${portions}` })
-        .first()
-    await expect(chiliBadge(4)).toBeVisible()
+    // AC-1.3: the Chili cooks 4 portions now, 6 after the turn. A single
+    // meal carries no batch badge (D8), so the session says it.
+    expect((await session()).portions).toBe(4)
 
     // Layout (DoD blocker): below 1280 px the panel floats over the board
     // instead of squeezing it, so the cells keep their width, and starts
@@ -331,7 +327,6 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       panel.getByTestId("assistant-message-assistant").last()
     ).toContainText("6 portions")
 
-    await expect(chiliBadge(6)).toBeVisible() // no reload
     const changed = await session()
     expect(changed).toMatchObject({
       portions: 6,

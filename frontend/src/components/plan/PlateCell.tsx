@@ -1,98 +1,95 @@
 import { TipMark } from "@/components/tips/Tips"
 import { useDraggable, useDroppable } from "@dnd-kit/core"
 import {
+  Ban,
+  Building2,
+  Clock,
+  CookingPot,
+  Heart,
   History,
   Lock,
   Plus,
-  RefreshCw,
-  Shuffle,
+  ThumbsDown,
+  ThumbsUp,
   TriangleAlert,
+  UtensilsCrossed,
+  type LucideIcon,
 } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
-import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
-import { BatchBadge } from "@/components/batch/BatchBadge"
 import {
   useBatchCell,
   useBatchHighlight,
 } from "@/components/batch/batch-highlight"
-import { imageURL } from "@/lib/image-url"
+import type { PlateFeedbackStatus } from "@/lib/api/feedback"
 import { cellInChange } from "@/lib/assistant/pulse"
-import type { BoardCell, ChangedMark } from "@/lib/plan/board"
+import { todayISO } from "@/lib/dates"
+import { imageURL } from "@/lib/image-url"
+import type { BoardCell, CellBadge, ChangedMark } from "@/lib/plan/board"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
   assistantStream,
   useLastChange,
   usePulseSeq,
 } from "@/lib/stores/assistant-stream"
+import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
-export type PlateCellLayout = "grid" | "list"
+import { useTileActions } from "./use-tile-actions"
 
 interface PlateCellProps {
   cell: BoardCell
-  layout: PlateCellLayout
-  /** Past windows: no "Add", no dragging, no dropping. */
+  /** The slot's name: a chip on the photo where the row label is hidden
+   *  (phones, D21). */
+  slotName: string
+  /** Past windows: no adding, no dragging, no dropping. */
   readOnly: boolean
-  /** Drag and drop is on (desktop and tablet grid). */
+  /** Drag and drop is on. */
   dnd: boolean
   onOpen: (cell: BoardCell) => void
-  /** Desktop hover quick actions on a draft plate (D33); without them the
-   *  cell shows none. */
-  onReplace?: (cell: BoardCell) => void
-  onDifferentSide?: (cell: BoardCell) => void
-  /** "row-col" for keyboard navigation (grid only). */
+  /** "row-col" for keyboard navigation. */
   pos?: string
   /** Roving tabindex: whether this cell is the grid's tab stop. */
   tabStop?: boolean
   onFocusCell?: (key: string) => void
+  /** The day's kcal target per eater, for the share in the kcal tooltip. */
+  dayTargetKcal?: number | null
+  /** A week hint marks this tile (D10). */
+  marked?: boolean
 }
 
-/** Visual state of the cell's surface: a hairline border and a whisper of
- *  shadow. A cook cell takes its batch tint, a violation turns the border
- *  warning-coloured, No plate is a transparent dashed cell. */
-function surfaceClass(cell: BoardCell): string {
-  if (cell.plate) {
-    return cn(
-      cell.badge?.variant === "cook"
-        ? BATCH_CLASSES[cell.badge.colour].tint
-        : "bg-panel",
-      cell.attention
-        ? "border-[1.5px] border-dashed border-warning"
-        : "border border-line shadow-card"
-    )
-  }
-  if (cell.mode === "none")
-    return "border border-dashed border-line bg-transparent"
-  return "border border-line bg-panel shadow-card"
-}
+/** Every tile has this size in every state, so nothing moves when the plan
+ *  changes (D6). The photo takes the top 108 px. */
+const TILE = "h-[236px]"
 
 /**
- * One board cell in every state: cook, leftover, plain plate, No plate,
- * routine and empty. It renders only from the `BoardCell` view model; the
- * button opens the cell (`onOpen`), and with `dnd` the plate drags and the
- * cell takes drops.
+ * One board tile (plan redesign D6, D7): a photo with the batch badge, the
+ * quick pill and the slot chip, then the dish name (2 lines), the sides
+ * (1 line) and a bottom row of three fixed zones: kcal, macros and the
+ * markers (eat today, pinned, rating). Empty, no-plate and routine cells use
+ * the same size. The whole tile opens the cell; it drags with `dnd` and
+ * takes drops.
  */
 export function PlateCell({
   cell,
-  layout,
+  slotName,
   readOnly,
   dnd,
   onOpen,
-  onReplace,
-  onDifferentSide,
   pos,
   tabStop,
   onFocusCell,
+  dayTargetKcal,
+  marked = false,
 }: PlateCellProps) {
   const batch = useBatchCell(cell.sessionIds, cell.cookOf)
   const { highlight } = useBatchHighlight()
-  // Pointing at or focusing a card brings its batch forward.
+  // Pointing at or focusing a tile brings its batch forward (D8).
   const pointAtBatch = () => {
     if (cell.badge) highlight(cell.badge.sessionId, cell.badge.colour)
   }
-  // The cell the assistant's last change touched pulses once (D17).
+  // The cell the assistant's last change touched pulses once.
   const pulse = cellInChange(cell, useLastChange())
   // A chip in the panel replays the pulse on its cell: the attribute is
   // reset by hand, since the animation only restarts on a new attribute.
@@ -125,16 +122,10 @@ export function PlateCell({
     disabled: !draggable,
   })
 
-  const grid = layout === "grid"
-  const quick =
-    grid &&
-    !readOnly &&
-    cell.state === "draft" &&
-    (onReplace || onDifferentSide)
-
+  const meal = cell.plate !== null
   return (
     <div
-      role={grid ? "gridcell" : undefined}
+      role="gridcell"
       ref={(el) => {
         root.current = el
         setDropNode(el)
@@ -143,243 +134,488 @@ export function PlateCell({
       data-cell-pos={pos}
       data-cell-key={cell.key}
       data-cell-mode={cell.mode}
-      data-cell-empty={cell.plate ? undefined : ""}
+      data-cell-empty={meal ? undefined : ""}
       data-highlighted={batch["data-highlighted"]}
       data-over={isOver && !isDragging ? "" : undefined}
       data-pulse={pulse ? "" : undefined}
+      data-marked={marked ? "" : undefined}
       onPointerEnter={pointAtBatch}
       onFocus={pointAtBatch}
+      style={
+        transform
+          ? {
+              transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+            }
+          : undefined
+      }
       className={cn(
-        "group/cell @container/cell relative min-w-0 rounded-cell transition-opacity duration-200 ease-out focus-within:z-20",
-        // While a batch is highlighted the other cells step back.
-        "[[data-highlight-active]_&:not([data-highlighted])]:opacity-50",
-        BATCH_HIGHLIGHT_CLASS
+        "group/tile @container/tile relative flex min-w-0 snap-start flex-col overflow-hidden rounded-[12px] border bg-panel text-left shadow-card",
+        "transition-opacity duration-200 ease-out",
+        TILE,
+        meal || cell.mode !== "plan"
+          ? "border-line"
+          : "border-dashed border-line bg-transparent shadow-none",
+        // While a batch is highlighted the other tiles step back (D8).
+        "[[data-highlight-active]_&:not([data-highlighted])]:opacity-45",
+        // A week hint marks its tiles and steps the others back (D10).
+        "data-marked:ring-2 data-marked:ring-ink/50 data-marked:ring-offset-2 data-marked:ring-offset-ground [[data-marking]_&:not([data-marked])]:opacity-45",
+        BATCH_HIGHLIGHT_CLASS,
+        isDragging && "z-30 scale-[1.03] shadow-sheet",
+        isOver && !isDragging && "ring-2 ring-accent ring-offset-2"
       )}
     >
+      {meal ? (
+        <MealContent
+          cell={cell}
+          slotName={slotName}
+          readOnly={readOnly}
+          dayTargetKcal={dayTargetKcal}
+        />
+      ) : (
+        <StateContent cell={cell} slotName={slotName} readOnly={readOnly} />
+      )}
       <button
         type="button"
         ref={setDragNode}
-        // Only the pointer listeners: the cell stays a plain button with its
+        // Only the pointer listeners: the tile stays a plain button with its
         // own name and the grid's roving tabindex (no dnd-kit attributes).
         {...(draggable ? listeners : {})}
-        style={
-          transform
-            ? {
-                transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-              }
-            : undefined
-        }
         aria-label={cell.ariaLabel}
+        // The full name and sides, which the tile clamps (D6).
+        data-tip={cell.mainName ? tip(cell.mainName, cell.sideText) : undefined}
         tabIndex={tabStop === undefined ? undefined : tabStop ? 0 : -1}
         data-cell-focus=""
         data-testid="plan-cell"
         onFocus={() => onFocusCell?.(cell.key)}
         onClick={() => onOpen(cell)}
-        className={cn(
-          "flex w-full min-w-0 flex-col items-stretch gap-1.5 rounded-cell p-2 text-left transition-colors duration-150 ease-out @[7rem]/cell:p-2.5",
-          grid ? "h-full min-h-[5.25rem]" : "min-h-14",
-          surfaceClass(cell),
-          !cell.plate &&
-            cell.mode !== "none" &&
-            !readOnly &&
-            "hover:bg-panel-sunken",
-          cell.mode === "none" &&
-            "items-center justify-center hover:bg-panel-sunken",
-          isDragging && "relative z-30 opacity-80",
-          isOver && !isDragging && "border-accent bg-accent/10"
+        className="absolute inset-0 z-[1] rounded-[12px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none focus-visible:ring-inset"
+      />
+      {meal && !readOnly && <QuickPill cell={cell} />}
+    </div>
+  )
+}
+
+function MealContent({
+  cell,
+  slotName,
+  readOnly,
+  dayTargetKcal,
+}: {
+  cell: BoardCell
+  slotName: string
+  readOnly: boolean
+  dayTargetKcal?: number | null
+}) {
+  const { t, i18n } = useTranslation()
+  const name = cell.mainName ?? t("plan.cell.empty_plate")
+  const src = imageURL(cell.mainImage)
+  const m = cell.macros
+  const n = (v: number) =>
+    Math.round(v).toLocaleString(i18n.language, { maximumFractionDigits: 0 })
+  const macroTip = m
+    ? tip(
+        cell.sideText ? `${name}, ${cell.sideText}` : name,
+        dayTargetKcal
+          ? t("plan.tile.kcal_tip_share", {
+              kcal: n(m.kcal),
+              pct: n((m.kcal / dayTargetKcal) * 100),
+              target: n(dayTargetKcal),
+            })
+          : t("plan.tile.kcal_tip", { kcal: n(m.kcal) }),
+        t("plan.tile.macros_tip", {
+          protein: n(m.protein),
+          carbs: n(m.carbs),
+          fat: n(m.fat),
+        })
+      )
+    : undefined
+  return (
+    <>
+      <div className="relative h-[108px] shrink-0 bg-panel-sunken">
+        {src ? (
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            className="size-full object-cover"
+          />
+        ) : (
+          <span className="grid size-full place-items-center text-ink-muted">
+            <UtensilsCrossed
+              className="size-6"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </span>
         )}
-      >
-        <CellContent cell={cell} readOnly={readOnly} />
-      </button>
-      {cell.attention && (
-        <TriangleAlert
-          data-testid="cell-warning"
-          className="pointer-events-none absolute top-2 right-2 size-3.5 text-warning"
-          strokeWidth={2}
-          aria-hidden="true"
+        <SlotChip name={slotName} onPhoto />
+        {/* A batch is two meals or more; a single cook needs no badge. */}
+        {cell.badge && cell.badge.batchMeals > 1 && (
+          <TileBadge badge={cell.badge} />
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-[3px] px-[11px] pt-[9px] pb-[10px]">
+        <span className="line-clamp-2 text-[14.5px] leading-tight font-semibold text-ink">
+          {name}
+        </span>
+        {cell.changed ? (
+          <ChangedCaption mark={cell.changed} />
+        ) : (
+          <span className="truncate text-[13px] text-ink-muted">
+            {cell.sideText ?? " "}
+          </span>
+        )}
+        <div
+          data-testid="tile-numbers"
+          className={cn(
+            "relative z-[2] mt-auto grid items-center gap-x-[5px] text-[11.5px] whitespace-nowrap text-ink-muted tabular-nums",
+            "grid-cols-[auto_minmax(0,1fr)_auto] [grid-template-areas:'k_mx_fl']",
+            // Narrow tiles: kcal and markers on top, macros below (D7). The
+            // switch sits at 210 px: below it two markers clip the macros.
+            "@max-[210px]/tile:grid-cols-[minmax(0,1fr)_auto] @max-[210px]/tile:gap-y-px @max-[210px]/tile:[grid-template-areas:'k_fl''mx_mx']"
+          )}
+        >
+          {m ? (
+            <>
+              <b
+                className="text-[12px] font-semibold [grid-area:k]"
+                data-tip={macroTip}
+              >
+                {t("plan.tile.kcal", { kcal: n(m.kcal) })}
+              </b>
+              <span
+                className="inline-flex justify-center gap-1 overflow-hidden [grid-area:mx] @max-[210px]/tile:justify-start"
+                data-tip={macroTip}
+              >
+                <span className="shrink-0">
+                  {t("plan.tile.p", { g: n(m.protein) })}
+                </span>
+                <span className="shrink-0">
+                  {t("plan.tile.c", { g: n(m.carbs) })}
+                </span>
+                <span className="shrink-0">
+                  {t("plan.tile.f", { g: n(m.fat) })}
+                </span>
+              </span>
+            </>
+          ) : (
+            <span className="[grid-area:k]" />
+          )}
+          <Markers cell={cell} readOnly={readOnly} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** The marker zone (D7): fixed at the bottom right, in this order: eat
+ *  today, a warning, pinned, the given rating, a Chef tip. */
+function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
+  const { t } = useTranslation()
+  const actions = useTileActions()
+  const warning = cell.warnings.find((w) => w.severity === "violation")
+  return (
+    <span className="inline-flex items-center justify-end gap-[3px] [grid-area:fl]">
+      {cell.eatToday && cell.badge && (
+        <Marker
+          icon={Clock}
+          testId="tile-eat-today"
+          className="rounded-full bg-warning-tint text-warning"
+          tip={tip(
+            t("plan.tile.eat_today"),
+            t("plan.tile.eat_today_tip", {
+              cook: cell.badge.cookCell,
+              days: cell.badge.keepDays,
+            })
+          )}
+        />
+      )}
+      {warning && (
+        <Marker
+          icon={TriangleAlert}
+          testId="cell-warning"
+          className="text-warning"
+          tip={tip(t("plan.tile.attention"), t("plan.tile.attention_tip"))}
         />
       )}
       {cell.state === "confirmed" && (
-        <Lock
-          data-testid="cell-padlock"
-          className={cn(
-            "pointer-events-none absolute top-2 size-3 text-ink-muted",
-            cell.attention ? "right-7" : "right-2"
-          )}
-          strokeWidth={2}
-          aria-hidden="true"
+        <Marker
+          icon={Lock}
+          testId="cell-padlock"
+          tip={tip(t("plan.tile.pinned"), t("plan.tile.pinned_tip"))}
         />
       )}
-      {cell.plate && !readOnly && (
-        <TipMark
-          plateId={cell.plate.id}
-          className="absolute right-2 bottom-2 z-10"
-        />
-      )}
-      {quick && (
-        <QuickActions
-          cell={cell}
-          onReplace={onReplace}
-          onDifferentSide={onDifferentSide}
-        />
-      )}
-    </div>
-  )
-}
-
-/**
- * Something else and Change side on hover (fine pointers only: touch reaches
- * them in the plate sheet). Out of the tab order: the keyboard has R and S.
- */
-function QuickActions({
-  cell,
-  onReplace,
-  onDifferentSide,
-}: {
-  cell: BoardCell
-  onReplace?: (cell: BoardCell) => void
-  onDifferentSide?: (cell: BoardCell) => void
-}) {
-  const { t } = useTranslation()
-  const button =
-    "grid size-7 place-items-center rounded-cell border border-line bg-panel text-ink hover:bg-panel-sunken"
-  return (
-    <div
-      data-testid="cell-quick-actions"
-      className="absolute right-1.5 bottom-1.5 hidden gap-1 opacity-0 transition-opacity duration-150 ease-out group-focus-within/cell:opacity-100 group-hover/cell:opacity-100 pointer-fine:flex"
-    >
-      {onDifferentSide && cell.sideComponentId !== null && (
+      {cell.rating && cell.plate && (
         <button
           type="button"
-          tabIndex={-1}
-          title={t("plan.alt.change_side")}
-          aria-label={t("plan.alt.change_side")}
-          className={button}
-          onClick={() => onDifferentSide(cell)}
+          disabled={readOnly || actions.pending}
+          aria-pressed="true"
+          aria-label={t(`plan.tile.rated_${cell.rating}`)}
+          data-testid="tile-rating"
+          data-tip={tip(
+            t(`plan.tile.rated_${cell.rating}`),
+            t("plan.tile.rated_tip")
+          )}
+          onClick={() =>
+            actions.rate(cell.plate!.id, cell.rating!, cell.rating)
+          }
+          className="relative z-[2] grid size-5 place-items-center rounded-md text-ink hover:bg-line disabled:hover:bg-transparent"
         >
-          <Shuffle className="size-3.5" strokeWidth={1.5} aria-hidden />
+          <RatingIcon status={cell.rating} className="size-[13px]" />
         </button>
       )}
-      {onReplace && (
-        <button
-          type="button"
-          tabIndex={-1}
-          title={t("plan.alt.something_else")}
-          aria-label={t("plan.alt.something_else")}
-          className={button}
-          onClick={() => onReplace(cell)}
-        >
-          <RefreshCw className="size-3.5" strokeWidth={1.5} aria-hidden />
-        </button>
-      )}
-    </div>
-  )
-}
-
-function CellContent({
-  cell,
-  readOnly,
-}: {
-  cell: BoardCell
-  readOnly: boolean
-}) {
-  const { t } = useTranslation()
-
-  if (cell.plate) {
-    const name = cell.mainName ?? t("plan.cell.empty_plate")
-    return (
-      <>
-        <span
-          className={cn(
-            "flex min-w-0 items-start gap-2",
-            cell.state === "confirmed" && "pr-4"
-          )}
-        >
-          <Thumb name={name} image={cell.mainImage} />
-          <span className="line-clamp-2 min-w-0 text-small leading-tight font-semibold text-ink">
-            {name}
-          </span>
-        </span>
-        <span className="mt-auto flex min-w-0 items-center gap-1.5">
-          {cell.badge && <BatchBadge {...cell.badge} inCell />}
-          <PrepAheadNote
-            prepAhead={cell.prepAhead}
-            className="min-w-0 truncate text-caption text-ink-muted"
-          />
-          {cell.changed ? (
-            <ChangedCaption mark={cell.changed} />
-          ) : cell.sideText ? (
-            <span className="min-w-0 truncate text-caption text-ink-muted">
-              {cell.sideText}
-            </span>
-          ) : (
-            cell.subline && (
-              <span
-                className={cn(
-                  "min-w-0 truncate text-caption text-ink-muted",
-                  // The badge already says it; screen readers still hear it.
-                  cell.badge && "sr-only"
-                )}
-              >
-                {t(`plan.cell.subline_${cell.subline}`)}
-              </span>
-            )
-          )}
-        </span>
-      </>
-    )
-  }
-
-  if (cell.mode === "none") {
-    return (
-      <>
-        <span className="text-small text-ink-muted">
-          {t("plan.cell.no_plate")}
-        </span>
-        {cell.note && (
-          <span className="line-clamp-2 text-caption text-ink-muted">
-            {cell.note}
-          </span>
-        )}
-      </>
-    )
-  }
-
-  if (cell.mode === "routine") {
-    return (
-      <span className="text-caption text-ink-muted">
-        {cell.presetName
-          ? t("plan.cell.routine_named", { name: cell.presetName })
-          : t("plan.cell.routine")}
-      </span>
-    )
-  }
-
-  if (cell.changed) {
-    return (
-      <span className="m-auto min-w-0">
-        <ChangedCaption mark={cell.changed} />
-      </span>
-    )
-  }
-
-  if (readOnly) return null
-
-  return (
-    <span className="m-auto flex items-center gap-1 text-small text-ink-muted">
-      <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
-      {t("plan.cell.add")}
+      {cell.plate && !readOnly && <TipMark plateId={cell.plate.id} />}
     </span>
   )
 }
 
-/** The "was X" mark of a cell the assistant changed (UX §5.6): History icon
- *  and muted text, the old name struck through; no colour of its own. */
+function Marker({
+  icon: Icon,
+  tip: text,
+  testId,
+  className,
+}: {
+  icon: LucideIcon
+  tip: string
+  testId: string
+  className?: string
+}) {
+  return (
+    <span
+      tabIndex={0}
+      data-tip={text}
+      data-testid={testId}
+      aria-label={text.split("|")[0]}
+      role="img"
+      className={cn(
+        "relative z-[2] grid size-[18px] place-items-center text-ink-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+        className
+      )}
+    >
+      <Icon className="size-[13px]" strokeWidth={2} aria-hidden="true" />
+    </span>
+  )
+}
+
+function RatingIcon({
+  status,
+  className,
+}: {
+  status: PlateFeedbackStatus
+  className?: string
+}) {
+  const Icon = status === "loved" ? ThumbsUp : ThumbsDown
+  return (
+    <Icon
+      className={cn("fill-current/15", className)}
+      strokeWidth={2}
+      aria-hidden="true"
+    />
+  )
+}
+
+/**
+ * The quick pill (D12) on fine pointers: the recipe's heart and, from the
+ * meal's day on, Lecker and Nicht nochmal. It shows on hover and focus; a
+ * set heart stays. A given rating sits in the marker zone instead. Touch
+ * devices see only a set heart (setting goes through the detail).
+ */
+function QuickPill({ cell }: { cell: BoardCell }) {
+  const { t } = useTranslation()
+  const actions = useTileActions()
+  const plate = cell.plate!
+  const canRate = !cell.rating && cell.date <= todayISO()
+  const button =
+    "grid size-7 place-items-center rounded-full p-0 text-[#18201b] hover:bg-black/7 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60"
+  return (
+    <span
+      data-testid="tile-quick"
+      data-fav={cell.favorite ? "" : undefined}
+      className={cn(
+        "absolute top-2 left-2 z-[2] flex gap-0.5 rounded-full bg-white/94 p-0.5 transition-opacity duration-150 ease-out",
+        cell.favorite ? "opacity-100" : "opacity-0",
+        "group-focus-within/tile:opacity-100 pointer-fine:group-hover/tile:opacity-100",
+        // Touch: only a set heart shows, and it is not a control there.
+        "pointer-coarse:pointer-events-none",
+        !cell.favorite && "pointer-coarse:hidden"
+      )}
+    >
+      {cell.mainFoodId !== null && (
+        <button
+          type="button"
+          aria-pressed={cell.favorite}
+          aria-label={t("plan.tile.fav")}
+          data-testid="tile-fav"
+          disabled={actions.pending}
+          data-tip={
+            cell.favorite
+              ? tip(t("plan.tile.fav"), t("plan.tile.fav_on_tip"))
+              : tip(t("plan.tile.fav_add"), t("plan.tile.fav_off_tip"))
+          }
+          onClick={() => actions.setFavorite(cell.mainFoodId!, !cell.favorite)}
+          className={button}
+        >
+          <Heart
+            className={cn("size-4", cell.favorite && "fill-current")}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </button>
+      )}
+      {canRate &&
+        (["loved", "disliked"] as const).map((status) => (
+          <button
+            key={status}
+            type="button"
+            aria-label={t(`plan.tile.rate_${status}`)}
+            data-testid={`tile-rate-${status}`}
+            disabled={actions.pending}
+            data-tip={tip(
+              t(`plan.tile.rate_${status}`),
+              t(`plan.tile.rate_${status}_tip`)
+            )}
+            onClick={() => actions.rate(plate.id, status, null)}
+            className={cn(
+              button,
+              // With a set heart only the heart stays until hover.
+              cell.favorite &&
+                "hidden group-focus-within/tile:grid pointer-fine:group-hover/tile:grid",
+              "pointer-coarse:hidden"
+            )}
+          >
+            <RatingIcon status={status} className="size-4" />
+          </button>
+        ))}
+    </span>
+  )
+}
+
+/**
+ * The batch badge (D8): solid batch colour, white text. The cook day shows a
+ * pot and "1/N Kochen", a leftover "n/N"; the word drops on narrow tiles.
+ */
+function TileBadge({ badge }: { badge: CellBadge }) {
+  const { t } = useTranslation()
+  const { highlight } = useBatchHighlight()
+  const cook = badge.variant === "cook"
+  const position = "position" in badge ? badge.position : 1
+  const text =
+    badge.variant === "cook"
+      ? tip(
+          t("plan.tile.cook_day"),
+          badge.peerCells.length > 0
+            ? t("plan.tile.cook_day_tip", {
+                portions: badge.portions,
+                others: badge.peerCells.join(", "),
+              })
+            : t("plan.tile.cook_day_tip_one", { portions: badge.portions }),
+          t("plan.tile.cook_day_hover")
+        )
+      : tip(
+          t("plan.tile.leftover", { position, meals: badge.batchMeals }),
+          t("plan.tile.leftover_tip", { cook: badge.cookCell })
+        )
+  return (
+    <span
+      tabIndex={0}
+      data-batch-badge=""
+      data-variant={badge.variant}
+      data-colour={badge.colour}
+      data-testid="tile-badge"
+      data-tip={text}
+      aria-label={text.split("|")[0]}
+      onPointerEnter={() => highlight(badge.sessionId, badge.colour)}
+      onFocus={() => highlight(badge.sessionId, badge.colour)}
+      className={cn(
+        "absolute bottom-2 left-2 z-[2] inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px] font-bold whitespace-nowrap tabular-nums focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+        BATCH_CLASSES[badge.colour].solid
+      )}
+    >
+      {cook && (
+        <CookingPot className="size-3.5" strokeWidth={2} aria-hidden="true" />
+      )}
+      {cook ? `1/${badge.batchMeals}` : `${position}/${badge.batchMeals}`}
+      {cook && (
+        <span className="@max-[150px]/tile:hidden">
+          {" "}
+          {t("plan.tile.cook_word")}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The slot's name on the tile, only where the row label is hidden
+ *  (phones). */
+function SlotChip({ name, onPhoto }: { name: string; onPhoto: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute top-2 z-[2] hidden rounded-full px-2 py-0.5 text-[12px] font-bold [[data-board-phone]_&]:block",
+        onPhoto
+          ? "right-2 bg-white/92 text-[#18201b]"
+          : "left-2 bg-panel-sunken text-ink-muted"
+      )}
+    >
+      {name}
+    </span>
+  )
+}
+
+function StateContent({
+  cell,
+  slotName,
+  readOnly,
+}: {
+  cell: BoardCell
+  slotName: string
+  readOnly: boolean
+}) {
+  const { t } = useTranslation()
+  let Icon: LucideIcon = Plus
+  let title = t("plan.tile.choose")
+  let sub: string | null = t("plan.tile.nothing_planned")
+  if (cell.mode === "none") {
+    Icon = Ban
+    title = t("plan.tile.not_eating")
+    sub = cell.note
+  } else if (cell.mode === "routine") {
+    Icon = Building2
+    title = cell.presetName ?? t("plan.cell.routine")
+    sub = cell.note
+  } else if (readOnly) {
+    title = t("plan.cell.nothing_planned")
+    sub = null
+  }
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-1.5 p-3 text-center text-ink-muted">
+      <SlotChip name={slotName} onPhoto={false} />
+      {cell.changed ? (
+        <ChangedCaption mark={cell.changed} />
+      ) : (
+        <>
+          <span className="grid size-10 place-items-center rounded-full bg-panel-sunken">
+            <Icon className="size-5" strokeWidth={1.5} aria-hidden="true" />
+          </span>
+          <span className="line-clamp-2 text-[14.5px] leading-tight font-semibold text-ink">
+            {title}
+          </span>
+          {sub && <span className="line-clamp-2 text-[13px]">{sub}</span>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The "was X" mark of a cell the assistant changed: History icon and muted
+ *  text, the old name struck through; no colour of its own. */
 function ChangedCaption({ mark }: { mark: ChangedMark }) {
   return (
     <span
       data-testid="cell-changed"
-      className="flex min-w-0 items-center gap-1 text-caption text-ink-muted"
+      className="flex min-w-0 items-center gap-1 text-[13px] text-ink-muted"
     >
       <History className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
       <span className="min-w-0 truncate">
@@ -387,44 +623,6 @@ function ChangedCaption({ mark }: { mark: ChangedMark }) {
         {mark.old && <span className="line-through">{mark.old}</span>}
         {mark.trail}
       </span>
-    </span>
-  )
-}
-
-const THUMB_TINTS = [
-  "bg-batch-1-tint",
-  "bg-batch-2-tint",
-  "bg-batch-3-tint",
-  "bg-batch-4-tint",
-  "bg-batch-5-tint",
-  "bg-batch-6-tint",
-]
-
-/** The main food's 30 px thumbnail; without an image, a tinted square with
- *  the food's initial (the tint follows the name, so a food keeps its own). */
-function Thumb({ name, image }: { name: string; image: string | null }) {
-  const src = imageURL(image)
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        className="hidden size-[30px] shrink-0 rounded-lg border border-line object-cover @[7rem]/cell:block"
-      />
-    )
-  }
-  let hash = 0
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "hidden size-[30px] shrink-0 place-items-center rounded-lg text-small font-bold text-ink-muted @[7rem]/cell:grid",
-        THUMB_TINTS[hash % THUMB_TINTS.length]
-      )}
-    >
-      {name.trim().charAt(0).toUpperCase()}
     </span>
   )
 }

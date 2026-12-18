@@ -90,6 +90,8 @@ type PlateComponent struct {
 	FoodImagePath *string
 	// FoodToTry is the food's To try badge (NEW-3).
 	FoodToTry bool
+	// FoodFavorite is the food's favourite flag (the board's heart, D12).
+	FoodFavorite bool
 }
 
 // IsLeaf reports whether the component carries a leaf-style quantity

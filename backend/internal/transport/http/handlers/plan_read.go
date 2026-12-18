@@ -53,6 +53,8 @@ type planCellResponse struct {
 	PresetName *string        `json:"preset_name"`
 	Note       *string        `json:"note"`
 	Plate      *plateResponse `json:"plate"`
+	// Macros are the plate's per eater; null without a plate.
+	Macros *dayMacrosResponse `json:"macros"`
 }
 
 type dayMacrosResponse struct {
@@ -156,6 +158,9 @@ func toPlanResponse(p *planview.Plan) planResponse {
 		resp.Cells[i] = planCellResponse{
 			Date: dateString(c.Date), SlotID: c.SlotID, Mode: string(c.Mode), Source: string(c.Source),
 			PresetID: c.PresetID, PresetName: c.PresetName, Note: c.Note, Plate: optionalPlate(c.Plate),
+		}
+		if c.Plate != nil {
+			resp.Cells[i].Macros = &dayMacrosResponse{Kcal: c.Macros.Kcal, Protein: c.Macros.Protein, Fat: c.Macros.Fat, Carbs: c.Macros.Carbs}
 		}
 	}
 	for i := range p.Sessions {

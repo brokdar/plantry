@@ -9,7 +9,6 @@ import { createHookWrapper } from "@/test/render"
 
 import { Board } from "./Board"
 import type { BoardLayoutProps } from "./BoardGrid"
-import { DayList } from "./DayList"
 
 /** `Board` renders the grid where there is no phone media query (jsdom),
  *  with the real sensors and drop rules. */
@@ -36,7 +35,7 @@ function platesShown(container: HTMLElement) {
     .filter((cell) => cell.querySelector("[data-batch-badge]"))
     .map((cell) => [
       cell.getAttribute("data-cell-key"),
-      cell.querySelector("[data-batch-badge-text]")?.textContent,
+      cell.querySelector("[data-batch-badge]")?.textContent,
     ])
     .sort()
 }
@@ -46,26 +45,19 @@ beforeEach(async () => {
 })
 
 describe("Board layouts", () => {
-  it("F3-AC3: the grid and the day list show the same plates and badges", () => {
+  it("F3-AC3: the grid shows each batch's plates with their badges", () => {
     const grid = renderGrid(props())
-    const gridShown = platesShown(grid.container)
-    grid.unmount()
-
-    const list = render(<DayList {...props()} />)
-    const listShown = platesShown(list.container)
-
-    expect(gridShown).toEqual([
-      ["2026-11-01|3", "Cook × 6"],
+    expect(platesShown(grid.container)).toEqual([
+      ["2026-11-01|3", "1/3 Cook"],
       ["2026-11-02|2", "2/3"],
       ["2026-11-02|3", "3/3"],
     ])
-    expect(listShown).toEqual(gridShown)
   })
 
   it("renders a real grid with column and row headers", () => {
     renderGrid(props())
     const grid = screen.getByRole("grid", { name: "Meal plan" })
-    expect(within(grid).getAllByRole("columnheader")).toHaveLength(8)
+    expect(within(grid).getAllByRole("columnheader")).toHaveLength(7)
     expect(
       within(grid)
         .getAllByRole("rowheader")
@@ -130,26 +122,6 @@ describe("Board layouts", () => {
     screen.getAllByTestId("plan-cell")[0].focus()
     await user.keyboard("n")
     expect(p.onMarkNoPlate).not.toHaveBeenCalled()
-    expect(screen.queryByText("Add")).not.toBeInTheDocument()
-  })
-
-  it("collapses an all-routine row to one line in both layouts", () => {
-    const plan = {
-      ...mockPlan,
-      cells: mockPlan.cells.map((c) =>
-        c.slot_id === 1
-          ? { ...c, mode: "routine" as const, preset_name: "Oats" }
-          : c
-      ),
-    }
-    const board = buildBoard(plan, i18n)
-    const grid = renderGrid(props({ board }))
-    expect(screen.getByText("Breakfast: Oats every day")).toBeInTheDocument()
-    grid.unmount()
-    render(<DayList {...props({ board })} />)
-    expect(screen.getByText("Breakfast: Oats every day")).toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: /breakfast/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText("Choose a dish")).not.toBeInTheDocument()
   })
 })

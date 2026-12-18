@@ -19,6 +19,7 @@ type plateComponentResponse struct {
 	Role          *string  `json:"role,omitempty"`
 	ImagePath     *string  `json:"image_path"`
 	ToTry         bool     `json:"to_try,omitempty"`
+	Favorite      bool     `json:"favorite,omitempty"`
 	Portions      *float64 `json:"portions,omitempty"`
 	CookSessionID *int64   `json:"cook_session_id,omitempty"`
 	Amount        *float64 `json:"amount,omitempty"`
@@ -69,6 +70,7 @@ func toPlateComponentResponse(pc *plate.PlateComponent) plateComponentResponse {
 		Role:          pc.FoodRole,
 		ImagePath:     pc.FoodImagePath,
 		ToTry:         pc.FoodToTry,
+		Favorite:      pc.FoodFavorite,
 		Portions:      pc.Portions,
 		CookSessionID: pc.CookSessionID,
 		Amount:        pc.Amount,

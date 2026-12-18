@@ -25,10 +25,6 @@ const long = (iso: string) =>
   new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${iso}T00:00:00Z`)
   )
-const short = (iso: string) =>
-  new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`)
-  )
 
 async function setup() {
   const tag = uid()
@@ -117,10 +113,9 @@ async function setup() {
   }
 }
 
-const cookEntries = (page: Page, iso: string, food: string) =>
-  page
-    .getByRole("region", { name: "Cook days" })
-    .getByRole("button", { name: new RegExp(`^${short(iso)} · ${food}`) })
+/** The cook badge of a cell: the batch is cooked there. */
+const cookBadge = (page: Page, iso: string, slot: number) =>
+  planCell(page, iso, slot).locator('[data-batch-badge][data-variant="cook"]')
 
 test.describe("meal away", () => {
   test("Away all day removes the day's meals, moves the cook, flags nothing, and Undo restores it", async ({
@@ -135,8 +130,8 @@ test.describe("meal away", () => {
       const nextLunch = planCell(page, s.days[2], s.lunch)
       await expect(dinner).toContainText(s.stew)
       await expect(lunch).toContainText(s.bowl)
-      await expect(cookEntries(page, s.days[1], s.stew)).toHaveCount(1)
-      await expect(cookEntries(page, s.days[2], s.stew)).toHaveCount(0)
+      await expect(cookBadge(page, s.days[1], s.dinner)).toHaveCount(1)
+      await expect(cookBadge(page, s.days[2], s.lunch)).toHaveCount(0)
 
       await page
         .getByRole("button", {
@@ -158,12 +153,13 @@ test.describe("meal away", () => {
 
       await expect(dinner).not.toContainText(s.stew)
       await expect(lunch).not.toContainText(s.bowl)
-      await expect(dinner).toContainText("No plate")
-      await expect(lunch).toContainText("No plate")
+      await expect(dinner).toContainText("Not eating")
+      await expect(lunch).toContainText("Not eating")
       // The batch cooks on day 2 now, and day 1 no longer cooks.
-      await expect(cookEntries(page, s.days[1], s.stew)).toHaveCount(0)
-      await expect(cookEntries(page, s.days[2], s.stew)).toHaveCount(1)
-      await expect(nextLunch).toContainText("Cook")
+      await expect(cookBadge(page, s.days[1], s.dinner)).toHaveCount(0)
+      // The leftover is its own meal now: cooked fresh, no badge.
+      await expect(nextLunch).toContainText(s.stew)
+      await expect(nextLunch.locator("[data-batch-badge]")).toHaveCount(0)
       // The away day is not flagged: neither of its cells "needs attention"
       // (an away day has no kcal floor to miss). Only this test's own slots:
       // a slot another spec seeds after the Away commit is not away.
@@ -183,8 +179,8 @@ test.describe("meal away", () => {
       expect(reverted.ok(), await reverted.text()).toBeTruthy()
       await expect(dinner).toContainText(s.stew)
       await expect(lunch).toContainText(s.bowl)
-      await expect(cookEntries(page, s.days[1], s.stew)).toHaveCount(1)
-      await expect(cookEntries(page, s.days[2], s.stew)).toHaveCount(0)
+      await expect(cookBadge(page, s.days[1], s.dinner)).toHaveCount(1)
+      await expect(cookBadge(page, s.days[2], s.lunch)).toHaveCount(0)
     } finally {
       await s.cleanup()
     }

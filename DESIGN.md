@@ -102,28 +102,17 @@ components:
     rounded: "{rounded.button}"
     height: "32px"
     padding: "0 10px"
-  plate-card:
+  plate-tile:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.cell}"
-    height: "84px"
-    padding: "10px"
-  plate-card-cook:
-    backgroundColor: "{colors.batch-1-tint}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.cell}"
-  batch-pill-cook:
+    rounded: "12px"
+    height: "236px"
+  batch-badge:
     backgroundColor: "{colors.batch-1}"
     textColor: "{colors.on-accent}"
-    typography: "{typography.caption}"
     rounded: "{rounded.pill}"
-    padding: "1px 8px"
-  batch-pill-leftover:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.batch-1}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.pill}"
-    padding: "1px 8px"
+    height: "24px"
+    padding: "0 8px"
   review-panel:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -150,12 +139,15 @@ North Star: "The Timetable Board"
 Rules:
 - The Batches-Only Rule. A batch colour means "this food comes from batch N".
 - The One Green Rule. The accent is for actions, selection and focus.
-- The Tint-Means-Cook Rule. A batch tint background marks the cell where the batch is cooked.
+- The Badge Rule. One badge style: solid batch colour, white text; "1/N Cook" with a pot on the cook day, "n/N" on a leftover; a single meal has none.
 - The Meaningful State Rule. State colours appear only where they carry meaning, and always with an icon or a word.
 - The One Face Rule. Hierarchy comes from weight and size, never from a second typeface or a letter-spaced label.
 - The Sentence-Case Rule. Labels use sentence case.
 - The Whisper Rule. Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow.
-- The Linked Highlight Rule. Pointing at or focusing any card, pill or lane outlines every cell of that batch in its colour (a 2 px ring offset 2 px over ground, fading in over 200 ms), keeps its lane at full strength, and dims the other lanes to 30 % and the other cells to 50 %.
+- The Linked Highlight Rule. Pointing at or focusing a tile outlines every tile of its batch in its colour (2 px ring offset 2 px) and steps the other tiles back to 45 %.
+- The Fixed Tile Rule. Every board tile is 236 px with a 108 px photo in every state; text clamps (name 2 lines, sides 1), the bottom row keeps kcal, macros and markers in fixed zones.
+- The Quiet Numbers Rule. Numbers are grey; amber (with an arrow or icon) only when a value is more than 10 % off or a leftover must be eaten today.
+- The One Tooltip Rule. `data-tip` "Title|line": 250 ms for a mouse, at once on focus, never on touch, first line bold.
 Elevation:
 - Card whisper: --shadow-card
 - Soft sheet shadow: --shadow-soft
@@ -163,11 +155,11 @@ Don't:
 - Don't reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - Don't use batch colours for state, category or decoration, or tell batches apart by colour alone.
 - Don't add gradients, glass or blur, shimmer, hover lifts or zooms, coloured halos or hard offset shadows.
-- Don't make tall vertical photo cards on the board; keep cards compact (about 84 px).
+- Don't let a tile change size with its state or text.
 - Don't add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - Don't use emoji in the UI or centred spinners.
 - Don't use the shadcn names in app code, or add a per-macro or chart palette.
-Components (18): Buttons, Navigation (`SideNav`), Plan card (`PlateCell`), Batch pills (`BatchBadge`), Cook strip (`CookStrip`), Day meter (`DayMeter`), Other screens, Focus, Motion, Voice, shadcn names, Primary Button, Plan card (cook), Batch pills, Batch lane, Day meter, Nav item, Review panel
+Components: Buttons, Navigation (`SideNav`, an icon rail with tooltips below 1600 px), Plan tile (`PlateCell`), Batch badge, Day header (`DayHeader`), Week summary (`WeekSummary`), Tooltips (`TipLayer`), Other screens, Focus, Motion, Voice, shadcn names, Nav item, Review panel
 Map: frontend/src/index.css
 Map: docs/UX_DESIGN_SPEC.md
 Map: frontend/src/test/tokens.test.ts

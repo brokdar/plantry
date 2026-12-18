@@ -93,7 +93,9 @@ func TestPlanHTTP_AC1(t *testing.T) {
 	assert.Nil(t, sunDinner["preset_id"])
 	require.NotNil(t, sunDinner["plate"])
 	assert.EqualValues(t, 2, sunDinner["plate"].(map[string]any)["eaters"])
+	assert.InDelta(t, chiliPortionKcal, sunDinner["macros"].(map[string]any)["kcal"], 1e-6, "the plate's macros per eater (D7)")
 	assert.Nil(t, cells[0].(map[string]any)["plate"])
+	assert.Nil(t, cells[0].(map[string]any)["macros"], "no plate, no macros")
 
 	sessions := body["sessions"].([]any)
 	require.Len(t, sessions, 1)
@@ -312,4 +314,29 @@ func TestPlanHTTP_WeekLedger(t *testing.T) {
 			assert.NotEqual(t, "S4", rule, "no week hint: %v", body["soft"])
 		}
 	})
+}
+
+// D12: a plate's components carry their food's favourite flag (the tile's
+// heart).
+func TestPlanHTTP_ComponentFavorite(t *testing.T) {
+	a := newReadAPI(t)
+	a.ac1()
+	_, err := a.db.Exec(`UPDATE foods SET favorite = 1 WHERE kind = 'composed'`)
+	require.NoError(t, err)
+
+	code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-11-04", "")
+	require.Equal(t, http.StatusOK, code, body)
+	var seen int
+	for _, c := range body["cells"].([]any) {
+		p, ok := c.(map[string]any)["plate"].(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, pc := range p["components"].([]any) {
+			comp := pc.(map[string]any)
+			assert.Equal(t, comp["kind"] == "composed", comp["favorite"] == true, comp["food_name"])
+			seen++
+		}
+	}
+	assert.Positive(t, seen)
 }
