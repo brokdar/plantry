@@ -2019,7 +2019,6 @@
     },
     "board": {
       "label": "Meal plan, {{range}}",
-      "meal_column": "Meal",
       "loading": "Loading the plan",
       "error": "Couldn't load this week. Check that Plantry is running, then try again."
     },
@@ -2028,7 +2027,6 @@
       "routine": "Routine",
       "routine_named": "Routine · {{name}}",
       "no_plate": "No plate",
-      "add": "Add",
       "nothing_planned": "nothing planned",
       "empty_plate": "empty plate",
       "name": "{{weekday}} {{slot, lowercase}}",
@@ -2038,9 +2036,6 @@
       "speech_leftover": "leftover {{position}} of {{meals}}",
       "speech_leftover_cooked": "leftover {{position}} of {{meals}}, cooked {{weekday}}",
       "speech_frozen": "frozen, {{position}} of {{meals}}",
-      "subline_cook": "cook here",
-      "subline_leftover": "leftover",
-      "subline_routine": "routine",
       "state_confirmed": "pinned",
       "changed_was": "was {{before}}",
       "changed_was_portions_one": "was {{count}} portion",
@@ -2660,8 +2655,7 @@
     "surplus": "{{count}} spare",
     "to_freeze": "{{count}} to freeze",
     "cell": "{{weekday}} {{slot, lowercase}}",
-    "covers": "Covers {{cells}}",
-    "cook_days": "Cook days"
+    "covers": "Covers {{cells}}"
   },
   "discovery": {
     "card": {

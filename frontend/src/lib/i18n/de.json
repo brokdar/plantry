@@ -2019,7 +2019,6 @@
     },
     "board": {
       "label": "Essensplan, {{range}}",
-      "meal_column": "Mahlzeit",
       "loading": "Plan wird geladen",
       "error": "Diese Woche ließ sich nicht laden. Prüfe, ob Plantry läuft, und versuche es dann noch einmal."
     },
@@ -2028,7 +2027,6 @@
       "routine": "Routine",
       "routine_named": "Routine · {{name}}",
       "no_plate": "Kein Essen",
-      "add": "Hinzufügen",
       "nothing_planned": "nichts geplant",
       "empty_plate": "leere Mahlzeit",
       "name": "{{weekday}} {{slot}}",
@@ -2038,9 +2036,6 @@
       "speech_leftover": "Rest {{position}} von {{meals}}",
       "speech_leftover_cooked": "Rest {{position}} von {{meals}}, gekocht am {{weekday}}",
       "speech_frozen": "gefroren, {{position}} von {{meals}}",
-      "subline_cook": "hier kochen",
-      "subline_leftover": "Rest",
-      "subline_routine": "Routine",
       "state_confirmed": "festgehalten",
       "changed_was": "vorher {{before}}",
       "changed_was_portions_one": "vorher {{count}} Portion",
@@ -2660,8 +2655,7 @@
     "surplus": "{{count}} übrig",
     "to_freeze": "{{count}} zum Einfrieren",
     "cell": "{{weekday}} {{slot}}",
-    "covers": "Reicht für {{cells}}",
-    "cook_days": "Kochtage"
+    "covers": "Reicht für {{cells}}"
   },
   "discovery": {
     "card": {
