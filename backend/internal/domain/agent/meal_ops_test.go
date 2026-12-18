@@ -668,7 +668,7 @@ func TestFindAlternatives_AWarnedBestIsRecommended(t *testing.T) {
 }
 
 // Round 7 R3: a candidate the plan copy passes and the real check refuses (here
-// it grows a batch of an accepted meal) is dropped; when that empties the list,
+// it grows a batch of a pinned meal) is dropped; when that empties the list,
 // empty_reason says why instead of an empty list with no reason (tune-v2c
 // g2-replan-01: alternatives [] and the model guessed).
 func TestFindAlternatives_ARefusedCheckSaysWhy(t *testing.T) {
@@ -691,5 +691,5 @@ func TestFindAlternatives_ARefusedCheckSaysWhy(t *testing.T) {
 	assert.Empty(t, res["alternatives"])
 	why, ok := res["empty_reason"].(map[string]any)
 	require.True(t, ok, "an emptied list carries its reason")
-	assert.Contains(t, fmt.Sprint(why["why"]), "would change an accepted meal or cooking")
+	assert.Contains(t, fmt.Sprint(why["why"]), "would change a pinned meal or cooking")
 }

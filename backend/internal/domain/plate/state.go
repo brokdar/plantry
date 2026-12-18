@@ -18,8 +18,9 @@ type origin struct {
 }
 
 // newOrigin is D2: a new row's state follows the actor in ctx, the user's
-// rows are confirmed, the agent's and the generator's are drafts, and every
-// row carries the actor's run.
+// rows are pinned (StateConfirmed), the agent's and the generator's unpinned
+// (StateDraft: in the week like any other meal, nothing waits for an accept,
+// plan redesign D1), and every row carries the actor's run.
 func newOrigin(ctx context.Context) origin {
 	who := actor.From(ctx)
 	o := origin{state: StateConfirmed}
@@ -60,8 +61,8 @@ func (s *Service) Confirm(ctx context.Context, seed RowSet) (RowSet, error) {
 	return s.setClosureState(ctx, seed, StateConfirmed, ActionConfirm)
 }
 
-// Unlock unpins the batch closure of seed (back to draft) and returns the
-// closure.
+// Unlock unpins the batch closure of seed (back to StateDraft, unpinned) and
+// returns the closure.
 // Each row it changes gets one unlock event.
 func (s *Service) Unlock(ctx context.Context, seed RowSet) (RowSet, error) {
 	return s.setClosureState(ctx, seed, StateDraft, ActionUnlock)
@@ -170,11 +171,11 @@ func closurePlates(c RowSet, rows closureRows) []Plate {
 	return out
 }
 
-// RemoveDrafts deletes draft rows in one unit of work, the delete half of
+// RemoveDrafts deletes unpinned (StateDraft) rows in one unit of work, the delete half of
 // the generator's replace (D10): every plate of rows.PlateIDs, and every
 // component eating from a session of rows.SessionIDs, so the session goes
 // too while a plate keeping other components stays. A row that is gone or
-// not a draft fails with ErrStateMismatch and nothing is removed. It returns
+// pinned fails with ErrStateMismatch and nothing is removed. It returns
 // the snapshot that restores what it removed.
 func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, error) {
 	rows = uniqueRows(rows)

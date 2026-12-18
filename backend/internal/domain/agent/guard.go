@@ -650,7 +650,7 @@ func verifiedAlternatives(ctx context.Context, svc Services, w window.Window, po
 		r, err := runApply(ctx, svc, w, applyInput{Ops: ops, DryRun: true, quiet: true}, nil)
 		if err != nil {
 			if errors.Is(err, domain.ErrRowConfirmed) {
-				note(fmt.Sprintf("%q would change an accepted meal or cooking", a.Name))
+				note(fmt.Sprintf("%q would change a pinned meal or cooking", a.Name))
 			} else {
 				note(fmt.Sprintf("%q could not be applied in the real check", a.Name))
 			}

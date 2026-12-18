@@ -108,7 +108,7 @@ func plainDropped(m map[string]any) map[string]any {
 }
 
 // kitchenWords are the planner's words as the chat model and the user read
-// them: range, minimum, limit, warning, problem, batch, "not accepted yet".
+// them: range, minimum, limit, warning, problem, batch, pending (an unpinned meal).
 // They are applied to everything the model reads (results, descriptions, the
 // prompt, errors) so no planner word reaches a reply. Identifiers such as
 // session_id are not words and stay: they are ids the model passes back.

@@ -17,7 +17,8 @@ type Querier interface {
 	// D24/D12 per run with ids in [min_id, max_id]: the plates the run created
 	// (a generator or agent create event), and how many of them got a correction
 	// before the plate's first accept or confirm event: a user update or delete,
-	// or an agent update or delete made by another run.
+	// or an agent or generator update or delete made by another run (the plan
+	// stands, D1: a later re-plan that replaces the plate rejects it).
 	AIRunCorrections(ctx context.Context, arg AIRunCorrectionsParams) ([]AIRunCorrectionsRow, error)
 	// Plan redesign D1 per run with ids in [min_id, max_id], for runs that
 	// created no plate (a side swap): the plates the run created or updated (a

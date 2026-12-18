@@ -64,6 +64,10 @@ func TestAIRunRepo_CorrectionsD24(t *testing.T) {
 	plateEvent(t, db, 5, "update", "user", nil)
 	plateEvent(t, db, 6, "create", "generator", &other)
 	plateEvent(t, db, 6, "delete", "user", nil)
+	// Plate 7 is replaced by a later re-plan (D1: the plan stands, so another
+	// run's generator delete rejects it): counts.
+	plateEvent(t, db, 7, "create", "generator", &other)
+	plateEvent(t, db, 7, "delete", "generator", &run)
 
 	got, err := repo.Corrections(ctx, run, untouched)
 	require.NoError(t, err)
@@ -71,7 +75,7 @@ func TestAIRunRepo_CorrectionsD24(t *testing.T) {
 	// write (plan redesign D1): untouched's agent edit of plate 3 is a write.
 	assert.Equal(t, map[int64]airun.Correction{
 		run:       {Generated: 4, Corrected: 2, Wrote: 4, WroteCorrected: 2},
-		other:     {Generated: 2, Corrected: 1, Wrote: 2, WroteCorrected: 1},
+		other:     {Generated: 3, Corrected: 2, Wrote: 3, WroteCorrected: 2},
 		untouched: {Wrote: 1},
 	}, got)
 	require.NotNil(t, got[run].Rate())
@@ -79,7 +83,7 @@ func TestAIRunRepo_CorrectionsD24(t *testing.T) {
 
 	only, err := repo.Corrections(ctx, other, other)
 	require.NoError(t, err)
-	assert.Equal(t, map[int64]airun.Correction{other: {Generated: 2, Corrected: 1, Wrote: 2, WroteCorrected: 1}}, only)
+	assert.Equal(t, map[int64]airun.Correction{other: {Generated: 3, Corrected: 2, Wrote: 3, WroteCorrected: 2}}, only)
 }
 
 // Plan redesign D1: a chat run's outcome follows the undos of its changes,

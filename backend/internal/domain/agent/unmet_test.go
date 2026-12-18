@@ -77,7 +77,7 @@ func TestContradicts_SavedChangeIsNeverUnsaved(t *testing.T) {
 	refused := append(slices.Clone(saved), fact{Class: classRefused, Kind: kindRefused, Status: statusOK, EN: "Left out: x.", DE: "x"})
 	assert.False(t, contradicts("The swap on Monday was not saved.", refused, false, false), "a part left out may be unsaved")
 	assert.NotContains(t, regenerateSaved, "nothing waits for a confirmation")
-	assert.Contains(t, regenerateSaved, "accept it on the board")
+	assert.Contains(t, regenerateSaved, "the user can undo it")
 }
 
 func unmetFixture() (map[int64]string, planning.State, map[string]bool) {
@@ -263,7 +263,7 @@ func TestContradicts_UnsavedClaimIsNarrow(t *testing.T) {
 	} {
 		assert.False(t, contradicts(text, saved, false, false), text)
 	}
-	assert.Contains(t, regenerateSaved, "accept it on the board")
+	assert.Contains(t, regenerateSaved, "the user can undo it")
 	assert.NotContains(t, regenerateSaved, "nothing waits")
 	assert.Contains(t, regenerateSavedPartial(3), "part of the new plan, 3 plate(s)")
 	assert.Contains(t, regenerateSavedPartial(3), "the rest was not planned")
@@ -356,7 +356,9 @@ func TestRegenerateTexts_NoDraftWord(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{regenerateSaved, regenerateSavedPartial(2)} {
 		assert.NotRegexp(t, `(?i)\bdrafts?\b`, text)
-		assert.Contains(t, text, "Accept and shop")
+		// The plan stands (D1): nothing to accept, only to undo.
+		assert.NotRegexp(t, `(?i)\baccept`, text)
+		assert.Contains(t, text, "undo")
 	}
 	assert.Equal(t, "planner_word", lintModelText("I've re-planned the week and saved it as drafts.", replyTurn{write: true, block: &replyBlock{facts: []fact{{Class: classChanged, EN: "x", DE: "x"}}}}, langEN), "the reply still never says draft")
 }

@@ -64,7 +64,7 @@ func TestPrompt_ProfileProteinTargetFollowsPolicy(t *testing.T) {
 func TestPrompt_ToolRules(t *testing.T) {
 	t.Parallel()
 	prompt := compose(nil, "", time.Time{})
-	for _, want := range []string{"wait until the user accepts", "unlock", "later message", "call unlock in that same turn", "before today", "regenerate", "Reply after a change", "get_plan"} {
+	for _, want := range []string{"saved at once; the user can undo them", "unlock", "later message", "call unlock in that same turn", "before today", "regenerate", "Reply after a change", "get_plan"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt must mention %q", want)
 		}

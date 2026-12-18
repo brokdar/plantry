@@ -24,8 +24,10 @@ type Plate struct {
 	UpdatedAt time.Time
 }
 
-// State is a plate's or cook session's plan state (D1). Draft rows are
-// proposals; confirmed rows are decisions the generator keeps fixed.
+// State is a plate's or cook session's pin (plan redesign D1: the plan
+// stands, nothing is a proposal). Draft rows are unpinned meals, which a
+// re-plan or the assistant may replace; confirmed rows are pinned
+// ("Festhalten"), which the generator and the agent keep fixed.
 type State string
 
 // States.

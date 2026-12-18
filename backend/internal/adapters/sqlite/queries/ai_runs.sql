@@ -130,13 +130,14 @@ ORDER BY seq;
 -- D24/D12 per run with ids in [min_id, max_id]: the plates the run created
 -- (a generator or agent create event), and how many of them got a correction
 -- before the plate's first accept or confirm event: a user update or delete,
--- or an agent update or delete made by another run.
+-- or an agent or generator update or delete made by another run (the plan
+-- stands, D1: a later re-plan that replaces the plate rejects it).
 SELECT CAST(g.run_id AS INTEGER) AS run_id,
        COUNT(*) AS generated_plates,
        CAST(SUM(EXISTS (
            SELECT 1 FROM plate_events u
            WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
-             AND (u.actor = 'user' OR (u.actor = 'agent' AND u.ai_run_id IS NOT g.run_id))
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
              AND u.id > g.created_id
              AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
                                   WHERE a.plate_id = g.plate_id AND a.id > g.created_id
@@ -176,7 +177,7 @@ SELECT CAST(g.run_id AS INTEGER) AS run_id,
        CAST(SUM(EXISTS (
            SELECT 1 FROM plate_events u
            WHERE u.plate_id = g.plate_id AND u.action IN ('update', 'delete')
-             AND (u.actor = 'user' OR (u.actor = 'agent' AND u.ai_run_id IS NOT g.run_id))
+             AND (u.actor = 'user' OR (u.actor IN ('agent', 'generator') AND u.ai_run_id IS NOT g.run_id))
              AND u.id > g.last_id
              AND u.id < COALESCE((SELECT MIN(a.id) FROM plate_events a
                                   WHERE a.plate_id = g.plate_id AND a.id > g.last_id
