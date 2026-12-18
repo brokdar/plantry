@@ -1,0 +1,39 @@
+name: cpu-diag
+on:
+  push:
+    branches: [fix/ci-cpu-noise]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26"
+      - name: build
+        run: |
+          mkdir -p /tmp/bins
+          go test -c -o /tmp/bins/ ./internal/adapters/sqlite ./internal/domain/planning ./internal/transport/http/handlers ./internal/domain/plate
+          ls /tmp/bins
+          for f in /tmp/bins/*; do mv $f $f.test; done 2>/dev/null || true
+          go build -o /tmp/cal ../scripts/calibrate.go
+          ls /tmp/bins
+      - name: isolated runs
+        run: python3 ../scripts/diag-cpu.py /tmp/bins "$PWD" /tmp/cal
+      - name: parallel runs
+        run: |
+          for i in 1 2 3; do
+            rm -f /tmp/cpu$i.jsonl
+            GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
+            echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
+          done
