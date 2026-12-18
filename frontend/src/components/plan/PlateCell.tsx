@@ -37,6 +37,7 @@ import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
 import { useTileActions } from "./use-tile-actions"
+import { useTwoRows } from "./use-two-rows"
 
 interface PlateCellProps {
   cell: BoardCell
@@ -229,6 +230,9 @@ function MealContent({
         })
       )
     : undefined
+  const [numbers, twoRows] = useTwoRows(
+    `${m?.kcal}|${m?.protein}|${m?.carbs}|${m?.fat}|${cell.eatToday}|${cell.state}|${cell.rating}|${cell.warnings.length}`
+  )
   return (
     <>
       <div className="relative h-[108px] shrink-0 bg-panel-sunken">
@@ -268,12 +272,15 @@ function MealContent({
         )}
         <div
           data-testid="tile-numbers"
+          ref={numbers}
+          // One row: kcal left, macros centred, markers right (D7). Only
+          // when that row does not fit (narrow tile, long numbers, several
+          // markers) kcal and markers go on top and the macros below.
+          data-rows={twoRows ? "2" : "1"}
           className={cn(
-            "relative z-[2] mt-auto grid items-center gap-x-[5px] text-[11.5px] whitespace-nowrap text-ink-muted tabular-nums",
+            "relative z-[2] mt-auto grid items-center gap-x-[3px] text-[11.5px] whitespace-nowrap text-ink-muted tabular-nums",
             "grid-cols-[auto_minmax(0,1fr)_auto] [grid-template-areas:'k_mx_fl']",
-            // Narrow tiles: kcal and markers on top, macros below (D7). The
-            // switch sits at 210 px: below it two markers clip the macros.
-            "@max-[210px]/tile:grid-cols-[minmax(0,1fr)_auto] @max-[210px]/tile:gap-y-px @max-[210px]/tile:[grid-template-areas:'k_fl''mx_mx']"
+            "data-[rows=2]:grid-cols-[minmax(0,1fr)_auto] data-[rows=2]:gap-y-px data-[rows=2]:[grid-template-areas:'k_fl''mx_mx']"
           )}
         >
           {m ? (
@@ -285,7 +292,11 @@ function MealContent({
                 {t("plan.tile.kcal", { kcal: n(m.kcal) })}
               </b>
               <span
-                className="inline-flex justify-center gap-1 overflow-hidden [grid-area:mx] @max-[210px]/tile:justify-start"
+                data-parts=""
+                className={cn(
+                  "inline-flex gap-[3px] overflow-hidden [grid-area:mx]",
+                  twoRows ? "justify-start" : "justify-center"
+                )}
                 data-tip={macroTip}
               >
                 <span className="shrink-0">
@@ -316,7 +327,10 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
   const actions = useTileActions()
   const warning = cell.warnings.find((w) => w.severity === "violation")
   return (
-    <span className="inline-flex items-center justify-end gap-[3px] [grid-area:fl]">
+    <span
+      data-markers=""
+      className="inline-flex items-center justify-end gap-[3px] [grid-area:fl]"
+    >
       {cell.eatToday && cell.badge && (
         <Marker
           icon={Clock}
@@ -360,7 +374,8 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
           onClick={() =>
             actions.rate(cell.plate!.id, cell.rating!, cell.rating)
           }
-          className="relative z-[2] grid size-5 place-items-center rounded-md text-ink hover:bg-line disabled:hover:bg-transparent"
+          // 20 px to see; on touch an invisible 44 px hit area around it.
+          className="relative z-[2] grid size-5 place-items-center rounded-md text-ink hover:bg-line disabled:hover:bg-transparent pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-['']"
         >
           <RatingIcon status={cell.rating} className="size-[13px]" />
         </button>
@@ -519,6 +534,7 @@ function TileBadge({ badge }: { badge: CellBadge }) {
   return (
     <span
       tabIndex={0}
+      role="img"
       data-batch-badge=""
       data-variant={badge.variant}
       data-colour={badge.colour}

@@ -83,6 +83,13 @@ describe("PlateCell", () => {
     expect(badge.getAttribute("data-tip")).toMatch(/^Leftover 3 of 3\|Cooked /)
   })
 
+  it("names the badge to screen readers as an image with its full label", () => {
+    renderCell(cell("2026-11-02|3"))
+    expect(
+      screen.getByRole("img", { name: "Leftover 3 of 3" })
+    ).toHaveAttribute("data-testid", "tile-badge")
+  })
+
   it("keeps the same size for no plate, routine and empty cells", () => {
     const plan = {
       ...mockPlan,
@@ -178,7 +185,10 @@ describe("PlateCell", () => {
     const c: BoardCell = { ...cell("2026-11-01|3"), rating: "loved" }
     renderCell(c)
     expect(screen.queryByTestId("tile-rate-loved")).not.toBeInTheDocument()
-    await user.click(screen.getByTestId("tile-rating"))
+    const marker = screen.getByTestId("tile-rating")
+    // 20 px to see; on touch a 44 px hit area (20 + 2 × 12).
+    expect(marker).toHaveClass("size-5", "pointer-coarse:after:-inset-3")
+    await user.click(marker)
     expect(deleteFeedback).toHaveBeenCalledWith(c.plate!.id)
   })
 
