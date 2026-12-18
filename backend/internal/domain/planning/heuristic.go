@@ -1104,23 +1104,30 @@ func (h *planner) mainCandidate(f FoodFacts, c plate.CellKey) bool {
 
 // onlyTimeBlocks is the cooking time in minutes the cell allows when a
 // recipe would be cooked on c but for its time (GATE-2, Chef on), else 0:
-// the note then says why the meal stays empty.
+// the note then says why the meal stays empty. When recipes meet different
+// allowances (a batch of 3 plates gets the weekend one) the smallest is
+// named, so the note does not depend on the order of the foods.
 func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 	if !h.s.Settings.ChefOn {
 		return 0
 	}
+	best := 0
 	for _, f := range h.s.Foods {
 		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !isMain(f.Role, h.x.mealOf(c.SlotID)) {
 			continue
 		}
-		if h.slotBlocked(f, c) {
-			if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || h.batchPlates(f, c) >= batchDayPlates {
-				return h.s.Profile.MinutesWeekend
-			}
-			return h.s.Profile.MinutesWeekday
+		if !h.slotBlocked(f, c) {
+			continue
+		}
+		limit := h.s.Profile.MinutesWeekday
+		if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || h.batchPlates(f, c) >= batchDayPlates {
+			limit = h.s.Profile.MinutesWeekend
+		}
+		if limit > 0 && (best == 0 || limit < best) {
+			best = limit
 		}
 	}
-	return 0
+	return best
 }
 
 // trialTaken reports whether f is on trial and already cooked in a session
