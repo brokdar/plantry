@@ -127,8 +127,10 @@ test.describe("meal move", () => {
     try {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(`/plan?start=${s.start}`)
+      // In the same row: parallel workers' slots can sit between two rows
+      // and push the other row out of the viewport.
       const from = planCell(page, s.days[1], s.dinner)
-      const to = planCell(page, s.days[1], s.lunch)
+      const to = planCell(page, s.days[3], s.dinner)
       await expect(from).toContainText(s.curry)
 
       const done = moved(page)

@@ -155,7 +155,7 @@ Elevation:
 Don't:
 - Don't reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - Don't use batch colours for state, category or decoration, or tell batches apart by colour alone.
-- Don't add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows; the only hover lift is the board tile's 1 px under a fine pointer.
+- Don't add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows; the only hover lift is the board tile's soft shadow under a fine pointer (a shadow, never a move: a moving tile moves its own hover area).
 - Don't let a tile change size with its state or text.
 - Don't add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - Don't use emoji in the UI or centred spinners.

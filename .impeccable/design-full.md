@@ -249,7 +249,7 @@ Hybrid: hairline plus a whisper. Surfaces are separated by a 1 px `line` border;
 - **Card whisper** (`--shadow-card`, utility `shadow-card`: `0 1px 2px rgb(24 32 27 / 0.05)`): plate cards, review panel, empty-week panel, week ledger, "What the assistant did", cook-strip pills, the tip mark, the active tab.
 - **Soft sheet shadow** (`--shadow-soft`, utility `shadow-sheet`: `0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)`; dark `0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)`): every overlay: sheets, dialogs, popovers, menus and selects, the assistant panel, toasts, the plan wizard, floating status notes and the focused skip link.
 
-**The Whisper Rule.** Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow. No coloured halos, no hard offset shadows; the one hover lift is the board tile's (1 px and a soft shadow, fine pointers only).
+**The Whisper Rule.** Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow. No coloured halos, no hard offset shadows; the one hover lift is the board tile's soft shadow (fine pointers only; never a move, which shifts the tile's own hover area).
 
 ## Shapes
 
@@ -367,7 +367,7 @@ A plain, calm tool. Short factual sentences, sentence case, active verbs. No exc
 
 - **Don't** reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - **Don't** use batch colours for state, category or decoration, or tell batches apart by colour alone.
-- **Don't** add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows (the board tile's 1 px lift is the one hover lift).
+- **Don't** add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows (the board tile's shadow lift is the one hover lift).
 - **Don't** let a tile change size with its content or state; clamp text instead.
 - **Don't** add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - **Don't** use emoji in the UI or centred spinners.
