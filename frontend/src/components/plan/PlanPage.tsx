@@ -525,6 +525,8 @@ function PlanView({
           />
           <AssistantDid start={win.start} enabled={chefOn} />
           <WeekSummary
+            // A new window starts with no hint pinned.
+            key={win.start}
             plan={plan}
             board={board}
             onMark={(keys) => setMarked(keys ? new Set(keys) : null)}

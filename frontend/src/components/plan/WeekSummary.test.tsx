@@ -84,4 +84,34 @@ describe("WeekSummary", () => {
     await user.click(hint)
     expect(onMark).toHaveBeenLastCalledWith(null)
   })
+
+  it("drops a pinned mark when its hint is gone, and does not bring it back", async () => {
+    const user = userEvent.setup()
+    const onMark = vi.fn()
+    const view = (plan: Plan) => (
+      <WeekSummary plan={plan} board={buildBoard(plan, i18n)} onMark={onMark} />
+    )
+    const withCook = planWith(2200, 140)
+    const { rerender } = render(view(withCook))
+    await user.click(screen.getByTestId("week-hint-cook"))
+    expect(onMark).toHaveBeenLastCalledWith(["2026-11-01|3"])
+
+    // The week has no cook day any more: the hint and its mark go.
+    const noCook = {
+      ...withCook,
+      sessions: [],
+      cells: withCook.cells.map((c) => ({ ...c, plate: null })),
+    }
+    rerender(view(noCook))
+    expect(screen.queryByTestId("week-hint-cook")).toBeNull()
+    expect(onMark).toHaveBeenLastCalledWith(null)
+
+    // When a cook day comes back, its hint is not pressed again.
+    rerender(view(withCook))
+    expect(screen.getByTestId("week-hint-cook")).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    )
+    expect(onMark).toHaveBeenLastCalledWith(null)
+  })
 })

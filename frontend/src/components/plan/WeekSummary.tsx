@@ -7,7 +7,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { Plan } from "@/lib/api/plan"
@@ -54,8 +54,10 @@ export function WeekSummary({
   const n = (v: number) => formatNumber(v, i18n)
   const today = todayISO()
   // A clicked hint keeps its tiles marked; pointing at another shows its
-  // tiles meanwhile.
+  // tiles meanwhile. The marks follow the hints as they are now: a hint
+  // that is gone (its count reached 0) marks nothing.
   const [pinned, setPinned] = useState<string | null>(null)
+  const [pointed, setPointed] = useState<string | null>(null)
 
   const fits = board.days.flatMap((d) =>
     d.nutrition && d.cells.some((c) => c.plate)
@@ -149,6 +151,18 @@ export function WeekSummary({
     })
   }
 
+  const markHint = (id: string | null) => {
+    const h = hints.find((x) => x.id === id)
+    return h?.kind === "mark" ? h : undefined
+  }
+  // A pinned hint that is gone is unpinned: it does not come back pressed.
+  if (pinned !== null && !markHint(pinned)) setPinned(null)
+  const marking = (markHint(pointed) ?? markHint(pinned))?.keys.join(",") ?? ""
+  const report = useEffectEvent((keys: string) =>
+    onMark(keys ? keys.split(",") : null)
+  )
+  useEffect(() => report(marking), [marking])
+
   return (
     <section
       aria-label={t("plan.week.label")}
@@ -210,10 +224,6 @@ export function WeekSummary({
           {hints.map((h) => {
             const Icon = h.icon
             const pressed = h.kind === "mark" && pinned === h.id
-            const pinnedKeys = () => {
-              const p = hints.find((x) => x.id === pinned)
-              return p?.kind === "mark" ? p.keys : null
-            }
             return (
               <button
                 key={h.id}
@@ -221,15 +231,16 @@ export function WeekSummary({
                 data-testid={`week-hint-${h.id}`}
                 data-tip={h.tip}
                 aria-pressed={h.kind === "mark" ? pressed : undefined}
-                onPointerEnter={() => h.kind === "mark" && onMark(h.keys)}
-                onPointerLeave={() => h.kind === "mark" && onMark(pinnedKeys())}
+                onPointerEnter={() => h.kind === "mark" && setPointed(h.id)}
+                onPointerLeave={() => setPointed(null)}
                 onClick={() => {
                   if (h.kind === "ask") {
                     onAsk?.(h.text)
                     return
                   }
                   setPinned(pressed ? null : h.id)
-                  onMark(pressed ? null : h.keys)
+                  // Unpinning clears the marks at once, pointer or not.
+                  setPointed(null)
                 }}
                 className={cn(
                   "inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out",
