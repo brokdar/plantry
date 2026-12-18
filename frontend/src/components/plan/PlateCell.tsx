@@ -27,7 +27,7 @@ import { cellInChange } from "@/lib/assistant/pulse"
 import { todayISO } from "@/lib/dates"
 import { imageURL } from "@/lib/image-url"
 import type { BoardCell, CellBadge, ChangedMark } from "@/lib/plan/board"
-import { weekdayShort } from "@/lib/plan/format"
+import { formatAmount, weekdayShort } from "@/lib/plan/format"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
   assistantStream,
@@ -556,7 +556,7 @@ function QuickPill({ cell }: { cell: BoardCell }) {
  * pot and "1/N Kochen", a leftover "n/N"; the word drops on narrow tiles.
  */
 function TileBadge({ badge }: { badge: CellBadge }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { highlight } = useBatchHighlight()
   const cook = badge.variant === "cook"
   const position = "position" in badge ? badge.position : 1
@@ -566,10 +566,12 @@ function TileBadge({ badge }: { badge: CellBadge }) {
           t("plan.tile.cook_day"),
           badge.peerCells.length > 0
             ? t("plan.tile.cook_day_tip", {
-                portions: badge.portions,
+                portions: formatAmount(badge.portions, i18n),
                 others: badge.peerCells.join(", "),
               })
-            : t("plan.tile.cook_day_tip_one", { portions: badge.portions }),
+            : t("plan.tile.cook_day_tip_one", {
+                portions: formatAmount(badge.portions, i18n),
+              }),
           t("plan.tile.cook_day_hover")
         )
       : tip(

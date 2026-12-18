@@ -83,6 +83,18 @@ describe("PlateCell", () => {
     expect(badge.getAttribute("data-tip")).toMatch(/^Leftover 3 of 3\|Cooked /)
   })
 
+  it("writes a batch's quarter portions as a fraction in the tooltip", () => {
+    renderCell(
+      cell("2026-11-01|3", {
+        ...mockPlan,
+        sessions: mockPlan.sessions.map((s) => ({ ...s, portions: 3.25 })),
+      })
+    )
+    expect(screen.getByTestId("tile-badge").getAttribute("data-tip")).toContain(
+      "3¼ servings"
+    )
+  })
+
   it("names the badge to screen readers as an image with its full label", () => {
     renderCell(cell("2026-11-02|3"))
     expect(

@@ -362,7 +362,7 @@ function IssueList({ cell }: { cell: BoardCell }) {
                 ...(typeof issue.params.last_eaten === "string" && {
                   last_eaten: formatDate(issue.params.last_eaten, i18n, {
                     day: "numeric",
-                    month: "short",
+                    month: "long",
                   }),
                 }),
               })

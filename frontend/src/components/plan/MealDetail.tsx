@@ -36,6 +36,13 @@ export function DetailHero({
   const src = imageURL(cell.mainImage)
   const pinned = cell.plate.state === "confirmed"
   const name = cell.mainName ?? t("plan.cell.empty_plate")
+  // "New: never eaten yet" was true when the week was planned; a warning
+  // that the dish was on the plan recently takes its place.
+  const repeated = cell.warnings.some((w) =>
+    w.issue?.code.startsWith("variety_")
+  )
+  const reason =
+    cell.plate.reason_code === "new" && repeated ? null : cell.plate.reason_code
   return (
     <header className="flex flex-col gap-3">
       <div className="relative h-[200px] overflow-hidden rounded-[12px] bg-panel-sunken max-sm:h-[168px]">
@@ -82,7 +89,7 @@ export function DetailHero({
         <DialogTitle className="text-[24px] leading-tight font-bold text-ink max-sm:text-[21px]">
           {name}
         </DialogTitle>
-        {cell.plate.reason_code && (
+        {reason && (
           <p
             className="flex items-start gap-1.5 text-[13px] text-ink-muted"
             data-testid="detail-reason"
@@ -92,7 +99,7 @@ export function DetailHero({
               strokeWidth={2}
               aria-hidden
             />
-            {t(`plan.reason.${cell.plate.reason_code}`)}
+            {t(`plan.reason.${reason}`)}
           </p>
         )}
       </div>
