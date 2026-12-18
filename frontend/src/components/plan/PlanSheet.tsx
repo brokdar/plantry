@@ -156,7 +156,10 @@ export function PlanSheet({
               )}
             </div>
             <div className="min-w-0 border-line p-6 max-md:border-t max-sm:p-4 md:border-l md:bg-panel-sunken/40 md:pt-16">
-              <RecipeColumn plate={plateCell.plate} />
+              {/* The recipe stays in view while the plate scrolls. */}
+              <div className="md:sticky md:top-16">
+                <RecipeColumn plate={plateCell.plate} />
+              </div>
             </div>
           </div>
         )}
