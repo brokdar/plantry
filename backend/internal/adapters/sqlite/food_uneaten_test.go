@@ -13,8 +13,9 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
-// UneatenRecipes counts eating as FoodHistory does: confirmed plates in
-// [since, today] that are not marked not_eaten.
+// UneatenRecipes counts eating as FoodHistory does: plates in [since, today],
+// pinned or not (a planned meal is assumed eaten, plan redesign D1), that are
+// not marked not_eaten.
 func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	db := testhelper.NewTestDB(t)
 	exec := func(q string, args ...any) int64 {
@@ -32,7 +33,7 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	eaten := recipe("Eaten", "main")
 	early := recipe("Eaten before since", "main")
 	late := recipe("Planned after today", "main")
-	draft := recipe("Only a draft", "side_veg")
+	draft := recipe("An unpinned plate", "side_veg")
 	skipped := recipe("Not eaten", nil)
 	never := recipe("Never", nil)
 	exec(`INSERT INTO foods (name, kind, source) VALUES ('Leaf', 'leaf', 'manual')`)
@@ -55,7 +56,8 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	require.NoError(t, err)
 	main, side := food.RoleMain, food.RoleSideVeg
 	assert.Equal(t, []food.RecipeRole{
-		{ID: early, Role: &main}, {ID: late, Role: &main}, {ID: draft, Role: &side}, {ID: skipped}, {ID: never},
+		{ID: early, Role: &main}, {ID: late, Role: &main}, {ID: skipped}, {ID: never},
 	}, got)
 	assert.NotContains(t, got, food.RecipeRole{ID: eaten, Role: &main})
+	assert.NotContains(t, got, food.RecipeRole{ID: draft, Role: &side}, "an unpinned plate was eaten too")
 }

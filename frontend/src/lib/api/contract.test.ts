@@ -43,14 +43,11 @@ import { generatePlan, getPlanRun, regeneratePlan } from "./generation"
 import { getInsights } from "./insights"
 import { addBasic, getKitchen, removeBasic, updateKitchen } from "./kitchen"
 import {
-  acceptPlan,
   clearPlan,
-  discardPlan,
   getPlan,
   getReplanPreview,
   replan,
   restorePlan,
-  unacceptPlan,
 } from "./plan"
 import {
   addPlateComponent,
@@ -430,27 +427,6 @@ const cases: Case[] = [
     method: "POST",
     path: "/cook-sessions/7/unlock",
   },
-  {
-    name: "acceptPlan",
-    call: () => acceptPlan("2026-10-31", "2026-11-06"),
-    method: "POST",
-    path: "/plan/accept",
-    body: { from: "2026-10-31", to: "2026-11-06" },
-  },
-  {
-    name: "unacceptPlan",
-    call: () => unacceptPlan({ plate_ids: [1, 2], session_ids: [7] }),
-    method: "POST",
-    path: "/plan/unaccept",
-    body: { plate_ids: [1, 2], session_ids: [7] },
-  },
-  {
-    name: "discardPlan",
-    call: () => discardPlan("2026-10-31", "2026-11-06"),
-    method: "POST",
-    path: "/plan/discard",
-    body: { from: "2026-10-31", to: "2026-11-06" },
-  },
   // Generation (§3.2)
   {
     name: "generatePlan",
@@ -542,13 +518,6 @@ const cases: Case[] = [
       spare: "freeze",
       regenerate: true,
     },
-  },
-  // Read models (§3.3)
-  {
-    name: "getShoppingList (include drafts)",
-    call: () => getShoppingList({ from: "2026-11-01", to: "2026-11-06" }, true),
-    method: "GET",
-    path: "/shopping-list?from=2026-11-01&to=2026-11-06&include_drafts=true&today=2026-10-30",
   },
   // Diet (§3.4)
   {

@@ -152,6 +152,8 @@ function WizardFlow({
   const apply = useApplyWindowAvailability()
   const generate = useGenerate({ openBoard: false })
   const [step, setStep] = useState(0)
+  // Unpinned meals a new plan replaces; pinned ones stay (plan redesign D2).
+  const unpinned = plan.cells.filter((c) => c.plate?.state === "draft").length
   // The cells as the wizard opened, and as Next last wrote them (and
   // where to: overrides or defaults). Next writes only the difference.
   const [initial] = useState(() => cellsToValue(plan))
@@ -332,13 +334,13 @@ function WizardFlow({
           <p className="text-body text-ink-muted">
             {t("plan.wizard.who.body")}
           </p>
-          {plan.draft && plan.draft.plates > 0 && (
+          {unpinned > 0 && (
             <p
               className="rounded-cell border border-warning/40 bg-panel-sunken p-3 text-small text-ink"
               data-testid="wizard-replaces-draft"
             >
               {t("plan.wizard.who.replaces_draft", {
-                count: plan.draft.plates,
+                count: unpinned,
               })}
             </p>
           )}

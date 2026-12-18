@@ -17,20 +17,14 @@ import {
   useFocusRequest,
   useReview,
 } from "@/lib/stores/assistant-stream"
-import {
-  isAcceptShortcut,
-  isAssistantShortcut,
-  isCheatsheetShortcut,
-} from "@/lib/plan/keynav"
+import { isAssistantShortcut, isCheatsheetShortcut } from "@/lib/plan/keynav"
 import { replanFrom } from "@/lib/plan/replan"
 import { getRegeneratePreview, setAway, type MealCell } from "@/lib/api/meal"
 import { useSetAway } from "@/lib/queries/meal"
 import { slotLabel } from "@/lib/slot-label"
 import { useGenerate, useRegenerate, useRun } from "@/lib/queries/generation"
 import {
-  useAccept,
   useClearWindow,
-  useDiscard,
   usePlan,
   usePlanDay,
   useRevertUndo,
@@ -43,8 +37,6 @@ import { cn } from "@/lib/utils"
 import { Board } from "./Board"
 import { AssistantDid } from "./AssistantDid"
 import { BoardSkeleton } from "./BoardSkeleton"
-import { DiscardDialog } from "./DiscardDialog"
-import { DraftBar } from "./DraftBar"
 import { EmptyWindow } from "./EmptyWindow"
 import { GenerationProgress } from "./GenerationProgress"
 import { useAlsoChangedConfirm, type DayAction } from "./MealActions"
@@ -157,7 +149,6 @@ function PlanView({
   const boardRef = useRef<HTMLDivElement>(null)
   const [copyOpen, setCopyOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [discardOpen, setDiscardOpen] = useState(false)
   // The re-plan sheet, the cells it opened with (UX §5.10) and the board
   // cell it was opened from, which gets focus back when it closes.
   const [replan, setReplan] = useState<{
@@ -200,8 +191,6 @@ function PlanView({
   const offerRevert = useRevertUndo()
   // The regenerate-day run whose Undo is offered once it finishes.
   const undoRun = useRef<number | null>(null)
-  const accept = useAccept()
-  const discard = useDiscard()
   const generate = useGenerate()
   const regenerate = useRegenerate()
   const { window: win } = plan
@@ -243,15 +232,6 @@ function PlanView({
     runQuery.data?.status !== "ok" &&
     runQuery.data?.status !== "error" &&
     runQuery.data?.status !== "partial"
-  // The draft run's notes are shown for a generation only: a regenerate's
-  // "notes" are the request text ("A different side for Tuesday dinner.").
-  const draftRun = useRun(plan.draft?.run_id ?? undefined)
-  const toolbarDraft = board.draft
-    ? {
-        notes: draftRun.data?.kind === "generate" ? board.draft.notes : null,
-      }
-    : null
-  const canReview = board.draft !== null && !board.readOnly
   // The first day a re-plan may touch; null for a past window.
   const from = replanFrom(win)
 
@@ -259,14 +239,6 @@ function PlanView({
     day: "numeric",
     month: "short",
   }).formatRange(parseDate(win.start), parseDate(win.end))
-
-  function acceptAndShop() {
-    if (!canReview || running || accept.isPending) return
-    const range = { from: win.start, to: win.end }
-    accept.mutate(range, {
-      onSuccess: () => void navigate({ to: "/shop", search: range }),
-    })
-  }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (isCheatsheetShortcut(e)) {
@@ -276,9 +248,6 @@ function PlanView({
       if (!assistantEnabled) return
       e.preventDefault()
       setAssistant(!assistantShown)
-    } else if (isAcceptShortcut(e) && canReview) {
-      e.preventDefault()
-      acceptAndShop()
     }
   })
 
@@ -529,13 +498,8 @@ function PlanView({
             onCopyWeek={() => setCopyOpen(true)}
             onClear={() => clearWindow.mutate({ from: win.start, to: win.end })}
             onShortcuts={() => setShortcutsOpen(true)}
-            draft={toolbarDraft}
-            draftPlates={plan.draft?.plates ?? 0}
             running={running}
-            accepting={accept.isPending}
-            onAcceptAndShop={acceptAndShop}
             onRegenerateWeek={() => generate.mutate({ start: win.start })}
-            onDiscard={() => setDiscardOpen(true)}
             // Re-plan from today: only the current window (D33).
             onReplan={
               win.is_current && !board.readOnly
@@ -599,25 +563,6 @@ function PlanView({
               />
             </div>
           </BatchHighlightProvider>
-          {canReview && (
-            <DraftBar
-              summary={board.summary}
-              disabled={running || accept.isPending}
-              onAccept={acceptAndShop}
-            />
-          )}
-          <DiscardDialog
-            open={discardOpen}
-            onOpenChange={setDiscardOpen}
-            plates={plan.draft?.plates ?? 0}
-            pending={discard.isPending}
-            onDiscard={() =>
-              discard.mutate(
-                { from: win.start, to: win.end },
-                { onSuccess: () => setDiscardOpen(false) }
-              )
-            }
-          />
           <CopyFromWeekDialog
             open={copyOpen}
             onOpenChange={setCopyOpen}

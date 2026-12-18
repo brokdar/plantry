@@ -650,7 +650,7 @@
         "H3": "Genug Portionen",
         "H4": "Reste rechtzeitig essen",
         "H5": "Ernährung",
-        "H6": "Bestätigtes bleibt",
+        "H6": "Festgehaltenes bleibt",
         "H7": "Gültiger Plan",
         "H8": "Abwechslung"
       },
@@ -1389,15 +1389,14 @@
       "cell_occupied": "Wiederherstellen nicht möglich: Dort ist schon etwas geplant.",
       "invalid_start": "Diese Woche lässt sich nicht öffnen: Eine Planwoche beginnt an deinem Einkaufstag.",
       "generation_running": "Für diese Woche wird schon ein Plan erstellt. Warte, bis er fertig ist.",
-      "scope_confirmed": "Dieses Essen ist bestätigt und bleibt, wie es ist.",
+      "scope_confirmed": "Diese Mahlzeit ist festgehalten und bleibt, wie sie ist.",
       "invalid_scope": "Dieser Teil des Plans lässt sich nicht neu planen.",
       "not_enough_recipes": "Lege mindestens 10 Rezepte an, damit der Plan für dich erstellt werden kann.",
-      "confirmed_affected": "Einige dieser Essen sind bestätigt und schon eingekauft.",
+      "confirmed_affected": "Einige dieser Mahlzeiten sind festgehalten.",
       "replan_past": "Neu planen geht frühestens ab heute.",
       "past_cell": "Tage vor heute lassen sich hier nicht ändern.",
       "change_stale": "Das wurde danach noch geändert und lässt sich nicht mehr rückgängig machen.",
-      "row_confirmed": "Dieses Essen ist bestätigt. Entsperre es, bevor der Assistent es ändert.",
-      "nothing_to_accept": "In dieser Woche gibt es keine Entwürfe.",
+      "row_confirmed": "Diese Mahlzeit ist festgehalten. Halte sie nicht mehr fest, bevor der Assistent sie ändert.",
       "state_mismatch": "Einige dieser Essen haben sich inzwischen geändert, deshalb lässt sich das nicht rückgängig machen.",
       "changed_during_run": "Der Plan hat sich währenddessen geändert, deshalb wurde nichts übernommen. Bitte versuch es noch einmal.",
       "timeout": "Der Plan hat zu lange gedauert. Bitte versuch es noch einmal.",
@@ -1436,9 +1435,9 @@
       "tool_not_found": "Die AI hat versucht, ein unbekanntes Tool zu verwenden.",
       "past_date": "Vergangene Tage ändert der Assistent nicht.",
       "preference_reserved": "Vorlieben und Abneigungen kommen aus deinen Bewertungen, deshalb kann der Assistent sie nicht setzen.",
-      "unlock_needs_user": "Bevor der Assistent ein bestätigtes Essen entsperrt, braucht er dein Ja in einer neuen Nachricht.",
+      "unlock_needs_user": "Bevor der Assistent eine festgehaltene Mahlzeit freigibt, braucht er dein Ja in einer neuen Nachricht.",
       "change_stale": "Diese Änderung wurde danach noch bearbeitet und lässt sich nicht mehr rückgängig machen.",
-      "change_confirmed": "Die Einträge dieser Änderung sind inzwischen bestätigt, daher lässt sie sich nicht mehr rückgängig machen.",
+      "change_confirmed": "Die Mahlzeiten dieser Änderung sind inzwischen festgehalten, daher lässt sie sich nicht mehr rückgängig machen.",
       "cell_not_in_change": "Dieses Essen gehört nicht zu dieser Änderung.",
       "cells_empty": "Wähle mindestens ein Essen zum Rückgängigmachen aus.",
       "change_undone": "Diese Änderung wurde schon rückgängig gemacht.",
@@ -1541,7 +1540,7 @@
   },
   "assistant": {
     "title": "Assistent",
-    "description": "Änderungen landen in deinem Entwurf. Bestätigte Teller bleiben, außer du stimmst zu.",
+    "description": "Festgehaltene Mahlzeiten bleiben, außer du stimmst zu.",
     "disabled_reason": "Richte in den Einstellungen einen KI-Anbieter ein, um den Assistenten zu nutzen.",
     "provider_missing": "Kein KI-Anbieter eingerichtet.",
     "provider_missing_link": "In den Einstellungen unter Assistent auswählen",
@@ -1579,7 +1578,7 @@
       "untitled": "Unterhaltung"
     },
     "change": {
-      "blocked_confirmed": "Übernommen, Rückgängig ist nicht mehr möglich",
+      "blocked_confirmed": "Festgehalten, Rückgängig ist nicht mehr möglich",
       "fallback": "Dein Plan hat sich geändert",
       "apply_changes_one": "{{summary}}",
       "apply_changes_other": "{{count}} Änderungen: {{summary}}",
@@ -1617,10 +1616,10 @@
       "set_plate_eaters_other": "{{day}}, {{name}}: für {{count}} Personen",
       "set_availability_none": "{{day}} {{slot}}: kein Teller",
       "set_availability_plan": "{{day}} {{slot}}: Teller möglich",
-      "confirm_one": "{{count}} Teller bestätigt",
-      "confirm_other": "{{count}} Teller bestätigt",
-      "unlock_one": "{{count}} Teller entsperrt",
-      "unlock_other": "{{count}} Teller entsperrt",
+      "confirm_one": "{{count}} Mahlzeit festgehalten",
+      "confirm_other": "{{count}} Mahlzeiten festgehalten",
+      "unlock_one": "{{count}} Mahlzeit freigegeben",
+      "unlock_other": "{{count}} Mahlzeiten freigegeben",
       "regenerate_window": "Woche neu geplant",
       "regenerate_day": "{{day}} neu geplant",
       "regenerate_plate": "{{day}}: neuer Teller statt {{name}}",
@@ -1647,10 +1646,10 @@
     "reply_ready": "Antwort fertig",
     "retry": "Nochmal versuchen",
     "unlock": {
-      "title": "Diese Teller sind bestätigt",
+      "title": "Diese Mahlzeiten sind festgehalten",
       "body": "Der Assistent braucht dein Ja, bevor er sie ändert.",
       "row": "{{day}} {{slot}} ({{names}})",
-      "confirm": "Ja, entsperren"
+      "confirm": "Ja, freigeben"
     },
     "recipe_change": {
       "create_variant": "Variante des Rezepts gespeichert",
@@ -1683,7 +1682,7 @@
       "chip_name": "{{cell}} im Plan zeigen",
       "keep": "Behalten",
       "state_stale": "Inzwischen geändert",
-      "state_confirmed": "Übernommen",
+      "state_confirmed": "Festgehalten",
       "state_nothing": "Nichts rückgängig",
       "keep_name": "{{cell}} behalten",
       "undo_name": "{{cell}} rückgängig: {{diff}}",
@@ -1793,14 +1792,14 @@
         "done": "Vorlagenänderung gespeichert"
       },
       "confirm": {
-        "doing": "Übernimmt Teller…",
-        "plain": "Teller übernommen",
-        "done": "Teller übernommen"
+        "doing": "Hält Mahlzeiten fest…",
+        "plain": "Mahlzeiten festgehalten",
+        "done": "Mahlzeiten festgehalten"
       },
       "unlock": {
-        "doing": "Entsperrt Teller…",
-        "plain": "Teller entsperrt",
-        "done": "Teller entsperrt"
+        "doing": "Gibt Mahlzeiten frei…",
+        "plain": "Mahlzeiten freigegeben",
+        "done": "Mahlzeiten freigegeben"
       },
       "set_week_theme": {
         "doing": "Legt das Wochenmotto fest…",
@@ -2016,8 +2015,7 @@
       "batch_removed": "Vorkochen entfernt",
       "plan_cleared": "Plan geleert",
       "restored": "Wiederhergestellt",
-      "conflict": "Rückgängig nicht möglich: Die Mahlzeit wurde inzwischen geändert.",
-      "draft_discarded": "Entwurf verworfen"
+      "conflict": "Rückgängig nicht möglich: Die Mahlzeit wurde inzwischen geändert."
     },
     "board": {
       "label": "Essensplan, {{range}}",
@@ -2043,8 +2041,7 @@
       "subline_cook": "hier kochen",
       "subline_leftover": "Rest",
       "subline_routine": "Routine",
-      "state_draft": "Entwurf",
-      "state_confirmed": "bestätigt",
+      "state_confirmed": "festgehalten",
       "changed_was": "vorher {{before}}",
       "changed_was_portions_one": "vorher {{count}} Portion",
       "changed_was_portions_other": "vorher {{count}} Portionen",
@@ -2077,8 +2074,7 @@
       "clear": "Diese Woche leeren",
       "shortcuts": "Tastenkürzel",
       "read_only": "Diese Woche ist vorbei. Bewerten kannst du ihre Mahlzeiten trotzdem.",
-      "weeks": "Wochen",
-      "draft_summary": "Entwurf · {{plates}} · {{cook_days}}"
+      "weeks": "Wochen"
     },
     "empty": {
       "title": "Für diese Woche ist noch nichts geplant",
@@ -2100,8 +2096,7 @@
       "this_panel": "Diese Übersicht zeigen",
       "drag": "Ziehen",
       "replace": "Etwas anderes für die Mahlzeit",
-      "different_side": "Beilage ändern",
-      "accept": "Übernehmen und einkaufen"
+      "different_side": "Beilage ändern"
     },
     "dnd": {
       "reject_no_plate": "Für diese Mahlzeit ist „Kein Essen“ eingetragen.",
@@ -2204,43 +2199,24 @@
       "source_label": "Woche kopieren ab",
       "submit": "Woche kopieren"
     },
-    "accepted_one": "Plan übernommen. {{count}} Essen bestätigt.",
-    "accepted_other": "Plan übernommen. {{count}} Essen bestätigt.",
     "review": {
-      "confirm": "Bestätigen",
-      "unlock": "Entsperren",
-      "confirm_closure_one": "Bestätigt diese Mahlzeit.",
-      "confirm_closure_other": "Bestätigt {{count}} Mahlzeiten dieses Ansatzes.",
-      "unlock_closure_one": "Entsperrt diese Mahlzeit.",
-      "unlock_closure_other": "Entsperrt {{count}} Mahlzeiten dieses Ansatzes.",
       "regenerate_day": "Tag neu planen",
       "regenerate_week": "Woche neu planen",
-      "accept_and_shop": "Übernehmen und einkaufen",
-      "discard": "Entwurf verwerfen",
-      "draft_tag": "Entwurf",
-      "waiting_one": "{{count}} Mahlzeit wartet auf Prüfung",
-      "waiting_other": "{{count}} Mahlzeiten warten auf Prüfung",
-      "hint": "Bestätigte Mahlzeiten landen in Heute und auf der Einkaufsliste.",
-      "discard_drafts": "Entwürfe verwerfen",
       "why": "Warum das?",
-      "draft_note": "Entwurf. Bestätigte Mahlzeiten bleiben beim Neuplanen erhalten.",
-      "confirmed_note": "Bestätigt. Die Zutaten sind vielleicht schon gekauft."
+      "pin": "Festhalten",
+      "unpin": "Nicht mehr festhalten",
+      "pin_closure_one": "Hält diese Mahlzeit fest.",
+      "pin_closure_other": "Hält {{count}} Mahlzeiten dieses Ansatzes fest.",
+      "unpin_closure_one": "Gibt diese Mahlzeit frei.",
+      "unpin_closure_other": "Gibt {{count}} Mahlzeiten dieses Ansatzes frei.",
+      "pinned_note": "Festgehalten. Bleibt, wenn du neu planst oder der Assistent etwas ändert.",
+      "unpinned_note": "Neu planen oder der Assistent können diese Mahlzeit ersetzen. Halte sie fest, um sie zu behalten."
     },
     "state": {
-      "confirmed_one": "Essen bestätigt.",
-      "confirmed_other": "{{count}} Essen bestätigt.",
-      "unlocked_one": "Essen entsperrt.",
-      "unlocked_other": "{{count}} Essen entsperrt."
-    },
-    "unlock": {
-      "title": "Dieses Essen entsperren?",
-      "body": "Die Zutaten sind vielleicht schon gekauft. Entsperrt ist es wieder ein Entwurf und kann ersetzt werden.",
-      "also": "Damit werden auch entsperrt: {{cells}}."
-    },
-    "discard": {
-      "title": "Entwurf verwerfen?",
-      "body_one": "Das löscht {{count}} Essen aus dem Entwurf. Bestätigte Mahlzeiten bleiben.",
-      "body_other": "Das löscht {{count}} Essen aus dem Entwurf. Bestätigte Mahlzeiten bleiben."
+      "confirmed_one": "Mahlzeit festgehalten.",
+      "confirmed_other": "{{count}} Mahlzeiten festgehalten.",
+      "unpinned_one": "Mahlzeit nicht mehr festgehalten.",
+      "unpinned_other": "{{count}} Mahlzeiten nicht mehr festgehalten."
     },
     "replan": {
       "open": "Ab heute neu planen",
@@ -2269,7 +2245,7 @@
       "spare_keep_one": "{{amount}} Portion weniger kochen",
       "spare_keep_other": "{{amount}} Portionen weniger kochen",
       "regenerate": "Rest der Woche neu planen",
-      "regenerate_hint": "Entwürfe füllen die leeren Mahlzeiten ab {{day}}.",
+      "regenerate_hint": "Neue Mahlzeiten füllen die leeren Plätze ab {{day}}.",
       "bought_title": "Dafür wurde schon eingekauft",
       "bought_item": "{{cell}} · {{name}}",
       "keep": "Behalten",
@@ -2287,13 +2263,13 @@
       "choosing": "Rezepte werden ausgewählt",
       "checking": "Vorkochen und Haltbarkeit werden geprüft",
       "repairing": "Gefundene Probleme werden behoben",
-      "saving": "Entwurf wird gespeichert"
+      "saving": "Plan wird gespeichert"
     },
     "run": {
       "planned": "{{plates}} und {{cook_days}} geplant.",
       "regenerated": "Plan neu erstellt.",
-      "regenerated_kept_one": "Plan neu erstellt. {{count}} bestätigtes Essen bleibt.",
-      "regenerated_kept_other": "Plan neu erstellt. {{count}} bestätigte Essen bleiben.",
+      "regenerated_kept_one": "Plan neu erstellt. {{count}} festgehaltene Mahlzeit bleibt.",
+      "regenerated_kept_other": "Plan neu erstellt. {{count}} festgehaltene Mahlzeiten bleiben.",
       "failed": "Die Planung ist nicht fertig geworden. Versuch es noch einmal."
     },
     "issue": {
@@ -2328,8 +2304,8 @@
       "who": {
         "title": "Wer ist zu Hause?",
         "body": "Markiere die Mahlzeiten, die du nicht brauchst. Alles andere wird geplant.",
-        "replaces_draft_one": "Für diese Woche gibt es einen Entwurf mit {{count}} Mahlzeit. Generieren ersetzt ihn, bestätigte Mahlzeiten bleiben.",
-        "replaces_draft_other": "Für diese Woche gibt es einen Entwurf mit {{count}} Mahlzeiten. Generieren ersetzt ihn, bestätigte Mahlzeiten bleiben.",
+        "replaces_draft_one": "Planen ersetzt {{count}} Mahlzeit dieser Woche; festgehaltene bleiben.",
+        "replaces_draft_other": "Planen ersetzt {{count}} Mahlzeiten dieser Woche; festgehaltene bleiben.",
         "past": "Vorbei",
         "grid_label": "Wer ist zu Hause, {{range}}",
         "away": "Den ganzen Tag weg",
@@ -2364,8 +2340,8 @@
       },
       "error": "Die Woche konnte nicht geladen werden.",
       "remove": {
-        "title_one": "Bestätigte Mahlzeit entfernen?",
-        "title_other": "{{count}} bestätigte Mahlzeiten entfernen?",
+        "title_one": "Festgehaltene Mahlzeit entfernen?",
+        "title_other": "{{count}} festgehaltene Mahlzeiten entfernen?",
         "body": "Die Zutaten sind vielleicht schon gekauft. „Kein Essen“ entfernt diese Mahlzeiten:",
         "item": "{{day}} {{slot}}: {{food}}",
         "keep_one": "Behalten",
@@ -2482,7 +2458,7 @@
         "H9": "Tag läge unter dem Minimum",
         "nutrition_missing": "hätte keine Nährwertdaten",
         "H1": "würde eine Mahlzeit ohne oder mit zu vielen Essen lassen",
-        "H6": "würde eine bestätigte Mahlzeit ändern",
+        "H6": "würde eine festgehaltene Mahlzeit ändern",
         "H7": "ergäbe kein gültiges Essen",
         "S2": "Tag außerhalb seines Energiebereichs",
         "S3": "Eiweiß unter dem Ziel",
@@ -2554,7 +2530,7 @@
       "diet_incompatible": "Das passt nicht zu deiner Ernährung.",
       "diet_unknown": "Die Ernährungsform dieses Essens ist unbekannt.",
       "meat_days_exceeded": "Es gäbe an mehr Tagen Fleisch, als du erlaubst.",
-      "confirmed_in_target": "Das würde eine bestätigte Mahlzeit ändern.",
+      "confirmed_in_target": "Das würde eine festgehaltene Mahlzeit ändern.",
       "session_outside_target": "Das betrifft einen Vorrat, der außerhalb der Änderung gekocht wird.",
       "unknown_food": "Ein Essen im Plan gibt es nicht mehr.",
       "unknown_session": "Ein Essen stammt aus einem Vorrat, den es nicht gibt.",
@@ -2565,7 +2541,7 @@
       "portions_over_cap": "Eine Portionsangabe ist zu groß.",
       "plate_without_components": "Auf einem Teller liegt nichts.",
       "plate_outside_target": "Ein Essen liegt außerhalb der geplanten Tage.",
-      "plate_on_confirmed_cell": "Ein Essen steht auf einer bestätigten Mahlzeit.",
+      "plate_on_confirmed_cell": "Ein Essen steht auf einer festgehaltenen Mahlzeit.",
       "variety_repeat": "Das gab es erst kürzlich.",
       "variety_relaxed": "Das gab es erst kürzlich; es gibt zu wenige andere Rezepte.",
       "variety_repeat_week": "Es steht diese Woche schon auf dem Plan.",
@@ -2605,8 +2581,7 @@
     "to_freeze": "{{count}} zum Einfrieren",
     "cell": "{{weekday}} {{slot}}",
     "covers": "Reicht für {{cells}}",
-    "cook_days": "Kochtage",
-    "draft": "Entwurf"
+    "cook_days": "Kochtage"
   },
   "day_meter": {
     "name": "Energie",
@@ -2749,16 +2724,14 @@
       "quick_cook": "Heute schnell: {{name}}",
       "nothing_to_cook": "Heute wird nicht gekocht",
       "no_plates": "Heute ist kein Essen geplant",
-      "no_plan": "Für heute gibt es noch keinen Plan",
-      "draft_only": "Dein Plan für diese Woche ist noch ein Entwurf"
+      "no_plan": "Für heute gibt es noch keinen Plan"
     },
     "verdict_day": {
       "cook": "Am {{weekday}} kochen: {{name}} × {{portions}}",
       "quick_cook": "Am {{weekday}} schnell gekocht: {{name}}",
       "nothing_to_cook": "Am {{weekday}} wird nicht gekocht",
       "no_plates": "Für {{weekday}} ist kein Essen geplant",
-      "no_plan": "Für {{weekday}} gibt es noch keinen Plan",
-      "draft_only": "Der Plan für {{weekday}} ist noch ein Entwurf"
+      "no_plan": "Für {{weekday}} gibt es noch keinen Plan"
     },
     "prev_day": "Vorheriger Tag",
     "next_day": "Nächster Tag",
@@ -2810,10 +2783,6 @@
     "no_plan": {
       "body": "Plane diese Woche, dann steht hier jeden Tag, was es gibt.",
       "action": "Diese Woche planen"
-    },
-    "draft_only": {
-      "body": "Übernimm ihn im Plan, dann steht hier jeden Tag, was es gibt.",
-      "action": "Plan prüfen"
     },
     "setup": {
       "title_one": "Noch {{count}} Rezept, dann kann Plantry planen",
@@ -2963,8 +2932,8 @@
     "always": "Immer in diesem Rezept",
     "save_variant": "Als Variante speichern",
     "done": "Fertig",
-    "always_warning_one": "Das ändert auch die Einkaufsliste von {{count}} bestätigten Tag.",
-    "always_warning_other": "Das ändert auch die Einkaufsliste von {{count}} bestätigten Tagen.",
+    "always_warning_one": "Das ändert auch die Einkaufsliste von {{count}} geplanten Tag.",
+    "always_warning_other": "Das ändert auch die Einkaufsliste von {{count}} geplanten Tagen.",
     "always_confirm": "Rezept ändern",
     "kept_recipe": "Im Rezept steht jetzt {{to}} statt {{from}}",
     "kept_variant": "Als Variante mit {{to}} gespeichert"
@@ -2978,7 +2947,6 @@
     "from": "Von",
     "to": "Bis",
     "show": "Liste anzeigen",
-    "include_drafts": "Essen aus dem Entwurf einbeziehen",
     "items_one": "{{count}} Artikel",
     "items_other": "{{count}} Artikel",
     "ticked_one": "{{count}} abgehakt",
@@ -3015,12 +2983,6 @@
     "error": "Die Einkaufsliste ließ sich nicht laden. Prüfe, ob Plantry läuft, und versuche es erneut.",
     "loading": "Einkaufsliste wird geladen",
     "moved": "{{name}} nach „{{section}}“ verschoben",
-    "draft_empty": {
-      "title": "Dein Plan ist hier noch ein Entwurf",
-      "body": "Die Liste zeigt nur bestätigte Mahlzeiten. Nimm die Entwürfe dazu, um zu sehen, was sie brauchen, oder prüfe den Plan und übernimm ihn.",
-      "include": "Essen aus dem Entwurf einbeziehen",
-      "review": "Plan prüfen"
-    },
     "at_home_group": "Wahrscheinlich zu Hause",
     "always_at_home": "Immer zu Hause",
     "not_always_at_home": "Nicht immer zu Hause",
@@ -3173,16 +3135,16 @@
     "action": "Zum Plan hinzufügen",
     "title": "Zum Plan hinzufügen",
     "description": "{{name}} kommt frisch gekocht auf die Mahlzeit, die du wählst.",
-    "meals": "Freie Mahlzeiten und Entwürfe",
+    "meals": "Freie und nicht festgehaltene Mahlzeiten",
     "cell": "{{day}}, {{meal}}",
     "add": "Hinzufügen",
     "added": "{{name}} für {{day}}, {{meal}} eingeplant.",
     "open_plan": "Plan öffnen",
     "empty_title": "Keine freien Mahlzeiten",
-    "empty_body": "Diese und nächste Woche sind schon verplant und bestätigt. Öffne den Plan, um Platz zu schaffen.",
+    "empty_body": "Diese und nächste Woche sind verplant und festgehalten. Öffne den Plan, um Platz zu schaffen.",
     "load_error": "Der Plan konnte nicht geladen werden. Prüfe, ob Plantry läuft, und versuche es erneut.",
-    "replaces": "Ersetzt den Entwurf {{name}}",
-    "replaces_unnamed": "Ersetzt einen Entwurf",
+    "replaces": "Ersetzt {{name}}",
+    "replaces_unnamed": "Ersetzt eine Mahlzeit",
     "cell_replaces": "{{day}}, {{meal}}. {{replaces}}"
   },
   "no_cook": {
@@ -3370,7 +3332,7 @@
     "edit_save": "Änderung speichern",
     "ingredients": "Zutaten",
     "steps": "Schritte",
-    "confirmed_warning": "Das Rezept steckt in bestätigten Mahlzeiten ({{dates}}). Speichern ändert, was du einkaufst.",
+    "confirmed_warning": "Das Rezept steckt in geplanten Mahlzeiten ({{dates}}). Speichern ändert, was du einkaufst.",
     "blocked": "Nicht gespeichert. Die Änderung verletzt eine Regel:",
     "unmatched": "Kein Lebensmittel für „{{line}}“ gefunden.",
     "check_ok": "Nichts zu beanstanden. Jede Zeile ist zugeordnet, keine Regel ist verletzt.",

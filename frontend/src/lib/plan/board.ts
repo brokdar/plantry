@@ -68,8 +68,8 @@ export interface BoardCell {
   slotId: number
   mode: AvailabilityMode
   plate: Plate | null
-  /** The plate's state: draft (dashed) or confirmed (padlock); null without
-   *  a plate. */
+  /** The plate's pin: confirmed is pinned ("Festhalten", padlock), draft
+   *  is not; null without a plate. */
   state: PlanState | null
   badge: CellBadge | null
   /** The cook cell of a recipe that needs a step before the day; null
@@ -139,17 +139,10 @@ export interface Board {
   warningCells: string[]
   /** Past windows: no edits, feedback only. */
   readOnly: boolean
-  /** "3 plates, 1 cook day", or "Draft · 3 plates · 1 cook day" (draft
-   *  plates and draft cook days only) while the window holds drafts. */
+  /** "3 plates, 1 cook day". */
   summary: string
-  /** The window's drafts with the run's notes; null without drafts. */
-  draft: DraftSummary | null
   /** No plate anywhere in the window. */
   empty: boolean
-}
-
-export interface DraftSummary {
-  notes: string | null
 }
 
 const cellKey = (date: string, slotId: number) => `${date}|${slotId}`
@@ -380,31 +373,11 @@ export function buildBoard(
     warningCells,
     readOnly: plan.window.end < plan.window.today,
     summary: boardSummary(plan, f),
-    draft: plan.draft ? { notes: plan.draft.notes } : null,
     empty: !plan.cells.some((c) => c.plate),
   }
 }
 
 function boardSummary(plan: Plan, f: Formatter): string {
-  if (plan.draft) {
-    // The draft alone: confirmed plates in the window (kept, or eating a
-    // confirmed batch) are not part of what Accept or Discard acts on.
-    const cookDays = new Set(
-      plan.sessions
-        .filter(
-          (s) =>
-            s.state === "draft" &&
-            !s.routine &&
-            s.cook_date >= plan.window.start &&
-            s.cook_date <= plan.window.end
-        )
-        .map((s) => s.cook_date)
-    ).size
-    return f.t("plan.toolbar.draft_summary", {
-      plates: f.t("plan.toolbar.plates", { count: plan.draft.plates }),
-      cook_days: f.t("plan.toolbar.cook_days", { count: cookDays }),
-    })
-  }
   const plates = f.t("plan.toolbar.plates", { count: plan.stats.plates })
   const cookDays = f.t("plan.toolbar.cook_days", {
     count: plan.stats.cook_days,
@@ -563,7 +536,8 @@ function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
     if (cell.sideText) parts.push(cell.sideText)
     if (cell.badge) parts.push(badgeSpeech(cell.badge, f))
     else if (!cell.mainName) parts.push(f.t("plan.cell.empty_plate"))
-    if (cell.state) parts.push(f.t(`plan.cell.state_${cell.state}`))
+    // Only a pin is news; an unpinned meal is the plan as it stands (D1).
+    if (cell.state === "confirmed") parts.push(f.t("plan.cell.state_confirmed"))
   } else if (cell.mode === "none") {
     parts.push(f.t("plan.cell.no_plate"))
     if (cell.note) parts.push(cell.note)

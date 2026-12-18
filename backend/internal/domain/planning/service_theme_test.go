@@ -69,7 +69,7 @@ func TestGenerate_ThemeShapesNextWindow(t *testing.T) {
 	without, all := share()
 	require.GreaterOrEqual(t, all, 4)
 	require.Less(t, float64(without)/float64(all), 0.4, "without the theme")
-	_, err := e.plates.Discard(e.ctx, e.start, e.start.AddDate(0, 0, 6))
+	_, err := e.plates.ClearRange(e.ctx, e.start, e.start.AddDate(0, 0, 6), 0)
 	require.NoError(t, err)
 
 	_, err = themes.Set(e.ctx, e.start, theme.Theme{Kind: theme.KindCuisine, Value: "Japanese", Source: theme.SourceUser})

@@ -192,7 +192,7 @@ func TestConfirm_LeftoverConfirmsItsWholeBatch(t *testing.T) {
 	assert.Equal(t, plate.StateDraft, decodePlate(t, evs[0].Before).State)
 	assert.Equal(t, plate.StateConfirmed, decodePlate(t, evs[0].After).State)
 	assert.Equal(t, "confirmed", decodeSession(t, evs[3].After)["state"])
-	assert.Equal(t, "partially_accepted", e.outcome(7), "a confirmed batch makes its run partially accepted (F9)")
+	assert.Empty(t, e.outcome(7), "a pin stores no outcome: it is derived from what the user kept or changed (plan redesign D1)")
 
 	// Confirming again changes nothing and logs nothing.
 	n = len(e.events())
@@ -334,7 +334,7 @@ func TestAddComponent_ConfirmedPlateLinkingDraftSessionConfirmsIt(t *testing.T) 
 	assert.True(t, draftUpdated, "the draft Sun lunch plate gets an update event")
 }
 
-// Undo of a delete restores a draft leftover onto a batch that was accepted
+// Undo of a delete restores a draft leftover onto a batch that was pinned
 // meanwhile: it comes back confirmed, so the closure stays uniform.
 func TestRestore_DraftLeftoverOnAcceptedBatchIsConfirmed(t *testing.T) {
 	e := newEnv(t)
@@ -342,8 +342,7 @@ func TestRestore_DraftLeftoverOnAcceptedBatchIsConfirmed(t *testing.T) {
 	snap, err := e.svc.Delete(e.ctx, e.plateAt(mon, e.dinner).ID)
 	require.NoError(t, err)
 	require.Equal(t, plate.StateDraft, snap.Plates[0].State)
-	_, err = e.svc.Accept(e.ctx, day(sun), day(sat))
-	require.NoError(t, err)
+	e.pinWindow(sun, sat)
 
 	res, err := e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
 	require.NoError(t, err)
@@ -380,21 +379,10 @@ func TestRestore_MergeIntoConfirmedPlateConfirmsTheBatch(t *testing.T) {
 	e.allIn(plate.StateConfirmed)
 }
 
-// Discard → restore stays all drafts (the uniformity rule is a no-op).
-func TestRestore_DiscardRoundTripStaysDraft(t *testing.T) {
-	e := newEnv(t)
-	e.draftBatch()
-	snap, err := e.svc.Discard(e.ctx, day(sun), day(sat))
-	require.NoError(t, err)
-	_, err = e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
-	require.NoError(t, err)
-	e.allIn(plate.StateDraft)
-}
-
-// ── B1-AC5: Accept, Unaccept, Discard and restore (D4, D5) ──────────────
+// ── B1-AC5: the window closure the generator replaces (D4, D6) ─────────
 
 // A draft leftover dated after to that eats from a batch cooked in the
-// window is part of the window closure for every window action.
+// window is part of the window closure.
 func TestWindowActions_IncludeLeftoversAfterTo(t *testing.T) {
 	setup := func(t *testing.T) (*env, plate.RowSet) {
 		e := newEnv(t)
@@ -409,34 +397,10 @@ func TestWindowActions_IncludeLeftoversAfterTo(t *testing.T) {
 	}
 	from, to := day(mon), day(nextSun)
 
-	t.Run("accept and unaccept", func(t *testing.T) {
-		e, rows := setup(t)
-		got, err := e.svc.Accept(e.ctx, from, to)
-		require.NoError(t, err)
-		assert.Equal(t, rows, got)
-		e.allIn(plate.StateConfirmed)
-		back, err := e.svc.Unaccept(e.ctx, got)
-		require.NoError(t, err)
-		assert.Equal(t, rows, back)
-		e.allIn(plate.StateDraft)
-	})
-	t.Run("discard and restore", func(t *testing.T) {
-		e, _ := setup(t)
-		snap, err := e.svc.Discard(e.ctx, from, to)
-		require.NoError(t, err)
-		assert.Zero(t, e.count("plates"))
-		assert.Zero(t, e.count("cook_sessions"))
-		require.Len(t, snap.Plates, 2)
-		assert.Equal(t, nextMon, snap.Plates[1].Date)
-		_, err = e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
-		require.NoError(t, err)
-		after := e.plateAt(nextMon, e.lunch)
-		require.NotNil(t, after)
-		assert.Equal(t, plate.StateDraft, after.State)
-		assert.Equal(t, int64(7), *after.AIRunID)
-		assert.Equal(t, e.plateAt(nextSun, e.dinner).Components[0].CookSessionID, after.Components[0].CookSessionID)
-		e.allIn(plate.StateDraft)
-	})
+	e, rows := setup(t)
+	got, _, err := e.svc.DraftClosure(e.ctx, from, to)
+	require.NoError(t, err)
+	assert.Equal(t, rows, got)
 }
 
 // draftWeek has the generator (run 7) plan, through Apply with reasons:
@@ -476,94 +440,25 @@ func (e *env) draftWeek() {
 	require.NoError(e.t, err)
 }
 
-func TestAccept_ConfirmsTheWindowClosure(t *testing.T) {
+func TestDraftClosure_IsTheWindowClosure(t *testing.T) {
 	e := newEnv(t)
 	e.draftWeek()
 	n := len(e.events())
 
-	got, err := e.svc.Accept(e.ctx, day(mon), day(nextSun))
+	got, plates, err := e.svc.DraftClosure(e.ctx, day(mon), day(nextSun))
 	require.NoError(t, err)
 	assert.Len(t, got.PlateIDs, 10, "the Sun cook plate before from is in the closure")
 	assert.Len(t, got.SessionIDs, 3)
-	for _, id := range got.PlateIDs {
-		assert.Equal(t, plate.StateConfirmed, e.plate(id).State)
-	}
-	for _, id := range got.SessionIDs {
-		assert.Equal(t, plate.StateConfirmed, e.cookSession(id).State)
-	}
-	assert.Equal(t, plate.StateDraft, e.plateAt(nextTue, e.dinner).State, "outside the window")
+	assert.Len(t, plates, 10)
+	assert.NotContains(t, got.PlateIDs, e.plateAt(nextTue, e.dinner).ID, "outside the window")
+	assert.NotContains(t, got.PlateIDs, e.plateAt(wed, e.dinner).ID, "the user's pinned plate")
+	assert.Len(t, e.eventsSince(n), 0, "it writes nothing")
 
-	evs := e.eventsSince(n)
-	require.Len(t, evs, 13)
-	for _, k := range kinds(evs) {
-		assert.Contains(t, []string{"plate:accept", "session:accept"}, k)
-	}
-	assert.Equal(t, "accepted", e.outcome(7))
-	assert.Empty(t, e.outcome(8))
-
-	// Undo accept: exactly those rows go back to draft.
-	n = len(e.events())
-	back, err := e.svc.Unaccept(e.ctx, got)
+	e.pinWindow(mon, nextSun)
+	got, plates, err = e.svc.DraftClosure(e.ctx, day(mon), day(nextSun))
 	require.NoError(t, err)
-	assert.Equal(t, got, back)
-	for _, id := range got.PlateIDs {
-		assert.Equal(t, plate.StateDraft, e.plate(id).State)
-	}
-	assert.Equal(t, plate.StateConfirmed, e.plateAt(wed, e.dinner).State, "the user's plate stays")
-	assert.Len(t, e.eventsSince(n), 13)
-	assert.Equal(t, "open", e.outcome(7))
-}
-
-// Accept is one unit of work: a failure leaves every row draft.
-func TestAccept_FailureChangesNothing(t *testing.T) {
-	fl := &failingLog{}
-	e := newEnvWithEvents(t, func(l plate.EventLog) plate.EventLog { fl.EventLog = l; return fl })
-	e.draftWeek()
-	fl.calls, fl.failAfter = 0, 5
-	_, err := e.svc.Accept(e.ctx, day(mon), day(nextSun))
-	require.ErrorIs(t, err, errEventLog)
-	for _, d := range []string{sun, mon, tue, thu, fri} {
-		assert.Equal(t, plate.StateDraft, e.plateAt(d, e.dinner).State, d)
-	}
-	assert.Empty(t, e.outcome(7))
-}
-
-func TestDiscard_DeletesDraftsAndRestoreBringsThemBack(t *testing.T) {
-	e := newEnv(t)
-	e.draftWeek()
-	before := e.count("plates")
-	n := len(e.events())
-
-	snap, err := e.svc.Discard(e.ctx, day(mon), day(nextSun))
-	require.NoError(t, err)
-	assert.Equal(t, before-10, e.count("plates"))
-	assert.Zero(t, e.count("cook_sessions"), "the two plates left are leaves")
-	require.Len(t, snap.Plates, 10)
-	require.Len(t, snap.Sessions, 3)
-	for _, sp := range snap.Plates {
-		assert.Equal(t, plate.StateDraft, sp.State)
-		assert.Equal(t, int64(7), *sp.AIRunID)
-		assert.Equal(t, "why "+sp.Date, *sp.Reason)
-	}
-	evs := e.eventsSince(n)
-	require.Len(t, evs, 13)
-	for _, k := range kinds(evs) {
-		assert.Contains(t, []string{"plate:discard", "session:discard"}, k)
-	}
-	assert.Equal(t, "discarded", e.outcome(7))
-
-	// Undo: restore brings back drafts with their runs and reasons.
-	_, err = e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
-	require.NoError(t, err)
-	monLunch := e.plateAt(mon, e.lunch)
-	assert.Equal(t, plate.StateDraft, monLunch.State)
-	assert.Equal(t, int64(7), *monLunch.AIRunID)
-	assert.Equal(t, "why "+mon, *monLunch.Reason)
-	sess := e.cookSession(sessionOf(monLunch, 0))
-	assert.Equal(t, plate.StateDraft, sess.State)
-	assert.Equal(t, int64(7), *sess.AIRunID)
-	assert.Equal(t, "why s1", *sess.Reason)
-	assert.Equal(t, sun, sess.CookDate.Format("2006-01-02"))
+	assert.True(t, got.Empty(), "nothing left unpinned")
+	assert.Empty(t, plates)
 }
 
 // Restoring a deleted draft brings it back as a draft (D5).
@@ -578,105 +473,6 @@ func TestDelete_RestoreKeepsDraftState(t *testing.T) {
 	p := e.plate(res.PlateIDs[0])
 	assert.Equal(t, plate.StateDraft, p.State)
 	assert.Equal(t, int64(7), *p.AIRunID)
-}
-
-func TestAcceptAndDiscard_NothingToAccept(t *testing.T) {
-	e := newEnv(t)
-	e.create(mon, e.dinner, nil, composed(e.chili, 1)) // confirmed only
-	_, err := e.svc.Accept(e.ctx, day(mon), day(nextSun))
-	assert.ErrorIs(t, err, domain.ErrNothingToAccept)
-	_, err = e.svc.Discard(e.ctx, day(mon), day(nextSun))
-	assert.ErrorIs(t, err, domain.ErrNothingToAccept)
-	_, err = e.svc.Accept(e.ctx, day(nextSun), day(mon))
-	assert.ErrorIs(t, err, domain.ErrInvalidInput)
-}
-
-func TestUnaccept_Errors(t *testing.T) {
-	e := newEnv(t)
-	_, sid, other := e.draftBatch()
-	_, err := e.svc.Unaccept(e.ctx, plate.RowSet{})
-	assert.ErrorIs(t, err, domain.ErrInvalidInput)
-	_, err = e.svc.Unaccept(e.ctx, plate.RowSet{PlateIDs: []int64{other.ID}})
-	assert.ErrorIs(t, err, domain.ErrStateMismatch, "a draft row")
-	_, err = e.svc.Unaccept(e.ctx, plate.RowSet{SessionIDs: []int64{sid}})
-	assert.ErrorIs(t, err, domain.ErrStateMismatch, "a draft session")
-	_, err = e.svc.Unaccept(e.ctx, plate.RowSet{PlateIDs: []int64{999}})
-	assert.ErrorIs(t, err, domain.ErrStateMismatch, "a row that is gone")
-}
-
-// ── B1-AC6: run outcomes through the service (D25) ──────────────────────
-
-func TestOutcome_Machine(t *testing.T) {
-	// Run 7 drafts a plate in each of two weeks.
-	setup := func(t *testing.T) *env {
-		e := newEnv(t)
-		gen := e.run(actor.Generator, 7)
-		for _, d := range []string{mon, nextMon} {
-			_, err := e.svc.Create(gen, plate.PlateInput{Date: day(d), SlotID: e.dinner, Components: []plate.PlateComponent{composed(e.chili, 1)}})
-			require.NoError(t, err)
-		}
-		return e
-	}
-	week1, week2 := [2]string{mon, nextSun}, [2]string{nextMon, nextMon}
-
-	t.Run("accept", func(t *testing.T) {
-		e := setup(t)
-		_, err := e.svc.Accept(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		assert.Equal(t, "accepted", e.outcome(7))
-	})
-	t.Run("discard", func(t *testing.T) {
-		e := setup(t)
-		_, err := e.svc.Discard(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		assert.Equal(t, "discarded", e.outcome(7))
-	})
-	t.Run("accept then discard the rest", func(t *testing.T) {
-		e := setup(t)
-		_, err := e.svc.Accept(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		_, err = e.svc.Discard(e.ctx, day(week2[0]), day(week2[1]))
-		require.NoError(t, err)
-		assert.Equal(t, "partially_accepted", e.outcome(7))
-	})
-	t.Run("unaccept", func(t *testing.T) {
-		e := setup(t)
-		rows, err := e.svc.Accept(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		_, err = e.svc.Unaccept(e.ctx, rows)
-		require.NoError(t, err)
-		assert.Equal(t, "open", e.outcome(7))
-	})
-	t.Run("undo of a discard reopens the run", func(t *testing.T) {
-		e := setup(t)
-		snap, err := e.svc.Discard(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		_, err = e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
-		require.NoError(t, err)
-		assert.Equal(t, "open", e.outcome(7))
-		_, err = e.svc.Accept(e.ctx, day(mon), day(nextMon))
-		require.NoError(t, err)
-		assert.Equal(t, "accepted", e.outcome(7), "a later accept is a full accept")
-	})
-	t.Run("undo of discarding the rest keeps the accept", func(t *testing.T) {
-		e := setup(t)
-		_, err := e.svc.Accept(e.ctx, day(week1[0]), day(week1[1]))
-		require.NoError(t, err)
-		snap, err := e.svc.Discard(e.ctx, day(week2[0]), day(week2[1]))
-		require.NoError(t, err)
-		_, err = e.svc.Apply(e.ctx, snap, plate.ApplyOptions{OnConflict: plate.ConflictFail, Restore: true})
-		require.NoError(t, err)
-		assert.Equal(t, "accepted", e.outcome(7))
-	})
-	t.Run("confirm makes the run partially accepted, unlock keeps that", func(t *testing.T) {
-		e := setup(t)
-		p := e.plateAt(mon, e.dinner)
-		_, err := e.svc.Confirm(e.ctx, plate.RowSet{PlateIDs: []int64{p.ID}})
-		require.NoError(t, err)
-		_, err = e.svc.Unlock(e.ctx, plate.RowSet{PlateIDs: []int64{p.ID}})
-		require.NoError(t, err)
-		assert.Equal(t, "partially_accepted", e.outcome(7))
-	})
 }
 
 // ── B1-AC7: edits never change state ────────────────────────────────────
@@ -714,4 +510,15 @@ func TestEdits_KeepState(t *testing.T) {
 			e.allIn(st)
 		})
 	}
+}
+
+// pinWindow pins every unpinned row of the window closure of [from, to], as
+// the eval's accept step does.
+func (e *env) pinWindow(from, to string) {
+	e.t.Helper()
+	rows, _, err := e.svc.DraftClosure(e.ctx, day(from), day(to))
+	require.NoError(e.t, err)
+	require.False(e.t, rows.Empty())
+	_, err = e.svc.Confirm(e.ctx, rows)
+	require.NoError(e.t, err)
 }

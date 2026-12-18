@@ -43,7 +43,7 @@ describe("VersionTable", () => {
       "6",
       "0",
       "–",
-      "Cooking per day × 1, Confirmed plates kept × 2",
+      "Cooking per day × 1, Pinned meals kept × 2",
     ])
   })
 

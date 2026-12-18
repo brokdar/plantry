@@ -231,10 +231,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     const beans = async () => {
       const list = await getJSON<{
         sections: { items: { food_id: number; total_grams: number }[] }[]
-      }>(
-        ctx,
-        `/api/shopping-list?from=${start}&to=${days[6]}&include_drafts=true`
-      )
+      }>(ctx, `/api/shopping-list?from=${start}&to=${days[6]}`)
       return list.sections
         .flatMap((s) => s.items)
         .find((i) => i.food_id === kidney.id)!.total_grams
@@ -267,9 +264,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     await expect(panel).toBeVisible()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     expect((await panel.boundingBox())!.width).toBe(380)
-    await expect(panel).toContainText(
-      "Changes go into your draft. Confirmed plates are kept unless you agree."
-    )
+    await expect(panel).toContainText("Pinned meals stay unless you agree.")
     await expect(panel.getByRole("button", { name: /freeze 2/ })).toBeVisible()
     // AC-1.3: the Chili's cook badge reads 4 now, 6 after the turn.
     const chiliBadge = (portions: number) =>
@@ -281,7 +276,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
 
     // Layout (DoD blocker): below 1280 px the panel floats over the board
     // instead of squeezing it, so the cells keep their width, and starts
-    // below the toolbar so Accept and shop stays reachable. Back to 1440 px
+    // below the toolbar so its actions stay reachable. Back to 1440 px
     // for the rest.
     const monCell = planCell(page, monday, dinner.id)
     for (const [width, minCell] of [
@@ -295,13 +290,13 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       expect(box.width).toBe(380)
       expect(box.x + box.width).toBe(width)
       expect((await monCell.boundingBox())!.width).toBeGreaterThan(minCell)
-      // Z1-AC5: the panel starts below the toolbar, so Accept and shop is
+      // Z1-AC5: the panel starts below the toolbar, so its actions are
       // visible and clickable (a trial click checks nothing covers it).
-      const accept = page.getByRole("button", { name: "Accept and shop" })
-      await expect(accept).toBeVisible()
-      await accept.click({ trial: true })
-      expect(box.y).toBeGreaterThan(
-        (await accept.boundingBox())!.y + (await accept.boundingBox())!.height
+      const more = page.getByRole("button", { name: "More plan actions" })
+      await expect(more).toBeVisible()
+      await more.click({ trial: true })
+      expect(box.y).toBeGreaterThanOrEqual(
+        (await more.boundingBox())!.y + (await more.boundingBox())!.height
       )
     }
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -468,16 +463,17 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       chosen!.id,
     ])
 
-    // ── Accept and shop (AC-3 step 1 precondition, AC-4.1) ────────────────
-    await page.getByRole("button", { name: "Accept and shop" }).click()
-    await expect(page).toHaveURL(/\/shop/)
-    await expect
-      .poll(async () =>
-        (await plan()).cells
-          .filter((c) => c.plate)
-          .every((c) => c.plate!.state === "confirmed")
-      )
-      .toBe(true)
+    // ── Pin the week (AC-3 step 1 precondition, AC-4.1; plan redesign D2) ─
+    for (const c of (await plan()).cells) {
+      if (c.plate?.state !== "draft") continue
+      const res = await ctx.post(`/api/plates/${c.plate.id}/confirm`)
+      expect(res.ok(), await res.text()).toBeTruthy()
+    }
+    expect(
+      (await plan()).cells
+        .filter((c) => c.plate)
+        .every((c) => c.plate!.state === "confirmed")
+    ).toBe(true)
 
     const chatRuns = await runsAfter(runMark, "chat")
     expect(chatRuns).toHaveLength(4)
@@ -505,7 +501,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     // The reload reopens the latest conversation with its change lines;
     // AC-3 starts a conversation of its own.
     await expect(panel3.getByTestId("assistant-change").first()).toBeVisible()
-    // Z1-AC3: the accepted rows can no longer be undone: every line that was
+    // Z1-AC3: the pinned rows can no longer be undone: every line that was
     // not undone says so, and no Undo button is left.
     const applied = panel3.locator(
       '[data-testid="assistant-change"][data-state="applied"]'
@@ -515,7 +511,7 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
       await applied.count()
     )
     await expect(applied.first()).toContainText(
-      "Accepted, undo is no longer possible"
+      "Pinned, undo is no longer possible"
     )
     await expect(panel3.getByRole("button", { name: /^Undo/ })).toHaveCount(0)
     await panel3.getByTestId("assistant-new-conversation").click()
@@ -589,15 +585,15 @@ test("AC-1 to AC-4.1: portions and freezing, a different side, the unlock card, 
     await expect(card2).toBeVisible()
     await expect(card2).toContainText(chili.name)
     await expect(card2).toBeInViewport()
-    const yes = card2.getByRole("button", { name: "Yes, unlock" })
+    const yes = card2.getByRole("button", { name: "Yes, unpin" })
     expect((await yes.boundingBox())!.height).toBeGreaterThanOrEqual(36)
 
     await yes.click()
     await expect(
       panel3.getByTestId("assistant-message-user").last()
-    ).toHaveText("Yes, unlock")
+    ).toHaveText("Yes, unpin")
     await expect(
-      panel3.getByTestId("assistant-change").filter({ hasText: "unlocked" })
+      panel3.getByTestId("assistant-change").filter({ hasText: "unpinned" })
     ).toHaveCount(1, { timeout: 60_000 })
     await expect(
       panel3.getByTestId("assistant-change").filter({ hasText: rice.name })

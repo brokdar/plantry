@@ -114,9 +114,7 @@ test("apply a garnish tip, see it in cook mode, undo", async ({ page }) => {
     await setSetting("chef.enabled", "true")
 
     const shop = async () => {
-      const res = await ctx.get(
-        `/api/shopping-list?from=${day}&to=${day}&drafts=1`
-      )
+      const res = await ctx.get(`/api/shopping-list?from=${day}&to=${day}`)
       return JSON.stringify(await res.json())
     }
     const applyTip = async () => {

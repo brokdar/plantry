@@ -90,14 +90,6 @@ type planStatsResponse struct {
 	Warnings int `json:"warnings"`
 }
 
-type planDraftResponse struct {
-	Plates   int     `json:"plates"`
-	Sessions int     `json:"sessions"`
-	RunID    *int64  `json:"run_id"`
-	Notes    *string `json:"notes"`
-	Chooser  *string `json:"chooser"`
-}
-
 type planResponse struct {
 	Window   planWindowResponse   `json:"window"`
 	Slots    []planSlotResponse   `json:"slots"`
@@ -112,7 +104,6 @@ type planResponse struct {
 	// Week is the weekly nutrition ledger, null without a kcal target or
 	// under 3 complete days.
 	Week         *planning.WeekEval `json:"week"`
-	Draft        *planDraftResponse `json:"draft"`
 	RunningRunID *int64             `json:"running_run_id"`
 }
 
@@ -157,9 +148,6 @@ func toPlanResponse(p *planview.Plan) planResponse {
 		Soft:         p.Soft,
 		Week:         p.Week,
 		RunningRunID: p.RunningRunID,
-	}
-	if d := p.Draft; d != nil {
-		resp.Draft = &planDraftResponse{Plates: d.Plates, Sessions: d.Sessions, RunID: d.RunID, Notes: d.Notes, Chooser: d.Chooser}
 	}
 	for i, s := range p.Slots {
 		resp.Slots[i] = planSlotResponse{ID: s.ID, NameKey: s.NameKey, Icon: s.Icon, SortOrder: s.SortOrder, Kind: string(s.Kind)}

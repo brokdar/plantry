@@ -37,7 +37,7 @@ DELETE FROM taste_items WHERE id = ?;
 
 -- name: ListStapleFoods :many
 -- Recipes that are staples (THEME-1): pinned by the favourite star, or at
--- least @min_sessions confirmed cook sessions since @sessions_since (a hidden
+-- least @min_sessions cook sessions since @sessions_since (a hidden
 -- substitution variant's sessions count for its base recipe, a session counts
 -- when a linked plate was not marked not_eaten), a positive signal. A dislike
 -- (signal or rated plate) since @dislike_since rules out even a favourite. Only a main is a staple: a side, a
@@ -50,7 +50,7 @@ WHERE f.kind = 'composed' AND f.archived = 0 AND f.role = 'main'
   AND (f.favorite = 1 OR (
         (SELECT COUNT(*) FROM cook_sessions cs
           WHERE (cs.food_id = f.id OR cs.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = f.id))
-            AND cs.state = 'confirmed' AND cs.cook_date >= sqlc.arg(sessions_since) AND cs.cook_date <= sqlc.arg(today)
+            AND cs.cook_date >= sqlc.arg(sessions_since) AND cs.cook_date <= sqlc.arg(today)
             AND EXISTS (SELECT 1 FROM plate_components pc
                         WHERE pc.cook_session_id = cs.id
                           AND NOT EXISTS (SELECT 1 FROM plate_feedback pf

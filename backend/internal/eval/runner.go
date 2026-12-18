@@ -281,7 +281,13 @@ func (e *env) step(ctx context.Context, sc Scenario, st Step, chooser airun.Choo
 		req.Scope = planning.Scope{Kind: planning.ScopeDay, Date: st.Date.Time}
 		return e.svc.Regenerate(ctx, req)
 	case ActionAccept:
-		_, err := e.plates.Accept(ctx, e.window.Start, e.window.End)
+		// The user pins every meal of the window (there is no accept any
+		// more, plan redesign D1): the pin is the confirmed state.
+		rows, _, err := e.plates.DraftClosure(ctx, e.window.Start, e.window.End)
+		if err != nil || rows.Empty() {
+			return 0, err
+		}
+		_, err = e.plates.Confirm(ctx, rows)
 		return 0, err
 	case ActionReplan:
 		if st.From == nil || st.To == nil {

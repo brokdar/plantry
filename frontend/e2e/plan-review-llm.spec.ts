@@ -33,7 +33,6 @@ const TEMPLATE = new URL(
 
 interface PlanView {
   slots: { id: number; sort_order: number }[]
-  draft: { notes: string } | null
 }
 
 async function getPlan(start: string): Promise<PlanView> {
@@ -153,7 +152,7 @@ test.describe("generated week on the LLM", () => {
       await expect(progress).toBeHidden({ timeout: 20_000 })
       const run = (await (
         await ctx.get(`/api/plan/runs/${run_id}`)
-      ).json()) as { status: string }
+      ).json()) as { status: string; notes: string | null }
       expect(run.status).toBe("ok")
       // The model made one call, the forced reading of the note; the plan
       // itself is the heuristic's (no further call).
@@ -162,10 +161,9 @@ test.describe("generated week on the LLM", () => {
       ).json()) as { steps: { type: string }[] }
       expect(detail.steps.filter((s) => s.type === "llm_call")).toHaveLength(1)
 
-      // The notes line names what the note asked for: the light dinner.
-      await expect(page.getByTestId("plan-notes")).toContainText(
-        /Light:.*dinner/
-      )
+      // The run's notes name what the note asked for: the light dinner (the
+      // board shows no planner notes any more, plan redesign D10).
+      expect(run.notes).toMatch(/Light:.*dinner/)
 
       // "Why this?" shows the plate's reason (the heuristic's).
       const sheet = await openCellSheet(page, days[0], slots[0])

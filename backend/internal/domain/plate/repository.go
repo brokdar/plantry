@@ -80,40 +80,5 @@ type SessionRepository interface {
 	SetSessionsState(ctx context.Context, ids []int64, st State) error
 }
 
-// OutcomeEvent is what accept, discard, unaccept or a restore did to an AI
-// run's rows (D25).
-type OutcomeEvent string
-
-// Outcome events.
-const (
-	OutcomeAccepted  OutcomeEvent = "accepted"
-	OutcomeDiscarded OutcomeEvent = "discarded"
-	// OutcomeConfirmed is one closure confirmed on its own: the run it
-	// belongs to is at least partially accepted.
-	OutcomeConfirmed OutcomeEvent = "confirmed"
-	// OutcomeReset is an undone accept.
-	OutcomeReset OutcomeEvent = "reset"
-	// OutcomeRestored is drafts brought back, such as an undone discard.
-	OutcomeRestored OutcomeEvent = "restored"
-)
-
-// RunOutcomes records the outcome of the AI runs whose rows accept, discard,
-// unaccept and restore change (D25): open → accepted on accept, → discarded
-// on discard, partially_accepted once a run sees both; reset (unaccept)
-// undoes an accept: accepted → open, partially_accepted → discarded;
-// restored (drafts back, e.g. the Undo of a discard) undoes a discard:
-// discarded → open, partially_accepted → accepted. Record joins the unit of
-// work carried by ctx.
-type RunOutcomes interface {
-	Record(ctx context.Context, runID int64, ev OutcomeEvent) error
-	// AgentRuns returns the ids, ascending, of the agent runs that wrote an
-	// audit event to one of the plates or sessions of rows (D11).
-	AgentRuns(ctx context.Context, rows RowSet) ([]int64, error)
-	// ChatRuns returns the ids, ascending, of the chat runs that made a
-	// change under one of runIDs (a regenerate call writes under the
-	// generator's own run), so they follow those runs' outcomes.
-	ChatRuns(ctx context.Context, runIDs []int64) ([]int64, error)
-}
-
 // TipLink is a chef tip row and the plate it belongs to.
 type TipLink struct{ TipID, PlateID int64 }

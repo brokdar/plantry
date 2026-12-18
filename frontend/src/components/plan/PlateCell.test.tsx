@@ -113,24 +113,23 @@ describe("PlateCell", () => {
     expect(button.closest("[data-cell-key]")).toHaveClass("focus-within:z-20")
   })
 
-  it("draws a draft with a dashed border and no padlock", () => {
+  it("draws an unpinned meal solid like any other, without a padlock (D1)", () => {
     const button = renderCell(cell("2026-11-02|3", mockDraftPlan))
-    expect(button.className).toMatch(/border-dashed/)
+    expect(button.className).not.toMatch(/border-dashed/)
     expect(screen.queryByTestId("cell-padlock")).not.toBeInTheDocument()
     cleanup()
-    // A draft cook cell keeps its tint with a dashed border.
+    // An unpinned cook cell keeps its tint.
     const cook = renderCell(cell("2026-11-01|3", mockDraftPlan))
     expect(cook.className).toMatch(/bg-batch-1-tint/)
-    expect(cook.className).toMatch(/border-dashed/)
   })
 
-  it("draws a confirmed plate solid with a padlock", () => {
+  it("draws a pinned plate solid with a padlock", () => {
     const button = renderCell(cell("2026-11-03|3", mockDraftPlan))
     expect(button.className).not.toMatch(/border-dashed/)
     expect(screen.getByTestId("cell-padlock")).toBeInTheDocument()
   })
 
-  it("offers Replace and Different side on a draft plate only", async () => {
+  it("offers Replace and Different side on an unpinned plate only", async () => {
     const onReplace = vi.fn()
     const onDifferentSide = vi.fn()
     const sided = {

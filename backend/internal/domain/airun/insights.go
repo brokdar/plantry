@@ -75,10 +75,57 @@ type StepView struct {
 }
 
 // Correction counts a run's generated plates and those the user changed
-// before accepting them (D24).
+// before pinning them (D24); the assistant changes the run made with how
+// many the user undid in full (Undone) or in full or in part (Touched); and
+// the plates the run created or updated (Wrote) with how many the user
+// changed after it (WroteCorrected).
 type Correction struct {
-	Generated int
-	Corrected int
+	Generated      int
+	Corrected      int
+	Changes        int
+	Undone         int
+	Touched        int
+	Wrote          int
+	WroteCorrected int
+}
+
+// Outcome is a run's outcome derived from what the user kept or changed
+// (D1 of the plan redesign: there is no accept or discard any more). A
+// stored decided outcome (accepted, partially_accepted, discarded) was
+// written by the accept, discard and confirm calls before they went and
+// wins. Otherwise a run that generated plates is accepted when the user
+// changed none of them, discarded when they changed every one and
+// partially_accepted in between (the D24 correction counts: a user update
+// or delete, or another agent run's, before the plate was pinned). A run
+// that generated none but made assistant changes is judged by their undos
+// the same way, and a run with neither by the plates it wrote (a side swap
+// updates plates only). A run that wrote nothing keeps its stored value.
+func (c Correction) Outcome(stored string) string {
+	switch {
+	case stored != "" && stored != "open":
+		return stored
+	case c.Generated > 0:
+		return judge(c.Corrected, c.Corrected, c.Generated)
+	case c.Changes > 0:
+		return judge(c.Touched, c.Undone, c.Changes)
+	case c.Wrote > 0:
+		return judge(c.WroteCorrected, c.WroteCorrected, c.Wrote)
+	default:
+		return stored
+	}
+}
+
+// judge is the outcome of n results of which touched were changed at all
+// and gone were changed in full.
+func judge(touched, gone, n int) string {
+	switch {
+	case touched == 0:
+		return "accepted"
+	case gone >= n:
+		return "discarded"
+	default:
+		return "partially_accepted"
+	}
 }
 
 // Rate is Corrected / Generated, or nil when the run generated no plates.
@@ -299,6 +346,7 @@ func (s *Insights) summarize(ctx context.Context, rows []RunRow) ([]RunSummary, 
 		return nil, nil, fmt.Errorf("edits: %w", err)
 	}
 	for i, r := range rows {
+		r.Outcome = corr[r.ID].Outcome(r.Outcome)
 		out[i] = RunSummary{
 			RunRow:         r,
 			CostUSD:        Cost(r.Model, r.Provider, r.Tokens, overrides),

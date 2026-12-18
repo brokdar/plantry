@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -13,8 +12,6 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
-	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
-	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
 // maxStepResultBytes caps the stored size of a step's args_json and result_json
@@ -34,24 +31,10 @@ func NewAIRunRepo(db *sql.DB) *AIRunRepo {
 }
 
 var (
-	_ airun.Store       = (*AIRunRepo)(nil)
-	_ plate.RunOutcomes = (*AIRunRepo)(nil)
-	_ planview.RunNotes = (*AIRunRepo)(nil)
-	_ planning.Runs     = (*AIRunRepo)(nil)
-	_ airun.SpendStore  = (*AIRunRepo)(nil)
+	_ airun.Store      = (*AIRunRepo)(nil)
+	_ planning.Runs    = (*AIRunRepo)(nil)
+	_ airun.SpendStore = (*AIRunRepo)(nil)
 )
-
-// RunNote returns the run's chooser and notes for the plan's draft summary.
-func (r *AIRunRepo) RunNote(ctx context.Context, id int64) (planview.RunNote, error) {
-	row, err := r.queriesFor(ctx).GetRunNote(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return planview.RunNote{}, fmt.Errorf("%w: ai run %d", domain.ErrNotFound, id)
-	}
-	if err != nil {
-		return planview.RunNote{}, err
-	}
-	return planview.RunNote{Chooser: fromNullString(row.Chooser), Notes: fromNullString(row.Notes)}, nil
-}
 
 // FailInterruptedRuns ends every run still 'running' as error/error.server
 // and returns how many it ended. Call it at startup, before any run starts:
@@ -91,79 +74,6 @@ func (r *AIRunRepo) PlanRunCounts(ctx context.Context, id int64) (planning.RunCo
 		return planning.RunCounts{}, err
 	}
 	return planning.RunCounts{Plates: int(row.Plates), Sessions: int(row.Sessions), CookDays: int(row.CookDays)}, nil
-}
-
-// Record moves the run's outcome by ev (D25; the transitions are in the
-// SetRunOutcome query) and stamps outcome_at.
-func (r *AIRunRepo) Record(ctx context.Context, runID int64, ev plate.OutcomeEvent) error {
-	switch ev {
-	case plate.OutcomeAccepted, plate.OutcomeConfirmed, plate.OutcomeDiscarded, plate.OutcomeReset, plate.OutcomeRestored:
-	default:
-		return fmt.Errorf("record run outcome: unknown event %q", ev)
-	}
-	if err := r.queriesFor(ctx).SetRunOutcome(ctx, sqlcgen.SetRunOutcomeParams{Event: string(ev), ID: runID}); err != nil {
-		return fmt.Errorf("record run %d outcome: %w", runID, err)
-	}
-	return nil
-}
-
-// AgentRuns returns the agent runs that wrote events for the rows' plates or
-// sessions, ascending (D11).
-func (r *AIRunRepo) AgentRuns(ctx context.Context, rows plate.RowSet) ([]int64, error) {
-	if rows.Empty() {
-		return nil, nil
-	}
-	ids, err := r.queriesFor(ctx).AgentRunsOfRows(ctx, sqlcgen.AgentRunsOfRowsParams{
-		PlateIds: nullIDs(rows.PlateIDs), SessionIds: nullIDs(rows.SessionIDs),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("agent runs of rows: %w", err)
-	}
-	return ids, nil
-}
-
-// chatRunsSQL is hand-written because sqlc cannot resolve json_each's value
-// column. run_ids_json is a JSON array of ids, matched exactly as integers.
-const chatRunsSQL = `SELECT DISTINCT CAST(c.run_id AS INTEGER) FROM ai_changes c, json_each(c.run_ids_json) j
-WHERE j.value IN (%s) ORDER BY 1`
-
-// ChatRuns returns the chat runs that made a change under one of runIDs (a
-// chat run's regenerate call writes under the generator's own run),
-// ascending, in one query.
-func (r *AIRunRepo) ChatRuns(ctx context.Context, runIDs []int64) ([]int64, error) {
-	if len(runIDs) == 0 {
-		return nil, nil
-	}
-	args := make([]any, len(runIDs))
-	for i, id := range runIDs {
-		args[i] = id
-	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(runIDs)), ",")
-	rows, err := r.dbtx(ctx).QueryContext(ctx, fmt.Sprintf(chatRunsSQL, marks), args...)
-	if err != nil {
-		return nil, fmt.Errorf("chat runs of runs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan chat run: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("chat runs of runs: %w", err)
-	}
-	return ids, nil
-}
-
-func nullIDs(ids []int64) []sql.NullInt64 {
-	out := make([]sql.NullInt64, len(ids))
-	for i, id := range ids {
-		out[i] = sql.NullInt64{Int64: id, Valid: true}
-	}
-	return out
 }
 
 func (r *AIRunRepo) CreateRun(ctx context.Context, start airun.RunStart) (int64, error) {

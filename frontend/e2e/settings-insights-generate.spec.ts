@@ -73,12 +73,8 @@ test("heuristic generate and regenerate runs are rows with version, score and ou
       expect(run.score).not.toBeNull()
     }
 
-    // Accepting the week gives both runs an outcome.
-    const accepted = await request.post(`${API}/api/plan/accept`, {
-      data: { from: start, to: days[6] },
-    })
-    expect(accepted.ok(), await accepted.text()).toBeTruthy()
-
+    // Nothing to accept (plan redesign D1): a run whose plates the user did
+    // not change is Accepted.
     await page.goto("/settings/assistant/insights")
     const g = page.getByTestId(`run-row-${generated.id}`)
     const r = page.getByTestId(`run-row-${regenerated.id}`)

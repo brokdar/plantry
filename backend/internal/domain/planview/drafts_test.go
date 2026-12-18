@@ -43,21 +43,17 @@ func rulesAndCodes(issues []planning.Issue) [][2]string {
 	return out
 }
 
-// B2-AC1 (domain half)
-func TestPlan_DraftSummary(t *testing.T) {
-	t.Run("a window with one draft batch", func(t *testing.T) {
+// Plan redesign D2: the pin (confirmed) shows on each cell and session.
+func TestPlan_PinState(t *testing.T) {
+	t.Run("pinned and unpinned rows", func(t *testing.T) {
 		f := newFixture()
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 4, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
 		f.draft(f.composed("2026-11-02", lunch, chiliID, sid), 7)
-		f.runs[7] = RunNote{Chooser: ptr("heuristic"), Notes: ptr("A quiet week.")}
 		f.ac1Confirmed()
 
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
-		require.NotNil(t, p.Draft)
-		assert.Equal(t, Draft{Plates: 2, Sessions: 1, RunID: ptr(int64(7)), Chooser: ptr("heuristic"), Notes: ptr("A quiet week.")}, *p.Draft)
-
 		states := map[plate.State]int{}
 		for _, c := range p.Cells {
 			if c.Plate != nil {
@@ -70,42 +66,12 @@ func TestPlan_DraftSummary(t *testing.T) {
 		}
 	})
 
-	t.Run("the newest run names the draft", func(t *testing.T) {
-		f := newFixture()
-		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
-		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		om := f.draftSession(omeletID, "2026-11-03", breakfast, 2, 9)
-		f.draft(f.composed("2026-11-03", breakfast, omeletID, om), 9)
-		f.runs[9] = RunNote{Chooser: ptr("llm")}
-
-		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
-		require.NoError(t, err)
-		require.NotNil(t, p.Draft)
-		assert.Equal(t, Draft{Plates: 2, Sessions: 2, RunID: ptr(int64(9)), Chooser: ptr("llm")}, *p.Draft)
-	})
-
-	t.Run("drafts without a run", func(t *testing.T) {
-		f := newFixture()
-		sid := f.session(chiliID, "2026-11-01", dinner, 2)
-		cs := f.sessions[sid]
-		cs.State = plate.StateDraft
-		f.sessions[sid] = cs
-		pid := f.composed("2026-11-01", dinner, chiliID, sid)
-		f.plates[len(f.plates)-1].State = plate.StateDraft
-
-		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
-		require.NoError(t, err)
-		require.NotNil(t, p.Draft, "plate %d", pid)
-		assert.Equal(t, Draft{Plates: 1, Sessions: 1}, *p.Draft)
-	})
-
-	t.Run("a window without drafts", func(t *testing.T) {
+	t.Run("a window without unpinned rows", func(t *testing.T) {
 		f := newFixture()
 		f.ac1()
-		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
+		_, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
-		assert.Nil(t, p.Draft)
-		assert.Zero(t, f.recipeListCalls, "H8's recipe list loads only for drafts")
+		assert.Zero(t, f.recipeListCalls, "H8's recipe list loads only for unpinned rows")
 	})
 }
 
@@ -172,7 +138,6 @@ func TestPlan_Issues(t *testing.T) {
 		f := newFixture()
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		f.runs[7] = RunNote{}
 		f.fill(cellID(date("2026-11-02"), lunch), cellID(date("2026-11-04"), lunch), cellID(date("2026-11-05"), dinner))
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-11-04"))
 		require.NoError(t, err)
@@ -213,7 +178,6 @@ func TestPlan_Issues(t *testing.T) {
 		f.composed("2026-10-25", dinner, chiliID, eaten)
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		f.runs[7] = RunNote{}
 		f.fill()
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
@@ -230,7 +194,6 @@ func TestPlan_Issues(t *testing.T) {
 		f.composed("2026-10-25", dinner, chiliID, eaten)
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		f.runs[7] = RunNote{}
 		f.fill()
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
@@ -246,7 +209,6 @@ func TestPlan_Issues(t *testing.T) {
 		f.composed("2026-10-25", dinner, chiliID, eaten)
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		f.runs[7] = RunNote{}
 		f.fill()
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
@@ -254,58 +216,43 @@ func TestPlan_Issues(t *testing.T) {
 			"the unrepeated omelette has meat and the week allows no meat day, so it was no pick")
 	})
 
-	t.Run("a past draft does not count as eaten", func(t *testing.T) {
+	t.Run("a past unpinned plate counts as eaten", func(t *testing.T) {
 		f := newFixture()
 		old := f.draftSession(chiliID, "2026-10-25", dinner, 2, 5)
 		f.draft(f.composed("2026-10-25", dinner, chiliID, old), 5)
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
-		f.runs[7] = RunNote{}
 		f.fill()
 		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
 		require.NoError(t, err)
-		assert.Empty(t, p.Issues)
+		assert.Equal(t, [][2]string{{"H8", planning.CodeVarietyRepeat}}, rulesAndCodes(p.Issues),
+			"a planned meal is assumed eaten (plan redesign D1), so a week later it is a repeat")
 	})
 }
 
-// B2-AC3
-func TestToday_Drafts(t *testing.T) {
-	t.Run("a draft-only window", func(t *testing.T) {
+// Plan redesign D1: Today reads every planned row, pinned or not; there is
+// no draft-only state any more.
+func TestToday_UnpinnedRowsCount(t *testing.T) {
+	t.Run("an unpinned batch cooks and is eaten", func(t *testing.T) {
 		f := newFixture()
 		sid := f.draftSession(chiliID, "2026-11-01", dinner, 4, 7)
 		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
 		f.draft(f.composed("2026-11-02", lunch, chiliID, sid), 7)
 		td, err := f.service().Today(ctx, date("2026-11-01"))
 		require.NoError(t, err)
-		assert.Equal(t, Verdict{Kind: VerdictDraftOnly}, td.Verdict)
-		assert.Empty(t, td.Cook, "draft sessions are not cooked")
+		assert.Equal(t, VerdictCook, td.Verdict.Kind)
+		assert.Equal(t, sid, td.Verdict.SessionID)
+		require.Len(t, td.Cook, 1)
+		var eaten int
 		for _, m := range td.Meals {
-			assert.Nil(t, m.Plate, "draft plates are not eaten")
+			if m.Plate != nil {
+				eaten++
+			}
 		}
+		assert.Equal(t, 1, eaten)
 	})
 
-	t.Run("a date without confirmed plates in a window with drafts", func(t *testing.T) {
-		f := newFixture()
-		f.ac1()
-		sid := f.draftSession(omeletID, "2026-11-04", breakfast, 2, 7)
-		f.draft(f.composed("2026-11-04", breakfast, omeletID, sid), 7)
-		td, err := f.service().Today(ctx, date("2026-11-04"))
-		require.NoError(t, err)
-		assert.Equal(t, Verdict{Kind: VerdictDraftOnly}, td.Verdict)
-	})
-
-	t.Run("a confirmed cook session today still cooks", func(t *testing.T) {
-		f := newFixture()
-		sid := f.ac1()
-		om := f.draftSession(omeletID, "2026-11-01", breakfast, 2, 7)
-		f.draft(f.composed("2026-11-01", breakfast, omeletID, om), 7)
-		td, err := f.service().Today(ctx, date("2026-11-01"))
-		require.NoError(t, err)
-		assert.Equal(t, Verdict{Kind: VerdictCook, SessionID: sid, FoodName: "Chili", Portions: 6, SlotID: dinner}, td.Verdict)
-		require.Len(t, td.Cook, 1, "the draft omelette is not on the cook list")
-	})
-
-	t.Run("a draft plate is never the one to rate", func(t *testing.T) {
+	t.Run("an unpinned plate can be the one to rate", func(t *testing.T) {
 		f := newFixture()
 		f.ac1()
 		sid := f.draftSession(omeletID, "2026-11-03", breakfast, 2, 7)
@@ -313,6 +260,6 @@ func TestToday_Drafts(t *testing.T) {
 		td, err := f.service().Today(ctx, date("2026-11-04"))
 		require.NoError(t, err)
 		require.NotNil(t, td.Rate)
-		assert.Equal(t, "Chili", td.Rate.FoodName)
+		assert.Equal(t, "Omelette", td.Rate.FoodName)
 	})
 }

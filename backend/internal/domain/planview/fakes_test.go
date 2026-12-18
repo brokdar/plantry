@@ -28,7 +28,6 @@ type store struct {
 	slots     []slot.TimeSlot
 	overrides map[cellKey]availability.Mode
 	recipes   int64
-	runs      map[int64]RunNote
 	light     []planning.LightIntent
 
 	recipeListCalls  int
@@ -64,7 +63,6 @@ func newStore() *store {
 		nutrition:      map[int64]food.Detailed{},
 		overrides:      map[cellKey]availability.Mode{},
 		nutritionCalls: map[int64]int{},
-		runs:           map[int64]RunNote{},
 	}
 }
 
@@ -183,14 +181,14 @@ func (s *store) CountComposedFoods(ctx context.Context) (int64, error) {
 	return s.recipes, nil
 }
 
-// UneatenRecipes lists the recipes without a confirmed plate in [since,
+// UneatenRecipes lists the recipes without a plate in [since,
 // today], as the ListUneatenRecipes query does.
 func (s *store) UneatenRecipes(ctx context.Context, since, today time.Time) ([]food.RecipeRole, error) {
 	s.read(ctx)
 	s.recipeListCalls++
 	eaten := map[int64]bool{}
 	for _, p := range s.plates {
-		if p.State != plate.StateConfirmed || p.Date.Before(since) || p.Date.After(today) {
+		if p.Date.Before(since) || p.Date.After(today) {
 			continue
 		}
 		for _, pc := range p.Components {
@@ -206,7 +204,7 @@ func (s *store) UneatenRecipes(ctx context.Context, since, today time.Time) ([]f
 	return out, nil
 }
 
-// History is the newest confirmed plate on or before today per food, as the
+// History is the newest plate on or before today per food, as the
 // FoodHistory query reads it.
 func (s *store) History(ctx context.Context, ids []int64, today time.Time) (map[int64]food.History, error) {
 	s.read(ctx)
@@ -216,7 +214,7 @@ func (s *store) History(ctx context.Context, ids []int64, today time.Time) (map[
 	}
 	out := map[int64]food.History{}
 	for _, p := range s.plates {
-		if p.State != plate.StateConfirmed || p.Date.After(today) {
+		if p.Date.After(today) {
 			continue
 		}
 		for _, pc := range p.Components {
@@ -232,15 +230,6 @@ func (s *store) History(ctx context.Context, ids []int64, today time.Time) (map[
 		}
 	}
 	return out, nil
-}
-
-func (s *store) RunNote(ctx context.Context, id int64) (RunNote, error) {
-	s.read(ctx)
-	n, ok := s.runs[id]
-	if !ok {
-		return RunNote{}, fmt.Errorf("%w: run %d", domain.ErrNotFound, id)
-	}
-	return n, nil
 }
 
 // fakeDiets sets diet classes from a fixed table; foods missing from it are
@@ -373,7 +362,7 @@ func (f *fixture) service() *Service {
 	return NewService(Deps{
 		Plates: f.store, Sessions: f.store, Foods: f.store, Nutrition: f.store,
 		Availability: f.store, Slots: f.store, Settings: f.settings, Profile: f.profile, Recipes: f.store, Tx: f.tx,
-		Runs: f.store, Diets: f.diets, Progress: f.progress, Light: lightStore{f.store},
+		Diets: f.diets, Progress: f.progress, Light: lightStore{f.store},
 	})
 }
 

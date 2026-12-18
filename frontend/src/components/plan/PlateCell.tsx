@@ -50,11 +50,9 @@ interface PlateCellProps {
 }
 
 /** Visual state of the cell's surface: a hairline border and a whisper of
- *  shadow. Draft plates are dashed, a cook cell takes its batch tint, a
- *  violation turns the border warning-coloured, No plate is a transparent
- *  dashed cell. */
+ *  shadow. A cook cell takes its batch tint, a violation turns the border
+ *  warning-coloured, No plate is a transparent dashed cell. */
 function surfaceClass(cell: BoardCell): string {
-  const draft = cell.state === "draft"
   if (cell.plate) {
     return cn(
       cell.badge?.variant === "cook"
@@ -62,9 +60,7 @@ function surfaceClass(cell: BoardCell): string {
         : "bg-panel",
       cell.attention
         ? "border-[1.5px] border-dashed border-warning"
-        : draft
-          ? "border border-dashed border-ink-muted/50"
-          : "border border-line shadow-card"
+        : "border border-line shadow-card"
     )
   }
   if (cell.mode === "none")

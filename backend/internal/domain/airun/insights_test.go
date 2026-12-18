@@ -277,3 +277,48 @@ func TestInsights_DiscoveryEmpty(t *testing.T) {
 	assert.Nil(t, rep.Discovery.AcceptanceRate)
 	assert.Nil(t, rep.Discovery.CostPerAcceptedRecipe)
 }
+
+// Plan redesign D1: with no accept or discard, an undecided run's outcome
+// follows what the user kept or changed of the plates it generated.
+func TestCorrection_Outcome(t *testing.T) {
+	tests := []struct {
+		name   string
+		c      Correction
+		stored string
+		want   string
+	}{
+		{"nothing changed", Correction{Generated: 4}, "", "accepted"},
+		{"some changed", Correction{Generated: 4, Corrected: 1}, "open", "partially_accepted"},
+		{"every plate changed", Correction{Generated: 4, Corrected: 4}, "", "discarded"},
+		{"no plates keeps the stored value", Correction{}, "", ""},
+		{"no plates keeps open", Correction{}, "open", "open"},
+		{"a decided outcome from before wins", Correction{Generated: 4, Corrected: 4}, "accepted", "accepted"},
+		{"assistant changes kept", Correction{Changes: 2}, "open", "accepted"},
+		{"one of two changes undone", Correction{Changes: 2, Undone: 1, Touched: 1}, "open", "partially_accepted"},
+		{"a change undone in part", Correction{Changes: 1, Touched: 1}, "open", "partially_accepted"},
+		{"every change undone", Correction{Changes: 2, Undone: 2, Touched: 2}, "", "discarded"},
+		{"a side swap the user kept", Correction{Wrote: 2}, "open", "accepted"},
+		{"a side swap the user changed", Correction{Wrote: 2, WroteCorrected: 2}, "open", "discarded"},
+		{"generated plates decide over changes", Correction{Generated: 2, Changes: 1, Undone: 1, Touched: 1}, "", "accepted"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.c.Outcome(tt.stored))
+		})
+	}
+}
+
+func TestInsights_RunsDeriveOutcome(t *testing.T) {
+	store := &memInsights{
+		rows: []RunRow{
+			{ID: 2, Kind: KindGenerate, StartedAt: at(10, 12)},
+			{ID: 1, Kind: KindGenerate, StartedAt: at(10, 12)},
+		},
+		corr: map[int64]Correction{2: {Generated: 3, Corrected: 1}, 1: {Generated: 3}},
+	}
+	page, err := NewInsights(store, noOverrides).Runs(context.Background(), RunQuery{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, page.Items, 2)
+	assert.Equal(t, "partially_accepted", page.Items[0].Outcome)
+	assert.Equal(t, "accepted", page.Items[1].Outcome)
+}

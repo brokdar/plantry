@@ -80,7 +80,6 @@ var sentinelStatus = map[error]int{
 	domain.ErrSessionNotFreezable:       http.StatusConflict,
 	domain.ErrSessionNotFound:           http.StatusConflict,
 	domain.ErrInvalidPlanStart:          http.StatusBadRequest,
-	domain.ErrNothingToAccept:           http.StatusBadRequest,
 	domain.ErrStateMismatch:             http.StatusConflict,
 	domain.ErrRowConfirmed:              http.StatusConflict,
 	domain.ErrGenerationRunning:         http.StatusConflict,

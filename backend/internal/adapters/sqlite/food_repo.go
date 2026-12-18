@@ -545,9 +545,9 @@ func (r *FoodRepo) CountComposedFoods(ctx context.Context) (int64, error) {
 	return r.queriesFor(ctx).CountComposedFoods(ctx)
 }
 
-// HasCookHistory reports whether any plate was ever confirmed.
+// HasCookHistory reports whether any plate was ever planned.
 func (r *FoodRepo) HasCookHistory(ctx context.Context) (bool, error) {
-	return r.queriesFor(ctx).HasConfirmedPlate(ctx)
+	return r.queriesFor(ctx).HasAnyPlate(ctx)
 }
 
 // UneatenRecipes returns the recipes not eaten in [since, today] (as

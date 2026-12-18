@@ -86,7 +86,7 @@ test.describe("plan wizard", () => {
     expect(errors.filter((e) => /same key|unique "key"/.test(e))).toEqual([])
   })
 
-  test("F3-AC1/AC2: Today's banner → Who's home? → Skip → the draft board (AC-1 steps 1–4)", async ({
+  test("F3-AC1/AC2: Today's banner → Who's home? → Skip → the board (AC-1 steps 1–4)", async ({
     page,
   }) => {
     test.slow()
@@ -256,7 +256,7 @@ test.describe("plan wizard", () => {
         /^Reading your week/,
         /^Choosing recipes/,
         /^Checking batches and keep days/,
-        /^Saving draft/,
+        /^Saving the plan/,
       ])
 
       // 4. The board: every plan cell holds a dashed draft plate, Mon–Fri
@@ -266,7 +266,7 @@ test.describe("plan wizard", () => {
       })
       await expect(page).toHaveURL(new RegExp(`/plan\\?start=${start}`))
       await expect(page.getByTestId("plan-summary")).toHaveText(
-        /^Draft · \d+ plates · \d+ cook days?$/
+        /^\d+ plates?, \d+ cook days?$/
       )
       // No warning count for the whole week: a slot another spec seeds
       // during generation adds an empty (flagged) cell. Own cells only.
@@ -282,9 +282,8 @@ test.describe("plan wizard", () => {
             continue
           }
           await expect(cell).not.toHaveAttribute("data-cell-empty")
-          await expect(cell.getByTestId("plan-cell")).toHaveClass(
-            /border-dashed/
-          )
+          // Generated meals are unpinned (plan redesign D1): no padlock.
+          await expect(cell.getByTestId("cell-padlock")).toHaveCount(0)
           if (slotId === breakfast && weekday(date) < 5) {
             await expect(cell).toContainText(`Oats ${tag}`)
           }
@@ -479,7 +478,9 @@ test("F3-AC3: a failed run offers Plan without the assistant", async ({
     await expect(page.getByTestId("plan-wizard")).toHaveCount(0, {
       timeout: 60_000,
     })
-    await expect(page.getByTestId("plan-summary")).toHaveText(/^Draft · /)
+    await expect(page.getByTestId("plan-summary")).toHaveText(
+      /^\d+ plates?, \d+ cook days?$/
+    )
     const run = await request.get(`${API}/api/plan/runs/${runId}`)
     expect(await run.json()).toMatchObject({
       chooser: "heuristic",

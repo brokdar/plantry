@@ -225,7 +225,7 @@ describe("PlanPage", () => {
     renderWithRouter(<PlanPage />)
     ;(
       await screen.findByRole("button", {
-        name: "Monday lunch, Chili, leftover 2 of 3, draft",
+        name: "Monday lunch, Chili, leftover 2 of 3",
       })
     ).focus()
     await user.keyboard("n")
@@ -250,7 +250,7 @@ describe("PlanPage", () => {
     vi.mocked(getAlternatives).mockResolvedValue({ alternatives: [] })
     renderWithRouter(<PlanPage />)
     const cell = await screen.findByRole("button", {
-      name: "Monday lunch, Chili, leftover 2 of 3, draft",
+      name: "Monday lunch, Chili, leftover 2 of 3",
     })
     await user.click(cell)
     const sheet = await screen.findByTestId("plan-sheet")
@@ -589,7 +589,7 @@ describe("PlanPage", () => {
     renderWithRouter(<PlanPage />)
     await user.click(
       await screen.findByRole("button", {
-        name: "Monday dinner, Chili, leftover 3 of 3, confirmed",
+        name: "Monday dinner, Chili, leftover 3 of 3, pinned",
       })
     )
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
@@ -645,7 +645,7 @@ describe("PlanPage", () => {
     const user = userEvent.setup()
     renderWithRouter(<PlanPage />)
     const cell = await screen.findByRole("button", {
-      name: "Monday dinner, Chili, leftover 3 of 3, confirmed",
+      name: "Monday dinner, Chili, leftover 3 of 3, pinned",
     })
     cell.focus()
     await user.keyboard("{Enter}")
@@ -729,7 +729,7 @@ describe("PlanPage", () => {
     renderWithRouter(<PlanPage start="2026-11-02" />)
     await user.click(
       await screen.findByRole("button", {
-        name: "Monday lunch, Chili, leftover 2 of 3, confirmed",
+        name: "Monday lunch, Chili, leftover 2 of 3, pinned",
       })
     )
     const sheet = await screen.findByRole("dialog", { name: "Chili" })

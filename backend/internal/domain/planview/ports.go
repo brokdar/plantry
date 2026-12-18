@@ -77,17 +77,6 @@ type Diets interface {
 	DeriveDiet(ctx context.Context, foods ...*food.Food) error
 }
 
-// RunNote is what the plan's draft summary shows of an AI run.
-type RunNote struct {
-	Chooser *string
-	Notes   *string
-}
-
-// RunNotes reads an AI run's chooser and notes from the run log.
-type RunNotes interface {
-	RunNote(ctx context.Context, id int64) (RunNote, error)
-}
-
 // Progress reports the generation running for a window (D9). The planning
 // runner implements it; it never touches the database.
 type Progress interface {
@@ -107,7 +96,6 @@ type Deps struct {
 	Settings     Settings
 	Profile      Profile
 	Recipes      Recipes
-	Runs         RunNotes
 	Diets        Diets
 	// Light holds the user's light requests (see planning.LightIntent).
 	Light planning.LightStore

@@ -10,7 +10,6 @@ import {
   MoreHorizontal,
   RefreshCw,
   ShoppingBasket,
-  Trash2,
 } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -31,7 +30,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { PlanStats, PlanWindow } from "@/lib/api/plan"
 import { windowStartOf } from "@/lib/dates"
-import type { DraftSummary } from "@/lib/plan/board"
 import { cn } from "@/lib/utils"
 
 interface PlanToolbarProps {
@@ -53,16 +51,9 @@ interface PlanToolbarProps {
   onCopyWeek: () => void
   onClear: () => void
   onShortcuts: () => void
-  /** The window's drafts; null when there are none (D33 review actions). */
-  draft: DraftSummary | null
-  /** Draft plates in the window, for the review panel. */
-  draftPlates: number
-  /** A generation runs for this window: review actions wait for it. */
+  /** A generation runs for this window: re-planning waits for it. */
   running: boolean
-  accepting: boolean
-  onAcceptAndShop: () => void
   onRegenerateWeek: () => void
-  onDiscard: () => void
   /** Re-plan from today; only given for the current window. */
   onReplan?: () => void
   /** The progress bar of a running generation (D35). */
@@ -73,8 +64,7 @@ const NAV_LINK =
   "inline-flex min-h-11 items-center justify-center text-small text-ink transition-colors duration-150 ease-out hover:bg-panel-sunken md:pointer-fine:min-h-9"
 
 /** Publishes the toolbar's bottom edge (viewport px) as `--plan-toolbar-bottom`
- *  so the floating assistant panel (768-1279 px) starts below it and leaves
- *  Accept and shop reachable (D24). */
+ *  so the floating assistant panel (768-1279 px) starts below it. */
 function usePublishToolbarBottom(ref: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current
@@ -100,11 +90,10 @@ function usePublishToolbarBottom(ref: React.RefObject<HTMLElement | null>) {
 }
 
 /**
- * The board header (UX §5.5): the range and its stats ("Draft · …" with
- * drafts), the run's notes, window navigation (previous, "This week", next),
- * the generation progress, and the actions: Assistant, Shop, Accept and
- * shop (with drafts) and an overflow menu with Regenerate week and Discard
- * draft (with drafts), Re-plan from today (the current window), Copy a
+ * The board header (UX §5.5): the range and its stats, window navigation
+ * (previous, "This week", next), the generation progress, and the actions:
+ * Assistant, Shop and an overflow menu with Regenerate week, Re-plan from
+ * today (the current window), Copy a
  * previous week, Clear this week and the keyboard shortcuts. Past windows
  * lose the editing actions.
  */
@@ -122,18 +111,12 @@ export function PlanToolbar({
   onCopyWeek,
   onClear,
   onShortcuts,
-  draft,
-  draftPlates,
   running,
-  accepting,
-  onAcceptAndShop,
   onRegenerateWeek,
-  onDiscard,
   onReplan,
   progress,
 }: PlanToolbarProps) {
   const { t } = useTranslation()
-  const review = draft !== null && !readOnly
   const headerRef = useRef<HTMLElement>(null)
   usePublishToolbarBottom(headerRef)
   const keep = assistantOpen ? (1 as const) : undefined
@@ -205,13 +188,6 @@ export function PlanToolbar({
                   {t("plan.toolbar.warnings", { count: warningCount })}
                 </button>
               )}
-              {/* Reviewing a draft, "0 plates need attention" is the answer
-                the review looks for (AC-1 step 4). */}
-              {warningCount === 0 && review && (
-                <span data-testid="plan-warnings">
-                  {t("plan.toolbar.warnings", { count: 0 })}
-                </span>
-              )}
               {/* A short link to Settings → Assistant in the summary line, so
                   it costs no row of its own; the full reason is its title
                   and the disabled Ask button's tooltip. */}
@@ -231,14 +207,6 @@ export function PlanToolbar({
           {readOnly && (
             <p className="text-small text-ink-muted">
               {t("plan.toolbar.read_only")}
-            </p>
-          )}
-          {draft?.notes && (
-            <p
-              data-testid="plan-notes"
-              className="max-w-prose text-small whitespace-pre-line text-ink"
-            >
-              {draft.notes}
             </p>
           )}
         </div>
@@ -295,20 +263,14 @@ export function PlanToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {review && (
-                <>
-                  <DropdownMenuItem
-                    disabled={running}
-                    onSelect={onRegenerateWeek}
-                  >
-                    <RefreshCw strokeWidth={1.5} aria-hidden="true" />
-                    {t("plan.review.regenerate_week")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={running} onSelect={onDiscard}>
-                    <Trash2 strokeWidth={1.5} aria-hidden="true" />
-                    {t("plan.review.discard")}
-                  </DropdownMenuItem>
-                </>
+              {!readOnly && (
+                <DropdownMenuItem
+                  disabled={running}
+                  onSelect={onRegenerateWeek}
+                >
+                  <RefreshCw strokeWidth={1.5} aria-hidden="true" />
+                  {t("plan.review.regenerate_week")}
+                </DropdownMenuItem>
               )}
               {onReplan && (
                 <DropdownMenuItem disabled={running} onSelect={onReplan}>
@@ -336,39 +298,6 @@ export function PlanToolbar({
         </div>
       </div>
 
-      {review && (
-        <div
-          data-testid="draft-panel"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel px-4 py-2.5 shadow-card max-md:hidden"
-        >
-          <span className="rounded-md bg-panel-sunken px-2 py-0.5 text-caption font-semibold text-ink-muted">
-            {t("plan.review.draft_tag")}
-          </span>
-          <span className="text-small font-semibold text-ink">
-            {t("plan.review.waiting", { count: draftPlates })}
-          </span>
-          {/* Below 1280 px the hint takes its own line under the actions,
-              so it never squeezes into a narrow column (German runs long). */}
-          <span className="order-last basis-full text-small text-pretty text-ink-muted xl:order-none xl:min-w-0 xl:flex-1 xl:basis-0">
-            {t("plan.review.hint")}
-          </span>
-          <Button
-            variant="outline"
-            disabled={running}
-            onClick={onDiscard}
-            className="ms-auto md:pointer-fine:h-9"
-          >
-            {t("plan.review.discard_drafts")}
-          </Button>
-          <Button
-            onClick={onAcceptAndShop}
-            disabled={running || accepting}
-            className="gap-2 md:pointer-fine:h-9"
-          >
-            {t("plan.review.accept_and_shop")}
-          </Button>
-        </div>
-      )}
       {progress}
     </header>
   )

@@ -22,7 +22,7 @@ func TestList_PlainWaterIsNotBought(t *testing.T) {
 	}
 	foods.children[chiliID] = append(foods.children[chiliID], kids...)
 	src := &fakeSource{sessions: []plate.CookSession{chiliSession(7, 4)}}
-	l, err := newSvc(src, foods).List(context.Background(), day("2026-10-31"), day("2026-11-06"), false)
+	l, err := newSvc(src, foods).List(context.Background(), day("2026-10-31"), day("2026-11-06"))
 	require.NoError(t, err)
 	listed := map[string]bool{}
 	for _, s := range l.Sections {

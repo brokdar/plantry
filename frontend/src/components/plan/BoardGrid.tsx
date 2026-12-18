@@ -31,9 +31,9 @@ export interface BoardLayoutProps {
   onOpenCell: (cell: BoardCell) => void
   /** Keyboard N on a cell. */
   onMarkNoPlate: (cell: BoardCell) => void
-  /** Replace a draft plate: keyboard R and the hover quick action (D33). */
+  /** Replace an unpinned meal: keyboard R and the hover quick action (D33). */
   onReplace?: (cell: BoardCell) => void
-  /** Different side on a draft plate: keyboard S and the quick action. */
+  /** Different side on an unpinned meal: keyboard S and the quick action. */
   onDifferentSide?: (cell: BoardCell) => void
   /** The day header's menu (Away all day, Plan this day, Regenerate day);
    *  absent on a read-only board. */
@@ -46,7 +46,7 @@ export interface BoardLayoutProps {
  * all seven days fit; between 768 and 1023 px four days show and the rest
  * swipe in, snapping per day, with the day headers and the meal column
  * sticky. Arrow keys move between cells (one tab stop), Enter opens, N marks
- * No plate, R replaces a draft plate and S changes its side.
+ * No plate, R replaces an unpinned meal and S changes its side.
  */
 export function BoardGrid({
   board,
@@ -75,16 +75,16 @@ export function BoardGrid({
     const pos = readCellPos(e.target)
     const cell = pos ? rows[pos.row]?.cells[pos.col] : undefined
     if (!cell) return
-    const draft = cell.state === "draft"
+    const unpinned = cell.state === "draft"
     if (action === "no_plate" && cell.mode !== "none") {
       e.preventDefault()
       onMarkNoPlate(cell)
-    } else if (action === "replace" && draft && onReplace) {
+    } else if (action === "replace" && unpinned && onReplace) {
       e.preventDefault()
       onReplace(cell)
     } else if (
       action === "side" &&
-      draft &&
+      unpinned &&
       cell.sideComponentId !== null &&
       onDifferentSide
     ) {

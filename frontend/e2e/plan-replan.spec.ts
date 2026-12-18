@@ -262,7 +262,9 @@ test("F4-AC1: re-plan from today: Keep them changes nothing; Change them removes
     expect(run.status, JSON.stringify(run)).toBe("ok")
     expect(run.counts.plates).toBeGreaterThan(0)
     // The result is a draft overlay on the board.
-    await expect(page.getByTestId("plan-summary")).toHaveText(/^Draft · /)
+    await expect(page.getByTestId("plan-summary")).toHaveText(
+      /^\d+ plates?, \d+ cook days?$/
+    )
 
     cells = await windowPlates(ctx, start, today)
     for (const d of [days[4], days[5]]) {

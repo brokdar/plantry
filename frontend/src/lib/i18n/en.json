@@ -650,7 +650,7 @@
         "H3": "Enough portions",
         "H4": "Leftover timing",
         "H5": "Diet",
-        "H6": "Confirmed plates kept",
+        "H6": "Pinned meals kept",
         "H7": "Valid plan",
         "H8": "Variety"
       },
@@ -1362,15 +1362,14 @@
       "cell_occupied": "Couldn't restore: a meal is already planned there.",
       "invalid_start": "That week can't open: a plan week starts on your shopping day.",
       "generation_running": "A plan is already being made for this week. Wait for it to finish.",
-      "scope_confirmed": "This plate is confirmed, so it stays as it is.",
+      "scope_confirmed": "This meal is pinned, so it stays as it is.",
       "invalid_scope": "That part of the plan can't be planned again.",
       "not_enough_recipes": "Add at least 10 recipes before the plan is made for you.",
-      "confirmed_affected": "Some of these plates are confirmed and were already shopped for.",
+      "confirmed_affected": "Some of these meals are pinned.",
       "replan_past": "Re-planning starts today at the earliest.",
       "past_cell": "Days before today can't be changed here.",
       "change_stale": "This was changed afterwards and can no longer be undone.",
-      "row_confirmed": "This plate is confirmed. Unlock it before the assistant changes it.",
-      "nothing_to_accept": "This week has no draft plates.",
+      "row_confirmed": "This meal is pinned. Unpin it before the assistant changes it.",
       "state_mismatch": "Some of these plates changed in the meantime, so this can't be undone.",
       "changed_during_run": "That plan changed while it was being made, so nothing was applied. Please try again.",
       "timeout": "Making the plan took too long. Please try again.",
@@ -1409,9 +1408,9 @@
       "tool_not_found": "The AI tried to use an unknown tool.",
       "past_date": "The assistant doesn't change days that are already past.",
       "preference_reserved": "Likes and dislikes come from your plate ratings, so the assistant can't set them.",
-      "unlock_needs_user": "The assistant needs your yes in a new message before it unlocks a confirmed plate.",
+      "unlock_needs_user": "The assistant needs your yes in a new message before it unpins a meal.",
       "change_stale": "This change was edited afterwards, so it can no longer be undone.",
-      "change_confirmed": "This change's rows are confirmed now, so it can no longer be undone.",
+      "change_confirmed": "This change's meals are pinned now, so it can no longer be undone.",
       "cell_not_in_change": "That meal is not part of this change.",
       "cells_empty": "Choose at least one meal to undo.",
       "change_undone": "This change was already undone.",
@@ -1541,7 +1540,7 @@
   },
   "assistant": {
     "title": "Assistant",
-    "description": "Changes go into your draft. Confirmed plates are kept unless you agree.",
+    "description": "Pinned meals stay unless you agree.",
     "disabled_reason": "Set up an AI provider in Settings to use the assistant.",
     "provider_missing": "No AI provider is configured.",
     "provider_missing_link": "Choose one in Settings → Assistant",
@@ -1579,7 +1578,7 @@
       "untitled": "Conversation"
     },
     "change": {
-      "blocked_confirmed": "Accepted, undo is no longer possible",
+      "blocked_confirmed": "Pinned, undo is no longer possible",
       "fallback": "Your plan changed",
       "apply_changes_one": "{{summary}}",
       "apply_changes_other": "{{count}} changes: {{summary}}",
@@ -1617,10 +1616,10 @@
       "set_plate_eaters_other": "{{day}}, {{name}}: for {{count}} people",
       "set_availability_none": "{{day}} {{slot}}: no plate",
       "set_availability_plan": "{{day}} {{slot}}: open for a plate",
-      "confirm_one": "{{count}} plate confirmed",
-      "confirm_other": "{{count}} plates confirmed",
-      "unlock_one": "{{count}} plate unlocked",
-      "unlock_other": "{{count}} plates unlocked",
+      "confirm_one": "{{count}} meal pinned",
+      "confirm_other": "{{count}} meals pinned",
+      "unlock_one": "{{count}} meal unpinned",
+      "unlock_other": "{{count}} meals unpinned",
       "regenerate_window": "Week planned again",
       "regenerate_day": "{{day}} planned again",
       "regenerate_plate": "{{day}}: new plate instead of {{name}}",
@@ -1647,10 +1646,10 @@
     "reply_ready": "Reply ready",
     "retry": "Retry",
     "unlock": {
-      "title": "These plates are confirmed",
+      "title": "These meals are pinned",
       "body": "The assistant needs your yes before it changes them.",
       "row": "{{day}} {{slot}} ({{names}})",
-      "confirm": "Yes, unlock"
+      "confirm": "Yes, unpin"
     },
     "recipe_change": {
       "create_variant": "Saved a variant of the recipe",
@@ -1683,7 +1682,7 @@
       "chip_name": "Show {{cell}} on the board",
       "keep": "Keep",
       "state_stale": "Changed since",
-      "state_confirmed": "Accepted",
+      "state_confirmed": "Pinned",
       "state_nothing": "Nothing to undo",
       "keep_name": "Keep {{cell}}",
       "undo_name": "Undo {{cell}}: {{diff}}",
@@ -1793,14 +1792,14 @@
         "done": "Saved a preset change"
       },
       "confirm": {
-        "doing": "Accepting plates…",
-        "plain": "Accepted plates",
-        "done": "Accepted plates"
+        "doing": "Pinning meals…",
+        "plain": "Pinned meals",
+        "done": "Pinned meals"
       },
       "unlock": {
-        "doing": "Unlocking plates…",
-        "plain": "Unlocked plates",
-        "done": "Unlocked plates"
+        "doing": "Unpinning meals…",
+        "plain": "Unpinned meals",
+        "done": "Unpinned meals"
       },
       "set_week_theme": {
         "doing": "Setting the week's theme…",
@@ -2016,8 +2015,7 @@
       "batch_removed": "Batch removed",
       "plan_cleared": "Plan cleared",
       "restored": "Restored",
-      "conflict": "Can't undo: that meal was changed in the meantime.",
-      "draft_discarded": "Draft discarded"
+      "conflict": "Can't undo: that meal was changed in the meantime."
     },
     "board": {
       "label": "Meal plan, {{range}}",
@@ -2043,8 +2041,7 @@
       "subline_cook": "cook here",
       "subline_leftover": "leftover",
       "subline_routine": "routine",
-      "state_draft": "draft",
-      "state_confirmed": "confirmed",
+      "state_confirmed": "pinned",
       "changed_was": "was {{before}}",
       "changed_was_portions_one": "was {{count}} portion",
       "changed_was_portions_other": "was {{count}} portions",
@@ -2077,8 +2074,7 @@
       "clear": "Clear this week",
       "shortcuts": "Keyboard shortcuts",
       "read_only": "This week is over. You can still rate its meals.",
-      "weeks": "Weeks",
-      "draft_summary": "Draft · {{plates}} · {{cook_days}}"
+      "weeks": "Weeks"
     },
     "empty": {
       "title": "Nothing planned for this week yet",
@@ -2100,8 +2096,7 @@
       "this_panel": "Show these shortcuts",
       "drag": "Drag",
       "replace": "Something else for the meal",
-      "different_side": "Change the side",
-      "accept": "Accept and shop"
+      "different_side": "Change the side"
     },
     "dnd": {
       "reject_no_plate": "This meal is marked No plate.",
@@ -2204,43 +2199,24 @@
       "source_label": "Copy the week starting",
       "submit": "Copy week"
     },
-    "accepted_one": "Plan accepted. {{count}} plate confirmed.",
-    "accepted_other": "Plan accepted. {{count}} plates confirmed.",
     "review": {
-      "confirm": "Confirm",
-      "unlock": "Unlock",
-      "confirm_closure_one": "Confirms this plate.",
-      "confirm_closure_other": "Confirms {{count}} plates of this batch.",
-      "unlock_closure_one": "Unlocks this plate.",
-      "unlock_closure_other": "Unlocks {{count}} plates of this batch.",
       "regenerate_day": "Regenerate day",
       "regenerate_week": "Regenerate week",
-      "accept_and_shop": "Accept and shop",
-      "discard": "Discard draft",
-      "draft_tag": "Draft",
-      "waiting_one": "{{count}} plate waiting for review",
-      "waiting_other": "{{count}} plates waiting for review",
-      "hint": "Confirmed plates go to Today and the shopping list.",
-      "discard_drafts": "Discard drafts",
       "why": "Why this?",
-      "draft_note": "Draft. Confirmed plates stay when you regenerate.",
-      "confirmed_note": "Confirmed. Its ingredients may already be bought."
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "pin_closure_one": "Pins this meal.",
+      "pin_closure_other": "Pins {{count}} meals of this batch.",
+      "unpin_closure_one": "Unpins this meal.",
+      "unpin_closure_other": "Unpins {{count}} meals of this batch.",
+      "pinned_note": "Pinned. Stays when you re-plan or the assistant changes something.",
+      "unpinned_note": "Re-planning or the assistant may replace this meal. Pin it to keep it."
     },
     "state": {
-      "confirmed_one": "Plate confirmed.",
-      "confirmed_other": "{{count}} plates confirmed.",
-      "unlocked_one": "Plate unlocked.",
-      "unlocked_other": "{{count}} plates unlocked."
-    },
-    "unlock": {
-      "title": "Unlock this plate?",
-      "body": "Its ingredients may already be bought. An unlocked plate is a draft again and can be replaced.",
-      "also": "Unlocking also unlocks: {{cells}}."
-    },
-    "discard": {
-      "title": "Discard this draft?",
-      "body_one": "This deletes {{count}} draft plate. Confirmed plates stay.",
-      "body_other": "This deletes {{count}} draft plates. Confirmed plates stay."
+      "confirmed_one": "Meal pinned.",
+      "confirmed_other": "{{count}} meals pinned.",
+      "unpinned_one": "Meal no longer pinned.",
+      "unpinned_other": "{{count}} meals no longer pinned."
     },
     "replan": {
       "open": "Re-plan from today",
@@ -2269,7 +2245,7 @@
       "spare_keep_one": "Cook {{amount}} portion less",
       "spare_keep_other": "Cook {{amount}} portions less",
       "regenerate": "Re-plan the rest of the week",
-      "regenerate_hint": "Drafts fill the empty meals from {{day}} on.",
+      "regenerate_hint": "New meals fill the empty slots from {{day}} on.",
       "bought_title": "These were already bought for",
       "bought_item": "{{cell}} · {{name}}",
       "keep": "Keep them",
@@ -2287,13 +2263,13 @@
       "choosing": "Choosing recipes",
       "checking": "Checking batches and keep days",
       "repairing": "Fixing what the check found",
-      "saving": "Saving draft"
+      "saving": "Saving the plan"
     },
     "run": {
       "planned": "Planned {{plates}}, {{cook_days}}.",
       "regenerated": "Plan regenerated.",
-      "regenerated_kept_one": "Plan regenerated. {{count}} confirmed plate kept.",
-      "regenerated_kept_other": "Plan regenerated. {{count}} confirmed plates kept.",
+      "regenerated_kept_one": "Plan regenerated. {{count}} pinned meal kept.",
+      "regenerated_kept_other": "Plan regenerated. {{count}} pinned meals kept.",
       "failed": "Planning didn't finish. Try again."
     },
     "issue": {
@@ -2328,8 +2304,8 @@
       "who": {
         "title": "Who's home?",
         "body": "Mark the meals you don't need. Everything else gets planned.",
-        "replaces_draft_one": "This week has a draft of {{count}} plate. Generating replaces it; confirmed plates stay.",
-        "replaces_draft_other": "This week has a draft of {{count}} plates. Generating replaces it; confirmed plates stay.",
+        "replaces_draft_one": "Planning replaces {{count}} meal of this week; pinned meals stay.",
+        "replaces_draft_other": "Planning replaces {{count}} meals of this week; pinned meals stay.",
         "past": "Past",
         "grid_label": "Who's home, {{range}}",
         "away": "Away all day",
@@ -2364,8 +2340,8 @@
       },
       "error": "The week couldn't be loaded.",
       "remove": {
-        "title_one": "Remove a confirmed plate?",
-        "title_other": "Remove {{count}} confirmed plates?",
+        "title_one": "Remove a pinned meal?",
+        "title_other": "Remove {{count}} pinned meals?",
         "body": "Their ingredients may already be bought. Marking these meals No plate removes them:",
         "item": "{{day}} {{slot, lowercase}}: {{food}}",
         "keep_one": "Keep it",
@@ -2482,7 +2458,7 @@
         "H9": "day would fall under its minimum",
         "nutrition_missing": "would have no nutrition data",
         "H1": "would leave a meal with no plate or too many",
-        "H6": "would change a confirmed meal",
+        "H6": "would change a pinned meal",
         "H7": "would not make a valid plate",
         "S2": "day outside its energy range",
         "S3": "protein below target",
@@ -2554,7 +2530,7 @@
       "diet_incompatible": "This does not fit your diet.",
       "diet_unknown": "The diet of this food is unknown.",
       "meat_days_exceeded": "There would be meat on more days than your limit.",
-      "confirmed_in_target": "This would change a confirmed meal.",
+      "confirmed_in_target": "This would change a pinned meal.",
       "session_outside_target": "This affects a batch cooked outside the change.",
       "unknown_food": "A food in the plan does not exist.",
       "unknown_session": "A plate eats from a batch that does not exist.",
@@ -2565,7 +2541,7 @@
       "portions_over_cap": "A portion amount is too large.",
       "plate_without_components": "A plate has no food on it.",
       "plate_outside_target": "A plate lies outside the planned days.",
-      "plate_on_confirmed_cell": "A plate sits on a confirmed meal.",
+      "plate_on_confirmed_cell": "A plate sits on a pinned meal.",
       "variety_repeat": "You had this recently.",
       "variety_relaxed": "You had this recently; there are too few other recipes.",
       "variety_repeat_week": "It is already on this week's plan.",
@@ -2605,8 +2581,7 @@
     "to_freeze": "{{count}} to freeze",
     "cell": "{{weekday}} {{slot, lowercase}}",
     "covers": "Covers {{cells}}",
-    "cook_days": "Cook days",
-    "draft": "Draft"
+    "cook_days": "Cook days"
   },
   "day_meter": {
     "name": "Energy",
@@ -2749,16 +2724,14 @@
       "quick_cook": "Quick cook: {{name}}",
       "nothing_to_cook": "Nothing to cook today",
       "no_plates": "No plates planned today",
-      "no_plan": "No plan for today",
-      "draft_only": "Your plan for this week is still a draft"
+      "no_plan": "No plan for today"
     },
     "verdict_day": {
       "cook": "Cook {{name}} × {{portions}} on {{weekday}}",
       "quick_cook": "Quick cook on {{weekday}}: {{name}}",
       "nothing_to_cook": "Nothing to cook on {{weekday}}",
       "no_plates": "No plates planned for {{weekday}}",
-      "no_plan": "No plan for {{weekday}} yet",
-      "draft_only": "The plan for {{weekday}} is still a draft"
+      "no_plan": "No plan for {{weekday}} yet"
     },
     "prev_day": "Previous day",
     "next_day": "Next day",
@@ -2810,10 +2783,6 @@
     "no_plan": {
       "body": "Plan this week and Today shows what to cook each day.",
       "action": "Plan this week"
-    },
-    "draft_only": {
-      "body": "Accept it on the plan and Today shows what to cook each day.",
-      "action": "Review plan"
     },
     "setup": {
       "title_one": "Add {{count}} more recipe to start planning",
@@ -2963,8 +2932,8 @@
     "always": "Always in this recipe",
     "save_variant": "Save as variant",
     "done": "Done",
-    "always_warning_one": "This also changes the shopping list for {{count}} confirmed day.",
-    "always_warning_other": "This also changes the shopping list for {{count}} confirmed days.",
+    "always_warning_one": "This also changes the shopping list for {{count}} planned day.",
+    "always_warning_other": "This also changes the shopping list for {{count}} planned days.",
     "always_confirm": "Change the recipe",
     "kept_recipe": "Recipe now has {{to}} instead of {{from}}",
     "kept_variant": "Saved as a variant with {{to}}"
@@ -2978,7 +2947,6 @@
     "from": "From",
     "to": "To",
     "show": "Show list",
-    "include_drafts": "Include draft plates",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
     "ticked_one": "{{count}} ticked",
@@ -3015,12 +2983,6 @@
     "error": "The shopping list didn't load. Check that Plantry is running, then retry.",
     "loading": "Loading the shopping list",
     "moved": "{{name}} moved to {{section}}",
-    "draft_empty": {
-      "title": "Your plan here is still a draft",
-      "body": "The list shows accepted plates only. Include the draft plates to see what they need, or review and accept the plan.",
-      "include": "Include draft plates",
-      "review": "Review plan"
-    },
     "at_home_group": "Probably at home",
     "always_at_home": "Always at home",
     "not_always_at_home": "Not always at home",
@@ -3173,16 +3135,16 @@
     "action": "Add to plan",
     "title": "Add to plan",
     "description": "{{name}} goes on the meal you pick, cooked fresh.",
-    "meals": "Free and draft meals",
+    "meals": "Free and unpinned meals",
     "cell": "{{day}}, {{meal}}",
     "add": "Add",
     "added": "{{name}} planned for {{day}}, {{meal}}.",
     "open_plan": "Open plan",
     "empty_title": "No free meals",
-    "empty_body": "This week and next are planned and confirmed. Open the plan to make room.",
+    "empty_body": "This week and next are planned and pinned. Open the plan to make room.",
     "load_error": "The plan didn't load. Check that Plantry is running, then try again.",
-    "replaces": "Replaces the draft {{name}}",
-    "replaces_unnamed": "Replaces a draft",
+    "replaces": "Replaces {{name}}",
+    "replaces_unnamed": "Replaces a meal",
     "cell_replaces": "{{day}}, {{meal}}. {{replaces}}"
   },
   "no_cook": {
@@ -3370,7 +3332,7 @@
     "edit_save": "Save the change",
     "ingredients": "Ingredients",
     "steps": "Steps",
-    "confirmed_warning": "This recipe is on confirmed plates ({{dates}}). Saving changes what you shop for.",
+    "confirmed_warning": "This recipe is on planned meals ({{dates}}). Saving changes what you shop for.",
     "blocked": "Not saved. The change breaks a rule:",
     "unmatched": "No food found for \"{{line}}\".",
     "check_ok": "Nothing to flag. Every line is matched and no rule is broken.",

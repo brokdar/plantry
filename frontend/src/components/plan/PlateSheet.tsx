@@ -2,7 +2,6 @@ import { FitPhrase } from "@/components/tips/Tips"
 import {
   ArrowLeftRight,
   CalendarSync,
-  Check,
   Lock,
   LockOpen,
   Plus,
@@ -62,7 +61,6 @@ import type { PickerTarget } from "./FoodPicker"
 import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
 import { ToTryBadge } from "@/components/recipes/ToTryBadge"
 import { QuantityStepper } from "./QuantityStepper"
-import { UnlockDialog } from "./UnlockDialog"
 
 const FEEDBACK: PlateFeedbackStatus[] = ["loved", "disliked", "not_eaten"]
 
@@ -140,7 +138,7 @@ export function PlateSheet({
       : null
   })
   const { confirm, describe, dialog } = useAlsoChangedConfirm(plan, slotName)
-  // The alternatives work on drafts only (confirmed: Unlock first).
+  // The alternatives work on unpinned meals only (pinned: unpin first).
   const canAlt = !readOnly && plate.state === "draft"
 
   if (alt) {
@@ -301,7 +299,6 @@ export function PlateSheet({
           cell={cell}
           plan={plan}
           running={running}
-          slotName={slotName}
           onSomethingElse={() =>
             setAlt({ what: "meal", title: t("plan.alt.something_else") })
           }
@@ -392,16 +389,16 @@ function WhyThis({ reason }: { reason: string }) {
 }
 
 /**
- * Review actions (D33, D34): Confirm (with Undo) or Unlock (asks first,
- * naming the batch closure), then Replace, Different side and Regenerate
- * day. Confirm closes the sheet (its Undo toast sits behind it);
- * regenerating does too: the board follows the run.
+ * Pin and re-plan actions: Festhalten (pinned meals stay when the plan is
+ * re-planned or the assistant changes it) or Nicht mehr festhalten, both
+ * with Undo, then Replace and Regenerate day. Each closes the sheet (its
+ * Undo toast sits behind it); regenerating does too: the board follows the
+ * run.
  */
 function ReviewActions({
   cell,
   plan,
   running,
-  slotName,
   onSomethingElse,
   onRegenerateDay,
   onClose,
@@ -409,29 +406,18 @@ function ReviewActions({
   cell: BoardCell & { plate: Plate }
   plan: Plan
   running: boolean
-  slotName: (slotId: number) => string
   onSomethingElse: () => void
   onRegenerateDay: () => void
   onClose: () => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const confirm = useConfirm()
   const unlock = useUnlock()
-  const [unlocking, setUnlocking] = useState(false)
   const plate = cell.plate
-  const draft = plate.state === "draft"
+  const pinned = plate.state === "confirmed"
   const target = { kind: "plate", id: plate.id } as const
 
-  const alsoUnlocks = unlocking
-    ? closureCells(plan, plate.id).map((c) =>
-        t("plan.cell.name", {
-          weekday: formatDate(c.date, i18n, { weekday: "long" }),
-          slot: slotName(c.slotId),
-        })
-      )
-    : []
-
-  // Confirm and Unlock act on the whole batch closure (D34).
+  // Pinning acts on the whole batch closure (D34).
   const closureSize = closureCells(plan, plate.id).length + 1
 
   const button = "h-11 justify-start md:pointer-fine:h-9"
@@ -441,49 +427,35 @@ function ReviewActions({
       data-testid="sheet-review"
     >
       <p className="flex items-center gap-1.5 text-small text-ink-muted">
-        {!draft && (
+        {pinned && (
           <Lock className="size-3 shrink-0" strokeWidth={2} aria-hidden />
         )}
-        {t(draft ? "plan.review.draft_note" : "plan.review.confirmed_note")}
+        {t(pinned ? "plan.review.pinned_note" : "plan.review.unpinned_note")}
       </p>
-      {draft ? (
-        <Button
-          type="button"
-          className={button}
-          onClick={() => {
-            // Like every action with Undo, it closes the sheet: the toast
-            // can't be reached behind it, and the board shows the padlocks.
-            confirm.mutate(target)
-            onClose()
-          }}
-        >
-          <Check strokeWidth={1.5} aria-hidden />
-          {t("plan.review.confirm")}
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className={button}
-          onClick={() => setUnlocking(true)}
-        >
+      <Button
+        type="button"
+        variant="outline"
+        className={button}
+        onClick={() => {
+          ;(pinned ? unlock : confirm).mutate(target)
+          onClose()
+        }}
+      >
+        {pinned ? (
           <LockOpen strokeWidth={1.5} aria-hidden />
-          {t("plan.review.unlock")}
-        </Button>
-      )}
+        ) : (
+          <Lock strokeWidth={1.5} aria-hidden />
+        )}
+        {t(pinned ? "plan.review.unpin" : "plan.review.pin")}
+      </Button>
       {closureSize > 1 && (
         <p className="text-small text-ink-muted" data-testid="closure-hint">
-          {t(
-            draft
-              ? "plan.review.confirm_closure"
-              : "plan.review.unlock_closure",
-            {
-              count: closureSize,
-            }
-          )}
+          {t(pinned ? "plan.review.unpin_closure" : "plan.review.pin_closure", {
+            count: closureSize,
+          })}
         </p>
       )}
-      {draft && (
+      {!pinned && (
         <Button
           type="button"
           variant="outline"
@@ -505,22 +477,6 @@ function ReviewActions({
         <CalendarSync strokeWidth={1.5} aria-hidden />
         {t("plan.review.regenerate_day")}
       </Button>
-      <UnlockDialog
-        open={unlocking}
-        onOpenChange={setUnlocking}
-        alsoUnlocks={alsoUnlocks}
-        pending={unlock.isPending}
-        onUnlock={() =>
-          unlock.mutate(target, {
-            onSuccess: (rows) => {
-              setUnlocking(false)
-              toast.success(
-                t("plan.state.unlocked", { count: rows.plate_ids.length })
-              )
-            },
-          })
-        }
-      />
     </section>
   )
 }

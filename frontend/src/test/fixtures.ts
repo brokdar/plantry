@@ -661,7 +661,6 @@ export const mockPlan: Plan = {
   issues: [],
   soft: [],
   week: null,
-  draft: null,
   running_run_id: null,
 }
 
@@ -774,12 +773,6 @@ export const mockTodayByVerdict: Record<TodayVerdictKind, Today> = {
       food_name: "Chili",
     },
   },
-  draft_only: {
-    ...mockTodayBase,
-    date: "2026-11-05",
-    verdict: { kind: "draft_only" },
-    meals: mockTodayBase.meals.map((m) => ({ ...m, plate: null, link: null })),
-  },
   no_plates: {
     ...mockTodayBase,
     date: "2026-11-05",
@@ -822,7 +815,6 @@ export const mockShoppingList: ShoppingList = {
               food_name: "Chili",
               date: "2026-11-01",
               slot_id: 3,
-              draft: false,
             },
           ],
         },
@@ -844,7 +836,6 @@ export const mockShoppingList: ShoppingList = {
               food_name: "Chili",
               date: "2026-11-01",
               slot_id: 3,
-              draft: false,
             },
           ],
         },
@@ -852,7 +843,6 @@ export const mockShoppingList: ShoppingList = {
     },
   ],
   count: 2,
-  has_drafts: false,
 }
 
 /** GET /api/foods/42/scaled?portions=6 (factor 6/4). */
@@ -995,13 +985,6 @@ export const mockDraftPlan: Plan = (() => {
         params: { count: 2, max: 1 },
       },
     ],
-    draft: {
-      plates: 3,
-      sessions: 1,
-      run_id: DRAFT_RUN_ID,
-      notes: "Cooks once on Sunday and eats leftovers on Monday.",
-      chooser: "heuristic",
-    },
   }
 })()
 

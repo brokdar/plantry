@@ -5,23 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Plan } from "@/lib/api/plan"
 import type { Plate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
-import {
-  mockDraftPlan,
-  mockPlan,
-  mockPlateComponent,
-  mockRun,
-} from "@/test/fixtures"
+import { mockDraftPlan, mockPlateComponent, mockRun } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
-// Phase 3 F2: the review board on top of the Phase 2 board (D33–D35).
+// Phase 3 F2: the board's pin and re-plan actions (D33–D35), without accept
+// or discard (plan redesign D1).
 
 vi.mock("@/lib/api/plan", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/plan")>()),
   getPlan: vi.fn(),
   restorePlan: vi.fn(),
-  acceptPlan: vi.fn(),
-  unacceptPlan: vi.fn(),
-  discardPlan: vi.fn(),
   getReplanPreview: vi.fn(),
   replan: vi.fn(),
 }))
@@ -70,14 +63,7 @@ vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { getPlanRun, regeneratePlan } from "@/lib/api/generation"
 import { getAlternatives, getRegeneratePreview } from "@/lib/api/meal"
-import {
-  acceptPlan,
-  discardPlan,
-  getPlan,
-  getReplanPreview,
-  restorePlan,
-  unacceptPlan,
-} from "@/lib/api/plan"
+import { getPlan, getReplanPreview } from "@/lib/api/plan"
 import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 
 import { PlanPage } from "./PlanPage"
@@ -102,7 +88,6 @@ const confirmedPlan: Plan = {
   ),
   sessions: mockDraftPlan.sessions.map((s) => ({ ...s, state: "confirmed" })),
   issues: [],
-  draft: null,
 }
 
 /** mockDraftPlan with rice as a side on Monday dinner (plate 3). */
@@ -143,138 +128,24 @@ beforeEach(async () => {
   vi.mocked(getPlanRun).mockResolvedValue(mockRun("ok"))
 })
 
-describe("review toolbar", () => {
-  it("shows the draft summary, the run's notes and Accept and shop", async () => {
+describe("plan toolbar (plan redesign D1)", () => {
+  it("a generated plan simply stands: no draft label, review panel or Accept", async () => {
     renderWithRouter(<PlanPage />)
     expect(await screen.findByTestId("plan-summary")).toHaveTextContent(
-      "Draft · 3 plates · 1 cook day"
+      "4 plates, 2 cook days"
     )
-    expect(await screen.findByTestId("plan-notes")).toHaveTextContent(
-      "Cooks once on Sunday and eats leftovers on Monday."
-    )
-    expect(
-      screen.getAllByRole("button", { name: "Accept and shop" })
-    ).toHaveLength(2) // toolbar (≥768 px) and the phone DraftBar
-    expect(screen.getByTestId("draft-bar")).toHaveTextContent(
-      "Draft · 3 plates · 1 cook day"
-    )
-  })
-
-  it("does not show a regenerate run's request text as notes", async () => {
-    vi.mocked(getPlanRun).mockResolvedValue({
-      ...mockRun("ok"),
-      kind: "regenerate",
-      notes: "A different side for Tuesday dinner.",
-    })
-    vi.mocked(getPlan).mockResolvedValue({
-      ...mockDraftPlan,
-      draft: {
-        ...mockDraftPlan.draft!,
-        notes: "A different side for Tuesday dinner.",
-      },
-    })
-    renderWithRouter(<PlanPage />)
-    await screen.findByTestId("plan-summary")
-    await waitFor(() => expect(getPlanRun).toHaveBeenCalled())
+    expect(screen.queryByTestId("draft-panel")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("draft-bar")).not.toBeInTheDocument()
     expect(screen.queryByTestId("plan-notes")).not.toBeInTheDocument()
-  })
-
-  it("a draft without issues says 0 plates need attention", async () => {
-    vi.mocked(getPlan).mockResolvedValue({ ...mockDraftPlan, issues: [] })
-    renderWithRouter(<PlanPage />)
-    expect(await screen.findByTestId("plan-warnings")).toHaveTextContent(
-      "0 plates need attention"
-    )
-  })
-
-  it("has no review actions without drafts", async () => {
-    vi.mocked(getPlan).mockResolvedValue(mockPlan)
-    renderWithRouter(<PlanPage />)
-    expect(await screen.findByTestId("plan-summary")).toHaveTextContent(
-      "3 plates, 1 cook day"
-    )
-    expect(screen.queryByTestId("plan-warnings")).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Accept and shop" })
-    ).not.toBeInTheDocument()
-    expect(screen.queryByTestId("plan-notes")).not.toBeInTheDocument()
-  })
-
-  it("Accept and shop confirms the window, goes to Shop and offers Undo", async () => {
+    expect(screen.queryByText(/accept|draft/i)).not.toBeInTheDocument()
     const user = userEvent.setup()
-    vi.mocked(acceptPlan).mockResolvedValue(CHILI_CLOSURE)
-    vi.mocked(unacceptPlan).mockResolvedValue(CHILI_CLOSURE)
-    renderWithRouter(<PlanPage />)
-    const [accept] = await screen.findAllByRole("button", {
-      name: "Accept and shop",
-    })
-    await user.click(accept)
-    await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith({
-        to: "/shop",
-        search: WINDOW,
-      })
-    )
-    expect(acceptPlan).toHaveBeenCalledWith(WINDOW.from, WINDOW.to)
-    const { message, opts } = lastToast()
-    expect(message).toBe("Plan accepted. 3 plates confirmed.")
-    opts.action.onClick()
-    await waitFor(() =>
-      expect(unacceptPlan).toHaveBeenCalledWith(CHILI_CLOSURE)
-    )
-  })
-
-  it("F2-AC6: Discard draft asks first, then discards with Undo", async () => {
-    const user = userEvent.setup()
-    const removed = { plates: [], sessions: [] }
-    const snapshot = {
-      ...removed,
-      plates: [
-        {
-          date: "2026-11-01",
-          slot_id: 3,
-          eaters: 2,
-          note: null,
-          components: [],
-          state: "draft" as const,
-        },
-      ],
-    }
-    vi.mocked(discardPlan).mockResolvedValue({ removed: snapshot })
-    vi.mocked(restorePlan).mockResolvedValue({ plate_ids: [1] })
-    renderWithRouter(<PlanPage />)
-    await user.click(
-      await screen.findByRole("button", { name: "More plan actions" })
-    )
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Discard draft" })
-    )
-    const dialog = await screen.findByRole("dialog", {
-      name: "Discard this draft?",
-    })
-    expect(dialog).toHaveTextContent(
-      "This deletes 3 draft plates. Confirmed plates stay."
-    )
-    // Cancel changes nothing.
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
-    expect(discardPlan).not.toHaveBeenCalled()
-
     await user.click(screen.getByRole("button", { name: "More plan actions" }))
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Discard draft" })
-    )
-    await user.click(
-      within(
-        await screen.findByRole("dialog", { name: "Discard this draft?" })
-      ).getByRole("button", { name: "Discard draft" })
-    )
-    await waitFor(() =>
-      expect(discardPlan).toHaveBeenCalledWith(WINDOW.from, WINDOW.to)
-    )
-    const { message, opts } = lastToast()
-    expect(message).toBe("Draft discarded")
-    opts.action.onClick()
-    await waitFor(() => expect(restorePlan).toHaveBeenCalledWith(snapshot))
+    expect(
+      await screen.findByRole("menuitem", { name: "Regenerate week" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("menuitem", { name: /discard/i })
+    ).not.toBeInTheDocument()
   })
 
   it("Regenerate week regenerates the window (D7)", async () => {
@@ -297,7 +168,7 @@ describe("review toolbar", () => {
     })
   })
 
-  it("keeps a past window's drafts without review actions", async () => {
+  it("a past window has no pin or re-plan actions", async () => {
     vi.mocked(getPlan).mockResolvedValue({
       ...mockDraftPlan,
       window: { ...mockDraftPlan.window, today: "2026-12-01" },
@@ -307,15 +178,12 @@ describe("review toolbar", () => {
     await user.click(await cellButton(MONDAY_DINNER))
     await screen.findByRole("dialog", { name: "Chili" })
     expect(screen.queryByTestId("sheet-review")).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: "Accept and shop" })
-    ).not.toBeInTheDocument()
     expect(screen.queryByTestId("cell-quick-actions")).not.toBeInTheDocument()
   })
 })
 
 describe("plate sheet review actions", () => {
-  it("F2-AC2: Confirm on a leftover padlocks the whole batch, and Undo unlocks it", async () => {
+  it("F2-AC2: Pin on a leftover pins the whole batch, and Undo unpins it", async () => {
     const user = userEvent.setup()
     vi.mocked(confirmPlate).mockResolvedValue(CHILI_CLOSURE)
     vi.mocked(unlockPlate).mockResolvedValue(CHILI_CLOSURE)
@@ -327,7 +195,7 @@ describe("plate sheet review actions", () => {
     await user.click(await cellButton(MONDAY_DINNER))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
     vi.mocked(getPlan).mockResolvedValue(confirmedPlan)
-    await user.click(within(sheet).getByRole("button", { name: "Confirm" }))
+    await user.click(within(sheet).getByRole("button", { name: "Pin" }))
 
     expect(confirmPlate).toHaveBeenCalledWith(3)
     await waitFor(() =>
@@ -346,48 +214,34 @@ describe("plate sheet review actions", () => {
     ).not.toBeInTheDocument()
 
     const { message, opts } = lastToast()
-    expect(message).toBe("3 plates confirmed.")
+    expect(message).toBe("3 meals pinned.")
     opts.action.onClick()
     await waitFor(() => expect(unlockPlate).toHaveBeenCalledWith(3))
   })
 
-  it("F2-AC3: Unlock lists the batch closure; Cancel changes nothing", async () => {
+  it("F2-AC3: Unpin acts on the batch closure at once, and Undo pins it again", async () => {
     const user = userEvent.setup()
     vi.mocked(getPlan).mockResolvedValue(confirmedPlan)
     vi.mocked(unlockPlate).mockResolvedValue(CHILI_CLOSURE)
+    vi.mocked(confirmPlate).mockResolvedValue(CHILI_CLOSURE)
     renderWithRouter(<PlanPage />)
     await user.click(await cellButton(MONDAY_DINNER))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
     expect(sheet).toHaveTextContent(
-      "Confirmed. Its ingredients may already be bought."
+      "Pinned. Stays when you re-plan or the assistant changes something."
     )
-    await user.click(within(sheet).getByRole("button", { name: "Unlock" }))
-
-    const dialog = await screen.findByRole("dialog", {
-      name: "Unlock this plate?",
-    })
-    expect(dialog).toHaveTextContent(
-      "Unlocking also unlocks: Sunday dinner and Monday lunch."
+    expect(within(sheet).getByTestId("closure-hint")).toHaveTextContent(
+      "Unpins 3 meals of this batch."
     )
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Unlock this plate?" })
-      ).not.toBeInTheDocument()
-    )
-    expect(unlockPlate).not.toHaveBeenCalled()
-
-    // Unlock itself unlocks the closure through the plate.
-    await user.click(within(sheet).getByRole("button", { name: "Unlock" }))
-    await user.click(
-      within(
-        await screen.findByRole("dialog", { name: "Unlock this plate?" })
-      ).getByRole("button", { name: "Unlock" })
-    )
+    await user.click(within(sheet).getByRole("button", { name: "Unpin" }))
     await waitFor(() => expect(unlockPlate).toHaveBeenCalledWith(3))
+    // No dialog: Undo takes it back.
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith("3 plates unlocked.")
+      expect(lastToast().message).toBe("3 meals no longer pinned.")
     )
+    lastToast().opts.action.onClick()
+    await waitFor(() => expect(confirmPlate).toHaveBeenCalledWith(3))
   })
 
   it("shows Why this? and the cell's issues", async () => {
@@ -465,7 +319,7 @@ describe("plate sheet review actions", () => {
     })
   })
 
-  it("a confirmed plate offers no Something else", async () => {
+  it("a pinned meal offers no Something else", async () => {
     const user = userEvent.setup()
     renderWithRouter(<PlanPage />)
     await user.click(await cellButton(/^Tuesday dinner, Tofu bowl/))
@@ -480,7 +334,7 @@ describe("plate sheet review actions", () => {
 })
 
 describe("keyboard (F2-AC7)", () => {
-  it("R and S on a focused draft cell open its alternatives lists; on a confirmed one nothing", async () => {
+  it("R and S on a focused unpinned cell open its alternatives lists; on a pinned one nothing", async () => {
     const user = userEvent.setup()
     vi.mocked(getPlan).mockResolvedValue(sidedPlan)
     vi.mocked(getAlternatives).mockResolvedValue({ alternatives: [] })
@@ -524,24 +378,7 @@ describe("keyboard (F2-AC7)", () => {
     expect(screen.queryByTestId("alternatives")).not.toBeInTheDocument()
   })
 
-  it("⌘/Ctrl+Enter accepts and shops", async () => {
-    const user = userEvent.setup()
-    vi.mocked(acceptPlan).mockResolvedValue(CHILI_CLOSURE)
-    renderWithRouter(<PlanPage />)
-    await screen.findByRole("grid")
-    await user.keyboard("{Control>}{Enter}{/Control}")
-    await waitFor(() =>
-      expect(acceptPlan).toHaveBeenCalledWith(WINDOW.from, WINDOW.to)
-    )
-    await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith({
-        to: "/shop",
-        search: WINDOW,
-      })
-    )
-  })
-
-  it("lists R, S and ⌘/Ctrl+Enter in the shortcuts", async () => {
+  it("lists R and S in the shortcuts, and no Accept", async () => {
     const user = userEvent.setup()
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
@@ -551,7 +388,7 @@ describe("keyboard (F2-AC7)", () => {
     })
     expect(dialog).toHaveTextContent("Something else for the meal")
     expect(dialog).toHaveTextContent("Change the side")
-    expect(dialog).toHaveTextContent("Accept and shop")
+    expect(dialog).not.toHaveTextContent("Accept and shop")
   })
 })
 
@@ -571,17 +408,11 @@ describe("generation progress (D35)", () => {
     expect(screen.getByTestId("generation-progress")).toHaveTextContent(
       "Checking batches and keep days"
     )
-    // Review waits for the run.
-    for (const b of screen.getAllByRole("button", {
-      name: "Accept and shop",
-    })) {
-      expect(b).toBeDisabled()
-    }
 
     await waitFor(
       () =>
         expect(toastMock).toHaveBeenCalledWith(
-          "Plan regenerated. 1 confirmed plate kept. 1 plate needs attention."
+          "Plan regenerated. 1 pinned meal kept. 1 plate needs attention."
         ),
       { timeout: 2000 }
     )
@@ -654,12 +485,6 @@ describe("generation progress (D35)", () => {
       search: { start: "2026-10-31" },
       replace: true,
     })
-    // Review is open again.
-    for (const b of screen.getAllByRole("button", {
-      name: "Accept and shop",
-    })) {
-      expect(b).toBeEnabled()
-    }
   })
 
   it("regenerating waits while a run goes: no R/S, no quick actions, sheet buttons disabled", async () => {

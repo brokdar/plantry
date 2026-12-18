@@ -141,7 +141,6 @@ type planOut struct {
 	Cells    []planCellOut    `json:"cells"`
 	Sessions []planSessionOut `json:"sessions"`
 	Issues   []planning.Issue `json:"issues"`
-	Draft    *planDraftOut    `json:"draft"`
 	// Evaluation is the window evaluated as the user sees it (nil when the
 	// state could not be read).
 	Evaluation map[string]any `json:"evaluation,omitempty"`
@@ -218,13 +217,6 @@ type planWarningOut struct {
 	PlateID *int64 `json:"plate_id,omitempty"`
 }
 
-type planDraftOut struct {
-	Plates   int     `json:"plates"`
-	Sessions int     `json:"sessions"`
-	RunID    *int64  `json:"run_id"`
-	Notes    *string `json:"notes"`
-}
-
 func planOutput(p *planview.Plan) planOut {
 	out := planOut{
 		Window: planWindowOut{
@@ -255,9 +247,6 @@ func planOutput(p *planview.Plan) planOut {
 	}
 	for i, v := range p.Sessions {
 		out.Sessions[i] = planSession(v)
-	}
-	if d := p.Draft; d != nil {
-		out.Draft = &planDraftOut{Plates: d.Plates, Sessions: d.Sessions, RunID: d.RunID, Notes: d.Notes}
 	}
 	return out
 }
