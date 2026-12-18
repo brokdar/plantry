@@ -28,9 +28,9 @@ jobs:
           grep -m1 "model name" /proc/cpuinfo
           q() { echo -n "QUIET $1: "; for i in 1 2 3 4 5; do /tmp/cal 1 | tr '\n' ' '; done; echo; }
           q pre
-          for i in 1 2 3; do
+          for i in 1 2; do
             rm -f /tmp/cpu$i.jsonl
-            PF=2 PE=4 CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
-            echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
+            date +%s; PF=100000 PE=4 CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -p 1 -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
+            date +%s; echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
             q post$i
           done
