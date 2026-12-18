@@ -128,6 +128,7 @@ func PlanningDeps(db *sql.DB) planning.Deps {
 func BuilderDeps(db *sql.DB, avail *availability.Service) planning.BuilderDeps {
 	foods := sqlite.NewFoodRepo(db)
 	return planning.BuilderDeps{
+		Tx:    sqlite.NewTxRunner(db),
 		Foods: food.NewService(foods), FoodRows: foods, Nutrition: food.NewNutritionResolver(foods),
 		Cells: avail, Plates: sqlite.NewPlateRepo(db), Sessions: sqlite.NewCookSessionRepo(db),
 		Presets: sqlite.NewPresetRepo(db), Slots: sqlite.NewSlotRepo(db), Settings: Settings(db),

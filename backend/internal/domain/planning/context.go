@@ -41,6 +41,8 @@ const maxFoods = 10000
 
 // BuilderDeps are the context builder's read ports.
 type BuilderDeps struct {
+	// Tx gives a build one snapshot of the data: a build is many queries.
+	Tx        domain.Transactor
 	Foods     Foods
 	FoodRows  FoodRows
 	Nutrition Nutrition
@@ -154,7 +156,19 @@ func (b *Builder) Build(ctx context.Context, w window.Window, today, from, to ti
 	return s, nil
 }
 
+// build reads the State in one transaction. Between two separate queries a
+// recipe it has listed could be deleted, and the read failed with "food not
+// found": the assistant then refused a change that was fine.
 func (b *Builder) build(ctx context.Context, w window.Window, today, from, to time.Time) (State, error) {
+	var s State
+	err := b.d.Tx.InTx(ctx, func(ctx context.Context) (err error) {
+		s, err = b.read(ctx, w, today, from, to)
+		return err
+	})
+	return s, err
+}
+
+func (b *Builder) read(ctx context.Context, w window.Window, today, from, to time.Time) (State, error) {
 	s := State{Window: w, Today: today}
 	var err error
 	if s.Settings, err = ReadSettings(ctx, b.d.Settings); err != nil {

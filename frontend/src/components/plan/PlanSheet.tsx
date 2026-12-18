@@ -91,7 +91,11 @@ export function PlanSheet({
         slot: slotName(cell.slotId),
       })
     : ""
-  const picker = state?.picker
+  // A plate can only be created in an empty cell: once the cell has one, the
+  // picker is done. Its own onDone may never run, because the refetch that
+  // brings the plate swaps the sheet for the detail and unmounts the picker.
+  const picker =
+    state?.picker?.kind === "create" && cell?.plate ? undefined : state?.picker
   const title = picker
     ? picker.kind === "swap"
       ? t("plan.picker.title_swap", { name: picker.name })

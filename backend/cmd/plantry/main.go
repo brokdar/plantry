@@ -351,6 +351,7 @@ func run() error {
 	}
 	var themeSvc *theme.Service // needs the builder
 	planBuilder := planning.NewBuilder(planning.BuilderDeps{
+		Tx:    txRunner,
 		Light: planLight, Attributes: foodAttributeRepo,
 		Foods: foodSvc, FoodRows: foodRepo, Nutrition: nutritionResolver, Cells: availabilitySvc,
 		Plates: plateRepo, Sessions: sessionRepo, Presets: presetRepo, Slots: slotRepo,
