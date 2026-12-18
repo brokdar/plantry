@@ -676,11 +676,15 @@ func (h *planner) cook(c plate.CellKey) error {
 		// diet that rules the mains out, or every recipe over the slot's
 		// time allowance, GATE-2): the library has recipes, so the plan is
 		// not refused; the cell stays empty and the checker reports it (H1).
-		note := textNoMain
-		if h.x.mealOf(c.SlotID) != mealFull {
-			note = textNoRecipe
+		day, meal := h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())
+		switch mins := h.onlyTimeBlocks(c); {
+		case mins > 0:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoRecipeTime), day, meal, mins))
+		case h.x.mealOf(c.SlotID) != mealFull:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoRecipe), day, meal))
+		default:
+			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoMain), day, meal))
 		}
-		h.notes = append(h.notes, fmt.Sprintf(h.text(note), h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())))
 		h.choices = append(h.choices, heuristicChoice{Date: c.Date.Format(time.DateOnly), SlotID: c.SlotID, Reason: "left_empty_no_main"})
 		return nil
 	}
@@ -1098,6 +1102,27 @@ func (h *planner) mainCandidate(f FoodFacts, c plate.CellKey) bool {
 	return isMain(f.Role, h.x.mealOf(c.SlotID))
 }
 
+// onlyTimeBlocks is the cooking time in minutes the cell allows when a
+// recipe would be cooked on c but for its time (GATE-2, Chef on), else 0:
+// the note then says why the meal stays empty.
+func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
+	if !h.s.Settings.ChefOn {
+		return 0
+	}
+	for _, f := range h.s.Foods {
+		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !isMain(f.Role, h.x.mealOf(c.SlotID)) {
+			continue
+		}
+		if h.slotBlocked(f, c) {
+			if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || h.batchPlates(f, c) >= batchDayPlates {
+				return h.s.Profile.MinutesWeekend
+			}
+			return h.s.Profile.MinutesWeekday
+		}
+	}
+	return 0
+}
+
 // trialTaken reports whether f is on trial and already cooked in a session
 // of the window, by this run or before it (NEW-1).
 func (h *planner) trialTaken(f FoodFacts) bool {
@@ -1476,6 +1501,7 @@ const (
 	textMeatOver
 	textNoMain
 	textNoRecipe
+	textNoRecipeTime
 	textCookMoved
 	textCookDays
 )
@@ -1491,6 +1517,7 @@ var texts = map[string]map[textKey]string{
 		textMeatOver:         "%s is a meat day past the limit of %d per week: no other recipe fit",
 		textNoMain:           "No main recipe available for %s %s: the meal stays empty",
 		textNoRecipe:         "No recipe fits %s %s: the meal stays empty",
+		textNoRecipeTime:     "No recipe for %s %s fits your %d minutes of cooking time: the meal stays empty",
 		textCookMoved:        "%s now cooked %s %s",
 		textCookDays:         "%s needed a cooking day beyond your limit of %d: without it a meal would stay empty",
 	},
@@ -1504,6 +1531,7 @@ var texts = map[string]map[textKey]string{
 		textMeatOver:         "%s ist ein Fleischtag über dem Wochenlimit von %d: kein anderes Rezept passte",
 		textNoMain:           "Kein Hauptgericht verfügbar für %s %s: die Mahlzeit bleibt leer",
 		textNoRecipe:         "Kein Rezept passt für %s %s: die Mahlzeit bleibt leer",
+		textNoRecipeTime:     "Kein Rezept für %s %s passt in deine %d Minuten Kochzeit: die Mahlzeit bleibt leer",
 		textCookMoved:        "%s wird jetzt %s %s gekocht",
 		textCookDays:         "%s brauchte einen Kochtag über deinem Limit von %d: sonst bliebe eine Mahlzeit leer",
 	},

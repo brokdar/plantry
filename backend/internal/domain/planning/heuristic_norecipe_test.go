@@ -42,9 +42,9 @@ func TestHeuristic_AllRecipesOverAllowanceKeepsCellEmpty(t *testing.T) {
 	}
 	prop, err := planning.Heuristic{}.Choose(context.Background(), planning.ChooseInput{State: s, Target: windowTarget(s)})
 	require.NoError(t, err)
-	assert.Contains(t, prop.Notes, "No recipe fits", "a breakfast left empty is named without calling it a main")
+	assert.Contains(t, prop.Notes, "No recipe for Thursday breakfast fits your 30 minutes of cooking time", "the note says why the meal stays empty")
 
 	de, err := planning.Heuristic{}.Choose(context.Background(), planning.ChooseInput{State: s, Target: windowTarget(s), Locale: "de"})
 	require.NoError(t, err)
-	assert.Contains(t, de.Notes, "Kein Rezept passt für Donnerstag Frühstück", "German notes name the slot in German")
+	assert.Contains(t, de.Notes, "Kein Rezept für Donnerstag Frühstück passt in deine 30 Minuten Kochzeit", "German notes name the slot in German")
 }
