@@ -32,8 +32,10 @@ export function Toaster(props: ToasterProps) {
       closeButton
       toastOptions={{
         classNames: {
+          // An open dialog sets pointer-events: none on the body; its
+          // toasts (an Undo, for one) must still take a click.
           toast:
-            "rounded-xl border border-line/20 bg-line text-ink shadow-sheet",
+            "pointer-events-auto rounded-xl border border-line/20 bg-line text-ink shadow-sheet",
           title: "font-semibold text-ink",
           description: "text-ink-muted",
           actionButton: "bg-accent text-on-accent",
