@@ -104,7 +104,7 @@ func (s *Service) setClosureState(ctx context.Context, seed RowSet, to State, ac
 // DraftClosure returns the window closure of [from, to] (the unpinned
 // plates dated in it and the unpinned sessions cooking in it, closed under
 // links) and the plates it holds; an empty set when there are none. It
-// writes nothing. The generator replaces it (D6).
+// writes nothing. The generator replaces it (D6); pinned rows stay.
 func (s *Service) DraftClosure(ctx context.Context, from, to time.Time) (RowSet, []Plate, error) {
 	var out RowSet
 	var plates []Plate
@@ -241,9 +241,9 @@ func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, 
 	return snap, nil
 }
 
-// loadDrafts loads the window closure of [from, to]: the draft plates dated
-// in it and the draft sessions cooking in it, closed under links; empty without
-// drafts.
+// loadDrafts loads the window closure of [from, to]: the unpinned plates
+// dated in it and the unpinned sessions cooking in it, closed under links;
+// empty when every row there is pinned.
 func (s *Service) loadDrafts(ctx context.Context, from, to time.Time) (RowSet, closureRows, error) {
 	c, rows, err := s.loadClosure(ctx, from, to, func(plates []Plate, sessions []CookSession) RowSet {
 		seed := RowSet{}
