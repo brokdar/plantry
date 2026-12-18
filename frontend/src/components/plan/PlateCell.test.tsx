@@ -154,6 +154,26 @@ describe("PlateCell", () => {
     expect(screen.getByTestId("cell-warning")).toBeInTheDocument()
   })
 
+  it("leaves a day's issue off the tile", () => {
+    const plan: Plan = {
+      ...mockPlan,
+      issues: [
+        {
+          rule: "H2",
+          code: "too_many_cook_occasions",
+          severity: "violation",
+          date: "2026-11-01",
+          params: { count: 3, max: 2 },
+        },
+      ],
+    }
+    const c = cell("2026-11-01|3", plan)
+    // The board still knows it (the detail and the attention count).
+    expect(c.warnings.map((w) => w.code)).toContain("too_many_cook_occasions")
+    renderCell(c)
+    expect(screen.queryByTestId("cell-warning")).not.toBeInTheDocument()
+  })
+
   it("sets a favourite from the pill and takes it back with Undo", async () => {
     const user = userEvent.setup()
     const c = cell("2026-11-01|3")

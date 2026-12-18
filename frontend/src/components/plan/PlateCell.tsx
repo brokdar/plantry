@@ -325,7 +325,15 @@ function MealContent({
 function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
   const { t } = useTranslation()
   const actions = useTileActions()
-  const warning = cell.warnings.find((w) => w.severity === "violation")
+  // Only what is wrong with this meal (D7: colour only with meaning): a
+  // warning on its plate or batch, or an issue of its own cell. A day's
+  // issue (too many cooks, kcal under the floor) is the day header's and
+  // the detail's, not a mark on every cook tile of the day.
+  const warning = cell.warnings.find(
+    (w) =>
+      w.severity === "violation" &&
+      (w.issue === null || w.issue.slot_id != null)
+  )
   return (
     <span
       data-markers=""
