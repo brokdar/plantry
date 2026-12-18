@@ -96,7 +96,8 @@ type Correction struct {
 // wins. Otherwise a run that generated plates is accepted when the user
 // changed none of them, discarded when they changed every one and
 // partially_accepted in between (the D24 correction counts: a user update
-// or delete, or another agent run's, before the plate was pinned). A run
+// or delete, or another agent or generator run's, before the plate was
+// pinned). A run
 // that generated none but made assistant changes is judged by their undos
 // the same way, and a run with neither by the plates it wrote (a side swap
 // updates plates only). A run that wrote nothing keeps its stored value.
