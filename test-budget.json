@@ -62,8 +62,8 @@
           "tests": 12
         },
         "internal/adapters/sqlite": {
-          "cpu_s": 13.5,
-          "tests": 215
+          "cpu_s": 7.9,
+          "tests": 248
         },
         "internal/config": {
           "cpu_s": 0.0,
@@ -251,8 +251,8 @@
           "tests": 12
         },
         "internal/adapters/sqlite": {
-          "cpu_s": 5.3,
-          "tests": 240
+          "cpu_s": 2.7,
+          "tests": 248
         },
         "internal/config": {
           "cpu_s": 0.0,
