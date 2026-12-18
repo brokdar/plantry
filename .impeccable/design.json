@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-15T17:18:01+00:00",
+  "generatedAt": "2026-12-18T10:20:41+00:00",
   "title": "Design System: Plantry",
   "extensions": {
     "colorMeta": {
@@ -272,12 +272,12 @@
       {
         "name": "sheet-light",
         "value": "0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)",
-        "purpose": "Sheets and popovers (light)."
+        "purpose": "Sheets, popovers, the assistant panel, toasts and the plan wizard (light)."
       },
       {
         "name": "sheet-dark",
         "value": "0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)",
-        "purpose": "Sheets and popovers (dark)."
+        "purpose": "Sheets, popovers, the assistant panel, toasts and the plan wizard (dark)."
       }
     ],
     "motion": [
@@ -318,7 +318,7 @@
       "refersTo": "button-primary",
       "description": "Accent fill, one per screen region (Accept and shop).",
       "html": "<button class=\"ds-btn\">Accept and shop</button>",
-      "css": ".ds-btn{font-family:'Figtree Variable',system-ui,sans-serif;font-size:.8125rem;font-weight:500;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background-color 150ms ease-out}.ds-btn:hover{background:color-mix(in srgb,var(--accent) 90%,transparent)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+      "css": ".ds-btn{font-family:'Figtree Variable',system-ui,sans-serif;font-size:.875rem;font-weight:500;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background-color 150ms ease-out}.ds-btn:hover{background:color-mix(in srgb,var(--accent) 90%,transparent)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Plan card (cook)",
@@ -347,7 +347,7 @@
     {
       "name": "Batch lane",
       "kind": "custom",
-      "refersTo": "batch-pill-cook",
+      "refersTo": null,
       "description": "Signature: 3 px line from cook day (filled dot) to last leftover (hollow dots), label in the batch colour.",
       "html": "<div class=\"ds-lane\"><span class=\"ds-lane-label\">Lentil dal</span><span class=\"ds-lane-line\"><span class=\"ds-dot ds-dot-cook\"></span><span class=\"ds-dot ds-dot-left\"></span><span class=\"ds-dot ds-dot-left\"></span></span></div>",
       "css": ".ds-lane{display:grid;grid-template-columns:96px repeat(4,56px);align-items:center;height:24px;font-family:'Figtree Variable',system-ui,sans-serif}.ds-lane-label{font-size:.75rem;font-weight:600;color:var(--batch-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-lane-line{position:relative;grid-column:2/span 3;display:grid;grid-template-columns:repeat(3,1fr);align-items:center}.ds-lane-line::before{content:'';position:absolute;left:16.6%;right:16.6%;top:50%;height:3px;margin-top:-1.5px;border-radius:9999px;background:var(--batch-2)}.ds-dot{position:relative;justify-self:center;border-radius:9999px}.ds-dot-cook{width:12px;height:12px;background:var(--batch-2)}.ds-dot-left{width:11px;height:11px;border:2.5px solid var(--batch-2);background:var(--panel)}"
@@ -365,7 +365,7 @@
       "refersTo": "nav-item",
       "description": "Muted at rest, accent wash when active.",
       "html": "<div class=\"ds-nav\">Recipes</div><div class=\"ds-nav ds-active\">Plan</div>",
-      "css": ".ds-nav{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;font-family:'Figtree Variable',system-ui,sans-serif;font-size:.9375rem;color:var(--ink-muted);transition:background-color 150ms ease-out}.ds-nav:hover{background:var(--panel-sunken);color:var(--ink)}.ds-nav.ds-active{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font-weight:600}"
+      "css": ".ds-nav{display:flex;align-items:center;gap:12px;padding:10px 16px;border-radius:8px;font-family:'Figtree Variable',system-ui,sans-serif;font-size:.875rem;color:var(--ink-muted);transition:background-color 150ms ease-out}.ds-nav:hover{background:var(--panel-sunken);color:var(--ink)}.ds-nav.ds-active{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font-weight:600}"
     },
     {
       "name": "Review panel",
@@ -373,7 +373,7 @@
       "refersTo": "review-panel",
       "description": "Panel above the board with draft chip, count and actions.",
       "html": "<div class=\"ds-panel\"><span class=\"ds-chip\">Draft</span><span class=\"ds-count\">12 plates waiting</span><button class=\"ds-btn\" style=\"margin-left:auto\">Accept and shop</button></div>",
-      "css": ".ds-panel{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid var(--line);border-radius:11.2px;background:var(--panel);box-shadow:0 1px 2px rgb(24 32 27/.05);font-family:'Figtree Variable',system-ui,sans-serif;color:var(--ink)}.ds-chip{padding:2px 8px;border-radius:6px;background:var(--panel-sunken);color:var(--ink-muted);font-size:.75rem;font-weight:600}.ds-count{font-size:.8125rem;font-weight:600}.ds-btn{font-family:'Figtree Variable',system-ui,sans-serif;font-size:.8125rem;font-weight:500;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background-color 150ms ease-out}.ds-btn:hover{background:color-mix(in srgb,var(--accent) 90%,transparent)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+      "css": ".ds-panel{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid var(--line);border-radius:11.2px;background:var(--panel);box-shadow:0 1px 2px rgb(24 32 27/.05);font-family:'Figtree Variable',system-ui,sans-serif;color:var(--ink)}.ds-chip{padding:2px 8px;border-radius:6px;background:var(--panel-sunken);color:var(--ink-muted);font-size:.75rem;font-weight:600}.ds-count{font-size:.8125rem;font-weight:600}.ds-btn{font-family:'Figtree Variable',system-ui,sans-serif;font-size:.875rem;font-weight:500;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background-color 150ms ease-out}.ds-btn:hover{background:color-mix(in srgb,var(--accent) 90%,transparent)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
     }
   ],
   "narrative": {
@@ -445,7 +445,7 @@
       "**Don't** use batch colours for state, category or decoration, or tell batches apart by colour alone.",
       "**Don't** add gradients, glass or blur, shimmer, hover lifts or zooms, coloured halos or hard offset shadows.",
       "**Don't** make tall vertical photo cards on the board; keep cards compact (about 84 px).",
-      "**Don't** put a shadow on overlays and a second shadow style on cards; use the two defined shadows only.",
+      "**Don't** add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.",
       "**Don't** use emoji in the UI or centred spinners.",
       "**Don't** use the shadcn names in app code, or add a per-macro or chart palette."
     ]
