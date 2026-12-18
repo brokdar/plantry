@@ -25,7 +25,6 @@ jobs:
           mkdir -p /tmp/bins
           go test -c -o /tmp/bins/ ./internal/adapters/sqlite ./internal/domain/planning ./internal/transport/http/handlers ./internal/domain/plate
           ls /tmp/bins
-          for f in /tmp/bins/*; do mv $f $f.test; done 2>/dev/null || true
           go build -o /tmp/cal ../scripts/calibrate.go
           ls /tmp/bins
       - name: isolated runs
