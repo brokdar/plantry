@@ -44,10 +44,10 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
           title="Main is red: $WORKFLOW"
+          # Runs finish out of order: only the newest finished one speaks for main.
+          newest="$(gh run list --workflow "$WORKFLOW_ID" --branch main --event push --status completed --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [ "$newest" = "$RUN_ID" ] || exit 0
           if [ "$CONCLUSION" = success ]; then
-            # A green run of an older commit says nothing about main now.
-            newest="$(gh run list --workflow "$WORKFLOW_ID" --branch main --event push --status completed --limit 1 --json databaseId --jq '.[0].databaseId')"
-            [ "$newest" = "$RUN_ID" ] || exit 0
             n="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
             [ -z "$n" ] || gh issue close "$n" --comment "$WORKFLOW is green on main again at ${SHA:0:8} ($RUN_URL)."
             exit 0
