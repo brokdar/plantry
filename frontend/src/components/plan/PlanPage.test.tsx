@@ -590,7 +590,9 @@ describe("PlanPage", () => {
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
     expect(sheet).toHaveTextContent("Monday dinner")
     expect(sheet).toHaveTextContent("From Sun · Chili (3 of 3)")
-    await user.click(within(sheet).getByRole("button", { name: "Open batch" }))
+    await user.click(
+      within(sheet).getByRole("button", { name: /^Go to the cook day \(/ })
+    )
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Chili" })).toHaveTextContent(
         "Sunday dinner"
@@ -728,7 +730,9 @@ describe("PlanPage", () => {
       })
     )
     const sheet = await screen.findByRole("dialog", { name: "Chili" })
-    await user.click(within(sheet).getByRole("button", { name: "Open batch" }))
+    await user.click(
+      within(sheet).getByRole("button", { name: /^Go to the cook day \(/ })
+    )
     expect(navigateMock).toHaveBeenCalledWith({
       to: "/plan",
       search: { start: "2026-10-26", cell: "2026-11-01|3" },

@@ -91,6 +91,7 @@ function SectionFrame({ children }: { children: React.ReactNode }) {
 function LeftoverInfo({
   session,
   colour,
+  slotName,
   onOpenCell,
   link,
 }: BatchSectionProps & { link: Session["links"][number] }) {
@@ -116,17 +117,21 @@ function LeftoverInfo({
           })}
         </span>
       </div>
+      {/* D8/D15: a leftover links its cook day; it is never warmed up
+          as an action of its own. */}
       <Button
         type="button"
-        variant="outline"
-        className="h-11 self-start md:pointer-fine:h-9"
+        variant="link"
+        className="h-11 self-start px-0 md:pointer-fine:h-9"
         onClick={() =>
           onOpenCell(
             cellKey({ date: session.cook_date, slot_id: session.cook_slot_id })
           )
         }
       >
-        {t("plan.batch.open")}
+        {t("plan.batch.to_cook_day", {
+          cell: `${weekdayShort(session.cook_date, i18n)} ${slotName(session.cook_slot_id)}`,
+        })}
       </Button>
     </SectionFrame>
   )

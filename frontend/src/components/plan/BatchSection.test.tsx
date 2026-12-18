@@ -345,10 +345,12 @@ describe("BatchSection on the cook cell of a batch", () => {
 })
 
 describe("BatchSection on a leftover", () => {
-  it("says where it comes from and opens the cook cell", async () => {
+  it("says where it comes from and links its cook day (D8)", async () => {
     const { onOpenCell } = await renderSection(mockSession, 10)
     expect(screen.getByText("From Sun · Chili (2 of 3)")).toBeVisible()
-    await userEvent.click(screen.getByRole("button", { name: "Open batch" }))
+    await userEvent.click(
+      screen.getByRole("button", { name: "Go to the cook day (Sun Dinner)" })
+    )
     expect(onOpenCell).toHaveBeenCalledWith("2026-11-01|3")
   })
 })
