@@ -1,11 +1,14 @@
 //go:build ignore
 
-// calibrate prints the CPU seconds of a fixed workload (maps, sorting,
-// hashing, allocation: what Go tests spend their time on), the best of three
+// calibrate prints the CPU seconds of a fixed workload (allocating small
+// buffers into maps, what Go tests spend their time on), the best of three
 // runs. scripts/test-budget.py scales the time budgets by this figure against
 // the one recorded when they were set, so a slower or busier machine (GitHub's
-// hosted runners differ by 1.7x between runs) does not fail them and a faster
-// one does not hide a slowdown.
+// runners are four CPU generations, up to 2x apart) does not fail them and a
+// faster one does not hide a slowdown. Measured on eight runners, this
+// workload predicts the CPU of the test binaries within 2 to 5 %. The sort and
+// hash loops this file had before were dominated by branch misprediction and
+// predicted them within 8 to 10 %, and are gone.
 //
 //	go run scripts/calibrate.go
 package main

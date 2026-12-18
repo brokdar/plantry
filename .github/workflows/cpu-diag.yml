@@ -20,17 +20,15 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-      - name: build
-        run: |
-          go build -o /tmp/cal ../scripts/calibrate.go
-      - name: runs
+      - name: race
+        env:
+          CGO_ENABLED: "1"
         run: |
           grep -m1 "model name" /proc/cpuinfo
+          go build -o /tmp/cal ../scripts/calibrate.go
           q() { echo -n "QUIET $1: "; for i in 1 2 3 4 5; do /tmp/cal 1 | tr '\n' ' '; done; echo; }
           q pre
-          for i in 1 2; do
-            rm -f /tmp/cpu$i.jsonl
-            date +%s; PF=100000 PE=4 CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -p 1 -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
-            date +%s; echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
-            q post$i
-          done
+          CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -race -short -gcflags='modernc.org/sqlite/...=-race=false' -timeout 5m -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-race.json || true
+          echo "RACE-RUN"; cat /tmp/cpu.jsonl
+          q post
+          echo "FULL: $(/tmp/cal)"

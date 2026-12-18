@@ -11,6 +11,7 @@ scripts/test-budget.py.
 """
 import json
 import os
+import statistics
 import subprocess
 import sys
 import time
@@ -20,16 +21,19 @@ import time
 # the idle ones spin and the CPU seconds grow with the machine's load.
 env = dict(os.environ)
 env.setdefault("GOMAXPROCS", "4")
-# CPU seconds depend on the machine's speed while the binary ran (hyperthreads
-# shared with other lanes' work run each instruction up to 2x slower). With
-# CALIB_BIN set (scripts/calibrate.go, built once by the gate) the speed is
-# probed DURING the run, under the load the tests ran in (one probe of 0.5
-# CPU-s every PROBE_EVERY seconds from PROBE_FROM on; the best one counts, as
-# the baseline is a best-of-3), and scripts/test-budget.py scales that package
-# by it. A probe after the run would see the machine quieter than it was. A run
-# that ends before the first probe is probed once afterwards if it used over a
-# second of CPU.
-PROBE_FROM, PROBE_EVERY = float(os.environ.get("PF", 4.0)), float(os.environ.get("PE", 8.0))
+# CPU seconds depend on the machine's speed while the binary ran: GitHub's
+# runners are four CPU generations (the same test binary costs 6 to 11 CPU-s
+# on them, in isolation) and every vCPU is a hyperthread, so a binary sharing
+# its core with another one costs up to 1.8x. With CALIB_BIN set
+# (scripts/calibrate.go, built once by the gate) the speed is probed DURING
+# the run, under the load the tests ran in (one probe of ~0.4 CPU-s every
+# PROBE_EVERY seconds from PROBE_FROM on), and scripts/test-budget.py scales
+# that package by it. The MEDIAN of the probes counts: they are single-thread
+# samples of a core whose sibling thread comes and goes, so the best of them
+# is a moment the tests never saw (it made the same agent package measure
+# 15 % apart) and the median is the speed they ran at. A run that ends before
+# the first probe is probed once afterwards if it used over a second of CPU.
+PROBE_FROM, PROBE_EVERY = 2.0, 4.0
 calib_bin = os.environ.get("CALIB_BIN")
 
 
@@ -56,7 +60,7 @@ while True:
         time.sleep(0.1)
 rc = os.waitstatus_to_exitcode(status)
 cpu = round(use.ru_utime + use.ru_stime, 2)
-calib = min(samples) if samples else None
+calib = statistics.median(samples) if samples else None
 if calib_bin and calib is None and cpu > 1.0:
     calib = probe()
 log = os.environ.get("GO_TEST_CPU_LOG")
@@ -65,6 +69,5 @@ if log:
         rec = {"dir": os.getcwd(), "cpu_s": cpu}
         if calib:
             rec["calib_s"] = calib
-        rec["samples"] = samples; rec["wall"] = round(time.monotonic() - start, 2); rec["t_end"] = round(time.time(), 1)
         f.write(json.dumps(rec) + "\n")
 sys.exit(rc)
