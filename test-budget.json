@@ -3,7 +3,8 @@
   "e2e_serial_projects_max": 4,
   "machines": {
     "ci": {
-      "calib_s": 0.784,
+      "calib_s": 0.52,
+      "probe_s": 1.2,
       "e2e": {
         "tests": 186,
         "wall_s": 257.7
@@ -192,7 +193,8 @@
       }
     },
     "local": {
-      "calib_s": 0.505,
+      "calib_s": 0.41,
+      "probe_s": 0.5,
       "e2e": {
         "tests": 215,
         "wall_s": 87.7

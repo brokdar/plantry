@@ -128,8 +128,12 @@ jobs:
             ~/go/pkg/mod
           key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
           restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+      # The probe runs beside each test binary (scripts/cpu-exec.py), so the CPU
+      # seconds are scaled by the speed the binary actually ran at.
+      - name: Build the speed probe
+        run: go build -o /tmp/calibrate ../scripts/calibrate.go
       - name: go test
-        run: GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test.json
+        run: CALIB_BIN=/tmp/calibrate GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test.json
       - name: Failures
         if: failure()
         run: |
@@ -197,10 +201,12 @@ jobs:
           restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
       # The SQLite engine (C translated to Go) is not race-instrumented: it
       # was 60% of the race CPU, and our own code stays instrumented.
+      - name: Build the speed probe
+        run: go build -o /tmp/calibrate ../scripts/calibrate.go
       - name: go test -race -short
         env:
           CGO_ENABLED: "1"
-        run: GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -race -short -gcflags='modernc.org/sqlite/...=-race=false' -timeout 5m -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-race.json
+        run: CALIB_BIN=/tmp/calibrate GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -race -short -gcflags='modernc.org/sqlite/...=-race=false' -timeout 5m -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-race.json
       - name: Failures
         if: failure()
         run: |

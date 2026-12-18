@@ -25,8 +25,13 @@ it costs this much and why it can't be faster; `diff` enforces the reason.
 entries; it never raises one.
 
 Times are scaled by TEST_BUDGET_CALIB (go run scripts/calibrate.go, a fixed
-CPU workload) against the calibration stored with the machine's budgets, so a
-slower or busier runner does not fail them and a faster one hides nothing.
+CPU workload) against the calibration stored with the machine's budgets
+(calib_s), so a slower or busier runner does not fail them and a faster one
+hides nothing. A Go package is scaled by the median speed probed while its own
+binary ran (scripts/cpu-exec.py, CALIB_BIN) against probe_s, the same probe as
+it reads beside parallel binaries: that is the speed its CPU seconds were
+spent at, and it follows the runner's CPU generation and hyperthread sharing
+that the one measurement after the run cannot see.
 
 Numbers are per machine: "ci" when $CI is set (GitHub's 4-vCPU runner, the
 reference), else "local". A machine without numbers yet is reported, not
@@ -36,6 +41,7 @@ TEST_BUDGET_SEED=1, which prints the numbers to copy into the file.
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 
@@ -152,31 +158,48 @@ def leaf_wall(elapsed):
 
 
 def base_calib():
-    return load()["machines"].get(machine(), {}).get("calib_s")
+    """The speed a binary's own probe is compared with: probe_s, the probe as
+    it reads beside parallel test binaries (a hyperthread next to a busy one,
+    1.5 to 1.8x slower than an idle machine), else calib_s, the idle machine."""
+    m = load()["machines"].get(machine(), {})
+    return m.get("probe_s") or m.get("calib_s")
 
 
 def go_cpu(path):
-    """CPU per package. A record with calib_s (the speed measured right after
-    that binary ran, scripts/cpu-exec.py) is scaled by its own speed factor
-    instead of the one measured at the end of the whole run: the value is
-    pre-multiplied by FACTOR / own factor so that check_entry's division by
-    FACTOR leaves cpu / own factor."""
-    cpu = {}
+    """CPU per package. A record with calib_s (the speed measured while that
+    binary ran, scripts/cpu-exec.py) is scaled by its own speed factor instead
+    of the one measured at the end of the whole run: the value is pre-multiplied
+    by FACTOR / own factor so that check_entry's division by FACTOR leaves
+    cpu / own factor. A record without one (a binary that used under a second
+    of CPU, too short to probe) gets the run's typical own factor, the median
+    over the probed ones: it ran in the same crowd of parallel binaries, and
+    the end-of-run factor measures an idle machine, 1.5 to 1.8x faster than
+    the one these ran on (a hyperthread beside a busy one)."""
+    recs = []
     backend = os.path.join(ROOT, "backend")
     if not os.path.exists(path):
-        return cpu
+        return {}
     with open(path, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             rel = os.path.relpath(r["dir"], os.path.realpath(backend))
             if rel.startswith(".."):  # another checkout of the repo
                 rel = r["dir"].split("/backend/", 1)[-1]
-            v = r["cpu_s"]
-            if r.get("calib_s") and base_calib():
-                own = min(max(r["calib_s"] / base_calib(), 0.33), 3.0)
-                v = v * FACTOR / own
-                PKG_SPEED[rel] = max(PKG_SPEED.get(rel, 0.0), own)
-            cpu[rel] = cpu.get(rel, 0.0) + v
+            recs.append((rel, r))
+    base = base_calib()
+    owns = [min(max(r["calib_s"] / base, 0.33), 3.0) for _, r in recs if r.get("calib_s") and base]
+    typical = statistics.median(owns) if owns else None
+    cpu = {}
+    for rel, r in recs:
+        v = r["cpu_s"]
+        if r.get("calib_s") and base:
+            own = min(max(r["calib_s"] / base, 0.33), 3.0)
+            PKG_SPEED[rel] = max(PKG_SPEED.get(rel, 0.0), own)
+        else:
+            own = typical
+        if own:
+            v = v * FACTOR / own
+        cpu[rel] = cpu.get(rel, 0.0) + v
     return cpu
 
 

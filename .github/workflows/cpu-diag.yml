@@ -7,7 +7,7 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -17,18 +17,38 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26"
-      - name: race
+      - name: both pipelines
         env:
-          CGO_ENABLED: "1"
+          CI: "true"
         run: |
           grep -m1 "model name" /proc/cpuinfo
-          go build -o /tmp/cal ../scripts/calibrate.go
-          q() { echo -n "QUIET $1: "; for i in 1 2 3 4 5; do /tmp/cal 1 | tr '\n' ' '; done; echo; }
-          q pre
-          CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu.jsonl go test -race -short -gcflags='modernc.org/sqlite/...=-race=false' -timeout 5m -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-race.json || true
-          echo "RACE-RUN"; cat /tmp/cpu.jsonl
-          q post
-          echo "FULL: $(/tmp/cal)"
+          mkdir -p /tmp/old/scripts
+          git show origin/main:scripts/test-budget.py > /tmp/old/scripts/test-budget.py
+          git show origin/main:scripts/calibrate.go > /tmp/old/scripts/calibrate.go
+          git show origin/main:scripts/cpu-exec.py > /tmp/old/scripts/cpu-exec.py
+          git show origin/main:test-budget.json > /tmp/old/test-budget.json
+          chmod +x /tmp/old/scripts/cpu-exec.py
+          go build -o /tmp/calibrate ../scripts/calibrate.go
+          cat > /tmp/dump.py <<'PY'
+          import importlib.util, json, sys
+          spec = importlib.util.spec_from_file_location("tb", sys.argv[1]); tb = importlib.util.module_from_spec(spec); spec.loader.exec_module(tb)
+          b = tb.load(); tb.machine_budgets(b, False)
+          cpu = tb.go_cpu(sys.argv[2])
+          print(sys.argv[3], json.dumps({k: round(v / tb.FACTOR, 2) for k, v in cpu.items() if v / tb.FACTOR > 0.5}), "FACTOR", round(tb.FACTOR, 3))
+          PY
+          for i in 1 2; do
+            # OLD: what CI ran until now (no CALIB_BIN, end-of-run probe)
+            rm -f /tmp/old.jsonl
+            GO_TEST_CPU_LOG=/tmp/old.jsonl go test -count=1 -json -exec /tmp/old/scripts/cpu-exec.py ./... > /tmp/old.json || true
+            (cd /tmp/old/scripts && go build -o /tmp/oldcal calibrate.go)
+            TEST_BUDGET_CALIB="$(/tmp/oldcal)" python3 /tmp/dump.py /tmp/old/scripts/test-budget.py /tmp/old.jsonl OLD
+            # NEW
+            rm -f /tmp/new.jsonl
+            CALIB_BIN=/tmp/calibrate GO_TEST_CPU_LOG=/tmp/new.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/new.json || true
+            TEST_BUDGET_CALIB="$(go run ../scripts/calibrate.go)" python3 /tmp/dump.py ../scripts/test-budget.py /tmp/new.jsonl NEW
+          done

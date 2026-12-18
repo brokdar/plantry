@@ -41,6 +41,36 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class GoCpu(unittest.TestCase):
+    """A binary too short to probe is scaled by the run's typical probed speed, not the idle end-of-run one."""
+
+    def setUp(self):
+        tb.PKG_SPEED.clear()
+        tb.FACTOR = 1.0
+        self.addCleanup(setattr, tb, "base_calib", tb.base_calib)
+        tb.base_calib = lambda: 1.0
+
+    def cpu(self, recs):
+        import json
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            for pkg, cpu, calib in recs:
+                rec = {"dir": os.path.join(tb.ROOT, "backend", pkg), "cpu_s": cpu}
+                if calib:
+                    rec["calib_s"] = calib
+                f.write(json.dumps(rec) + "\n")
+        self.addCleanup(os.unlink, f.name)
+        return tb.go_cpu(f.name)
+
+    def test_unprobed_binary_takes_the_median_own_speed(self):
+        got = self.cpu([("a", 20.0, 2.0), ("b", 10.0, 1.0), ("c", 12.0, 3.0), ("d", 1.0, None)])
+        self.assertEqual({k: round(v, 2) for k, v in got.items()}, {"a": 10.0, "b": 10.0, "c": 4.0, "d": 0.5})
+
+    def test_without_any_probe_nothing_is_scaled(self):
+        self.assertEqual(self.cpu([("a", 3.0, None)]), {"a": 3.0})
+
+
 class StaleBaseline(unittest.TestCase):
     """A budget entry follows its package: grown far past, it fails until re-baselined."""
 
