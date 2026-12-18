@@ -178,3 +178,25 @@ export function alsoChangedLines(
     return ""
   })
 }
+
+/** Cell order for "is this cell after the cook cell". */
+function cellOrderKey(plan: Plan) {
+  const order = new Map(plan.slots.map((s) => [s.id, [s.sort_order, s.id]]))
+  return (date: string, slotId: number) => {
+    const [sort, id] = order.get(slotId) ?? [0, slotId]
+    return `${date}|${String(sort).padStart(6, "0")}|${String(id).padStart(9, "0")}`
+  }
+}
+
+/** Batches in the window with portions to spare whose use-by covers this
+ *  cell, and which cook before it. */
+export function eatableLeftovers(cell: MealCell, plan: Plan): Session[] {
+  const key = cellOrderKey(plan)
+  const here = key(cell.date, cell.slot_id)
+  return plan.sessions.filter(
+    (s) =>
+      s.surplus > 0 &&
+      s.use_by >= cell.date &&
+      key(s.cook_date, s.cook_slot_id) < here
+  )
+}

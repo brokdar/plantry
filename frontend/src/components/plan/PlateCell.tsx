@@ -27,6 +27,7 @@ import { cellInChange } from "@/lib/assistant/pulse"
 import { todayISO } from "@/lib/dates"
 import { imageURL } from "@/lib/image-url"
 import type { BoardCell, CellBadge, ChangedMark } from "@/lib/plan/board"
+import { weekdayShort } from "@/lib/plan/format"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
   assistantStream,
@@ -36,6 +37,7 @@ import {
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
+import { TileMenu } from "./TileMenu"
 import { useTileActions } from "./use-tile-actions"
 import { useTwoRows } from "./use-two-rows"
 
@@ -84,6 +86,7 @@ export function PlateCell({
   dayTargetKcal,
   marked = false,
 }: PlateCellProps) {
+  const { i18n } = useTranslation()
   const batch = useBatchCell(cell.sessionIds, cell.cookOf)
   const { highlight } = useBatchHighlight()
   // Pointing at or focusing a tile brings its batch forward (D8).
@@ -124,6 +127,7 @@ export function PlateCell({
   })
 
   const meal = cell.plate !== null
+  const where = `${weekdayShort(cell.date, i18n)} ${slotName}`
   return (
     <div
       role="gridcell"
@@ -151,7 +155,9 @@ export function PlateCell({
       }
       className={cn(
         "group/tile @container/tile relative flex min-w-0 snap-start flex-col overflow-hidden rounded-[12px] border bg-panel text-left shadow-card",
-        "transition-opacity duration-200 ease-out",
+        "transition-[opacity,box-shadow,translate] duration-200 ease-out motion-reduce:transition-opacity",
+        // A subtle lift under a fine pointer (PLAN §3); a tap leaves none.
+        "pointer-fine:hover:-translate-y-px pointer-fine:hover:shadow-[0_4px_12px_-4px_rgb(16_24_20/0.18)]",
         TILE,
         meal || cell.mode !== "plan"
           ? "border-line"
@@ -192,6 +198,7 @@ export function PlateCell({
         className="absolute inset-0 z-[1] rounded-[12px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none focus-visible:ring-inset"
       />
       {meal && !readOnly && <QuickPill cell={cell} />}
+      <TileMenu cell={cell} readOnly={readOnly} where={where} />
     </div>
   )
 }
@@ -579,7 +586,7 @@ function SlotChip({ name, onPhoto }: { name: string; onPhoto: boolean }) {
       className={cn(
         "absolute top-2 z-[2] hidden rounded-full px-2 py-0.5 text-[12px] font-bold [[data-board-phone]_&]:block",
         onPhoto
-          ? "right-2 bg-white/92 text-[#18201b]"
+          ? "right-12 bg-white/92 text-[#18201b]"
           : "left-2 bg-panel-sunken text-ink-muted"
       )}
     >

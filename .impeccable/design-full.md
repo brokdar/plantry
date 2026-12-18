@@ -249,7 +249,7 @@ Hybrid: hairline plus a whisper. Surfaces are separated by a 1 px `line` border;
 - **Card whisper** (`--shadow-card`, utility `shadow-card`: `0 1px 2px rgb(24 32 27 / 0.05)`): plate cards, review panel, empty-week panel, week ledger, "What the assistant did", cook-strip pills, the tip mark, the active tab.
 - **Soft sheet shadow** (`--shadow-soft`, utility `shadow-sheet`: `0 2px 6px -2px rgb(24 32 27 / 0.08), 0 12px 32px -8px rgb(24 32 27 / 0.16)`; dark `0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.45)`): every overlay: sheets, dialogs, popovers, menus and selects, the assistant panel, toasts, the plan wizard, floating status notes and the focused skip link.
 
-**The Whisper Rule.** Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow. No coloured halos, no hover lift, no hard offset shadows.
+**The Whisper Rule.** Cards carry at most the 1 px whisper; only overlays carry the soft sheet shadow. No coloured halos, no hard offset shadows; the one hover lift is the board tile's (1 px and a soft shadow, fine pointers only).
 
 ## Shapes
 
@@ -300,6 +300,13 @@ Line one: "Mon 28. Dec" in bold 15 px, or "Today" in accent; the day menu shows 
 ### Week summary (`WeekSummary`)
 
 A panel card (hairline, 12 px radius): a bold 17 px verdict sentence, the average per day against the target with amber arrows only when off, and neutral hint buttons on the right ("3 open", "1 leftover expires", "9× cook", "More protein"), each hidden at 0. Pointing at a hint marks its tiles; a click keeps them marked; "More protein" opens the assistant with that request.
+
+### Menus and overlays (`TileMenu`, `PlanOverlay`)
+
+- **Tile menu (D13):** a 28 px white round ⋯ top right on the photo (36 px on touch), shown on hover and focus, always on touch. The menu is a 12 px card, 230 px wide, 40 px rows with a 16 px icon, groups split by hairlines, "Entfernen" in danger. Items carry tooltips where the effect is not obvious.
+- **Overlay:** one centred panel up to 960 px, 16 px radius, sheet shadow over a light scrim; a 36 px round close top right; 22 px bold title, muted 14 px line under it. On phones a full-height sheet from the bottom.
+- **Picker (D14):** pill tabs (Rezept, Rest, Routine) and pill filter chips (pressed = ink fill), then 78 px rows: 64 px photo, bold name, a muted line "kcal · E g · Min. · Tag danach N % vom Ziel", a chevron. "Assistent einen Vorschlag machen lassen" closes it.
+- **Move grid:** the week as 7×3 buttons (weekday, dish or "frei"); the meal's own slot outlined in ink, past days and copies onto taken slots off.
 
 ### Tooltips (`TipLayer`)
 
@@ -360,7 +367,7 @@ A plain, calm tool. Short factual sentences, sentence case, active verbs. No exc
 
 - **Don't** reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - **Don't** use batch colours for state, category or decoration, or tell batches apart by colour alone.
-- **Don't** add gradients, glass or blur, shimmer, hover lifts or zooms, coloured halos or hard offset shadows.
+- **Don't** add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows (the board tile's 1 px lift is the one hover lift).
 - **Don't** let a tile change size with its content or state; clamp text instead.
 - **Don't** add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - **Don't** use emoji in the UI or centred spinners.

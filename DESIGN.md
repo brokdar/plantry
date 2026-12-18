@@ -147,6 +147,7 @@ Rules:
 - The Linked Highlight Rule. Pointing at or focusing a tile outlines every tile of its batch in its colour (2 px ring offset 2 px) and steps the other tiles back to 45 %.
 - The Fixed Tile Rule. Every board tile is 236 px with a 108 px photo in every state; text clamps (name 2 lines, sides 1), the bottom row keeps kcal, macros and markers in fixed zones.
 - The Quiet Numbers Rule. Numbers are grey; amber (with an arrow or icon) only when a value is more than 10 % off or a leftover must be eaten today.
+- The Overlay Rule. Menus pop from their ⋯ anchor; the picker, the move grid and the meal detail are one centred overlay up to 960 px (a full-height sheet on phones), one at a time.
 - The One Tooltip Rule. `data-tip` "Title|line": 250 ms for a mouse, at once on focus, never on touch, first line bold.
 Elevation:
 - Card whisper: --shadow-card
@@ -154,7 +155,7 @@ Elevation:
 Don't:
 - Don't reintroduce a serif, a second typeface, all-caps or letter-spaced labels.
 - Don't use batch colours for state, category or decoration, or tell batches apart by colour alone.
-- Don't add gradients, glass or blur, shimmer, hover lifts or zooms, coloured halos or hard offset shadows.
+- Don't add gradients, glass or blur, shimmer, zooms, coloured halos or hard offset shadows; the only hover lift is the board tile's 1 px under a fine pointer.
 - Don't let a tile change size with its state or text.
 - Don't add a third shadow style or give cards more than the whisper; cards take `shadow-card`, overlays `shadow-sheet`.
 - Don't use emoji in the UI or centred spinners.
