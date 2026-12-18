@@ -361,7 +361,11 @@ test.describe("Plan batches", () => {
     const restored = page.waitForResponse(
       (r) => r.url().endsWith("/api/plan/restore") && r.ok()
     )
-    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    // The eaters change has its own Undo toast too: take the removal's.
+    await page
+      .locator("[data-sonner-toast]", { hasText: "Batch removed" })
+      .getByRole("button", { name: "Undo", exact: true })
+      .click()
     await restored
     await expectBatch(page, s, { meals: 4, portions: 8 }, ["2/4", "3/4"])
     await expect(planCell(page, s.days[3], s.lunch)).toContainText("4/4")

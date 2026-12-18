@@ -200,6 +200,28 @@ describe("PlateSheet", () => {
     )
   })
 
+  it("offers Undo for a change of eaters, back to the value before the clicks", async () => {
+    await renderSheet()
+    const more = screen.getByRole("button", { name: "Increase Eaters" })
+    await userEvent.click(more)
+    await waitFor(() =>
+      expect(updatePlate).toHaveBeenCalledWith(1, { eaters: 2.5 })
+    )
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        "Eaters changed",
+        expect.objectContaining({ id: "eaters-1" })
+      )
+    )
+    const { action } = toastMock.mock.calls.at(-1)![1] as {
+      action: { onClick: () => void }
+    }
+    action.onClick()
+    await waitFor(() =>
+      expect(updatePlate).toHaveBeenLastCalledWith(1, { eaters: 2 })
+    )
+  })
+
   it("edits a recipe's portions per eater in quarters", async () => {
     await renderSheet()
     await userEvent.click(

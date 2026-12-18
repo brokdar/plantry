@@ -107,10 +107,17 @@ export function DetailHero({
  * the original.
  */
 export function RecipeColumn({ plate }: { plate: Plate }) {
+  const { t } = useTranslation()
   const main = [...plate.components]
     .sort((a, b) => a.sort_order - b.sort_order)
     .find((c) => c.position === "main" && c.kind === "composed")
-  if (!main) return null
+  // A meal of single foods has nothing to cook: say so, not a blank column.
+  if (!main)
+    return (
+      <p className="text-[14px] text-ink-muted" data-testid="detail-no-recipe">
+        {t("plan.detail.no_recipe")}
+      </p>
+    )
   const portions = (main.portions ?? 1) * plate.eaters
   return <Recipe foodId={main.food_id} portions={portions} />
 }
@@ -148,8 +155,9 @@ function Recipe({ foodId, portions }: { foodId: number; portions: number }) {
             className="mt-2 flex flex-col divide-y divide-line border-y border-line"
             data-testid="detail-ingredients"
           >
-            {scaled.data.ingredients.map((ing) => (
-              <Ingredient key={ing.child_id} ing={ing} f={i18n} />
+            {/* A recipe may list the same ingredient twice. */}
+            {scaled.data.ingredients.map((ing, i) => (
+              <Ingredient key={`${ing.child_id}:${i}`} ing={ing} f={i18n} />
             ))}
           </ul>
         )}
