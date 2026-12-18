@@ -29,7 +29,7 @@ env.setdefault("GOMAXPROCS", "4")
 # by it. A probe after the run would see the machine quieter than it was. A run
 # that ends before the first probe is probed once afterwards if it used over a
 # second of CPU.
-PROBE_FROM, PROBE_EVERY = 4.0, 8.0
+PROBE_FROM, PROBE_EVERY = float(os.environ.get("PF", 4.0)), float(os.environ.get("PE", 8.0))
 calib_bin = os.environ.get("CALIB_BIN")
 
 

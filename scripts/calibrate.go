@@ -11,10 +11,8 @@
 package main
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"os"
-	"slices"
 	"syscall"
 	"time"
 )
@@ -28,23 +26,14 @@ func cpu() time.Duration {
 var sink int
 
 func work() {
-	for round := range 160 {
+	for round := range 480 {
 		m := make(map[int][]byte, 4096)
 		for i := range 20000 {
 			b := make([]byte, 64)
 			b[0] = byte(i + round)
 			m[i%4096] = b
 		}
-		keys := make([]int, 0, 50000)
-		for i := range 50000 {
-			keys = append(keys, (i*7919+round)%100003)
-		}
-		slices.Sort(keys)
-		h := sha256.New()
-		for _, k := range keys[:20000] {
-			h.Write([]byte{byte(k), byte(k >> 8)})
-		}
-		sink += len(m) + int(h.Sum(nil)[0])
+		sink += len(m)
 	}
 }
 

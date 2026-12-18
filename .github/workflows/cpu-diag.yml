@@ -7,7 +7,7 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -22,15 +22,15 @@ jobs:
           go-version: "1.26"
       - name: build
         run: |
-          mkdir -p /tmp/bins
-          go test -c -o /tmp/bins/ ./internal/adapters/sqlite ./internal/domain/planning ./internal/transport/http/handlers ./internal/domain/plate
           go build -o /tmp/cal ../scripts/calibrate.go
-          go build -o /tmp/probes ../scripts/diag-probes.go
-      - name: info
+      - name: runs
         run: |
-          grep -m1 "model name" /proc/cpuinfo; lscpu | grep -E "Thread|Core|Socket|L2|L3|Hypervisor"
-          python3 ../scripts/diag-perf.py || true
-      - name: probes
-        run: for i in 1 2 3; do /tmp/probes; done
-      - name: isolated runs
-        run: python3 ../scripts/diag-cpu.py /tmp/bins "$PWD" /tmp/cal
+          grep -m1 "model name" /proc/cpuinfo
+          q() { echo -n "QUIET $1: "; for i in 1 2 3 4 5; do /tmp/cal 1 | tr '\n' ' '; done; echo; }
+          q pre
+          for i in 1 2 3; do
+            rm -f /tmp/cpu$i.jsonl
+            PF=2 PE=4 CALIB_BIN=/tmp/cal GO_TEST_CPU_LOG=/tmp/cpu$i.jsonl go test -count=1 -json -exec "$PWD/../scripts/cpu-exec.py" ./... > /tmp/go-test$i.json || true
+            echo "PARALLEL-RUN $i"; cat /tmp/cpu$i.jsonl
+            q post$i
+          done
