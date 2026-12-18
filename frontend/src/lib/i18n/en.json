@@ -138,7 +138,8 @@
     "warning": {
       "redirected_other_recipe": "The site sent us to a different page than the link. Check that this is the recipe you wanted.",
       "times_from_steps": "The page lists no times. The cooking time is the sum of the times in the steps.",
-      "baking_weights_left_out": "Dried beans or weights for blind baking are not in the list. They are only used to weigh down the dough."
+      "baking_weights_left_out": "Dried beans or weights for blind baking are not in the list. They are only used to weigh down the dough.",
+      "variants_kept_first": "The page lists several variants of this recipe. Only the first variant is imported."
     },
     "steps": {
       "title": "Steps",
