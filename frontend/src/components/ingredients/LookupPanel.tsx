@@ -170,7 +170,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
         <div className="space-y-3">
           {localMatches.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
+              <p className="text-caption font-semibold text-ink-muted">
                 {t("lookup.in_catalogue")}
               </p>
               <ul className="space-y-0.5 rounded-xl bg-panel-sunken p-1">
@@ -189,7 +189,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
                         {candidate.name}
                       </span>
                       {candidate.kcal_100g != null && (
-                        <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-60">
+                        <span className="shrink-0 font-mono text-caption tabular-nums opacity-60">
                           {Math.round(candidate.kcal_100g)} {t("units.kcal")}
                         </span>
                       )}
@@ -206,7 +206,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
 
           {(external.length > 1 || (external.length === 1 && !selected)) && (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
+              <p className="text-caption font-semibold text-ink-muted">
                 {t("lookup.candidates", { count: external.length })}
               </p>
               <ul
@@ -241,13 +241,13 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
                           <span className="truncate">{candidate.name}</span>
                           {candidate.source_name &&
                             candidate.source_name !== candidate.name && (
-                              <span className="truncate text-[10px] text-ink-muted/70">
+                              <span className="truncate text-caption text-ink-muted/70">
                                 {candidate.source_name}
                               </span>
                             )}
                         </span>
                         {candidate.kcal_100g != null && (
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-60">
+                          <span className="shrink-0 font-mono text-caption tabular-nums opacity-60">
                             {Math.round(candidate.kcal_100g)} {t("units.kcal")}
                           </span>
                         )}
@@ -278,7 +278,7 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
                 recommended={selectedIndex === recommendedIndex}
               />
               <div className="flex items-center justify-between gap-2">
-                <Badge variant="secondary" className="text-[10px] font-medium">
+                <Badge variant="secondary" className="text-caption font-medium">
                   {t(`lookup.source_${selected.source}`)}
                 </Badge>
                 <Button

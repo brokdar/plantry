@@ -88,7 +88,7 @@ export function ThemeBar({
             disabled={actions.remove.isPending}
             onClick={() => actions.remove.mutate(th.id)}
           >
-            <X className="size-3.5" aria-hidden />
+            <X strokeWidth={1.5} className="size-3.5" aria-hidden />
           </button>
         </span>
       ))}
@@ -123,7 +123,7 @@ export function ThemeBar({
       )}
       {themes.length === 0 && suggestion && (
         <span className="inline-flex flex-wrap items-center gap-1 text-ink-muted">
-          <Sparkles className="size-3.5" aria-hidden />
+          <Sparkles strokeWidth={1.5} className="size-3.5" aria-hidden />
           {t("plan.themes.suggestion", {
             name: themeLabel(suggestion.value, t),
           })}
@@ -178,7 +178,7 @@ function AddTheme({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-1">
-          <Plus className="size-3.5" aria-hidden />
+          <Plus strokeWidth={1.5} className="size-3.5" aria-hidden />
           {t("plan.themes.add")}
         </Button>
       </PopoverTrigger>

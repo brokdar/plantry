@@ -32,7 +32,7 @@ export function PageHeader({
           </nav>
         )}
         {eyebrow && (
-          <span className="font-body text-xs font-bold tracking-widest text-primary uppercase">
+          <span className="text-small font-semibold text-ink-muted">
             {eyebrow}
           </span>
         )}

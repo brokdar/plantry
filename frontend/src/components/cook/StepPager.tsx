@@ -106,7 +106,7 @@ export function StepPager({
           {t("cook.step_of", { step: index + 1, total })}
         </p>
         <p
-          className="max-w-[68ch] font-heading text-[1.375rem] leading-relaxed text-ink"
+          className="max-w-[68ch] font-heading text-h2 leading-relaxed text-ink"
           data-testid="step-text"
         >
           {splitByTimers(steps[index]).map((part, i) =>

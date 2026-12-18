@@ -175,14 +175,14 @@ export function NutritionDetail({
           </div>
           {candidate.source_name &&
             candidate.source_name !== candidate.name && (
-              <p className="truncate font-mono text-[11px] text-ink-muted/80">
+              <p className="truncate font-mono text-caption text-ink-muted/80">
                 {candidate.source_name}
               </p>
             )}
         </div>
         <Badge
           variant="outline"
-          className="shrink-0 gap-1 text-[10px] font-medium tracking-wide"
+          className="shrink-0 gap-1 text-caption font-medium"
         >
           <SourceIcon className="size-3" aria-hidden />
           {sourceLabel}
@@ -198,7 +198,7 @@ export function NutritionDetail({
 
       {hasCoreMacros && (
         <div className="space-y-2">
-          <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
+          <p className="text-caption font-semibold text-ink-muted">
             {t("nutrition.section_core")}
           </p>
           <p className="text-caption text-ink-muted">
@@ -245,15 +245,13 @@ function NutrientRow({
   const visible = rows.filter((r) => r.value != null)
   return (
     <div className="space-y-1.5">
-      <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-muted/70 uppercase">
-        {t(titleKey)}
-      </p>
+      <p className="text-caption font-semibold text-ink-muted">{t(titleKey)}</p>
       <div
         className={cn(
           "flex flex-wrap gap-x-4 gap-y-1 tabular-nums",
           size === "md"
             ? "text-xs text-ink-muted"
-            : "text-[11px] text-ink-muted/80"
+            : "text-caption text-ink-muted/80"
         )}
       >
         {visible.map((row) => (

@@ -25,7 +25,7 @@ function StatusMark({ status, text }: { status: LedgerStatus; text: string }) {
         status === "ok" ? "text-ink-muted" : "font-semibold text-warning"
       )}
     >
-      <Icon className="size-3" aria-hidden="true" />
+      <Icon strokeWidth={1.5} className="size-3" aria-hidden="true" />
       {text}
     </span>
   )
@@ -79,7 +79,7 @@ function Summary({ items, dge }: { items: LedgerItem[]; dge: string[] }) {
         className="inline-flex items-center gap-0.5 font-semibold text-warning"
       >
         {i.key === "kcal" ? `${i.label} ${i.value}` : i.label}
-        <Icon className="size-3" aria-hidden="true" />
+        <Icon strokeWidth={1.5} className="size-3" aria-hidden="true" />
         <span className="sr-only">{i.statusText}</span>
       </span>
     )
@@ -130,7 +130,11 @@ function LedgerBody({ ledger, title }: { ledger: Ledger; title: boolean }) {
         >
           {ledger.dge.map((line) => (
             <li key={line} className="flex items-start gap-1.5">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <Info
+                strokeWidth={1.5}
+                className="mt-0.5 size-3.5 shrink-0"
+                aria-hidden="true"
+              />
               {line}
             </li>
           ))}
@@ -182,6 +186,7 @@ export function WeekLedger({ week, soft }: { week: Week; soft: SoftIssue[] }) {
         >
           <Summary items={ledger.items} dge={ledger.dge} />
           <ChevronDown
+            strokeWidth={1.5}
             className={cn(
               "size-4 shrink-0 text-ink-muted",
               open && "rotate-180"
