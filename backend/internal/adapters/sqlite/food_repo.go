@@ -36,7 +36,7 @@ const sortLastEaten = "last_eaten"
 const lastEatenExpr = `(SELECT MAX(p.date) FROM plate_components pc
 	JOIN plates p ON p.id = pc.plate_id
 	WHERE (pc.food_id = foods.id OR pc.food_id IN (SELECT hv.food_id FROM hidden_variants hv WHERE hv.base_food_id = foods.id))
-	  AND p.date <= ? AND p.state = 'confirmed'
+	  AND p.date <= ?
 	  AND NOT EXISTS (SELECT 1 FROM plate_feedback pf
 	                  WHERE pf.plate_id = p.id AND pf.status = 'not_eaten'))`
 

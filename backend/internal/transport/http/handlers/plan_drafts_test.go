@@ -143,6 +143,8 @@ func TestFoodHistory_PastUnpinnedRowsCount(t *testing.T) {
 	assert.Equal(t, "2026-10-28", chili["last_eaten"])
 	assert.EqualValues(t, 2, chili["times_cooked"])
 
-	// The list filter and sort read the same history.
-	a.recipe("today=2026-11-10&not_eaten_weeks=2", a.chili)
+	// The list filter reads the same history: the unpinned 10-28 plate is
+	// inside two weeks of 11-10 and exactly at the cutoff of 11-11.
+	assert.NotContains(t, a.listNames("today=2026-11-10&not_eaten_weeks=2"), "Chili")
+	a.recipe("today=2026-11-11&not_eaten_weeks=2", a.chili)
 }
