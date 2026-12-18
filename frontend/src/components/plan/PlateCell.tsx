@@ -380,7 +380,7 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
         <Marker
           icon={Clock}
           testId="tile-eat-today"
-          className="rounded-full bg-warning-tint text-warning"
+          className="rounded-full bg-warning/12 text-warning"
           tip={tip(
             t("plan.tile.eat_today"),
             t("plan.tile.eat_today_tip", {

@@ -129,10 +129,12 @@ function PageFrame({
   children: React.ReactNode
   className?: string
 }) {
+  // pb-24: the last row scrolls clear of the floating Assistant button
+  // (48 px, 16–20 px above the bottom), so its markers stay tappable.
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 py-6 md:px-8 md:py-8",
+        "mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 pt-6 pb-24 md:px-8 md:pt-8",
         className
       )}
     >

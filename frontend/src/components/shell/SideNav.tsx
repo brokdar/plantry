@@ -58,6 +58,7 @@ export function SideNav({ collapsed, onToggle }: SideNavProps) {
             to="/"
             aria-label={t("nav.brand")}
             className="flex size-10 items-center justify-center rounded-lg bg-accent text-on-accent"
+            data-testid="sidenav-brand"
           >
             <Leaf className="size-5" aria-hidden />
           </Link>
