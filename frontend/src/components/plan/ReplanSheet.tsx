@@ -32,6 +32,8 @@ interface ReplanSheetProps {
   initialCells: ReplanCell[]
   /** After the sheet closed; opened from a cell, focus goes back to it. */
   onCloseAutoFocus?: (event: Event) => void
+  /** The re-plan went through (before the sheet closes). */
+  onDone?: () => void
 }
 
 /**
@@ -51,6 +53,7 @@ export function ReplanSheet({
   from,
   initialCells,
   onCloseAutoFocus,
+  onDone,
 }: ReplanSheetProps) {
   const phone = useIsPhone()
   return (
@@ -71,6 +74,7 @@ export function ReplanSheet({
           plan={plan}
           from={from}
           initialCells={initialCells}
+          onDone={onDone}
           onClose={() => onOpenChange(false)}
         />
       </SheetContent>
@@ -84,6 +88,7 @@ function ReplanBody({
   plan,
   from,
   initialCells,
+  onDone,
   onClose,
 }: Omit<ReplanSheetProps, "open" | "onOpenChange" | "onCloseAutoFocus"> & {
   onClose: () => void
@@ -205,6 +210,7 @@ function ReplanBody({
               toast.success(message)
             }
           }
+          onDone?.()
           onClose()
         },
       }

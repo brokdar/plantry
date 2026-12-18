@@ -109,6 +109,23 @@ describe("PickerDialog", () => {
     )
   })
 
+  it("loads every page of a library past one page", async () => {
+    vi.mocked(listFoods)
+      .mockResolvedValueOnce({
+        items: [food(1, "Pancakes", 600, 20, 15)],
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [food(2, "Chicken pan", 440, 31, 30)],
+        total: 2,
+      })
+    renderPicker(cell("2026-10-31|1"))
+    expect(await names()).toEqual(["Chicken pan", "Pancakes"])
+    expect(vi.mocked(listFoods).mock.calls.map(([p]) => p?.offset)).toEqual([
+      0, 1,
+    ])
+  })
+
   it("re-sorts by a filter chip", async () => {
     renderPicker(cell("2026-10-31|1"))
     await names()

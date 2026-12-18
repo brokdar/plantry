@@ -20,13 +20,18 @@ import { toast } from "@/lib/toast"
 export function RoutineDialog({
   cell,
   onClose,
+  onCloseAutoFocus,
 }: {
   cell: BoardCell | null
   onClose: () => void
+  onCloseAutoFocus?: (e: Event) => void
 }) {
   return (
     <Dialog open={cell !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent data-testid="routine-dialog">
+      <DialogContent
+        data-testid="routine-dialog"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         {cell?.plate && (
           <RoutineForm key={cell.key} cell={cell} onClose={onClose} />
         )}

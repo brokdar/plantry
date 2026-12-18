@@ -2384,7 +2384,8 @@
         "regenerated": "Tag neu geplant",
         "component_added": "Lebensmittel hinzugefügt",
         "component_changed": "Menge geändert",
-        "component_removed": "Lebensmittel entfernt"
+        "component_removed": "Lebensmittel entfernt",
+        "planned": "Wird wieder geplant"
       },
       "also": {
         "title": "Das ändert andere Mahlzeiten",

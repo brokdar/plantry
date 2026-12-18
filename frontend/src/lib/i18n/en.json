@@ -2384,7 +2384,8 @@
         "regenerated": "Day regenerated",
         "component_added": "Food added",
         "component_changed": "Amount changed",
-        "component_removed": "Food removed"
+        "component_removed": "Food removed",
+        "planned": "Planned again"
       },
       "also": {
         "title": "This changes other meals",

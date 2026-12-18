@@ -1,4 +1,5 @@
 import { TipsProvider } from "@/components/tips/Tips"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -7,7 +8,7 @@ import { BatchHighlightProvider } from "@/components/batch/BatchHighlightProvide
 import { AssistantPanel } from "@/components/assistant/AssistantPanel"
 import { CopyFromWeekDialog } from "@/components/plan/CopyFromWeekDialog"
 import { Button } from "@/components/ui/button"
-import type { Plan, ReplanCell } from "@/lib/api/plan"
+import type { Plan, PlanCell, ReplanCell } from "@/lib/api/plan"
 import { chefPlanning } from "@/lib/chef-settings"
 import { inWindow, windowStartFor } from "@/lib/assistant/cells"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
@@ -29,6 +30,9 @@ import { weekdayShort } from "@/lib/plan/format"
 import { slotLabel } from "@/lib/slot-label"
 import { useGenerate, useRegenerate, useRun } from "@/lib/queries/generation"
 import {
+  afterCellChange,
+  planCell,
+  restoreCell,
   useClearWindow,
   useConfirm,
   usePlan,
@@ -41,6 +45,7 @@ import { useDeletePlate } from "@/lib/queries/plates"
 import { usePlanOpened } from "@/lib/queries/assistant-did"
 import { useSettingItems } from "@/lib/queries/settings"
 import { useTips } from "@/lib/queries/tips"
+import { toastError } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
 import { Board } from "./Board"
@@ -167,9 +172,16 @@ function PlanView({
   // The tile menu's overlays (D13, D14): the picker, the move/copy target
   // grid and the routine name, each for one cell (by key, so they follow
   // every refetch).
-  const [picker, setPicker] = useState<{ key: string; tab: PickerTab } | null>(
-    null
-  )
+  // `restore`: the cell was switched back to Plan to open the picker; its
+  // mode before, which closing without a pick (or the pick's Undo) brings
+  // back.
+  const [picker, setPicker] = useState<{
+    key: string
+    tab: PickerTab
+    restore?: PlanCell
+  } | null>(null)
+  // The tile whose menu opened an overlay: focus returns to it (§3).
+  const menuTile = useRef<string | null>(null)
   const [target, setTarget] = useState<{
     key: string
     mode: TargetMode
@@ -182,7 +194,10 @@ function PlanView({
     open: boolean
     cells: ReplanCell[]
     origin?: string
+    /** "Auswärts essen": the cell whose note opens once it went through. */
+    note?: string
   }>({ open: false, cells: [] })
+  const replanNote = useRef<string | null>(null)
   const replanOpen = useRef(false)
   // Needs attention: the next cell to step to, and the cell the last press
   // focused (the next press opens its sheet).
@@ -216,6 +231,7 @@ function PlanView({
   const away = useSetAway(describe)
   const planDay = usePlanDay()
   const planMeal = usePlanMeal()
+  const qc = useQueryClient()
   const pin = useConfirm()
   const unpin = useUnlock()
   const deletePlate = useDeletePlate()
@@ -443,20 +459,25 @@ function PlanView({
     changeSheet({ key: cell.key })
   }
 
-  function openReplan(cells: ReplanCell[], origin?: string) {
+  function openReplan(cells: ReplanCell[], origin?: string, note?: string) {
     replanOpen.current = true
-    setReplan({ open: true, cells, origin })
+    replanNote.current = null
+    setReplan({ open: true, cells, origin, note })
   }
 
   /** Mark as No plate: a confirmed plate from today on goes through the
    *  re-plan sheet (its ingredients may be bought, D34); anything else is
    *  marked at once with Undo. */
-  function markCell(cell: BoardCell) {
+  function markCell(cell: BoardCell, withNote = false) {
     if (cell.state === "confirmed" && from !== null && cell.date >= from) {
-      openReplan([{ date: cell.date, slot_id: cell.slotId }], cell.key)
+      openReplan(
+        [{ date: cell.date, slot_id: cell.slotId }],
+        cell.key,
+        withNote ? cell.key : undefined
+      )
       return
     }
-    awayCells({ cells: [{ date: cell.date, slot_id: cell.slotId }] })
+    awayFromMenu(cell, withNote)
   }
 
   /** Away (a cell or a day) with the also-changed preview first. */
@@ -543,22 +564,29 @@ function PlanView({
 
   /** A tile menu's command (D13). */
   function runCommand(cell: BoardCell, command: TileCommand) {
+    menuTile.current = cell.key
     switch (command) {
       case "detail":
         return openCell(cell)
       case "replace":
-      case "choose":
         return setPicker({ key: cell.key, tab: "recipe" })
+      case "choose":
+        return openPicker(cell, "recipe")
       case "leftover":
-        return setPicker({ key: cell.key, tab: "rest" })
+        return openPicker(cell, "rest")
       case "use_routine":
-        return setPicker({ key: cell.key, tab: "routine" })
+        return openPicker(cell, "routine")
       case "side":
         return cell.sideComponentId !== null
           ? differentSide(cell)
           : openCell(cell)
-      case "ask":
+      case "ask": {
+        const raw = rawCell(cell)
+        // A slot without a meal plan is planned first (with Undo).
+        if (cell.mode !== "plan" && raw)
+          return planMeal.mutate(raw, { onSuccess: ask })
         return ask()
+      }
       case "move":
       case "copy":
         return setTarget({ key: cell.key, mode: command })
@@ -569,23 +597,59 @@ function PlanView({
       }
       case "routine":
         return setRoutineKey(cell.key)
+      // Pinned or not, the same flow; only a pinned meal from the re-plan
+      // start on asks first (its food may be bought, D34).
       case "none":
-        if (cell.plate) return markCell(cell)
-        return awayFromMenu(cell, false)
+        return markCell(cell)
       case "out":
-        if (cell.plate && cell.state === "confirmed") return markCell(cell)
-        return awayFromMenu(cell, true)
+        return markCell(cell, true)
       case "remove":
         if (cell.plate) deletePlate.mutate(cell.plate.id)
         return
       case "plan_again": {
-        const raw = plan.cells.find(
-          (c) => c.date === cell.date && c.slot_id === cell.slotId
-        )
+        const raw = rawCell(cell)
         if (raw) planMeal.mutate(raw)
         return
       }
     }
+  }
+
+  const rawCell = (cell: BoardCell) =>
+    plan.cells.find((c) => c.date === cell.date && c.slot_id === cell.slotId)
+
+  /** The picker on an empty slot. A slot without a meal plan (not eating,
+   *  away) is switched back to Plan first, as the server places nothing
+   *  there; closing the picker without a pick brings its mode back. */
+  function openPicker(cell: BoardCell, tab: PickerTab) {
+    const raw = rawCell(cell)
+    if (cell.mode === "plan" || !raw) {
+      setPicker({ key: cell.key, tab })
+      return
+    }
+    planCell(raw)
+      .then(() => afterCellChange(qc))
+      .then(
+        () => setPicker({ key: cell.key, tab, restore: raw }),
+        (err: unknown) => toastError(err, t)
+      )
+  }
+
+  function closePicker(placed: boolean) {
+    const prev = picker?.restore
+    setPicker(null)
+    if (placed || !prev) return
+    restoreCell(prev)
+      .then(() => afterCellChange(qc))
+      .catch((err: unknown) => toastError(err, t))
+  }
+
+  /** Overlays opened from a tile menu give focus back to the tile. */
+  function focusMenuTile(e: Event) {
+    const key = menuTile.current
+    if (!key) return
+    e.preventDefault()
+    menuTile.current = null
+    focusCell(`[data-cell-key="${key}"]`)
   }
 
   /** Moves (a taken target swaps) or copies a meal from the target grid. */
@@ -729,8 +793,12 @@ function PlanView({
               cell={pickerCell}
               where={where}
               tab={picker?.tab ?? "recipe"}
-              onClose={() => setPicker(null)}
+              onClose={closePicker}
               onAsk={assistantEnabled ? () => ask() : undefined}
+              restore={
+                picker?.restore ? () => restoreCell(picker.restore!) : undefined
+              }
+              onCloseAutoFocus={focusMenuTile}
             />
             <TargetDialog
               board={board}
@@ -741,10 +809,12 @@ function PlanView({
               onChoose={(from, to) =>
                 placeFromGrid(from, to, target?.mode ?? "move")
               }
+              onCloseAutoFocus={focusMenuTile}
             />
             <RoutineDialog
               cell={cellByKey(routineKey) ?? null}
               onClose={() => setRoutineKey(null)}
+              onCloseAutoFocus={focusMenuTile}
             />
             <ShortcutsDialog
               open={shortcutsOpen}
@@ -771,10 +841,17 @@ function PlanView({
                 plan={plan}
                 from={from}
                 initialCells={replan.cells}
+                onDone={() => {
+                  replanNote.current = replan.note ?? null
+                }}
                 onCloseAutoFocus={(e) => {
                   if (!replan.origin) return
                   e.preventDefault()
-                  focusCell(`[data-cell-key="${replan.origin}"]`)
+                  // "Auswärts essen" went through: its note comes next.
+                  const note = replanNote.current
+                  replanNote.current = null
+                  if (note) changeSheet({ key: note })
+                  else focusCell(`[data-cell-key="${replan.origin}"]`)
                 }}
               />
             )}

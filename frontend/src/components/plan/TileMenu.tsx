@@ -56,11 +56,16 @@ export function TileMenu({
   cell,
   readOnly,
   where,
+  open,
+  onOpenChange,
 }: {
   cell: BoardCell
   readOnly: boolean
   /** "Di Abendessen": the menu's name. */
   where: string
+  /** The tile opens it from the keyboard too (Shift+F10, Menu key). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const { t } = useTranslation()
   const commands = usePlanCommands()
@@ -185,7 +190,7 @@ export function TileMenu({
   if (shown.length === 0) return null
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -210,6 +215,17 @@ export function TileMenu({
         className="min-w-[230px] rounded-[12px] p-1.5"
         data-testid="tile-menu-content"
         aria-label={t("plan.menu.label", { cell: where })}
+        onCloseAutoFocus={(e) => {
+          // Focus goes back to the tile, not the ⋯ button (§3). An overlay
+          // the command opened gives it back when it closes.
+          e.preventDefault()
+          if (document.querySelector('[role="dialog"]')) return
+          document
+            .querySelector<HTMLElement>(
+              `[data-cell-key="${cell.key}"] [data-cell-focus]`
+            )
+            ?.focus()
+        }}
       >
         {shown.map((g, i) => (
           <Fragment key={i}>
