@@ -31,7 +31,7 @@
 # script is a trusted copy outside it (CI runs origin/main's copy).
 #
 # Never prints a secret value (gitleaks runs with --redact). Never bypass; if a
-# check fires, stop, rotate the credential, and see "Secrets" in CLAUDE.md.
+# check fires, stop, rotate the credential, and see docs/dev/secrets.md.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

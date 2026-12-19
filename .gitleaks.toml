@@ -11,7 +11,7 @@
 #   * `(?i)^true|false|null$` is anchored as `^(?i:true|false|null)$` (the
 #     original matched "false" anywhere in a secret).
 # Every allowlist entry says why it is safe; never allowlist a real secret (see
-# "Secrets" in CLAUDE.md). Binary files are not read by gitleaks:
+# docs/dev/secrets.md). Binary files are not read by gitleaks:
 # scripts/check-db-secrets.py covers them. CI reads this file from origin/main,
 # and a PR that changes it needs the owner's code-owner review.
 title = "plantry"

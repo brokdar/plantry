@@ -20,7 +20,7 @@ mountpoint -q /mnt/c 2>/dev/null && mounts+=(/mnt/c)
 for m in "${mounts[@]}"; do
   f=$(free_gb "$m")
   if [ "$f" -lt "$MIN_FREE" ]; then
-    echo "disk-guard: FAIL only ${f} GB free on $m (need $MIN_FREE). Free space: remove merged worktrees (git worktree remove), pack paid-run data (see CLAUDE.md 'Disk limits'), 'go clean -cache'." >&2
+    echo "disk-guard: FAIL only ${f} GB free on $m (need $MIN_FREE). Free space: remove merged worktrees (git worktree remove), pack paid-run data (see docs/dev/testing.md 'Disk limits'), 'go clean -cache'." >&2
     fail=1
   fi
 done

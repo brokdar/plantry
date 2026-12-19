@@ -23,8 +23,7 @@ import (
 const dsnPragmas = "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)"
 
 // DSN is the data source name a test opens a database file with: the app's
-// pragmas, without fsync. Tests never build their own SQLite DSN
-// (scripts/check-test-patterns.sh).
+// pragmas, without fsync. Tests never build their own SQLite DSN.
 func DSN(path string) string { return "file:" + path + dsnPragmas }
 
 // DSNWith opens path with the given pragmas (a query string without "?"),

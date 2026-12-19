@@ -1,183 +1,52 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 # Plantry
 
-Self-hosted weekly meal planner. Single Go binary embeds React SPA, serves from one SQLite file. Must cross-compile to ARM (no CGO); the release image is `linux/amd64`, `linux/arm64` and `linux/arm/v7`. `plantry backup -out <file>` is the supported backup (see `README.md`).
+Self-hosted weekly meal planner: one Go binary with an embedded React SPA and one SQLite file. Single user, LAN only, no auth by design. Must cross-compile without CGO (amd64, arm64, arm/v7). The repo is public.
 
-- **Backend detail:** see [`backend/CLAUDE.md`](backend/CLAUDE.md)
-- **Deployment context:** single-user, LAN-only — no auth required or expected.
-- **Correctness and who approves:** [`docs/factory/CORRECTNESS.md`](docs/factory/CORRECTNESS.md) (oracles per area; weakened tests need a `Test-change:` trailer; a `fix/*` branch proves its fix; the owner approves only the `.github/CODEOWNERS` paths).
-- **Live signal:** `python3 -I scripts/live-signal.py pull` says what is new on the hosted instance (GET only; its output is private and never goes into the repo, an issue or a PR). Mark a bug with `set <fingerprint> fixed --commit <sha>` when its fix merges.
-- **Before a fix:** search [`docs/factory/known-issues/`](docs/factory/known-issues/) and follow a matching note instead of a new workaround.
+Read the file for the area you change: [`backend/CLAUDE.md`](backend/CLAUDE.md), [`frontend/CLAUDE.md`](frontend/CLAUDE.md). What counts as correct: [`docs/factory/CORRECTNESS.md`](docs/factory/CORRECTNESS.md). Before a fix, search [`docs/factory/known-issues/`](docs/factory/known-issues/).
 
-## Commands
+## How work flows
 
-Backend and frontend commands live in [`backend/CLAUDE.md`](backend/CLAUDE.md) and [`frontend/CLAUDE.md`](frontend/CLAUDE.md).
+1. **Scope is frozen at the start.** Ideas and findings that are not bugs of this change become a follow-up PR.
+2. **One slice = one fresh agent = one PR based on `main`**, about 45 minutes or less. Never base a PR on another PR: CI does not run there. Risky backend work and migrations merge first, the UI after them.
+3. **A PR means done and verified.** No drafts, no PR or push to find out whether tests pass. Before it opens, in this order: the result matches the request, checked by using it in the running app; the review is done and its findings are fixed; `scripts/check.sh --full` passes on the final commit; the proof is recorded.
+4. **CI confirms, it does not search.** The orchestrator watches it. A red PR is an escape: stop other work, read every failure, reproduce and fix them all locally, run `--full`, push once. Red a second time: stop and find out why the local check missed it before pushing again.
+5. Two writers at once only on separate files, each in its own worktree and `E2E_LANE`, with the API types merged first.
+6. **One review round on the finished branch, before the PR** (`pr-reviewer`, rules in `REVIEW.md`; over about 1,500 changed lines two or three in parallel by area). Then check only the fix diff. Merge when `CI` is green.
+7. Remove the worktree, branch and scratch data when the PR merges.
 
-### Docker
+## Checks
 
-```bash
-docker compose up --build             # build + run (port 8080)
-```
-
-### Local check (repo root)
-
-```bash
-E2E_LANE=N scripts/check.sh [specs you touched]  # while building: only what changed (under a minute)
-E2E_LANE=N scripts/check.sh --full               # once, on the final commit, before the PR: everything
-```
-
-One line per step; a failure prints its first errors and the log path (`/tmp/plantry-check-<lane>-*`). Only one check runs at a time on the machine, the next one waits. `--full` needs a clean commit; it adds the ARM builds, sqlc drift and usage, dead code, the race tests when the branch touches concurrency, the fails-before proof on a `fix/*` branch, the frontend build and all e2e specs. `E2E_LANE` (1-9) gives each worktree its own ports and DBs (see `frontend/playwright.config.ts`); never use lane 0 (port 8080/5173) from a worktree. Prefix every e2e run with it: `E2E_LANE=N bun run e2e -- <specs>`.
-
-**Disk limits.** `scripts/disk-guard.sh` runs first in the check: it fails when `/` or `/mnt/c` (the WSL vhdx) has under 30 GB free (`DISK_MIN_FREE_GB`), runs `go clean -cache` when the Go cache passes 20 GB (`GOCACHE_MAX_GB`), and fails when `~/.local/share/plantry-dev` plus the Go cache pass 60 GB (`DEV_DATA_MAX_GB`). The check builds with `-trimpath`, so worktrees share cache entries. One worktree per live task, removed (`git worktree remove`, `git worktree prune`) when its PR merges. Paid-run data in `~/.local/share/plantry-dev/loop` can be packed for archiving with `python3 -I m3/dbpack.py pack <series>`; `run.py` rescore and replay read packed series directly through temporary copies and never unpack or re-pack them, and replay output stays raw (about 0.7 GB per dev replay), so delete or pack replay series you no longer need. `go clean -cache` is safe anytime.
-
-### Test speed contract
-
-Verification speed is iteration speed. These rules hold for every change and every agent; `scripts/check.sh` and CI enforce most of them, the `command-guard` hook blocks whole suites by hand.
-
-**Which tests when.**
-
-| When | What |
+| When | Command |
 |---|---|
-| every edit | `go test ./<pkg> -run '<Test>'` (no race, cache on); `bunx vitest related --run <files>`; `E2E_LANE=N bun run e2e -- <spec>` |
-| each batch of edits | `scripts/check.sh [specs you touched]` |
-| once on the final commit, before the PR is opened | `scripts/check.sh --full`; CI confirms it on every push |
+| While editing | `go test ./<pkg> -run <Test>`, `bunx vitest related --run <files>`, `E2E_LANE=N bun run e2e -- <spec>` |
+| After a batch of edits | `scripts/check.sh [specs you touched]` (only what changed) |
+| Once, before the PR | `scripts/check.sh --full` (everything, about 2 min) |
+| On the PR | CI repeats it on a clean machine; green CI is required to merge |
 
-Never run `go test -count=1` (it switches off the test cache, which is what runs only the affected packages) or `go test -race` without `-run` by hand; only to chase a flake or a data race. Never run a whole suite by hand (`go test ./...`, `vitest run` or e2e without files or specs): the `command-guard` hook blocks it unless `FULL_REASON="<why>"` prefixes the command.
-
-**Run each check once.** The implementer runs the targeted tests and the check, and `--full` once before the PR; CI confirms it on a clean machine. A PR is never opened or pushed to find out whether tests pass. The orchestrator, reviewers and fixers never re-run a test the implementer or CI already ran on the same content; CI's result is `gh pr checks <n>`. A fixer runs only the tests of what it changed.
-
-**Flaky tests and red checks are fixed now, never retried or deferred.** A flaky test or check (it failed and passed on the same content: the check names a spec that only passed on its retry, Playwright reports `flaky` in CI, or a CI job is green only on another attempt), and any check that is red for a reason your change did not cause (a stale budget baseline, a broken main), is a bug of the first rank: it slows every other agent. `health.yml` opens an issue when main goes red and when its weekly 3x hunt finds a flaky test. The agent that sees it stops and starts the fix at once in its own `fix/*` worktree (the orchestrator spawns it immediately), finds the root cause, and proves the fix by repetition (`go test ./<pkg> -run <Test> -count=50`, `bun run e2e -- <spec> --repeat-each=30`) with a `Regression-test: none — flaky: <test>, <N> runs pass` trailer when no deterministic test can reproduce it. Never: re-run the check or CI until it is green (`gh run rerun` is blocked, a CI re-run fails), add or raise a retry, `t.Skip` or `.skip` it, raise a timeout, add a sleep, or note it for later. A recurring cause gets a note in `docs/factory/known-issues/`.
-
-**Slow tests and timeouts.** When a test or CI step is slow or times out, never raise the timeout or a budget first: profile (`go test -run X -cpuprofile cpu.out ./pkg`, `go tool pprof -top`, or the per-test times in the check log), find the cause, fix it. Timeouts are tripwires for hangs and are frozen in `test-budget.json`; a change needs `reasons["timeouts:<file>"]`.
-
-**Time budgets (`test-budget.json`, `scripts/test-budget.py`).** Tests may get slower only in proportion to the tests added: per Go package (CPU seconds of its test binary, no race), the race tier, vitest and e2e, `allowed = budget x (1 + tolerance) + new tests x budget / tests`. Anything over fails CI. A baseline the package has grown past by half its tests (and at least 5) is stale and fails until that PR sets the measured value, so entries follow their package and never drift into noise. Past it only with a higher budget in the same PR and a reason under `reasons` saying why it costs this much and why it cannot be faster (CI checks the reason against `origin/main`, and the PR's Notes name it). A leaf test over `single_test_max_s` fails unless it calls `testhelper.Slow(t, reason)` (skipped under `-short`, so the race tier leaves it out; the no-race pass runs it) and is listed under `slow_tests`. `--write` lowers beaten budgets (the ratchet) and never raises one; run it when a PR makes tests faster. CI (GitHub's 4-vCPU runner) is the reference machine: a test that is fast on 28 local cores can be 10x slower there, so budgets count CPU, not wall. `scripts/cpu-exec.py` runs each test binary with `GOMAXPROCS=4` and records its CPU; the result is scaled by the machine speed (`scripts/calibrate.go`). The single-test check divides each leaf's elapsed time by that package's measured slowdown (never below 1), so a loaded machine does not fail a CPU-bound test but a test that waits (channel, I/O) still counts in full; with no calibration (CI) it is the raw wall time against 30 s.
-
-**Anti-patterns** (each once cost minutes per run):
-- A fixture rebuilt in every test or subtest: build it once per process and copy the database (`testhelper.SnapshotDB` / `NewTestDBFrom`; the agent week fixture does).
-- An own SQLite DSN in a test: use `testhelper.NewTestDB`, `DSN` or `DSNWith` (fsync off; planning went from 50 s to 8 s).
-- A scenario sweep in a unit test, or one run serially: run it once, in parallel (`eval.Config.Parallel`), and give a golden test the fewest scenarios that cover its format.
-- A full re-evaluation with options inside a candidate loop: candidate checks use `evaluateWith(..., noOptions)`; a per-call reload of the plan state (the `Builder` memo covers it) or of the same SQL (the statement cache covers it).
-- `time.Sleep` to wait for a clock: set the stored time instead.
-- A serial Playwright project at the end of the run: give the specs their own server and data (global-settings has its own) instead of serializing them.
-- Polling a background job in a loop: the background task notifies when it ends.
-
-## Secrets
-
-No key, token, password, private key, `secret.key`, `.env` or credential-carrying DB may land in any branch, commit, tag, commit message, ref name or PR/issue text of this public repo.
-
-**Design.** Secrets are caught by scanners, never by guessing intent from command text. Local layers stop every *accidental* route (a key in a file, a message, a PR body, a stash or odd ref pushed); a determined local actor can always get past a local hook, so the server side decides: **GitHub push protection** (no local actor can switch it off), the CI scan from `main` (CI runs after the push, so it detects, it cannot keep a secret out), and the ruleset (code-owner review for every secret-prevention file, required checks). **Preventive** (before anything leaves the machine): 1, 2, 5, 6 and push protection. **Detective:** 3, 4.
-
-1. **Pre-commit and commit-msg (prek):** gitleaks over the staged diff and the message, blocked file names (`.env*`, keys, DB files), and `scripts/check-db-secrets.py` on every staged blob (raw credential patterns from `scripts/secret-patterns.txt`, SQLite magic, archives and unknown binaries unless content-pinned in `scripts/binary-allowlist.txt`).
-2. **Pre-push** (`scripts/pre-push-hook.sh`, installed by `scripts/install-hooks.sh`): `scripts/secret-guard.sh push` scans every pushed sha (stash, odd refs, merges), messages, author fields, tags and ref names, and refuses skip-ci markers.
-3. **`scripts/check.sh`:** fails when the hooks are not installed.
-4. **CI `secrets.yml`:** full-history gitleaks and the same file, message and ref checks on every push, tag and PR, plus `scripts/secret-guard-selftest.sh` (every known bypass replayed with fake keys). The required check is `scan (trusted)`: the `pull_request_target` run, which uses `main`'s workflow, scripts and configs, so a branch cannot weaken it.
-5. **Claude Code hook** `block-hook-bypass.js` (exact commands, no text matching): skipping git hooks, `--admin`, approving a PR, any `gh api` write, gists, and credentials or unreadable bodies in `gh pr|issue|release` text. It protects no files.
-6. **Scanners never trust the scanned branch:** configs come from this checkout (`main` in CI), `gitleaks:allow` comments and attributes are ignored.
-
-Every secret-prevention file (`scripts/secret-guard-files.txt`) is under `.github/CODEOWNERS` (the self-test checks it), so changing one needs the owner's review. **Ruleset (owner setting):** `main` only through a squash-merged PR, no bypass actors, 0 approvals plus code-owner review, required status checks (a check that `[skip ci]` skips stays pending and blocks the merge), stale approvals dismissed on push, no force pushes or deletions.
-
-Never bypass a hook. If a scan fires: stop, remove the value from the commit (and from history if committed), rotate the credential, and never allowlist a real secret in `.gitleaks.toml`, `.gitleaksignore` or `scripts/binary-allowlist.txt` (those are for reviewed false positives only). Fixture DBs must be built without real settings and `VACUUM`ed.
+- Nobody repeats a check that passed on the same content. Whole suites run only through `--full` and in CI, never by hand.
+- Use lanes 1-9 in a worktree; lane 0 (ports 8080/5173) is the dev instance.
+- **Flaky test** (failed, then passed): on a PR it is a warning, on `main` it makes the run red and opens an issue. While an issue "Main is red" or "Flaky tests" is open, no new feature starts. Fix the root cause in a `fix/*` branch; never add a retry, skip, sleep or longer timeout. Past flakes were often real Undo bugs.
+- **Slow test or timeout:** profile and fix the cause first. How to write fast tests: [`docs/dev/testing.md`](docs/dev/testing.md).
+- A weakened test needs a `Test-change:` trailer. A `fix/*` branch needs a test that fails without the fix.
 
 ## Pull requests
 
-Open every PR as the agents' GitHub App, so the owner can approve it: `GH_TOKEN=$(agent-token) gh pr create --title "<area>: <what>" --body-file <file>` (`agent-token` is a local helper that mints the App's one-hour token; if it is missing, ask the owner). Agents never approve a PR and use `gh api` read-only. The body follows [`.github/pull_request_template.md`](.github/pull_request_template.md): `## Why`, `## What changed`, an optional `## Notes`, nothing else. Write for a reviewer of a public repo: short, only what matters, no logs (CI is the record), no local paths, addresses or personal details. `scripts/check-pr-body.py` checks it: run it before publishing (`python3 -I scripts/check-pr-body.py < <file>`); CI (`pr.yml`) runs it on every PR.
+- Open as the agents' App: `GH_TOKEN=$(agent-token) gh pr create --title "<area>: <what>" --body-file <file>`. Write the body file in an earlier command. Sections `## Why`, `## What changed`, optional `## Notes`; check it with `python3 -I scripts/check-pr-body.py < <file>` before publishing.
+- **Proof** is recorded before the PR and posted as its first comment: screenshots or GIFs of every visible change (phone and German if affected), otherwise the few lines of real output that show it. Attach with `gh pr comment <n> --body-file <file> --attach '<image>#<alt text>'`; a GIF is about 15 s, 1000 px wide, under 10 MB. If a later fix changes what it shows, retake that part.
+- Public content only: a scratch instance with made-up data, never the hosted or dev instance. Look at every image first.
+- The owner approves only `.github/CODEOWNERS` paths. Agents never approve, never use `--admin`, and use `gh api` read-only.
 
-**Proof.** Every PR shows that the change works as its body says, in its first comment, posted right after the PR is opened: `GH_TOKEN=$(agent-token) gh pr comment <n> --body-file <file> --attach '<image>#<alt text>'`. Green CI alone is not proof.
+## Never
 
-- **Visible to a user:** a screenshot of the running app for a state, a short GIF for a sequence (it plays in the PR without a click; about 15 s, 1000 px wide, under 10 MB). Phone width and German too, if they are affected. For a bug, before and after.
-- **Not visible:** the few lines of real output that show it (a log, a response, a query result, a measurement before and after) and how they were produced. For a fix, the test that failed before and passes now.
-- **Docs or comments only:** say so in one line, no proof needed.
+- **Secrets:** no key, token, `.env`, `secret.key` or database with credentials in any commit, ref, message, PR or issue. Never bypass a hook. If a scan fires: stop, remove the value, rotate it. Layers and known vulnerabilities: [`docs/dev/secrets.md`](docs/dev/secrets.md).
+- **The owner's data:** the hosted instance is GET only (`python3 -I scripts/live-signal.py pull` says what is new there; its output stays private; `set <fingerprint> fixed --commit <sha>` when a fix merges). Never reset an instance whose address the owner has.
+- **The main checkout:** never switch its branch; it holds the owner's uncommitted work.
+- **Plans and reports** never go into the repo.
 
-Take it from the real app or command on the PR's last commit that changes behaviour, and say what it does not cover. If a later commit changes what it shows, post it again.
+## How to write code
 
-**Only what anyone may see.** The repo is public and an upload cannot be taken back. Record a scratch instance with made-up data, never the hosted or dev instance. Look at every picture and every part of a GIF before posting: no household data, names, addresses, local paths, keys or other windows.
+Smallest change that solves the task, in the style of the code around it. No speculative options or abstractions, no unrelated cleanup; remove what your change made unused. Say so when a simpler way exists or the request is unclear.
 
-## Dependencies and security checks
+## Keeping this lean
 
-A known vulnerability fails CI: `govulncheck` (reachable Go code, `backend.yml` job `vuln`), `bun audit` at high or above (`scripts/check-audit.sh`; an advisory that cannot be fixed yet goes in `scripts/audit-ignore.txt` with an expiry date and a reason), and CodeQL reports SSRF/XSS/injection findings on every PR. `security.yml` runs the first two weekly on main and opens an issue. Fix by upgrading. Without a fix: a frontend advisory goes in `scripts/audit-ignore.txt` only; a Go one is handled in code (refuse the input) and gets a note in `docs/factory/known-issues/`.
-
-## Review
-
-[`REVIEW.md`](REVIEW.md) holds the rules every reviewer follows: what counts as Important, what not to report (anything `scripts/check.sh` or CI enforces), the nit cap, how a finding is written and verified. Review every PR with the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`: find, then try to refute each candidate); `go-reviewer` and `silent-failure-hunter` are specialists beside it. `/code-review` reads this file but not `REVIEW.md`, so when you run it, read `REVIEW.md` first and apply it. Keep `REVIEW.md` to review behavior; project rules stay here and in the backend and frontend files. When a finding recurs in review, add a rule to `REVIEW.md`; when a check moves into the local check or CI, add it to "Do not report".
-
-## Required Skills
-
-Load these before writing or modifying the relevant code:
-
-- **`golang-patterns`** — Go code
-- **`golang-testing`** — Go tests
-- Frontend skills: see [`frontend/CLAUDE.md`](frontend/CLAUDE.md)
-
-## Architecture
-
-### Backend — Hexagonal-Lite (`transport → domain ← adapters`)
-
-See [`backend/CLAUDE.md`](backend/CLAUDE.md) for the full directory breakdown, sqlc workflow, dependencies, and SQLite gotchas.
-
-### Frontend — TanStack Router (file-based)
-
-See [`frontend/CLAUDE.md`](frontend/CLAUDE.md) for the full directory breakdown, data layer, design system, and testing rules.
-
-## Mandatory Guidelines
-
-### 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-### 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-### 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-### 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
+A new rule, hook, script or CI step needs a loss that really happened, and removes something of at least the same size. This file stays under 80 lines, `backend/CLAUDE.md` and `frontend/CLAUDE.md` under 100 each. How a feature works belongs in code or `docs/dev/`, not here.

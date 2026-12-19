@@ -443,7 +443,7 @@ Indicative; the implementation fixes names.
 ### 11.2 Other
 
 - **NFR-1 Offline:** finds fail softly (RES-2); nothing else needs the web.
-- **NFR-2 Latency:** plate fit adds ≤ 10 % to heuristic generation on the M5 fixture (guarded by the planning and agent CPU budgets in `test-budget.json`); a reserved cell fills in ≤ 3 min p90 and help answers in ≤ 10 s p90 (paid canary).
+- **NFR-2 Latency:** plate fit adds ≤ 10 % to heuristic generation on the M5 fixture (measured by hand when that code changes); a reserved cell fills in ≤ 3 min p90 and help answers in ≤ 10 s p90 (paid canary).
 - **NFR-3 Cost:** a normal month (one planned window a week, New dishes 1, daily idea on) stays under $5 on Sonnet 5.5, measured in paid canaries before the default cap is final.
 - **NFR-4 Fetched content:** page text is data, never instructions; the SSRF guard stays; FIND-6 applies to every fetch the assistant starts.
 - **NFR-5 Privacy:** search queries carry no personal data.

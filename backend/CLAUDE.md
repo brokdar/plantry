@@ -23,9 +23,9 @@ go tool deadcode -test ./...          # unreachable functions (pinned x/tools); 
 go run ./cmd/plantry backup -out F    # consistent copy of the database + secret.key (see Backup)
 ```
 
-`go tool deadcode -test ./...` must report nothing outside `internal/adapters/sqlite/sqlcgen/`; `scripts/check.sh --full` and `backend.yml` run it, with the tool version pinned in `go.mod`. Remove the dead function instead of keeping it. Both also cross-build `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7` (`CGO_ENABLED=0`), so a CGO or arch-specific dependency fails there.
+`go tool deadcode -test ./...` must report nothing outside `internal/adapters/sqlite/sqlcgen/`; `scripts/check.sh --full` and CI run it, with the tool version pinned in `go.mod`. Remove the dead function instead of keeping it. Both also cross-build `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7` (`CGO_ENABLED=0`), so a CGO or arch-specific dependency fails there.
 
-The race detector (`go test -race -short -gcflags=modernc.org/sqlite/...=-race=false ./...`) runs in CI, and in the repo-root `scripts/check.sh --full` when the branch touches concurrency; see "Test speed contract" in the root `CLAUDE.md`. **Test databases** come from `testhelper.NewTestDB` (a copy of a migrated template), `NewTestDBFrom(t, testhelper.SnapshotDB(t, db))` for a fixture built once per process, or `DSN`/`DSNWith` for a test that opens its own file: they turn fsync off. A test that is slow by nature calls `testhelper.Slow(t, reason)` and is listed in `test-budget.json`.
+The race detector (`go test -race -short -gcflags=modernc.org/sqlite/...=-race=false ./...`) runs in CI, and in the repo-root `scripts/check.sh --full` when the branch touches concurrency; see `docs/dev/testing.md`. **Test databases** come from `testhelper.NewTestDB` (a copy of a migrated template), `NewTestDBFrom(t, testhelper.SnapshotDB(t, db))` for a fixture built once per process, or `DSN`/`DSNWith` for a test that opens its own file: they turn fsync off. A test that is slow by nature calls `testhelper.Slow(t, reason)`.
 
 `scripts/check-sqlc-usage.sh` fails when a `-- name: X` in `internal/adapters/sqlite/queries/*.sql` has no `.X(` in a non-test `.go` file outside `sqlcgen/`. It runs in CI and in the repo-root `scripts/check.sh --full`; delete the query instead of keeping it unused.
 

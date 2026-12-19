@@ -201,7 +201,7 @@ mise install                                              # pinned tools, incl. 
 scripts/install-hooks.sh                                   # prek pre-commit/commit-msg hooks + the pre-push secret scan
 ```
 
-Never bypass them (`--no-verify`, `SKIP=`); see "Secrets" in `CLAUDE.md`.
+Never bypass them (`--no-verify`, `SKIP=`); see `docs/dev/secrets.md`.
 
 ### Backend
 
@@ -246,7 +246,7 @@ scripts/check.sh            # while building: lint, types and tests of what chan
 scripts/check.sh --full     # once before a PR: everything, including the Playwright suite (~3 min)
 ```
 
-Tests may get slower only in proportion to the tests added (`test-budget.json`, see "Test speed contract" in `CLAUDE.md`). `E2E_LANE=N` gives a worktree its own ports and database. The e2e suite never calls a real AI provider or the web: it runs the `fake` provider and a local fixture site for discovery (`frontend/e2e/fixtures/discovery-site`).
+How to write fast tests and handle flaky ones: `docs/dev/testing.md`. `E2E_LANE=N` gives a worktree its own ports and database. The e2e suite never calls a real AI provider or the web: it runs the `fake` provider and a local fixture site for discovery (`frontend/e2e/fixtures/discovery-site`).
 
 ### Docker
 

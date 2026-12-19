@@ -12,7 +12,6 @@
 /mise.lock                                  @brokdar
 /prek.toml                                  @brokdar
 /scripts/                                   @brokdar
-/test-budget.json                           @brokdar
 
 # The harness that judges agents: hooks, settings, review rules, verifier policy
 /.claude/settings.json                      @brokdar

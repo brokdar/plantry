@@ -4,7 +4,7 @@
 //
 //	go test -tags spectest ./internal/spectest/ -run <Rule>
 //
-// CI runs the whole package (backend.yml, job spectest). A rule the code does
+// CI runs the whole package (ci.yml, job spectest). A rule the code does
 // not meet yet is a backlog item: its test sits in its own file under
 // `//go:build spectest && backlog_<rule>` with a `// Backlog: #N` line naming
 // the open issue (scripts/check-spec-backlog.sh). CI fails when a backlog test
