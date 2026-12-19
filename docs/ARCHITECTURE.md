@@ -227,7 +227,7 @@ The authoritative DDL is the migrations; this is the shape as of migration 00033
 | `user_profile` | Singleton: macro targets, `dietary_restrictions` (JSON list), `preferences` (JSON), `system_prompt`, `locale`, `diet_type`, `meat_days_per_week_max`, `household_portions`. |
 | `app_settings` | Key-value with an `encrypted` flag for API keys. Registry in `domain/settings/specs.go`. |
 | `ai_conversations`, `ai_messages` | Chat history (conversations carry no week reference). |
-| `ai_runs`, `ai_run_steps`, `ai_prompts`, `ai_tool_schemas` | Metered LLM log; see `backend/CLAUDE.md`. |
+| `ai_runs`, `ai_run_steps`, `ai_prompts`, `ai_tool_schemas` | Metered LLM log; see `docs/dev/backend/ai-run-log.md`. |
 
 Derived data is not stored: a food's last-eaten date, times cooked and used-in count come from plates and cook sessions at read time (D16), and the shopping list and plan views are computed from plates and sessions.
 
@@ -242,13 +242,13 @@ Everything else is relational.
 
 ### 4.4 Ids and table rebuilds
 
-`plates`, `cook_sessions` and `presets` use `AUTOINCREMENT` so an id never names two rows over time (a stale undo payload or routine then names nothing). A table rebuild runs as a Go no-transaction migration with foreign keys off on a pinned connection and a `foreign_key_check` before commit, so a drop never cascades into dependants (see `backend/CLAUDE.md`).
+`plates`, `cook_sessions` and `presets` use `AUTOINCREMENT` so an id never names two rows over time (a stale undo payload or routine then names nothing). A table rebuild runs as a Go no-transaction migration with foreign keys off on a pinned connection and a `foreign_key_check` before commit, so a drop never cascades into dependants (see `docs/dev/backend/architecture.md`).
 
 ---
 
 ## 5. Domain Model (Go)
 
-One package per aggregate under `backend/internal/domain/`. Plain structs; services hold the logic and take repository interfaces. `backend/CLAUDE.md` has the details.
+One package per aggregate under `backend/internal/domain/`. Plain structs; services hold the logic and take repository interfaces. `docs/dev/backend/architecture.md` has the details.
 
 ### 5.1 Packages
 
@@ -501,7 +501,7 @@ GET    /api/settings/ai                             read current AI config: {ena
 POST   /api/settings/ai/models                      provider model list (key in body)
 ```
 
-Keys live in the registry in `domain/settings/specs.go`; `backend/CLAUDE.md` lists them. AI provider, model and API key resolve DB → `PLANTRY_AI_*` env var → default at request time, so no restart is needed.
+Keys live in the registry in `domain/settings/specs.go`; `docs/dev/backend/settings.md` lists them. AI provider, model and API key resolve DB → `PLANTRY_AI_*` env var → default at request time, so no restart is needed.
 
 #### Availability and setup
 
@@ -641,7 +641,7 @@ Capped at 4k tokens. Rebuild every turn (cheap; keeps context fresh).
 
 ### 8.1 Directory layout
 
-Routes, component directories and the data layer are described in full in `frontend/CLAUDE.md`. In short:
+Routes, component directories and the data layer are described in full in `docs/dev/frontend.md`. In short:
 
 ```text
 frontend/src/
@@ -800,7 +800,7 @@ Token bucket on the LLM chat endpoint (default 10 req/min per IP) to prevent run
 
 - `/api/health` returns `{status, version, db_ok}`.
 - Request logs via slog.
-- AI run log: every LLM call is recorded in `ai_runs` / `ai_run_steps` (kind, status, model, prompt version, tokens, per-call steps). Schema and example queries: `backend/CLAUDE.md` ("AI run log").
+- AI run log: every LLM call is recorded in `ai_runs` / `ai_run_steps` (kind, status, model, prompt version, tokens, per-call steps). Schema and example queries: `docs/dev/backend/ai-run-log.md`.
 - Optional Prometheus endpoint `/metrics` gated by env flag (deferred past v1 unless trivial).
 
 ### 9.7 i18n
