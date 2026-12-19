@@ -101,17 +101,9 @@ All user-visible strings go through `react-i18next`. Keys live in `src/lib/i18n/
 
 ### Utility modules
 
-`src/lib/domain/` — domain-logic modules shared across features (each has a sibling `*.test.ts`):
-
-- `domain/nutrition.ts` — calorie/macro calculation from food portions
-- `domain/units.ts` — unit conversion (g ↔ oz, ml ↔ fl oz, etc.)
-- `domain/assistantEvents.ts` — SSE event types for the assistant stream
-
-Loose `*.ts` files in `src/lib/` are planner-specific utilities with their own unit tests:
+`src/lib/domain/` holds domain logic shared across features (`nutrition.ts`, `units.ts`, `assistantEvents.ts`); loose `*.ts` files in `src/lib/` are planner utilities. Not obvious from the names:
 
 - `dates.ts` — `todayISO` (the client's date, sent as `today`, D25) and `shiftYMD`
-- `slot-label.ts` — slot display names
-- `availability-grid.ts` — AvailabilityGrid columns and value ↔ availability defaults mapping
 - `nutrition-targets.ts` — the stored goal + daily targets shape, the setup default (2200 kcal) and the macro-sum check; `nutrition-estimate.ts` — the kcal estimate and the goal's default protein per kg
 
 ## Testing
