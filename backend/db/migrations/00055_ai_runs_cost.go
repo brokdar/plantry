@@ -21,7 +21,7 @@ func init() {
 // or when the model has no price). Finished runs are priced once here from
 // the built-in table plus ai.price_overrides as of this migration.
 //
-// The rebuild follows backend/CLAUDE.md "Safe table rebuild": with foreign
+// The rebuild follows docs/dev/backend/architecture.md "Safe table rebuild": with foreign
 // keys on, DROP TABLE ai_runs would cascade-delete ai_run_steps and
 // ai_changes and null plates.ai_run_id, cook_sessions.ai_run_id and
 // recipe_suggestions.ai_run_id. Children keep their textual REFERENCES

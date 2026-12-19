@@ -15,7 +15,7 @@ specs, not into each PR.
 | Chat assistant | **Rule:** `docs/BEHAVIOUR_SPEC.md`. **Examples:** `backend/internal/spectest` (one test per spec rule), the facts goldens (`agent/testdata/facts_golden.json`). | Tool results and facts exact; wording only through the kitchen-words list |
 | Nutrition | **Rule:** the policy in `planning/policy.go` (sources in its comments): day and week bands, the H9 floor on the normal target. | Exact numbers |
 | Importer, shopping list, units | **Examples:** the package tests and their fixtures; `units.Display` rounding table. | Exact |
-| Migrations | **Rule:** data shape before and after (`migration_000XX_test.go`), the safe table rebuild in `backend/CLAUDE.md`. | Exact |
+| Migrations | **Rule:** data shape before and after (`migration_000XX_test.go`), the safe table rebuild in `docs/dev/backend/architecture.md`. | Exact |
 | UI | **Examples:** Playwright specs (`frontend/e2e`) against the built app; vitest for logic. | The asserted texts and states |
 | Real use | **Production signal:** the live signal of the owner's hosted instance (`scripts/live-signal.py`: failures with their rate, the user's reports, data that cannot be right), the dev instance and GitHub issues. | One fingerprint per cause; a hit on a build that contains the fix reopens it |
 

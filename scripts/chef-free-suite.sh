@@ -7,7 +7,7 @@
 #   scripts/chef-free-suite.sh
 #
 # The paid sets (finds, import check, substitutions, help, month cost) are
-# `plantry-chef-canary -mode ...`, see backend/CLAUDE.md "Paid canary".
+# `plantry-chef-canary -mode ...`, see docs/dev/backend/discovery-import.md "Paid harness".
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/backend" || exit 1

@@ -1,0 +1,12 @@
+# Availability
+
+## Availability
+
+Migration `00024_availability.sql`, package `domain/availability`. A cell is (date, slot) and its mode is `plan`, `routine` (needs a `preset_id`; a label only for now, nothing applies the preset) or `none` (No plate). It resolves as per-date override → weekday default (weekday 0 = Monday) → `plan`. `plan` defaults are never stored.
+
+- `GET /api/availability?from=&to=` — resolved cells with `source` (`override` / `default` / `fallback`), at most 62 days.
+- `GET` / `PUT /api/availability/defaults` — `{items: [{weekday, slot_id, mode, preset_id}]}`; PUT replaces the defaults of all active slots.
+- `PUT /api/availability/{date}/{slotId}` — `{mode, preset_id?, note?, remove_plate?}`. `none` on a cell with a plate is `409 error.availability.cell_has_plate` unless `remove_plate` is set; then the override is written and the plate removed through `plate.Service.RemoveMealsAt` in the same unit of work (`availability.SetOverrideMeals`; `SetOverride` keeps the old signature for the agent and the re-plan), and the response `{cell, removed, also_changed}` carries the `PlanSnapshot` that restores it (`POST /api/plan/restore`; `removed` is null when nothing was removed) and the batches whose cook moved (R1, see Sessions and D11). `DELETE` clears the override.
+- `POST /api/availability/away?today=` — `{cells?: [{date, slot_id}], date?, note?}` (`availability.SetAway(ctx, AwayInput{Cells, Date, Note, Today})`): one unit of work writes `none` overrides on the cells (`date` alone: every active slot of that date whose mode is not `routine`; a cell that already has a `none` override keeps its note unless `note` is given) and removes their plates through `RemoveMealsAt`. Response `{cells, before: [{date, slot_id, override|null}], removed, also_changed}`; undo is `RestoreOverride` of each `before` then `Apply(removed, Restore)`. A cell before `today` is `400 error.plan.past_cell` (`domain.ErrPastCell`); neither `cells` nor `date`, or a bad date, is `400 error.invalid_body`. Confirmed plates: the HTTP path is the user (no guard), the agent path is guarded by the plate service.
+
+A cell holds at most one plate: migration `00025_plates_cell_unique.go` turned the old per-plate skip flag into `none` overrides (with its note), merged duplicates, dropped the flag column and made `(date, slot_id)` unique. Creating or moving a plate into a `none` cell is `409 error.plate.cell_unavailable`; into an occupied cell, `409 error.plate.cell_occupied`. The agent sees `none` and `routine` cells and must not plan them.

@@ -237,7 +237,7 @@ PLANTRY_EVAL_LIVE=1 PLANTRY_AI_PROVIDER=anthropic PLANTRY_AI_API_KEY=... \
   go run ./cmd/plantry-eval -chooser llm -model <model>    # real provider, costs money
 ```
 
-It writes `plantry-eval.jsonl` (gitignored), prints a summary and exits non-zero when a run failed an expectation. Flags and scenarios: `backend/CLAUDE.md`.
+It writes `plantry-eval.jsonl` (gitignored), prints a summary and exits non-zero when a run failed an expectation. Flags and scenarios: `docs/dev/backend/planning.md` ("Offline eval").
 
 ### Local check
 
