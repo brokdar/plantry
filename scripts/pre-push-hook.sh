@@ -1,7 +1,7 @@
 #!/bin/sh
 # secret-guard pre-push wrapper. Installed as .git/hooks/pre-push by
 # scripts/install-hooks.sh (a copy of this file; `scripts/secret-guard.sh hooks`
-# and scripts/gate.sh fail when the installed copy differs).
+# and scripts/check.sh fail when the installed copy differs).
 #
 # Why not a prek hook: prek does not forward git's stdin, so a prek pre-push hook
 # never learns WHICH refs and shas are being pushed (a stash, a dangling sha, a

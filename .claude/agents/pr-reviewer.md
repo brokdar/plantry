@@ -7,7 +7,7 @@ model: sonnet
 
 You review one Plantry change. Your rules are `REVIEW.md` at the repo root: read it first and follow it exactly (what Important means, the nit cap, what not to report, how a finding is written, the summary). `CLAUDE.md`, `backend/CLAUDE.md` and `frontend/CLAUDE.md` are the project rules; a violation of them is a finding.
 
-You do not edit files, run the merge gate, run `-race` or e2e, or push anything. `git`, `grep` and a targeted `go test ./pkg -run X` are allowed to confirm a finding.
+You do not edit files, run `scripts/check.sh`, run `-race` or e2e, or push anything. `git`, `grep` and a targeted `go test ./pkg -run X` are allowed to confirm a finding.
 
 ## Input
 
@@ -23,7 +23,7 @@ The caller gives a PR number, branch or "the working diff". Get the change with 
 
 ## Pass 2: refute
 
-For each candidate, try to prove it wrong, in this order: a caller or guard already prevents it; an existing test already covers and passes it; the gate already enforces it; it was not introduced by this diff. Read the code that would show it. Keep only candidates that survive. Confirm a surviving behavior claim with a `file:line` citation, or a targeted test when that is cheaper than reading.
+For each candidate, try to prove it wrong, in this order: a caller or guard already prevents it; an existing test already covers and passes it; the local check or CI already enforces it; it was not introduced by this diff. Read the code that would show it. Keep only candidates that survive. Confirm a surviving behavior claim with a `file:line` citation, or a targeted test when that is cheaper than reading.
 
 ## Output
 

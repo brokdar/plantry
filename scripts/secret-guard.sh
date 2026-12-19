@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secret prevention checks shared by the prek hooks, scripts/gate.sh and CI.
+# Secret prevention checks shared by the prek hooks, scripts/check.sh and CI.
 #
 #   secret-guard.sh staged            gitleaks over the staged diff + file checks on
 #                                     every staged blob (the raw patterns run on all)

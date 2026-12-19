@@ -2,8 +2,7 @@ name: PR
 
 # Every PR follows .github/pull_request_template.md (Why, What changed,
 # optional Notes; short; nothing private, the repo is public). The same rules
-# as the pr-body Claude Code hook (scripts/check-pr-body.py), here for every
-# PR, also one written outside Claude Code. Title and body arrive through env,
+# authors run before publishing (scripts/check-pr-body.py). Title and body arrive through env,
 # never interpolated into the script.
 on:
   pull_request:

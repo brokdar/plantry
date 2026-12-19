@@ -13,7 +13,7 @@ import (
 // whole week dominated the package's wall time under -race. The subtests are
 // grouped, so the caller's counters are final when eachDraftMeal returns.
 //
-// Under -short (the gate's race tier) it runs the week's first and last
+// Under -short (the race run) it runs the week's first and last
 // meal only: the parallel structure stays race-checked, and the whole week
 // runs in the no-race pass. Checks over the whole week go under wholeWeek.
 func eachDraftMeal(t *testing.T, fn func(t *testing.T, e *planToolEnv, p plate.Plate)) {

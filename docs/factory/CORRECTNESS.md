@@ -3,7 +3,7 @@
 The checks below decide whether a change is correct. Agents optimise against
 them, so they are protected: `test-integrity` and the `pr-reviewer` guard the
 tests and specs (they change with features, which agents review), and
-`.github/CODEOWNERS` gives the owner the harness itself (gate, CI, hooks, this
+`.github/CODEOWNERS` gives the owner the harness itself (local check, CI, hooks, this
 page) and what costs money. Human judgement goes into this page and into the
 specs, not into each PR.
 
@@ -32,7 +32,7 @@ backlog test starts passing or its issue is closed.
 
 ## The verifier is protected
 
-- **Weakened tests need a reason.** `go run ./cmd/test-integrity` (gate and CI)
+- **Weakened tests need a reason.** `go run ./cmd/test-integrity` (`scripts/check.sh` and CI)
   fails on a deleted test, fewer or weaker assertions, an added skip, a wider
   tolerance or a changed golden, unless a commit has
   `Test-change: <TestName or path> — <why the old check was wrong>`. The
@@ -43,7 +43,7 @@ backlog test starts passing or its issue is closed.
 
 ## A bug is closed when a test proves the fix
 
-On a `fix/*` branch, `go run ./cmd/test-integrity -fails-before` (gate and CI)
+On a `fix/*` branch, `go run ./cmd/test-integrity -fails-before` (`scripts/check.sh` and CI)
 runs the new or edited Go tests on the merge-base: at least one must fail
 there (a test failure, not a build failure) and all must pass on HEAD. A bug
 no test can reproduce needs `Regression-test: none — <why>`. The issue closes
@@ -55,7 +55,7 @@ agents never write to the hosted instance.
 
 ## Who approves what
 
-- **The owner:** infrastructure (CI, release, gate, hooks, review rules, this
+- **The owner:** infrastructure (CI, release, local check, hooks, review rules, this
   page) and anything that costs money (AI cost and caps, provider adapters,
   paid eval and canary runs). `.github/CODEOWNERS` lists the paths.
 - **AI agents:** features and fixes, reviewed by the `pr-reviewer` agent, merged

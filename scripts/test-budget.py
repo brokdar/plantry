@@ -50,7 +50,6 @@ TIMEOUT_FILES = {
     ".github/workflows/frontend.yml": [r"timeout-minutes:\s*(\d+)"],
     ".github/workflows/e2e.yml": [r"timeout-minutes:\s*(\d+)"],
     ".github/workflows/docker.yml": [r"timeout-minutes:\s*(\d+)"],
-    "scripts/gate.sh": [r"-timeout\s+(\d+[smh])"],
     "frontend/playwright.config.ts": [r"\btimeout:\s*([\d_]+)"],
     "frontend/vite.config.ts": [r"\b(?:testTimeout|hookTimeout):\s*([\d_]+)"],
 }

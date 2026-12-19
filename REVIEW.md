@@ -2,13 +2,13 @@
 
 Review-only rules for every reviewer of a Plantry change: the `pr-reviewer` agent, the specialist agents, `/code-review` and Anthropic's Code Review. General project context lives in `CLAUDE.md`, `backend/CLAUDE.md` and `frontend/CLAUDE.md`; a violation of a rule stated there is a finding.
 
-Plantry is a single-user, LAN-only, self-hosted app: one Go binary, one SQLite file, no auth by design. A reviewer's job is to find what breaks the household's data or plan, or what the merge gate cannot see.
+Plantry is a single-user, LAN-only, self-hosted app: one Go binary, one SQLite file, no auth by design. A reviewer's job is to find what breaks the household's data or plan, or what the checks cannot see.
 
 ## What to read
 
 1. The diff and the PR body (the claim: Why, What changed, Notes) and `gh pr checks <n>` (CI is the test record).
 2. For each changed file, the code around the change: callers, the tests that cover it, the section of `backend/CLAUDE.md` or `frontend/CLAUDE.md` that describes the area.
-3. Never run the gate, `go test -race`, e2e or a whole suite (the author ran T1, CI runs the rest; read the PR body and `gh pr checks <n>`). A targeted `go test ./pkg -run X` or `grep` to confirm a finding is fine. Never check out a branch in the main checkout (docs/factory/known-issues/KI-2).
+3. Never run `scripts/check.sh`, `go test -race`, e2e or a whole suite (the author ran them, CI repeats them; read the PR body and `gh pr checks <n>`). A targeted `go test ./pkg -run X` or `grep` to confirm a finding is fine. Never check out a branch in the main checkout (docs/factory/known-issues/KI-2).
 
 ## What Important means here
 
@@ -34,7 +34,7 @@ Important is a bug or rule break that should be fixed before merging. Everything
 - An eval or lint change that bends the check to make a result pass (evaluator integrity: whoever optimizes the product never edits the checks).
 - A `Test-change:` trailer whose reason does not hold (the old check was right and the code is wrong), or a behaviour change without the matching spec change (docs/factory/CORRECTNESS.md).
 
-**Tests and the gate**
+**Tests**
 - A test that cannot fail for the bug it names (asserts the mock, the constant it just set, or nothing about the changed behavior), or a deleted or weakened assertion without a reason.
 - A flaky-test "fix" that hides the flake instead of removing its cause: a retry, a skip, a longer timeout, a sleep, a looser assertion, or a wait for something other than the condition the test needs; or a flake fix without repetition evidence (CLAUDE.md "Flaky tests").
 - A breach of the test speed contract: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a rebuilt fixture per test, a raised timeout or time budget without a `reasons` entry in `test-budget.json`.
@@ -62,7 +62,7 @@ Report at most five Nits. When more exist, keep the five that change what a futu
 
 ## Do not report
 
-- Anything the gate already enforces: `go vet`, `golangci-lint`, `deadcode`, `check-sqlc-usage.sh`, `check-test-patterns.sh`, the budget and timeout checks, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting, `check-spec-backlog.sh`, the PR text format (`check-pr-body.py`), `bun audit`, `govulncheck`, and whether a weakened test has a `Test-change:` trailer (`test-integrity`; the reviewer judges only whether the reason holds).
+- Anything `scripts/check.sh` or CI already enforces: `go vet`, `golangci-lint`, `deadcode`, `check-sqlc-usage.sh`, `check-test-patterns.sh`, the budget and timeout checks, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting, `check-spec-backlog.sh`, the PR text format (`check-pr-body.py`), `bun audit`, `govulncheck`, and whether a weakened test has a `Test-change:` trailer (`test-integrity`; the reviewer judges only whether the reason holds).
 - Generated or vendored files: `internal/adapters/sqlite/sqlcgen/`, `routeTree.gen.ts`, `components/ui/**`, lockfiles.
 - Missing auth, HTTPS, CSRF or multi-tenant scoping: Plantry is single-user and LAN-only on purpose.
 - Style the author could reasonably choose either way: function length, nesting, "interface pollution", table-driven vs. not.

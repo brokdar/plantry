@@ -10,7 +10,7 @@ This document is the technical contract for the Plantry redesign. It defines the
 
 1. **Testable in pure units.** Every business rule must be exercisable with a Go test that touches no database, no HTTP, no LLM. This forces a clean domain layer.
 2. **Replaceable infrastructure.** SQLite, OpenAI, Anthropic, filesystem image storage, OFF, and FDC must all be hidden behind ports. Swapping any one of them must not touch the domain.
-3. **Single binary, no CGO.** The production artefact is one pure-Go binary with the React SPA's static build embedded. Must cross-compile to 32-bit ARM (arm/v7) and arm64 for Raspberry Pi; the gate builds both.
+3. **Single binary, no CGO.** The production artefact is one pure-Go binary with the React SPA's static build embedded. Must cross-compile to 32-bit ARM (arm/v7) and arm64 for Raspberry Pi; `scripts/check.sh --full` and CI build both.
 4. **Deterministic migrations.** Schema changes go through goose, run on startup, and never touch user data in handlers.
 5. **One source of truth for nutrition math.** Exactly one implementation. Used by handlers, AI tools, shopping list, and frontend (via API, not reimplementation).
 6. **Vertical tests.** Every feature has a unit test in the domain, an adapter test at the boundary, and an e2e test through the browser.
@@ -79,7 +79,7 @@ Single Docker image (multi-stage build):
 2. **Stage B (Go):** copies Stage A output (`dist/`) into `backend/internal/webui/files/`, compiles backend with `//go:embed` of that directory, outputs single binary.
 3. **Stage C (Alpine):** copies binary only. Final image ~30 MB. Volume `/data` holds the SQLite file, `secret.key` and the `images/` directory.
 
-The Go stage runs on the build platform and cross-compiles with `GOOS`/`GOARCH`/`GOARM` taken from `TARGETOS`/`TARGETARCH`/`TARGETVARIANT` (`CGO_ENABLED=0`), so the release image covers `linux/amd64`, `linux/arm64` and `linux/arm/v7` without emulation. `-ldflags -X main.version=…` sets the version shown in Settings → Data & system and returned by `GET /api/health`. `scripts/gate.sh` also builds `GOARCH=arm64` and `GOARCH=arm GOARM=7` binaries on every run.
+The Go stage runs on the build platform and cross-compiles with `GOOS`/`GOARCH`/`GOARM` taken from `TARGETOS`/`TARGETARCH`/`TARGETVARIANT` (`CGO_ENABLED=0`), so the release image covers `linux/amd64`, `linux/arm64` and `linux/arm/v7` without emulation. `-ldflags -X main.version=…` sets the version shown in Settings → Data & system and returned by `GET /api/health`. CI and `scripts/check.sh --full` also build `GOARCH=arm64` and `GOARCH=arm GOARM=7` binaries.
 
 Environment variables:
 

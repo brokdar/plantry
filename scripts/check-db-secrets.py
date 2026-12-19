@@ -3,10 +3,10 @@
 
 Run as `python3 -I scripts/check-db-secrets.py MODE`, MODE being one of
   FILE...              working-tree files (pre-commit: the staged files)
-  --tracked            every file in the index (gate, CI)
+  --tracked            every file in the index (CI)
   --staged             every file added or changed in the index (pre-commit)
   --history REVARGS... every file added or changed in `git log -m REVARGS`
-                       (pre-push, gate, CI); merge commits are included, so a
+                       (pre-push, CI); merge commits are included, so a
                        file only an evil merge touches is checked
   --messages REVARGS.. commit messages and author/committer fields of the range
   --text LABEL         stdin (a ref name, a tag message, a commit message file)
