@@ -33,7 +33,7 @@ Plantry is a single-user, LAN-only, self-hosted app: one Go binary, one SQLite f
 **Tests** (`docs/dev/testing.md`)
 - A test that cannot fail for the bug it names (asserts the mock, a constant it just set, or nothing about the change), or a deleted or weakened assertion without a reason.
 - A flaky-test "fix" that hides the flake: a retry, skip, longer timeout, sleep, looser assertion, or a wait for the wrong condition; or one without repetition evidence.
-- A slow-test pattern from `docs/dev/testing.md`: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a fixture rebuilt per test, a serial Playwright project.
+- A slow-test pattern from `docs/dev/testing.md`: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a fixture rebuilt per test, a serial Playwright project; or a raised timeout instead of a fixed cause.
 - A claim in the PR body that the diff does not support ("done", "all callers updated", "no behavior change").
 
 **Frontend** (`docs/dev/frontend.md`)

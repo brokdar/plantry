@@ -6,7 +6,7 @@ Key-value rows in `app_settings`. The registry in `domain/settings/specs.go` lis
 
 **Add a setting:**
 1. A `Key…` constant in `domain/settings/settings.go` and its `Spec` in `specs.go` (kind, default, range or enum; `Encrypted` for a secret). No migration: without a row the default applies. A migration is needed only to rename, remove or convert stored values.
-2. With an env fallback, set `EnvVar` in the `Spec` and add the variable to the `NewEnvSnapshot` map in `cmd/plantry/main.go`, otherwise it is never read.
+2. With an env fallback, set `EnvVar` in the `Spec`, load the variable into a `config.Config` field (`internal/config`) and add it to the `NewEnvSnapshot` map in `cmd/plantry/main.go`, otherwise it is never read.
 3. Read it where it is used through `settings.Service.Get` (planner settings: `domain/planning/context.go`), and return the error.
 4. If the user can change it: a control in `frontend/src/components/settings/sections/` with strings in en and de.
 5. A test that both values change the behaviour, and a row in the table below.

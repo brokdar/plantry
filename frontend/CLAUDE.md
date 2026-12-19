@@ -20,7 +20,7 @@ E2E_LANE=N bun run e2e -- <spec>   # named specs only; spawns its own backend an
 - **Design:** use the token names (`bg-ground`, `bg-panel`, `text-ink`, `border-line`, `bg-accent` with `text-on-accent`, the `text-*` type scale, `rounded-cell`), never raw colours. Calm UI: colour only with meaning. Tokens and the full list: `DESIGN.md` and "Design system" in the reference. For design work load the `impeccable` skill.
 - **Units vocabulary** must be seeded (`initUnitsVocabulary` in `__root.tsx`) before conversion helpers run.
 - **React lint rules:** no ref access during render, no setState in effects (reset in event handlers), prefer `useDeferredValue` to a debounce effect, isolate `Date.now()` in a `useState` initializer.
-- `bun run check` runs eslint, typecheck, knip (unused files, exports, dependencies fail) and `check-legacy.sh`; never run it or the whole unit suite by hand.
+- `bun run check` runs eslint, typecheck, knip (unused files, exports, dependencies fail) `check-legacy.sh` and the unit suite; never run it or the whole unit suite by hand.
 
 ## Tests
 
