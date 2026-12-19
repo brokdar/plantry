@@ -40,7 +40,7 @@ step() { # step NAME DIR CMD...
 all() { local p=() r=0 x; for x in "$@"; do "$x" & p+=($!); done; for x in "${p[@]}"; do wait "$x" || r=1; done; return $r; }
 
 s_harness() {
-  grep -qE '^(scripts|\.claude|\.github)/|^(prek\.toml|test-budget\.json)$' <<<"$changed" || return 0
+  grep -qE '^(scripts|\.claude|\.github)/|^prek\.toml$' <<<"$changed" || return 0
   step hook-tests . bash -c 'node --test .claude/hooks/*.test.js' &&
     step script-tests . python3 -I -m unittest discover -s scripts -p 'test_*.py'
 }
@@ -64,7 +64,7 @@ s_fe() {
 t_go() {
   go_changed || return 0
   step go-test backend go test -p 4 ./... || return 1
-  # Race tests when the branch touches concurrency (a heuristic; CI decides).
+  # Race tests when the branch touches concurrency (same pattern as scripts/ci-changes.sh).
   [ -n "$FULL" ] && git diff -U0 origin/main...HEAD -- 'backend/*.go' |
     grep -vE '^(\+\+\+|---) ' | grep -qE '^[+-].*(\.Go\(|\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' || return 0
   step race backend go test -p 4 -race -short -timeout 5m '-gcflags=modernc.org/sqlite/...=-race=false' ./...

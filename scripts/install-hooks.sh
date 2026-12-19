@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the git hooks of "Secrets" in CLAUDE.md, once per clone (hooks live in
+# Install the git hooks of docs/dev/secrets.md, once per clone (hooks live in
 # the common git dir, so every worktree of the clone shares them):
 #   pre-commit, commit-msg   prek (gitleaks on the staged diff, blocked files, DB
 #                            check, commit-message scan)

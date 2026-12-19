@@ -47,7 +47,7 @@ hooks = [
     pass_filenames = true,
   },
 
-  # ── Secret prevention (layer 1 of "Secrets" in CLAUDE.md) ──────────────────
+  # ── Secret prevention (layer 1 in docs/dev/secrets.md) ──────────────────
   # gitleaks over the staged diff, pinned in mise.toml, rules in .gitleaks.toml
   {
     id             = "gitleaks",

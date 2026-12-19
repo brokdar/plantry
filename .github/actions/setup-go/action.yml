@@ -1,0 +1,25 @@
+name: Set up Go
+description: The pinned Go version and one Go cache per job, saved by runs on main and restored by PRs, so jobs never race for one key and every PR starts warm.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      with:
+        go-version: "1.26"
+        cache: false
+    - if: github.event_name == 'push'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+    - if: github.event_name != 'push'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
