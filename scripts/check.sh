@@ -34,7 +34,7 @@ step() { # step NAME DIR CMD...
     echo "ok   $name $((SECONDS - s))s"; grep -A5 -E '^ +[0-9]+ flaky' "$LOG/$name.log" && touch "$LOG/flaky"; return 0
   fi
   echo "FAIL $name $((SECONDS - s))s  log: $LOG/$name.log"
-  grep -E -- '--- FAIL|^FAIL|panic:|error|Error|✘|✗|×|BLOCKED|unused' "$LOG/$name.log" | head -15 | grep . || tail -8 "$LOG/$name.log"
+  grep -v '✓' "$LOG/$name.log" | grep -E -- '--- FAIL|^FAIL|panic:|error|Error|✘|✗|×|BLOCKED|unused' | head -15 | grep . || tail -8 "$LOG/$name.log"
   return 1
 }
 all() { local p=() r=0 x; for x in "$@"; do "$x" & p+=($!); done; for x in "${p[@]}"; do wait "$x" || r=1; done; return $r; }
