@@ -31,12 +31,12 @@ E2E_LANE=N bun run e2e -- <spec>   # named specs only; spawns its own backend an
 
 ## Where to read
 
-| You change | Section of `docs/dev/frontend.md` |
-|---|---|
-| A route, navigation | Routing |
-| Queries, plan views, Undo, generation, plan wizard, recipe attributes, discovery, import check, live signal, assistant store | Data layer |
-| Colours, type, shape, shadcn names | Design system |
-| Strings | i18n |
-| `src/lib/domain`, dates, targets | Utility modules |
-| Specs and unit tests | Testing |
-| Lint and unit-test pitfalls, units vocabulary | Gotchas |
+| You change                                                                                                                   | Section of `docs/dev/frontend.md` |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| A route, navigation                                                                                                          | Routing                           |
+| Queries, plan views, Undo, generation, plan wizard, recipe attributes, discovery, import check, live signal, assistant store | Data layer                        |
+| Colours, type, shape, shadcn names                                                                                           | Design system                     |
+| Strings                                                                                                                      | i18n                              |
+| `src/lib/domain`, dates, targets                                                                                             | Utility modules                   |
+| Specs and unit tests                                                                                                         | Testing                           |
+| Lint and unit-test pitfalls, units vocabulary                                                                                | Gotchas                           |
