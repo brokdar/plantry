@@ -45,6 +45,7 @@ const ALLOW = [
   'FULL_REASON=flake go test ./...',
   'echo "go test ./... and while true; do sleep 1; done"',
   "cat > x <<'EOF'\ngo test ./...\nEOF\n",
+  "cat > x.md <<'EOF'\nbash -c 'go test ./...'\nEOF\n",
   'scripts/check.sh plan-board',
 ];
 for (const c of BLOCK) test('blocks ' + c, () => assert.strictEqual(run(c), 2));

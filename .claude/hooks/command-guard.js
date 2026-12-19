@@ -25,14 +25,14 @@ function narrowed(words, i) {
   return false;
 }
 
-function check(raw, bounded) {
+function check(text, bounded) {
+  const raw = text.replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, ''); // heredoc bodies
   // The script of `bash -c '...'` is code too; `timeout N bash -c` bounds its loops.
   for (const m of raw.matchAll(/(\btimeout\s+(?:-\S+\s+)*\d\S*\s+)?\b(?:ba|z)?sh\s+-\w*c\s+(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/g)) {
     check(m[2] !== undefined ? m[2] : m[3], bounded || !!m[1]);
   }
-  // Only code the shell runs: drop heredoc bodies and quoted text.
+  // Only code the shell runs: drop quoted text.
   const cmd = raw
-    .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, '')
     .replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
 
   const loop = /(^|[;&|\n(]\s*|\bdo\s+)(while|until)\b[\s\S]*?\bdo\b[\s\S]*?\bdone\b/.exec(cmd);
