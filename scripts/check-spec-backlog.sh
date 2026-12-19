@@ -7,7 +7,7 @@
 # when the tag is not a backlog_ tag (cc22 sat unnoticed after its API shipped),
 # or, with --issues (CI, or locally when gh works), when the issue is closed.
 #
-#   scripts/check-spec-backlog.sh            # file rules only (gate, offline)
+#   scripts/check-spec-backlog.sh            # file rules only (check.sh, offline)
 #   scripts/check-spec-backlog.sh --issues   # plus: every named issue is open
 #   scripts/check-spec-backlog.sh --tags     # print the backlog tags, one per line
 set -uo pipefail

@@ -84,8 +84,7 @@ jobs:
           python3 ../scripts/test-budget.py timeouts
           python3 ../scripts/test-budget.py diff origin/main
           python3 -I -m unittest discover -s ../scripts -p 'test_*.py'
-          node --test ../.claude/hooks/test-hygiene.test.js
-          node --test ../.claude/hooks/pr-body.test.js
+          node --test ../.claude/hooks/command-guard.test.js
       - name: Tests that judge the change were not weakened without a reason
         run: go run ./cmd/test-integrity
       - name: A fix proves itself (a new test fails on the merge-base, passes here)

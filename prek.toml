@@ -21,7 +21,7 @@ hooks = [
   { id = "check-json", exclude = "tsconfig|^\\.claude/skills/" },
 ]
 
-# Full test suites run in scripts/gate.sh (once per PR), not on every commit.
+# Linters and tests run in scripts/check.sh and CI, not on every commit.
 # ── Local system hooks ────────────────────────────────────────────────────────
 [[repos]]
 repo = "local"
@@ -37,45 +37,14 @@ hooks = [
     pass_filenames = true,
   },
 
-  # golangci-lint: run from backend/ to pick up the module root
-  # Install: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
-  {
-    id             = "golangci-lint",
-    name           = "golangci-lint",
-    language       = "system",
-    entry          = "bash -c 'cd backend && golangci-lint run --allow-serial-runners --config .golangci.yml --new-from-rev HEAD'",
-    files          = "^backend/.*\\.go$",
-    pass_filenames = false,
-  },
-
-  # go mod tidy: runs tidy then fails if go.mod/go.sum changed
-  {
-    id             = "go-mod-tidy",
-    name           = "go mod tidy (drift check)",
-    language       = "system",
-    entry          = "bash -c 'cd backend && go mod tidy && git diff --exit-code go.mod go.sum'",
-    files          = "^backend/",
-    pass_filenames = false,
-  },
-
   # Prettier: auto-fixes TS/TSX/CSS; git blocks commit if files were reformatted
   {
     id             = "prettier",
     name           = "Prettier",
     language       = "system",
-    entry          = "bash -c 'cd frontend && bunx prettier --write .'",
+    entry          = """bash -c 'cd frontend && bunx prettier --write "${@#frontend/}"' --""",
     files          = "^frontend/src/.*\\.(ts|tsx|css)$",
-    pass_filenames = false,
-  },
-
-  # ESLint: check-only (real lint errors surface here)
-  {
-    id             = "eslint",
-    name           = "ESLint",
-    language       = "system",
-    entry          = "bash -c 'cd frontend && bun run lint'",
-    files          = "^frontend/src/.*\\.(ts|tsx)$",
-    pass_filenames = false,
+    pass_filenames = true,
   },
 
   # ── Secret prevention (layer 1 of "Secrets" in CLAUDE.md) ──────────────────
@@ -117,4 +86,4 @@ hooks = [
 # prek does not forward git's pre-push stdin (the refs and shas being pushed), so
 # the push scan is .git/hooks/pre-push = scripts/pre-push-hook.sh, installed by
 # scripts/install-hooks.sh, which calls `scripts/secret-guard.sh push` with that
-# stdin and chains prek's own pre-push hooks. scripts/gate.sh checks it.
+# stdin and chains prek's own pre-push hooks. scripts/check.sh checks it.

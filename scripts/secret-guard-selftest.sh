@@ -3,7 +3,7 @@
 # reviews found, reproduced in a throwaway repo with FAKE keys, must be blocked,
 # and for the specific reason (expect_blocked takes the message it must print:
 # a guard that always fails would pass a bare exit-code check).
-# Runs in scripts/gate.sh. Never touches this repo's history or index, never
+# Runs in CI (secrets.yml). Never touches this repo's history or index, never
 # prints a key. SELFTEST_SRC=<dir> tests another copy of the guard files (used to
 # prove the tests fail against the pre-fix scripts).
 set -uo pipefail
@@ -397,7 +397,7 @@ expect_pass "15 the reviewed bytes under another path are accepted (content pinn
 printf 'data/foods.bin\tpath entry\n' >> "$R/scripts/binary-allowlist.txt"
 expect_blocked "15 a path-style allowlist entry is refused" "first column must be the blob's SHA-256" guard "$R" files data/foods.bin
 
-# ── 16. hook installation and the gate's hook check ───────────────────────────
+# ── 16. hook installation and check.sh's hook check ───────────────────────────
 if command -v prek >/dev/null 2>&1; then
   R="$T/inst"; new_repo "$R"
   expect_blocked "16 hooks check fails on a clone without hooks" "missing or not" guard "$R" hooks

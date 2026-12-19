@@ -12,22 +12,22 @@ All commands run from `backend/`:
 
 ```bash
 go build ./...                        # compile
-go test ./...                         # all packages: CI and the gate run it; the test-hygiene hook blocks it by hand
+go test ./...                         # all packages: CI and scripts/check.sh run it; the command-guard hook blocks it by hand
 go test -run TestName ./path/...      # single test
 go vet ./...                          # vet
 golangci-lint run                     # lint
 sqlc generate                         # regenerate from queries + schema
 go test ./pkg -run TestName           # the edit loop: no race, test cache on (never -count=1)
 scripts/check-sqlc-usage.sh           # every sqlc query needs a non-test caller
-go tool deadcode -test ./...          # unreachable functions (pinned x/tools); the gate ignores sqlcgen/
+go tool deadcode -test ./...          # unreachable functions (pinned x/tools); the check ignores sqlcgen/
 go run ./cmd/plantry backup -out F    # consistent copy of the database + secret.key (see Backup)
 ```
 
-`go tool deadcode -test ./...` must report nothing outside `internal/adapters/sqlite/sqlcgen/`; `scripts/gate.sh` and `backend.yml` run it, with the tool version pinned in `go.mod`. Remove the dead function instead of keeping it. The gate also cross-builds `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7` (`CGO_ENABLED=0`), so a CGO or arch-specific dependency fails there.
+`go tool deadcode -test ./...` must report nothing outside `internal/adapters/sqlite/sqlcgen/`; `scripts/check.sh --full` and `backend.yml` run it, with the tool version pinned in `go.mod`. Remove the dead function instead of keeping it. Both also cross-build `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7` (`CGO_ENABLED=0`), so a CGO or arch-specific dependency fails there.
 
-The race detector runs once per PR in the repo-root `scripts/gate.sh` (`go test -race -short -gcflags=modernc.org/sqlite/...=-race=false ./...`) and in CI; see "Test speed contract" in the root `CLAUDE.md`. **Test databases** come from `testhelper.NewTestDB` (a copy of a migrated template), `NewTestDBFrom(t, testhelper.SnapshotDB(t, db))` for a fixture built once per process, or `DSN`/`DSNWith` for a test that opens its own file: they turn fsync off. A test that is slow by nature calls `testhelper.Slow(t, reason)` and is listed in `test-budget.json`.
+The race detector (`go test -race -short -gcflags=modernc.org/sqlite/...=-race=false ./...`) runs in CI, and in the repo-root `scripts/check.sh --full` when the branch touches concurrency; see "Test speed contract" in the root `CLAUDE.md`. **Test databases** come from `testhelper.NewTestDB` (a copy of a migrated template), `NewTestDBFrom(t, testhelper.SnapshotDB(t, db))` for a fixture built once per process, or `DSN`/`DSNWith` for a test that opens its own file: they turn fsync off. A test that is slow by nature calls `testhelper.Slow(t, reason)` and is listed in `test-budget.json`.
 
-`scripts/check-sqlc-usage.sh` fails when a `-- name: X` in `internal/adapters/sqlite/queries/*.sql` has no `.X(` in a non-test `.go` file outside `sqlcgen/`. It runs in CI and in the repo-root `scripts/gate.sh`; delete the query instead of keeping it unused.
+`scripts/check-sqlc-usage.sh` fails when a `-- name: X` in `internal/adapters/sqlite/queries/*.sql` has no `.X(` in a non-test `.go` file outside `sqlcgen/`. It runs in CI and in the repo-root `scripts/check.sh --full`; delete the query instead of keeping it unused.
 
 ## Required Skills
 

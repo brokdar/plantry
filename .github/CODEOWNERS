@@ -4,7 +4,7 @@
 # "Require review from Code Owners" and 0 required approvals, a PR touching a
 # path below waits for the owner; every other PR does not.
 
-# Build, release, CI and the merge gate
+# Build, release, CI and the local check
 /.github/                                   @brokdar
 /Dockerfile                                 @brokdar
 /docker-compose*.yml                        @brokdar

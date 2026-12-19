@@ -843,4 +843,4 @@ What changed against this spec while building Phase 5 (discovery and finalizatio
 - **§6 explore quota.** `ExploreQuota` replaces the "new = never eaten" stand-in: the generator places up to N recipes tagged `explore` and scores it; not a hard rule (D17).
 - **§7 model table.** The Anthropic model list is a rules table (display name, sampling, forced tool) instead of `KnownModels` (D6).
 - **Finalization.** Undo of an assistant change is refused once a changed row is confirmed (`error.ai.change_confirmed`, D23); the assistant overlay sits below the plan toolbar between 768 and 1279 px (D24); chat requests must carry `today`; freezing is offered only for recipes explicitly marked freezable, and the backend rejects raising frozen portions otherwise.
-- **§13 ARM.** The release image is `linux/amd64`, `linux/arm64` and `linux/arm/v7`, cross-compiled natively; the gate builds arm64 and arm v7 on every run (D26). `plantry backup -out` is the backup path (D28).
+- **§13 ARM.** The release image is `linux/amd64`, `linux/arm64` and `linux/arm/v7`, cross-compiled natively; CI builds arm64 and arm v7 on every run (D26). `plantry backup -out` is the backup path (D28).

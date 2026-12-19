@@ -19,9 +19,9 @@ out="$(grep -rn 'sql.Open("sqlite"' --include='*_test.go' . | grep -v 'testhelpe
 out="$(grep -rn 'Config{Chooser:' --include='*_test.go' internal/eval cmd/plantry-eval | grep -E 'Runs: [0-9]' | grep -v 'Parallel:' || true)"
 [ -n "$out" ] && bad "eval.Run in tests sets Parallel (runtime.NumCPU())" "$out"
 
-# 3. No -count=1 in scripts and docs outside the gate: it switches off Go's
+# 3. No -count=1 in scripts and docs: it switches off Go's
 #    test cache, which is what runs only the affected packages.
-out="$(grep -rn -- 'go test[^`]*-count=1' "$ROOT"/scripts/*.sh "$ROOT"/*.md "$ROOT"/backend/*.md "$ROOT"/frontend/*.md 2>/dev/null | grep -v 'scripts/gate.sh' | grep -v 'check-test-patterns.sh' | grep -v -i -E 'flake|never' || true)"
+out="$(grep -rn -- 'go test[^`]*-count=1' "$ROOT"/scripts/*.sh "$ROOT"/*.md "$ROOT"/backend/*.md "$ROOT"/frontend/*.md 2>/dev/null | grep -v 'check-test-patterns.sh' | grep -v -i -E 'flake|never' || true)"
 [ -n "$out" ] && bad "do not recommend go test -count=1 (it disables the test cache); only for chasing a flake" "$out"
 
 # 4. Every testhelper.Slow test is listed in test-budget.json with a reason.

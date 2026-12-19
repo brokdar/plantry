@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Disk guard: run first by scripts/gate.sh so a full disk is caught before it
+# Disk guard: run first by scripts/check.sh so a full disk is caught before it
 # corrupts the WSL vhdx. Limits (GB) can be overridden by env vars:
 #   DISK_MIN_FREE_GB   free space needed on / and on /mnt/c (default 30)
 #   GOCACHE_MAX_GB     Go build cache above this is cleaned (default 20)

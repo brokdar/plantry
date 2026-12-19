@@ -1,5 +1,5 @@
 {
-  "_doc": "Test-time ratchet, checked by scripts/test-budget.py in scripts/gate.sh and CI. Tests may get slower only in proportion to the tests added (allowed = budget*(1+tolerance) + new_tests*budget/tests), or with a reason under 'reasons' saying why it costs this much and why it can't be faster. Go budgets are CPU seconds of each package's test binary (no race; the race tier as a whole), vitest/e2e are wall seconds. 'ci' is GitHub's 4-vCPU runner (the reference), 'local' the dev box. Timeouts are frozen tripwires: any change needs reasons['timeouts:<file>']. See 'Test speed contract' in CLAUDE.md.",
+  "_doc": "Test-time ratchet, checked by scripts/test-budget.py in CI. Tests may get slower only in proportion to the tests added (allowed = budget*(1+tolerance) + new_tests*budget/tests), or with a reason under 'reasons' saying why it costs this much and why it can't be faster. Go budgets are CPU seconds of each package's test binary (no race; the race tier as a whole), vitest/e2e are wall seconds. 'ci' is GitHub's 4-vCPU runner (the reference), 'local' the dev box. Timeouts are frozen tripwires: any change needs reasons['timeouts:<file>']. See 'Test speed contract' in CLAUDE.md.",
   "e2e_serial_projects_max": 4,
   "machines": {
     "ci": {
@@ -401,8 +401,7 @@
     ".github/workflows/e2e.yml": ["10"],
     ".github/workflows/frontend.yml": ["5", "5"],
     "frontend/playwright.config.ts": ["60_000", "60_000", "60_000", "30_000"],
-    "frontend/vite.config.ts": [],
-    "scripts/gate.sh": ["5m"]
+    "frontend/vite.config.ts": []
   },
   "tolerance": {
     "cpu": 0.25,
