@@ -13,5 +13,5 @@ hit() { if grep -qE "$2" <<<"$3"; then echo "$1=true"; else echo "$1=false"; fi;
 # the same pattern as in scripts/check.sh
 hit race '^[+-].*(\.Go\(|\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' "$go"
 hit deps '^(backend/go\.(mod|sum)|frontend/(package\.json|bun\.lock)|scripts/(audit-ignore\.txt|check-audit\.sh))$' "$files"
-hit docker '^(Dockerfile|docker-compose.*\.yml|\.dockerignore)$' "$files"
+hit docker '^(Dockerfile|docker-compose.*\.yml|\.dockerignore|backend/go\.(mod|sum)|frontend/(package\.json|bun\.lock|vite\.config\.ts))$' "$files"
 hit guard '^(scripts/(secret-|check-db-secrets|binary-allowlist|gitleaks-binary|pre-push-hook|install-hooks)|\.gitleaks|prek\.toml|mise\.toml|\.claude/(hooks/|settings\.json)|\.github/(CODEOWNERS|workflows/secrets\.yml)|docs/dev/secrets\.md)' "$files"

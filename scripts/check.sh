@@ -48,7 +48,7 @@ s_go() {
   go_changed || return 0
   step go-lint backend golangci-lint run --allow-serial-runners && step test-integrity backend go run ./cmd/test-integrity || return 1
   [ -n "$FULL" ] || return 0
-  step arm64 backend env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
+  step mod-tidy backend go mod tidy -diff && step arm64 backend env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step armv7 backend env GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step sqlc-drift backend sqlc diff && step sqlc-usage backend bash scripts/check-sqlc-usage.sh && step spec-backlog backend bash ../scripts/check-spec-backlog.sh &&
     step deadcode backend bash -c 'o="$(go tool deadcode -test ./...)" || exit 1; ! grep -v /sqlcgen/ <<<"$o" | grep .' || return 1
@@ -57,7 +57,7 @@ s_go() {
 s_fe() {
   fe_changed || return 0
   [ -d frontend/node_modules ] || step install frontend bun install --frozen-lockfile || return 1
-  if [ -n "$FULL" ]; then step eslint frontend bun run lint && step legacy frontend bun run check:legacy || return 1; fi
+  if [ -n "$FULL" ]; then step prettier frontend bunx prettier --check . && step eslint frontend bun run lint && step legacy frontend bun run check:legacy || return 1; fi
   [ -n "$FULL" ] || [ ${#ts[@]} -eq 0 ] || step eslint frontend bunx eslint --no-warn-ignored "${ts[@]}" || return 1
   step types frontend bunx tsc -b --noEmit && step knip frontend bunx knip
 }
