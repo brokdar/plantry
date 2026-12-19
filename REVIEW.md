@@ -36,8 +36,8 @@ Important is a bug or rule break that should be fixed before merging. Everything
 
 **Tests**
 - A test that cannot fail for the bug it names (asserts the mock, the constant it just set, or nothing about the changed behavior), or a deleted or weakened assertion without a reason.
-- A flaky-test "fix" that hides the flake instead of removing its cause: a retry, a skip, a longer timeout, a sleep, a looser assertion, or a wait for something other than the condition the test needs; or a flake fix without repetition evidence (CLAUDE.md "Flaky tests").
-- A breach of the test speed contract: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a rebuilt fixture per test, a raised timeout or time budget without a `reasons` entry in `test-budget.json`.
+- A flaky-test "fix" that hides the flake instead of removing its cause: a retry, a skip, a longer timeout, a sleep, a looser assertion, or a wait for something other than the condition the test needs; or a flake fix without repetition evidence (`docs/dev/testing.md`).
+- A slow-test pattern from `docs/dev/testing.md`: an own SQLite DSN, `-count=1`, `time.Sleep` for a clock, a rebuilt fixture per test, a serial Playwright project, or a raised timeout instead of a fixed cause.
 - A claim in the PR body that the diff does not support ("done", "all callers updated", "no behavior change").
 
 **Frontend**
@@ -62,7 +62,7 @@ Report at most five Nits. When more exist, keep the five that change what a futu
 
 ## Do not report
 
-- Anything `scripts/check.sh` or CI already enforces: `go vet`, `golangci-lint`, `deadcode`, `check-sqlc-usage.sh`, `check-test-patterns.sh`, the budget and timeout checks, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting, `check-spec-backlog.sh`, the PR text format (`check-pr-body.py`), `bun audit`, `govulncheck`, and whether a weakened test has a `Test-change:` trailer (`test-integrity`; the reviewer judges only whether the reason holds).
+- Anything `scripts/check.sh` or CI already enforces: `golangci-lint`, `go mod tidy`, `deadcode`, `check-sqlc-usage.sh`, frontend eslint, typecheck, knip, `check-legacy.sh`, the i18n key-parity and token tests, formatting, `check-spec-backlog.sh`, the PR text format (`check-pr-body.py`), `bun audit`, `govulncheck`, and whether a weakened test has a `Test-change:` trailer (`test-integrity`; the reviewer judges only whether the reason holds).
 - Generated or vendored files: `internal/adapters/sqlite/sqlcgen/`, `routeTree.gen.ts`, `components/ui/**`, lockfiles.
 - Missing auth, HTTPS, CSRF or multi-tenant scoping: Plantry is single-user and LAN-only on purpose.
 - Style the author could reasonably choose either way: function length, nesting, "interface pollution", table-driven vs. not.

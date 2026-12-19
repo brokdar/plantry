@@ -40,7 +40,7 @@ step() { # step NAME DIR CMD...
 all() { local p=() r=0 x; for x in "$@"; do "$x" & p+=($!); done; for x in "${p[@]}"; do wait "$x" || r=1; done; return $r; }
 
 s_harness() {
-  grep -qE '^(scripts|\.claude|\.github)/|^(prek\.toml|test-budget\.json)$' <<<"$changed" || return 0
+  grep -qE '^(scripts|\.claude|\.github)/|^prek\.toml$' <<<"$changed" || return 0
   step hook-tests . bash -c 'node --test .claude/hooks/*.test.js' &&
     step script-tests . python3 -I -m unittest discover -s scripts -p 'test_*.py'
 }
@@ -48,7 +48,7 @@ s_go() {
   go_changed || return 0
   step go-lint backend golangci-lint run --allow-serial-runners && step test-integrity backend go run ./cmd/test-integrity || return 1
   [ -n "$FULL" ] || return 0
-  step arm64 backend env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
+  step mod-tidy backend go mod tidy -diff && step arm64 backend env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step armv7 backend env GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step sqlc-drift backend sqlc diff && step sqlc-usage backend bash scripts/check-sqlc-usage.sh && step spec-backlog backend bash ../scripts/check-spec-backlog.sh &&
     step deadcode backend bash -c 'o="$(go tool deadcode -test ./...)" || exit 1; ! grep -v /sqlcgen/ <<<"$o" | grep .' || return 1
@@ -57,14 +57,14 @@ s_go() {
 s_fe() {
   fe_changed || return 0
   [ -d frontend/node_modules ] || step install frontend bun install --frozen-lockfile || return 1
-  if [ -n "$FULL" ]; then step eslint frontend bun run lint && step legacy frontend bun run check:legacy || return 1; fi
+  if [ -n "$FULL" ]; then step prettier frontend bunx prettier --check . && step eslint frontend bun run lint && step legacy frontend bun run check:legacy || return 1; fi
   [ -n "$FULL" ] || [ ${#ts[@]} -eq 0 ] || step eslint frontend bunx eslint --no-warn-ignored "${ts[@]}" || return 1
   step types frontend bunx tsc -b --noEmit && step knip frontend bunx knip
 }
 t_go() {
   go_changed || return 0
   step go-test backend go test -p 4 ./... || return 1
-  # Race tests when the branch touches concurrency (a heuristic; CI decides).
+  # Race tests when the branch touches concurrency (same pattern as scripts/ci-changes.sh).
   [ -n "$FULL" ] && git diff -U0 origin/main...HEAD -- 'backend/*.go' |
     grep -vE '^(\+\+\+|---) ' | grep -qE '^[+-].*(\.Go\(|\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' || return 0
   step race backend go test -p 4 -race -short -timeout 5m '-gcflags=modernc.org/sqlite/...=-race=false' ./...

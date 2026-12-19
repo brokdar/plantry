@@ -11,7 +11,7 @@
 # and the ruleset's code-owner review enforce, not this script.
 #
 # CI is a DETECTIVE layer: it runs after the push. The preventive layers are the
-# local prek hooks and GitHub push protection (see "Secrets" in CLAUDE.md).
+# local prek hooks and GitHub push protection (see docs/dev/secrets.md).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

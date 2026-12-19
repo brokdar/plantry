@@ -3,7 +3,7 @@
 # reviews found, reproduced in a throwaway repo with FAKE keys, must be blocked,
 # and for the specific reason (expect_blocked takes the message it must print:
 # a guard that always fails would pass a bare exit-code check).
-# Runs in CI (secrets.yml). Never touches this repo's history or index, never
+# Runs in CI (ci.yml, job guard-selftest). Never touches this repo's history or index, never
 # prints a key. SELFTEST_SRC=<dir> tests another copy of the guard files (used to
 # prove the tests fail against the pre-fix scripts).
 set -uo pipefail
@@ -253,8 +253,8 @@ expect_blocked "9 a missing revision fails with a clear message, not a traceback
 ( cd "$R" && git checkout -q main && git branch -q -D hidden skipmid rebased )
 # workflow file hygiene: no `if:` that keys off skip markers, and the limit is documented
 if grep -rniE '^\s*if:.*skip' "$SRC/.github/workflows" >/dev/null 2>&1; then no "9 workflows have no skip-ci conditions" "if: with skip found"; else ok "9 workflows have no skip-ci conditions"; fi
-if grep -q 'skip ci' "$SRC/.github/workflows/secrets.yml" && grep -qi 'skip' "$SRC/CLAUDE.md"; then ok "9 skip-ci limit documented in secrets.yml and CLAUDE.md"; else no "9 skip-ci limit documented in secrets.yml and CLAUDE.md" "missing"; fi
-if grep -q 'CI runs after the push' "$SRC/CLAUDE.md"; then ok "9 CLAUDE.md says CI is a detective layer"; else no "9 CLAUDE.md says CI is a detective layer" "missing"; fi
+if grep -q 'skip ci' "$SRC/.github/workflows/secrets.yml" && grep -qi 'skip' "$SRC/docs/dev/secrets.md"; then ok "9 skip-ci limit documented in secrets.yml and docs/dev/secrets.md"; else no "9 skip-ci limit documented in secrets.yml and docs/dev/secrets.md" "missing"; fi
+if grep -q 'CI runs after the push' "$SRC/docs/dev/secrets.md"; then ok "9 docs/dev/secrets.md says CI is a detective layer"; else no "9 docs/dev/secrets.md says CI is a detective layer" "missing"; fi
 
 # ── 10. every secret-prevention file needs the owner's review (CODEOWNERS) ─────
 # owned PATH: a CODEOWNERS pattern covers it (a /dir/ prefix, an exact /path or

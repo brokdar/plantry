@@ -1,0 +1,320 @@
+name: CI
+
+# Every check of a PR and of main. The ruleset requires only the last job, `CI`.
+# Timeouts are tripwires for hangs, never the fix for a slow test.
+# Jobs with an `if` run on a PR only when it touches what they check; on main
+# every job runs.
+on:
+  pull_request:
+    branches: [main]
+  # runs on main also warm the per-job caches that PRs restore
+  push:
+    branches: [main]
+
+# A PR push replaces its older run. Every commit on main gets its own group, so
+# no main run is cancelled or dropped from the queue: main's signal is complete.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      race: ${{ steps.f.outputs.race }}
+      deps: ${{ steps.f.outputs.deps }}
+      docker: ${{ steps.f.outputs.docker }}
+      guard: ${{ steps.f.outputs.guard }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+        run: bash scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
+  backend-checks:
+    name: Go checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          fetch-depth: 0 # test-integrity compares with origin/main
+      - uses: ./.github/actions/setup-go
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: golangci-lint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.15.0
+          golangci-lint run
+      - name: Cross builds (arm64, armv7, no CGO)
+        run: |
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry
+          GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry
+      - name: Install sqlc
+        run: |
+          curl -fsSL -o /tmp/sqlc.tar.gz https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz
+          tar -xzf /tmp/sqlc.tar.gz -C /tmp
+          sudo mv /tmp/sqlc /usr/local/bin/sqlc
+      - name: sqlc generate (no drift)
+        run: |
+          sqlc generate
+          git diff --exit-code internal/adapters/sqlite/sqlcgen/
+      - name: Every sqlc query has a caller
+        run: ./scripts/check-sqlc-usage.sh
+      - name: No dead code
+        run: |
+          out="$(go tool deadcode -test ./... | grep -v '/sqlcgen/' || true)"
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: Script tests
+        run: python3 -I -m unittest discover -s ../scripts -p 'test_*.py'
+      - name: Tests that judge the change were not weakened without a reason
+        run: go run ./cmd/test-integrity
+      - name: A fix proves itself (a new test fails on the merge-base, passes here)
+        if: startsWith(github.head_ref, 'fix/')
+        run: go run ./cmd/test-integrity -fails-before
+
+  backend-test:
+    name: Go tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ./.github/actions/setup-go
+      - run: go test -count=1 ./...
+
+  race:
+    name: Race tests
+    needs: changes
+    if: needs.changes.outputs.race == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ./.github/actions/setup-go
+      # The SQLite engine (C translated to Go) is not race-instrumented: it
+      # was 60% of the race CPU, and our own code stays instrumented.
+      - env:
+          CGO_ENABLED: "1"
+        run: go test -race -short -gcflags='modernc.org/sqlite/...=-race=false' -timeout 5m -count=1 ./...
+
+  spectest:
+    name: spec tests (backlog stays honest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      issues: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ./.github/actions/setup-go
+      # The spec-derived tests (docs/factory/CORRECTNESS.md). A rule the code
+      # does not meet yet sits under its own backlog_<rule> tag with an open
+      # issue: such a test that passes, or a closed issue, fails here, so a
+      # shipped rule cannot stay gated off unnoticed.
+      - name: Spec tests
+        run: go test -tags spectest ./internal/spectest/
+      - name: Backlog issues are open, backlog tests still fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ../scripts/check-spec-backlog.sh --issues
+          for tag in $(bash ../scripts/check-spec-backlog.sh --tags); do
+            tests="$(grep -lE "^//go:build spectest && $tag\$" internal/spectest/*_test.go | xargs grep -ohE '^func (Test[A-Za-z0-9_]+)' | sed 's/^func //' | paste -sd'|')"
+            if go test -tags "spectest $tag" ./internal/spectest/ -run "^($tests)\$" >/tmp/backlog.log 2>&1; then
+              echo "::error::$tag: $tests now pass. Drop the build tag and the Backlog line, and close the issue."
+              exit 1
+            fi
+            grep -q -- '--- FAIL' /tmp/backlog.log || { cat /tmp/backlog.log; echo "::error::$tag did not run to a test failure"; exit 1; }
+          done
+
+  audit:
+    name: Known vulnerabilities
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ./.github/actions/setup-go
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.3" # mise.toml
+      # Fails when a Go vulnerability (vuln.go.dev) is reachable from our code.
+      # Fix by upgrading the module; a finding without a fix is handled in code
+      # (refuse the input) and recorded in docs/factory/known-issues.
+      - name: govulncheck
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - name: No high or critical dependency advisories (bun audit)
+        if: always()
+        run: |
+          (cd frontend && bun install --frozen-lockfile)
+          bash scripts/check-audit.sh
+
+  frontend-checks:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.3" # mise.toml
+      - name: Install deps
+        run: bun install --frozen-lockfile
+      - name: Prettier
+        run: bunx prettier --check .
+      - name: Lint
+        run: bunx eslint .
+      - name: Typecheck
+        run: bunx tsc -b --noEmit
+      - name: Knip and legacy patterns
+        run: bunx knip && bash scripts/check-legacy.sh
+
+  frontend-test:
+    name: Frontend unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.3" # mise.toml
+      - name: Install deps
+        run: bun install --frozen-lockfile
+      - name: Vitest
+        run: bunx vitest run
+
+  e2e:
+    name: Playwright e2e
+    runs-on: ubuntu-24.04 # Playwright 1.60 has no chromium deps for ubuntu 26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # One retry tells flaky from broken. On main a flaky test fails the run
+      # (and opens an issue); on a PR it is a warning.
+      FAIL_ON_FLAKY: ${{ github.event_name == 'push' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.3" # mise.toml
+      - name: Install deps
+        run: bun install --frozen-lockfile
+      - uses: ./.github/actions/setup-go
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(bunx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium
+      - name: Run e2e tests
+        shell: bash # pipefail: a failing run before `| tee` fails the step
+        run: bunx playwright test --reporter=list 2>&1 | tee /tmp/e2e.log
+      - name: Name flaky tests
+        if: always()
+        shell: bash
+        run: |
+          if grep -qE '^\s+[0-9]+ flaky' /tmp/e2e.log 2>/dev/null; then
+            echo "::warning title=Flaky e2e::$(grep -A20 -E '^\s+[0-9]+ flaky' /tmp/e2e.log | head -20 | tr '\n' ' ')"
+          fi
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: frontend/test-results/
+          retention-days: 7
+
+  docker:
+    name: Build image
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: plantry:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true # a denied cache write must not fail the build
+
+  # The secret scan itself is secrets.yml (`scan (trusted)`, main's scripts).
+  # This tests the PR's own copy of the guard: every known bypass, fake keys.
+  guard-selftest:
+    name: Guard self-tests
+    needs: changes
+    if: needs.changes.outputs.guard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - name: Hook tests
+        run: node --test .claude/hooks/*.test.js
+      - name: Install gitleaks (secret-guard.sh checks the binary's pinned SHA-256)
+        run: |
+          v="$(sed -n 's/^gitleaks = "\([^"]*\)".*/\1/p' mise.toml)"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+          echo "$(sed -n 's/^linux-x86_64 //p' scripts/gitleaks-binary.sha256)  /tmp/gitleaks" | sha256sum -c -
+          sudo mv /tmp/gitleaks /usr/local/bin/
+      - name: Bypass replays with fake keys
+        run: bash scripts/secret-guard-selftest.sh
+
+  # The only CI check the ruleset requires. A skipped job is fine (its files did
+  # not change); failed or cancelled is not. Every job above must be in `needs`.
+  ci:
+    name: CI
+    if: always()
+    needs: [changes, backend-checks, backend-test, race, spectest, audit, frontend-checks, frontend-test, e2e, docker, guard-selftest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped") and .changes.result == "success"' <<<"$NEEDS" >/dev/null

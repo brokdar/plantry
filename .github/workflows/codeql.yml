@@ -1,11 +1,9 @@
 name: CodeQL
 
 # Static security analysis (free for public repos): SSRF, XSS, path traversal,
-# injection in Go and TypeScript. Findings appear as code scanning alerts on the
-# PR; the ruleset's code scanning rule can make high or critical ones block.
+# injection in Go and TypeScript, on main and weekly. Findings appear as code
+# scanning alerts.
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   schedule:
@@ -16,8 +14,7 @@ permissions:
   security-events: write
 
 concurrency:
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  group: codeql-${{ github.sha }}
 
 jobs:
   analyze:
