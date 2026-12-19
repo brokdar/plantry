@@ -18,7 +18,7 @@ sqlc generate                         # regenerate from queries + schema
 go test ./pkg -run TestName           # the edit loop: no race, test cache on (never -count=1)
 scripts/check-sqlc-usage.sh           # every sqlc query needs a non-test caller
 go tool deadcode -test ./...          # unreachable functions (pinned x/tools); the check ignores sqlcgen/
-go run ./cmd/plantry backup -out F    # consistent copy of the database + secret.key (see Backup)
+go run ./cmd/plantry backup -out F    # consistent copy of the database + secret.key (see Backup in `operations.md`)
 ```
 
 `go tool deadcode -test ./...` must report nothing outside `internal/adapters/sqlite/sqlcgen/`; `scripts/check.sh --full` and CI run it, with the tool version pinned in `go.mod`. Remove the dead function instead of keeping it. Both also cross-build `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7` (`CGO_ENABLED=0`), so a CGO or arch-specific dependency fails there.
