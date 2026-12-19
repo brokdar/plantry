@@ -28,6 +28,7 @@ func fillerPlanner(plateFit bool, carbsPct float64, legumeWeek bool) (*planner, 
 		[]ProposedComponent{{FoodID: bfCurry, Portions: 1, SessionKey: "a"}},
 		[]ProposedComponent{{FoodID: bfBake, Portions: 1, SessionKey: "b"}, {FoodID: bfCouscous, Portions: 1, SessionKey: "c"}},
 	))
+	h.s.SlotBand = nil // which food wins, not which meal it goes to (TestAddNoCook_MealWithRoom)
 	for id, f := range h.s.Foods {
 		f.Macros.Carbs = f.Macros.Kcal * carbsPct / 100 / 4
 		f.Macros.Fat = f.Macros.Kcal * 0.25 / 9 // the cheese keeps the week's fat in range

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 
@@ -37,6 +38,35 @@ func (h *planner) fitMealsToBands() {
 	for _, dk := range days {
 		h.fitDay(y, dk, &room)
 	}
+}
+
+// refitBands runs fitMealsToBands on a finished plan of the heuristic: the
+// passes after it (the week guard, batch variation, the repairs) change mains
+// and sides, so the portions that fitted the old plates are fitted once more.
+func refitBands(in ChooseInput, prop Proposal) Proposal {
+	h := newPlanner(in)
+	h.prop = cloneProposal(prop)
+	h.fitMealsToBands()
+	h.dropSidesOverBand()
+	return h.prop
+}
+
+// overBand reports whether an add of kcal per eater takes plate p of merged
+// past the top of its slot band (a meal exempt from the band never is): a side
+// or filler goes to a meal with room before one that is full already.
+func (h *planner) overBand(y *index, merged State, p Plate, dk DayKcal, kcal float64) bool {
+	b, ok := h.s.SlotBand[p.SlotID]
+	if !ok || y.mealOf(p.SlotID) != mealFull || h.bandExempt(p.Date, p.SlotID) {
+		return false
+	}
+	_, hi := dk.bandKcal(b, p.SlotID)
+	return plateKcal(y, p)+kcal > hi+epsilon
+}
+
+// bandExempt reports whether a light or hearty request covers the meal: the
+// explicit request outranks the slot band (NU11).
+func (h *planner) bandExempt(date time.Time, slot int64) bool {
+	return h.s.lightDay(date) || h.s.heartyDay(date) || h.s.lightMeal(date, slot) || h.s.heartyMeal(date, slot)
 }
 
 // bandMeal is a meal of one day whose main's portions may move.
@@ -81,8 +111,7 @@ func (h *planner) fitDay(y *index, dk DayKcal, room *float64) {
 		}
 		b, ok := h.s.SlotBand[p.SlotID]
 		if !ok || h.x.mealOf(p.SlotID) != mealFull || h.x.routine(plate.CellKey{Date: p.Date, SlotID: p.SlotID}) ||
-			h.s.lightDay(p.Date) || h.s.heartyDay(p.Date) ||
-			h.s.lightMeal(p.Date, p.SlotID) || h.s.heartyMeal(p.Date, p.SlotID) { // NU11: a marked meal is exempt from the band
+			h.bandExempt(p.Date, p.SlotID) { // NU11: a marked meal is exempt from the band
 			continue
 		}
 		lo, hi := dk.bandKcal(b, p.SlotID)
@@ -322,8 +351,19 @@ func (h *planner) applyMoves(meals []bandMeal, moves [][]bandMove, reloc *bandRe
 	// No move may open a soft rule the plan had closed (the week's protein,
 	// say), except a day's protein (priority 4) on a day the move brings back
 	// into its kcal range (priority 3, spec section 2.5).
-	nowSoft := softIssues(evaluateLean(Merge(h.s, h.in.Target, h.prop), h.in.Target).Issues)
+	// Nor may it take a week that reached its protein target back under it
+	// (priority 4, before a meal's place in its band), except to bring a day
+	// into its kcal range.
+	now := evaluateLean(Merge(h.s, h.in.Target, h.prop), h.in.Target)
+	nowSoft := softIssues(now.Issues)
 	opened := false
+	if w := now.Week; w != nil && w.ProteinPct > 0 && w.ProteinPct < 100 {
+		old := saved
+		old.Plates, old.Sessions = plates, sessions
+		if ow := evaluateLean(Merge(h.s, h.in.Target, old), h.in.Target).Week; ow != nil && ow.ProteinPct >= 100 {
+			opened = !slices.ContainsFunc(now.Days, func(d DayEval) bool { return closedDayBand(wasSoft, nowSoft, d.Date) })
+		}
+	}
 	for k, is := range nowSoft {
 		if _, had := wasSoft[k]; had {
 			continue

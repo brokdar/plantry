@@ -269,6 +269,7 @@ func (h *planner) addSide(date time.Time, limit float64) {
 		a      Alternative
 		raised int
 		prot   bool // a second protein: only the floor lift's last resort
+		over   bool // takes its meal past its slot band
 	}
 	var opts []opt
 	for _, pi := range y.editablePlates(date) {
@@ -295,7 +296,7 @@ func (h *planner) addSide(date time.Time, limit float64) {
 				continue
 			}
 			prot := on && h.floorLift && merged.secondProtein(merged.mainOf(p), plateFoods(p), f)
-			opts = append(opts, opt{pi, c, a, raised, prot})
+			opts = append(opts, opt{pi, c, a, raised, prot, h.overBand(y, merged, p, *dk, f.Macros.Kcal*c.comp.Multiplier())})
 		}
 	}
 	slices.SortStableFunc(opts, func(a, b opt) int {
@@ -304,8 +305,9 @@ func (h *planner) addSide(date time.Time, limit float64) {
 		// floor lift (filtered above), after every other option, before
 		// plate fit.
 		// A second protein (the floor lift only) comes after every other
-		// side the household takes.
-		if c := cmp.Or(boolCmp(h.s.RatherNot[a.c.food.ID], h.s.RatherNot[b.c.food.ID]), boolCmp(a.prot, b.prot)); c != 0 {
+		// side the household takes. Then a meal with room in its band comes
+		// before one the side would take past it (PL7).
+		if c := cmp.Or(boolCmp(h.s.RatherNot[a.c.food.ID], h.s.RatherNot[b.c.food.ID]), boolCmp(a.prot, b.prot), boolCmp(a.over, b.over)); c != 0 {
 			return c
 		}
 		if h.s.Settings.PlateFit {

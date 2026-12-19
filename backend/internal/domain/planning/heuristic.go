@@ -127,6 +127,9 @@ type planner struct {
 	// topUpBase is the portions of a component (plate, component index) before
 	// the kcal passes grew it: the 1.5x cap holds over all of them.
 	topUpBase map[[2]int]float64
+	// withinBand is set while topUpDay may grow a meal only to the top of its
+	// slot band (liftDay).
+	withinBand bool
 	// floorLift is set while topUpFloors lifts a day to its safety floor: any
 	// verified food may fill the gap, so the plate-fit starch filter is off.
 	floorLift bool
@@ -871,8 +874,8 @@ type candidate struct {
 // recipes last otherwise; known diet class, the week theme's turn (THEME-3:
 // a recipe that fits it while the theme is under half of the cook sessions,
 // one that does not otherwise), staples (THEME-1), fewest monotony caps passed
-// (TASTE-9), best taste score (TASTE, soft: learned items never exclude),
-// least recently eaten, favorite, liked, closest to the meal's kcal share,
+// (TASTE-9), best taste score (TASTE, soft: learned items never exclude), a
+// main that can fill its meals (mainReach, PL7), least recently eaten, favorite, liked, closest to the meal's kcal share,
 // food id. Diet-incompatible recipes never
 // qualify; one that adds a meat day past the limit only when nothing else
 // does. A recipe a routine plate eats is never picked, and mains come before
@@ -888,6 +891,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	dge := h.dgeState()
 	expo := h.exposureAt(c)
 	wantTheme := h.wantTheme()
+	reach := h.mainReach(c)
 	for _, f := range h.s.Foods {
 		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) {
 			continue
@@ -925,10 +929,44 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
 			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
-			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
+			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), b2f(f.Macros.Kcal*MaxDishPortions < reach), last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
 	return best(cands)
+}
+
+// mainReach is the kcal a main cooked on c must reach at its largest portion
+// so that its plates can land in their slot band beside two usual sides (the
+// median side recipe): a dish too light for the household's target leaves
+// every meal of its batch under the band, whatever the portions do later.
+// With batch cooking the batch feeds the household's other full meals too, so
+// the highest band counts. 0: no target, no band, or a light meal or day.
+func (h *planner) mainReach(c plate.CellKey) float64 {
+	if h.x.mealOf(c.SlotID) != mealFull || h.bandExempt(c.Date, c.SlotID) {
+		return 0
+	}
+	accounts := h.x.dayAccounts([]time.Time{c.Date})
+	if len(accounts) == 0 || accounts[0].Target <= 0 {
+		return 0
+	}
+	low := 0.0
+	for id, b := range h.s.SlotBand {
+		if id == c.SlotID || (h.s.Settings.BatchCooking && h.x.mealOf(id) == mealFull) {
+			lo, _ := accounts[0].bandKcal(b, id)
+			low = max(low, lo)
+		}
+	}
+	var sides []float64
+	for _, f := range h.s.Foods {
+		if f.Composed() && !f.Archived && sideRole(f.Role) && f.Macros.Kcal > 0 {
+			sides = append(sides, f.Macros.Kcal)
+		}
+	}
+	if len(sides) == 0 {
+		return low
+	}
+	slices.Sort(sides)
+	return low - 2*sides[len(sides)/2]
 }
 
 // wantTheme reports whether the next cook session should fit a week theme:

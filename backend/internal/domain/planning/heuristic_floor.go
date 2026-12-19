@@ -278,7 +278,20 @@ func (h *planner) liftDay(dk DayKcal, limit float64, roundUp, leanOnly bool) {
 			dk = *now
 		}
 	}
+	// Meals grow to the top of their slot band first; the sides and fillers
+	// below go to the meals with room, and only what they leave open grows a
+	// meal past its band (PL7; the day's kcal outweigh a meal's place). In a
+	// week short of protein the mains grow freely: they carry more of it than
+	// the fillers that would take their room, and protein ranks first.
+	ev := evaluateLean(Merge(h.s, h.in.Target, h.prop), h.in.Target)
+	h.withinBand = ev.Week == nil || ev.Week.ProteinPct == 0 || ev.Week.ProteinPct >= 100
 	h.topUpDay(dk.Date, limit-dk.Kcal, roundUp || h.s.Settings.PlateFit, leanOnly)
+	h.withinBand = false
+	if h.floorLift { // the safety floor: portions past the band before adds
+		if now := h.dayNow(dk.Date); now != nil && now.Kcal < limit-epsilon {
+			h.topUpDay(dk.Date, limit-now.Kcal, roundUp, leanOnly)
+		}
+	}
 	h.growLight(dk.Date, limit)
 	if h.balance || h.s.Settings.PlateFit {
 		// Plate fit on: a side recipe of a batch the plan cooks anyway
@@ -289,6 +302,12 @@ func (h *planner) liftDay(dk DayKcal, limit float64, roundUp, leanOnly bool) {
 		h.addSide(dk.Date, limit)
 	}
 	for h.addNoCook(dk.Date, false, limit) {
+	}
+	if h.floorLift {
+		return
+	}
+	if now := h.dayNow(dk.Date); now != nil && now.Kcal < limit-epsilon {
+		h.topUpDay(dk.Date, limit-now.Kcal, roundUp || h.s.Settings.PlateFit, leanOnly)
 	}
 }
 
@@ -632,6 +651,14 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 		}
 		return cmp.Compare(math.Abs(need-a.kcal), math.Abs(need-b.kcal))
 	})
+	if !h.floorLift && !protein {
+		// A meal with room in its slot band before one the filler would take
+		// past it (PL7); the order above holds within each. Protein ranks above
+		// a meal's place, so a protein add keeps its own order.
+		slices.SortStableFunc(cands, func(a, b optCand) int {
+			return boolCmp(h.overBand(y, merged, merged.Plates[a.plate], *dk, a.kcal), h.overBand(y, merged, merged.Plates[b.plate], *dk, b.kcal))
+		})
+	}
 	if h.floorLift {
 		// A fitting food first only when it reaches the floor: the day's few
 		// adds must not go to a cucumber that leaves the day under it.
@@ -832,6 +859,28 @@ func (h *planner) topUpDaySkip(date time.Time, need float64, roundUp, leanOnly b
 	if raisable <= 0 {
 		return
 	}
+	// over reports whether add kcal takes the plate past its slot band.
+	over := func(ProposedPlate, float64) bool { return false }
+	if h.withinBand {
+		if dk := h.dayNow(date); dk != nil {
+			over = func(p ProposedPlate, add float64) bool {
+				b, ok := h.s.SlotBand[p.SlotID]
+				if !ok || h.x.mealOf(p.SlotID) != mealFull || h.bandExempt(p.Date, p.SlotID) {
+					return false
+				}
+				for _, c := range p.Components {
+					m := h.s.Foods[c.FoodID].Macros.Kcal
+					if c.Grams > 0 {
+						add += m * c.Grams / 100
+					} else {
+						add += m * c.Portions
+					}
+				}
+				_, hi := dk.bandKcal(b, p.SlotID)
+				return add > hi+epsilon
+			}
+		}
+	}
 	factor := math.Min(1+need/raisable, maxTopUp)
 	for pi := range h.prop.Plates {
 		p := &h.prop.Plates[pi]
@@ -857,6 +906,11 @@ func (h *planner) topUpDaySkip(date time.Time, need float64, roundUp, leanOnly b
 				h.topUpBase[key] = c.Portions
 			}
 			raised = max(min(raised, top), c.Portions)
+			if h.withinBand {
+				for raised > c.Portions+epsilon && over(*p, (raised-c.Portions)*h.s.Foods[c.FoodID].Macros.Kcal) {
+					raised = max(raised-roundPortions, c.Portions)
+				}
+			}
 			if si >= 0 {
 				h.prop.Sessions[si].Portions += eaters * (raised - c.Portions)
 			}

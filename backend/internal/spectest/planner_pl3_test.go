@@ -1,8 +1,4 @@
-//go:build spectest && backlog_pl3
-
-// Backlog: #283. The planner does not meet this rule yet, so it builds only
-// with -tags spectest,backlog_pl3 (scripts/check-spec-backlog.sh): remove the tag
-// and this line in the PR that makes it pass.
+//go:build spectest
 
 package spectest
 
