@@ -17,7 +17,7 @@ function block(msg) { process.stderr.write('Blocked: ' + msg + '\n'); process.ex
 function narrowed(words, i) {
   for (let j = i + 1; j < words.length; j++) {
     const w = words[j];
-    if (/^(--grep|-g|-t|--testNamePattern)(=|$)/.test(w)) return true;
+    if (/^(--grep|-g|-t|--testNamePattern|--last-failed|--changed|--version|--help)(=|$)/.test(w)) return true;
     if (w === '--') continue;
     if (w.startsWith('-')) { if (VALUE_FLAGS.has(w)) j++; continue; }
     return true;
@@ -25,16 +25,20 @@ function narrowed(words, i) {
   return false;
 }
 
-function check(raw) {
+function check(raw, bounded) {
+  // The script of `bash -c '...'` is code too; `timeout N bash -c` bounds its loops.
+  for (const m of raw.matchAll(/(\btimeout\s+(?:-\S+\s+)*\d\S*\s+)?\b(?:ba|z)?sh\s+-\w*c\s+(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/g)) {
+    check(m[2] !== undefined ? m[2] : m[3], bounded || !!m[1]);
+  }
   // Only code the shell runs: drop heredoc bodies and quoted text.
   const cmd = raw
     .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\b/g, '')
     .replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
 
   const loop = /(^|[;&|\n(]\s*|\bdo\s+)(while|until)\b[\s\S]*?\bdo\b[\s\S]*?\bdone\b/.exec(cmd);
-  if (loop && !/\btimeout\s+\d/.test(cmd) &&
+  if (loop && !bounded &&
       /\bsleep\b|\b(pgrep|pidof)\b|\bps\b[^;|]*\|\s*grep\b|\bdo\s+(:|true)\s*;?\s*done\b/.test(loop[0])) {
-    block('polling loop without `timeout <secs>`. Run the job with run_in_background (you are notified) or `wait` on its PID.');
+    block('polling loop without a bound. Run the job with run_in_background (you are notified), `wait` on its PID, or use `timeout <secs> bash -c \'...\'`.');
   }
 
   for (const part of cmd.split(/&&|\|\||[;|\n]/)) {
@@ -46,12 +50,14 @@ function check(raw) {
     }
     const pair = (a, b) => words.findIndex((w, k) => w === a && words[k + 1] === b);
     const at = (...pairs) => Math.max(...pairs.map(p => pair(...p)));
-    const go = pair('go', 'test');
-    if (go >= 0 && words.some(w => /^\.\/((internal|cmd)\/)?\.\.\.$/.test(w)) && !/\s-run[ =]/.test(part)) {
+    const go = words.findIndex((w, k) => w === 'go' && words[words[k + 1] === '-C' ? k + 3 : k + 1] === 'test');
+    if (go >= 0 && words.some(w => /^(\.\/)?((backend|internal|cmd)\/){0,2}\.\.\.$/.test(w)) && !/\s-run[ =]/.test(part)) {
       block('`go test ./...` is the whole suite. Use `go test ./<pkg> -run <Test>`, then scripts/check.sh.');
     }
+    const bare = words.findIndex((w, k) => w === 'vitest' && !/^[a-z]/.test(words[k + 1] || '') && (k === 0 || /^(bunx|npx|x|\w+=\S*)$/.test(words[k - 1])));
     const unit = at(['vitest', 'run'], ['vitest', '--run'], ['run', 'test'], ['run', 'check']);
-    if (unit >= 0 && !narrowed(words, unit + 1)) block('whole unit suite. Name the files, then scripts/check.sh.');
+    if ((unit >= 0 && !narrowed(words, unit + 1)) ||
+        (bare >= 0 && !words.includes('--run') && !narrowed(words, bare))) block('whole unit suite. Name the files, then scripts/check.sh.');
     const e2e = at(['run', 'e2e'], ['playwright', 'test']);
     if (e2e >= 0 && !narrowed(words, e2e + 1)) block('whole e2e suite. Name the specs; CI runs all of them on the PR.');
   }

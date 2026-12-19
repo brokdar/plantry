@@ -7,6 +7,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotepath GIT_CONFIG_VALUE_0=off # plain file names
 export GOWORK=off GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" # one Go cache for all worktrees
 FULL=; [ "${1:-}" = --full ] && { FULL=1; CHECK_BASE=origin/main; shift; }
 if [ -n "$FULL" ] && [ -n "$(git status --porcelain)" ]; then echo "check: commit first, --full proves a commit"; exit 1; fi
@@ -30,7 +31,7 @@ fe_changed() { [ -n "$FULL" ] || grep -q '^frontend/' <<<"$changed"$'\n'"$delete
 step() { # step NAME DIR CMD...
   local name=$1 dir=$2 s=$SECONDS; shift 2
   if (cd "$dir" && timeout 600 "$@") >"$LOG/$name.log" 2>&1 9>&-; then
-    echo "ok   $name $((SECONDS - s))s"; grep -A5 -E '^ +[0-9]+ flaky' "$LOG/$name.log"; return 0
+    echo "ok   $name $((SECONDS - s))s"; grep -A5 -E '^ +[0-9]+ flaky' "$LOG/$name.log" && touch "$LOG/flaky"; return 0
   fi
   echo "FAIL $name $((SECONDS - s))s  log: $LOG/$name.log"
   grep -E -- '--- FAIL|^FAIL|panic:|error|Error|✘|✗|×|BLOCKED|unused' "$LOG/$name.log" | head -15 | grep . || tail -8 "$LOG/$name.log"
@@ -38,13 +39,18 @@ step() { # step NAME DIR CMD...
 }
 all() { local p=() r=0 x; for x in "$@"; do "$x" & p+=($!); done; for x in "${p[@]}"; do wait "$x" || r=1; done; return $r; }
 
+s_harness() {
+  grep -qE '^(scripts|\.claude|\.github)/|^(prek\.toml|test-budget\.json)$' <<<"$changed" || return 0
+  step hook-tests . bash -c 'node --test .claude/hooks/*.test.js' &&
+    step script-tests . python3 -I -m unittest discover -s scripts -p 'test_*.py'
+}
 s_go() {
   go_changed || return 0
   step go-lint backend golangci-lint run --allow-serial-runners && step test-integrity backend go run ./cmd/test-integrity || return 1
   [ -n "$FULL" ] || return 0
   step arm64 backend env GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
     step armv7 backend env GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /dev/null ./cmd/plantry &&
-    step sqlc-usage backend bash scripts/check-sqlc-usage.sh && step spec-backlog backend bash ../scripts/check-spec-backlog.sh &&
+    step sqlc-drift backend sqlc diff && step sqlc-usage backend bash scripts/check-sqlc-usage.sh && step spec-backlog backend bash ../scripts/check-spec-backlog.sh &&
     step deadcode backend bash -c 'o="$(go tool deadcode -test ./...)" || exit 1; ! grep -v /sqlcgen/ <<<"$o" | grep .' || return 1
   case "$(git branch --show-current)" in fix/*) step fails-before backend go run ./cmd/test-integrity -fails-before ;; esac
 }
@@ -58,9 +64,9 @@ s_fe() {
 t_go() {
   go_changed || return 0
   step go-test backend go test -p 4 ./... || return 1
-  # Race tests when the branch touches concurrency (same pattern as ci.yml).
+  # Race tests when the branch touches concurrency (a heuristic; CI decides).
   [ -n "$FULL" ] && git diff -U0 origin/main...HEAD -- 'backend/*.go' |
-    grep -qE '^[+-].*(\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' || return 0
+    grep -vE '^(\+\+\+|---) ' | grep -qE '^[+-].*(\.Go\(|\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' || return 0
   step race backend go test -p 4 -race -short -timeout 5m '-gcflags=modernc.org/sqlite/...=-race=false' ./...
 }
 t_fe() {
@@ -74,4 +80,8 @@ t_e2e() {
 
 SPECS=("$@"); start=$SECONDS
 echo "check${FULL:+ --full of $(git rev-parse --short HEAD)} since $BASE, logs in $LOG"
-if all s_go s_fe && all t_go t_fe t_e2e; then echo "check: PASS in $((SECONDS - start))s"; else echo "check: FAIL in $((SECONDS - start))s"; exit 1; fi
+if all s_harness s_go s_fe && all t_go t_fe t_e2e; then
+  echo "check: PASS in $((SECONDS - start))s"
+  [ ! -e "$LOG/flaky" ] || echo "FLAKY e2e (named above): passed only on the retry. Fix its root cause in a fix/ branch now."
+  ls "$LOG"/*.log >/dev/null 2>&1 || echo "(no check applies to what changed)"
+else echo "check: FAIL in $((SECONDS - start))s"; exit 1; fi

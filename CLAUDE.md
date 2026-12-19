@@ -29,13 +29,13 @@ E2E_LANE=N scripts/check.sh [specs you touched]  # while building: only what cha
 E2E_LANE=N scripts/check.sh --full               # once, on the final commit, before the PR: everything
 ```
 
-One line per step; a failure prints its first errors and the log path (`/tmp/plantry-check-<lane>-*`). Only one check runs at a time on the machine, the next one waits. `--full` needs a clean commit; it adds the ARM builds, sqlc usage, dead code, the race tests when the branch touches concurrency, the fails-before proof on a `fix/*` branch, the frontend build and all e2e specs. `E2E_LANE` (1-9) gives each worktree its own ports and DBs (see `frontend/playwright.config.ts`); never use lane 0 (port 8080/5173) from a worktree. Prefix every e2e run with it: `E2E_LANE=N bun run e2e -- <specs>`.
+One line per step; a failure prints its first errors and the log path (`/tmp/plantry-check-<lane>-*`). Only one check runs at a time on the machine, the next one waits. `--full` needs a clean commit; it adds the ARM builds, sqlc drift and usage, dead code, the race tests when the branch touches concurrency, the fails-before proof on a `fix/*` branch, the frontend build and all e2e specs. `E2E_LANE` (1-9) gives each worktree its own ports and DBs (see `frontend/playwright.config.ts`); never use lane 0 (port 8080/5173) from a worktree. Prefix every e2e run with it: `E2E_LANE=N bun run e2e -- <specs>`.
 
 **Disk limits.** `scripts/disk-guard.sh` runs first in the check: it fails when `/` or `/mnt/c` (the WSL vhdx) has under 30 GB free (`DISK_MIN_FREE_GB`), runs `go clean -cache` when the Go cache passes 20 GB (`GOCACHE_MAX_GB`), and fails when `~/.local/share/plantry-dev` plus the Go cache pass 60 GB (`DEV_DATA_MAX_GB`). The check builds with `-trimpath`, so worktrees share cache entries. One worktree per live task, removed (`git worktree remove`, `git worktree prune`) when its PR merges. Paid-run data in `~/.local/share/plantry-dev/loop` can be packed for archiving with `python3 -I m3/dbpack.py pack <series>`; `run.py` rescore and replay read packed series directly through temporary copies and never unpack or re-pack them, and replay output stays raw (about 0.7 GB per dev replay), so delete or pack replay series you no longer need. `go clean -cache` is safe anytime.
 
 ### Test speed contract
 
-Verification speed is iteration speed. These rules hold for every change and every agent; `scripts/check.sh`, CI and the `command-guard` hook enforce them.
+Verification speed is iteration speed. These rules hold for every change and every agent; `scripts/check.sh` and CI enforce most of them, the `command-guard` hook blocks whole suites by hand.
 
 **Which tests when.**
 
