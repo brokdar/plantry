@@ -226,8 +226,7 @@ func (x *index) dgeIssues(w *WeekEval) []Issue {
 }
 
 // softIssues reports the soft rules S2 (day kcal outside the band of its
-// scaled target) and S3 (protein share below the profile's minus the
-// margin) for every complete day of ev with a plate. Each carries its
+// scaled target) and S3 (protein under 90 % of the day's protein target in grams) for every complete day of ev with a plate. Each carries its
 // options.
 //
 // A day's energy issue carries two separate gaps: gap_to_target_kcal (target
@@ -235,8 +234,6 @@ func (x *index) dgeIssues(w *WeekEval) []Issue {
 // of the day's range, signed the same way: positive under the range).
 func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 	var out []Issue
-	proteinTarget := x.s.Profile.ProteinPct
-	perKg := x.pol.ProteinGPerKg > 0
 	withPlate := map[string]bool{}
 	for _, p := range ev.Plates {
 		withPlate[p.Date] = true
@@ -267,20 +264,12 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 				out = append(out, is)
 			}
 		}
-		if perKg {
-			// The g/kg target replaces the share margin.
-			if lo := d.ProteinTargetG * ProteinDayMin; d.ProteinG < lo {
-				is := issue("S3", CodeProteinLow, SeveritySoft).onDate(day).
-					with("protein_g", math.Round(d.ProteinG*10)/10).with("target_g", math.Round(d.ProteinTargetG*10)/10).
-					with("min_g", math.Round(lo*10)/10).with("protein_pct", math.Round(d.ProteinPct*10)/10)
-				is.Options = x.options(ev, t, d, day, true)
-				out = append(out, is)
-			}
-		} else if proteinTarget != nil && *proteinTarget > 0 && d.ProteinPct < *proteinTarget-ProteinMarginPts {
+		// The day's protein target in grams (g per kg, or a share of the kcal
+		// target); a day without one is not judged.
+		if lo := d.ProteinTargetG * ProteinDayMin; d.ProteinTargetG > 0 && d.ProteinG < lo {
 			is := issue("S3", CodeProteinLow, SeveritySoft).onDate(day).
 				with("protein_g", math.Round(d.ProteinG*10)/10).with("target_g", math.Round(d.ProteinTargetG*10)/10).
-				with("protein_pct", math.Round(d.ProteinPct*10)/10).with("target_pct", *proteinTarget).
-				with("min_pct", *proteinTarget-ProteinMarginPts)
+				with("min_g", math.Round(lo*10)/10).with("protein_pct", math.Round(d.ProteinPct*10)/10)
 			is.Options = x.options(ev, t, d, day, true)
 			out = append(out, is)
 		}
@@ -601,18 +590,14 @@ func (x *index) verify(c optCand, t Target, base map[string]bool, d DayEval, tar
 	if after.Kcal > 0 {
 		pct = after.ProteinG * proteinKcalPerG / after.Kcal * 100
 	}
-	perKg := x.pol.ProteinGPerKg > 0
-	if protein && ((perKg && after.ProteinG <= d.ProteinG) || (!perKg && pct <= d.ProteinPct)) {
+	if protein && after.ProteinG <= d.ProteinG {
 		return Option{}, false
 	}
 	if !protein && target > 0 && math.Abs(target-after.Kcal) >= math.Abs(target-d.Kcal) {
 		return Option{}, false
 	}
 	o := c.opt
-	o.inBand, o.shareGap = target <= 0 || after.Kcal >= target*x.pol.DayLow, pct-d.ProteinPct
-	if perKg {
-		o.shareGap = after.ProteinG - d.ProteinG
-	}
+	o.inBand, o.shareGap = target <= 0 || after.Kcal >= target*x.pol.DayLow, after.ProteinG-d.ProteinG
 	o.Date, o.SlotID = p.Date.Format(time.DateOnly), p.SlotID
 	if !p.Proposed() {
 		id := p.ID

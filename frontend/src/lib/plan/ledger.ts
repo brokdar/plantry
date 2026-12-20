@@ -9,10 +9,6 @@ export function dayHint(s: SoftIssue, f: Formatter): string {
   const p = s.params
   const n = (v: string | number) => formatNumber(num(v), f)
   let code = s.code
-  // The protein day hint has two bases: grams per kg or a share.
-  if (code === "protein_below_target" && p.target_g === undefined) {
-    code = "protein_below_share"
-  }
   // An add-on's hint says why it is too much (light_meal, duplicates_main,
   // over_cap, day_limit, repeated).
   if (code === "add_on_excess") code = `add_on_excess_${p.reason}`
@@ -23,8 +19,6 @@ export function dayHint(s: SoftIssue, f: Formatter): string {
     high: n(p.band_high_kcal),
     protein: n(p.protein_g),
     target: n(p.target_g),
-    pct: n(p.protein_pct),
-    target_pct: n(p.target_pct),
     max: n(p.max_kcal),
     name: p.name,
     grams: n(p.grams),

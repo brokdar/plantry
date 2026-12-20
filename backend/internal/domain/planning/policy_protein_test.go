@@ -141,7 +141,7 @@ func TestEvaluate_ProteinPerKgAndMacroRanges(t *testing.T) {
 		for _, is := range ev.Issues {
 			if is.Code == planning.CodeProteinLow {
 				n++
-				assert.Contains(t, is.Params, "target_pct")
+				assert.Contains(t, is.Params, "min_g")
 			}
 			if is.Code == planning.CodeWeekProteinLow {
 				week++
@@ -165,7 +165,7 @@ func TestEvaluate_ProteinPerKgAndMacroRanges(t *testing.T) {
 			}
 			if is.Code == planning.CodeProteinLow {
 				protein++
-				assert.Contains(t, is.Params, "target_pct")
+				assert.Contains(t, is.Params, "min_g")
 			}
 		}
 		require.Contains(t, s5, planning.CodeWeekFatRange)

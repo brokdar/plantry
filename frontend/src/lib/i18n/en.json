@@ -2373,7 +2373,6 @@
       "kcal_below_band": "{{day}}: {{kcal}} kcal, below the {{low}}–{{high}} kcal range.",
       "kcal_above_band": "{{day}}: {{kcal}} kcal, above the {{low}}–{{high}} kcal range.",
       "protein_below_target": "{{day}}: {{protein}} g protein, target {{target}} g.",
-      "protein_below_share": "{{day}}: protein is {{pct}} % of energy, target {{target_pct}} %.",
       "meal_not_light": "{{day}}: the light meal holds {{kcal}} kcal; aim for at most {{max}}.",
       "add_on_excess_light_meal": "{{day}}: {{name}} ({{grams}} g) is added to a light meal.",
       "add_on_excess_duplicates_main": "{{day}}: {{name}} ({{grams}} g) is already in the main dish.",

@@ -11,15 +11,6 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
 
-// The S2 band (a complete day's kcal outside the policy's day band of its
-// scaled target is a soft issue, Evaluate) and the floors come from the
-// nutrition policy (policy.go).
-const (
-	// ProteinMarginPts is how far below the profile's protein share a day
-	// may fall before S3 reports it.
-	ProteinMarginPts = 5.0
-)
-
 // DayKcal is one day's account per person: the planned macros, the day's
 // target scaled to the meals that are planned (a day with a No-plate meal
 // asks less) and the gap. Target, Scaled and Gap are zero without a kcal

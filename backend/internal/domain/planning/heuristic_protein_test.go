@@ -271,8 +271,7 @@ func TestHeuristic_ProteinShareGoalClosesGaps(t *testing.T) {
 		for _, is := range ev.Issues {
 			codes = append(codes, is.Code)
 		}
-		if ev.Week.ProteinPct < 100 {
-			assert.Contains(t, codes, planning.CodeWeekProteinLow)
-		}
+		require.Less(t, ev.Week.ProteinPct, 100.0, "the fixture misses the goal")
+		assert.Contains(t, codes, planning.CodeWeekProteinLow)
 	})
 }
