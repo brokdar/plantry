@@ -278,6 +278,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 			}
 		} else if proteinTarget != nil && *proteinTarget > 0 && d.ProteinPct < *proteinTarget-ProteinMarginPts {
 			is := issue("S3", CodeProteinLow, SeveritySoft).onDate(day).
+				with("protein_g", math.Round(d.ProteinG*10)/10).with("target_g", math.Round(d.ProteinTargetG*10)/10).
 				with("protein_pct", math.Round(d.ProteinPct*10)/10).with("target_pct", *proteinTarget).
 				with("min_pct", *proteinTarget-ProteinMarginPts)
 			is.Options = x.options(ev, t, d, day, true)
@@ -308,7 +309,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 // ranges). No date and no options: the model decides which days to change.
 func (x *index) weekMacroIssues(w *WeekEval) []Issue {
 	var out []Issue
-	if x.pol.ProteinGPerKg > 0 && w.TargetProteinG > 0 && w.ProteinPct < ProteinWeekMin*100-1e-9 {
+	if w.TargetProteinG > 0 && w.ProteinPct < ProteinWeekMin*100-1e-9 {
 		out = append(out, issue("S3", CodeWeekProteinLow, SeveritySoft).
 			with("days", w.Days).with("avg_protein_g", math.Round(w.AvgProteinG*10)/10).
 			with("target_protein_g", math.Round(w.TargetProteinG*10)/10).with("pct", math.Round(w.ProteinPct*10)/10))

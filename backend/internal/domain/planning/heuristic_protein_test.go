@@ -221,3 +221,58 @@ func TestHeuristic_ProteinGapClosing(t *testing.T) {
 		assert.Equal(t, p.Plates, q.Plates)
 	})
 }
+
+// A goal given as a share of calories closes the same gaps as the g/kg goal
+// of the same grams: 130 g of 2400 kcal is 21.67 %.
+func TestHeuristic_ProteinShareGoalClosesGaps(t *testing.T) {
+	const pct = 130.0 * 4 / 2400 * 100
+	asShare := func() planning.State {
+		s := proteinState(profile.DietOmnivore)
+		s.Profile.WeightKg, s.Profile.ProteinPct = nil, f64(pct)
+		return s
+	}
+
+	t.Run("plan equals the g/kg plan of the same grams", func(t *testing.T) {
+		kg := proteinState(profile.DietOmnivore)
+		want := choose(t, planning.ChooseInput{State: kg, Target: windowTarget(kg)})
+		s := asShare()
+		got := choose(t, planning.ChooseInput{State: s, Target: windowTarget(s)})
+		assert.Positive(t, foodsAdded(got, skyr), "the share goal gets protein adds")
+		assert.Equal(t, want, got)
+	})
+
+	t.Run("g/kg wins when both goals are set", func(t *testing.T) {
+		kg := proteinState(profile.DietOmnivore)
+		want := choose(t, planning.ChooseInput{State: kg, Target: windowTarget(kg)})
+		both := proteinState(profile.DietOmnivore)
+		both.Profile.ProteinPct = f64(10)
+		got := choose(t, planning.ChooseInput{State: both, Target: windowTarget(both)})
+		assert.Equal(t, want, got)
+	})
+
+	t.Run("no protein goal: no protein target", func(t *testing.T) {
+		s := asShare()
+		s.Profile.ProteinPct = nil
+		p := choose(t, planning.ChooseInput{State: s, Target: windowTarget(s)})
+		for _, d := range dayProtein(s, p) {
+			assert.Zero(t, d.ProteinTargetG)
+		}
+	})
+
+	t.Run("the week check reports a missed share goal", func(t *testing.T) {
+		s := asShare()
+		s.NoCook = nil // nothing can lift the days
+		tgt := windowTarget(s)
+		p := choose(t, planning.ChooseInput{State: s, Target: tgt})
+		ev := planning.Evaluate(planning.Merge(s, tgt, p), tgt)
+		require.NotNil(t, ev.Week)
+		assert.InDelta(t, 130, ev.Week.TargetProteinG, 1e-6)
+		var codes []string
+		for _, is := range ev.Issues {
+			codes = append(codes, is.Code)
+		}
+		if ev.Week.ProteinPct < 100 {
+			assert.Contains(t, codes, planning.CodeWeekProteinLow)
+		}
+	})
+}

@@ -14,11 +14,11 @@ import (
 )
 
 // proteinNote is the run-notes line of the days left under their protein
-// target after the gap closing ("" when none is, or no g/kg target is
+// target after the gap closing ("" when none is, or no protein target is
 // active): no verified food could lift them.
 func proteinNote(s State, t Target, locale string) string {
 	lang := noteLang(locale)
-	if PolicyOf(s.Profile).ProteinGPerKg <= 0 {
+	if PolicyOf(s.Profile).DayProteinTargetG(1) <= 0 {
 		return ""
 	}
 	var parts []string
@@ -46,7 +46,7 @@ const maxTopUp = 1.5
 //
 //  1. every day under H9's floor goes up to it, rounding portions up (a hard
 //     rule);
-//  2. protein gap closing (closeProteinGaps) when the profile has a g/kg
+//  2. protein gap closing (closeProteinGaps) when the profile has a protein
 //     target, so the protein foods are not used up by plain kcal fillers;
 //  3. every day under its band's low end (the S2 band of its scaled day
 //     target, 85 % of it on a light day) goes up to it, while the week
@@ -134,7 +134,7 @@ func (h *planner) trimKeeps(was, now *DayKcal) bool {
 	if now.Kcal < now.Adjusted*pol.DayLow-epsilon || now.Kcal < now.Floor(pol)-epsilon || now.Kcal >= was.Kcal {
 		return false
 	}
-	t := pol.ProteinTargetG(now.Share())
+	t := pol.DayProteinTargetG(now.Share())
 	return t <= 0 || now.ProteinG >= min(t, was.ProteinG)-epsilon
 }
 
@@ -443,7 +443,7 @@ func (h *planner) capAdd(c optCand, maxKcal float64) (optCand, bool) {
 // never beats a cheese that brings more protein.
 const proteinBucket = 1.25
 
-// closeProteinGaps lifts every complete day under its g/kg protein target
+// closeProteinGaps lifts every complete day under its protein target (g per kg, or a share of the kcal target)
 // (100 %, so the week average can reach it too; the checker's day floor is
 // 90 %) with up to maxProteinAdds verified no-cook foods, the most protein
 // first (skyr, quark, tofu, eggs, cheese, legumes when the library has them),
@@ -453,7 +453,7 @@ const proteinBucket = 1.25
 // no food can lift stays as it is; the checker reports it (S3).
 func (h *planner) closeProteinGaps() {
 	k := h.s.Profile.KcalTarget
-	if k == nil || *k <= 0 || len(h.prop.Plates) == 0 || PolicyOf(h.s.Profile).ProteinGPerKg <= 0 {
+	if k == nil || *k <= 0 || len(h.prop.Plates) == 0 || PolicyOf(h.s.Profile).DayProteinTargetG(1) <= 0 {
 		return
 	}
 	y := newIndex(Merge(h.s, h.in.Target, h.prop), h.in.Target)
@@ -935,7 +935,7 @@ func (h *planner) fullMeals(date time.Time) map[int64]bool {
 	y := newIndex(merged, h.in.Target)
 	if slices.ContainsFunc(merged.Cells, func(c Cell) bool { return merged.Window.Contains(c.Date) && dayOf(c.Date) == dayOf(date) }) {
 		for _, dk := range y.dayAccounts([]time.Time{date}) {
-			if t := y.pol.ProteinTargetG(dk.Share()); t > 0 && dk.ProteinG < t {
+			if t := y.pol.DayProteinTargetG(dk.Share()); t > 0 && dk.ProteinG < t {
 				return nil // protein before balance: the protein-rich meal may grow
 			}
 		}

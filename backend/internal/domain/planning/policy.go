@@ -57,9 +57,13 @@ type Policy struct {
 	FloorShare float64
 	FloorKcal  float64
 	// ProteinGPerKg is the protein target per kg body weight, 0 when the
-	// profile has no weight (the profile's ProteinPct share applies then).
+	// profile has no weight (ProteinShareG applies then).
 	ProteinGPerKg float64
 	WeightKg      float64
+	// ProteinShareG is the protein target in g per person for a full day
+	// from the profile's ProteinPct of its kcal target; 0 when there is no
+	// kcal target or share, or when a weight makes the g per kg target apply.
+	ProteinShareG float64
 	// CarbsLow..FatHigh are the weekly ranges of the energy shares, in %.
 	CarbsLow, CarbsHigh float64
 	FatLow, FatHigh     float64
@@ -96,6 +100,9 @@ func PolicyOf(p Profile) Policy {
 	if p.WeightKg != nil && *p.WeightKg > 0 {
 		pol.WeightKg, pol.ProteinGPerKg = *p.WeightKg, proteinPerKg(p)
 	}
+	if pol.ProteinGPerKg == 0 && p.KcalTarget != nil && p.ProteinPct != nil && *p.KcalTarget > 0 && *p.ProteinPct > 0 {
+		pol.ProteinShareG = *p.KcalTarget * *p.ProteinPct / 100 / proteinKcalPerG
+	}
 	switch p.Goal {
 	case profile.GoalLose:
 		// The target is the deficit target: overshooting costs the deficit.
@@ -127,6 +134,13 @@ func proteinPerKg(p Profile) float64 {
 // weight.
 func (p Policy) ProteinTargetG(share float64) float64 {
 	return p.WeightKg * p.ProteinGPerKg * share
+}
+
+// DayProteinTargetG is the protein target in g per person for a day, whether
+// the goal is g per kg (with a weight) or a share of the kcal target; 0 with
+// neither.
+func (p Policy) DayProteinTargetG(share float64) float64 {
+	return p.ProteinTargetG(share) + p.ProteinShareG*share
 }
 
 // Floor is the lowest kcal per person a day may hold when a share of its

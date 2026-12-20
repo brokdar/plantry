@@ -294,7 +294,7 @@ func evaluateWith(s State, t Target, weekOpts, noOptions bool) Evaluation {
 		}
 		de.Light, de.LightLevel = x.lightOf(dk.Date)
 		de.LightMeals = x.lightMeals(dk.Date)
-		if t := x.pol.ProteinTargetG(dk.Share()); t > 0 {
+		if t := x.pol.DayProteinTargetG(dk.Share()); t > 0 {
 			de.ProteinTargetG = t
 		}
 		de.FiberG, de.FiberMissing = dk.FiberG, dk.FiberMissing
