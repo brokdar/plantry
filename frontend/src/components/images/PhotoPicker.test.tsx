@@ -22,7 +22,9 @@ vi.mock("./PhotoCropper", () => ({
     src: string
     onArea: (a: object) => void
   }) => {
-    useEffect(() => onArea({}), [onArea])
+    // Once per photo, like the real frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => onArea({}), [])
     return <div data-testid="frame">{src}</div>
   },
 }))
@@ -93,6 +95,26 @@ describe("PhotoPicker", () => {
     )
     await user.click(await use())
     expect(onPick).toHaveBeenCalledWith("https://a.test/two.jpg")
+  })
+
+  it("keeps the crop when the chosen photo is clicked again", async () => {
+    const { onPick, user } = open()
+    await screen.findByTestId("frame")
+    await user.click(
+      screen.getByRole("button", { name: "Photo 1 from one.test" })
+    )
+    await user.click(await use())
+    expect(onPick).toHaveBeenCalledWith("https://a.test/one.jpg")
+  })
+
+  it("searches the same words again after a failure", async () => {
+    vi.mocked(searchPhotos).mockRejectedValueOnce(
+      new ApiError(502, "error.photo.search_failed")
+    )
+    const { user } = open()
+    await screen.findByText(/try again/i)
+    await user.click(screen.getByRole("button", { name: "Search" }))
+    expect(await screen.findByTestId("frame")).toHaveTextContent("one.jpg")
   })
 
   it("loads the original first, then its preview", async () => {

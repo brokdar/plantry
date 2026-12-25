@@ -62,7 +62,8 @@ function PickerBody({
   const [query, setQuery] = useState(name.trim())
   const [choice, setChoice] = useState<Choice | null>(file ? { file } : null)
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
-  const [area, setArea] = useState<Area | null>(null)
+  // The crop belongs to one photo: it never applies to the next one.
+  const [crop, setCrop] = useState<{ src: string; area: Area } | null>(null)
   const [saving, setSaving] = useState(false)
 
   const search = usePhotoSearch(query, i18n.language.slice(0, 2))
@@ -74,16 +75,12 @@ function PickerBody({
   const loaded = usePhotoFile(web)
   const blob = chosen && "file" in chosen ? chosen.file : loaded.data
   const src = useObjectUrl(blob)
-
-  function choose(next: Choice) {
-    setChoice(next)
-    setArea(null)
-  }
+  const area = crop && crop.src === src ? crop.area : null
 
   function submit(value: string) {
     const trimmed = value.trim()
     if (LINK.test(trimmed)) {
-      choose({
+      setChoice({
         web: {
           url: trimmed,
           thumb_url: trimmed,
@@ -94,9 +91,9 @@ function PickerBody({
       })
       return
     }
-    setQuery(trimmed)
     setChoice(null)
-    setArea(null)
+    if (trimmed !== query) setQuery(trimmed)
+    else if (search.isError) void search.refetch()
   }
 
   useEffect(() => {
@@ -118,7 +115,6 @@ function PickerBody({
               },
             }
       )
-      setArea(null)
     }
     document.addEventListener("paste", onPaste)
     return () => document.removeEventListener("paste", onPaste)
@@ -145,7 +141,7 @@ function PickerBody({
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0]
     e.target.value = ""
-    if (picked) choose({ file: picked })
+    if (picked) setChoice({ file: picked })
   }
 
   return (
@@ -155,7 +151,7 @@ function PickerBody({
       onDrop={(e) => {
         e.preventDefault()
         const dropped = imageFileFrom(e.dataTransfer)
-        if (dropped) choose({ file: dropped })
+        if (dropped) setChoice({ file: dropped })
       }}
     >
       <div className="flex gap-2 px-6 pb-4 max-sm:px-4">
@@ -193,7 +189,7 @@ function PickerBody({
               key={src}
               src={src}
               aspect={aspect}
-              onArea={setArea}
+              onArea={(a) => setCrop({ src, area: a })}
             />
           ) : (
             <div
@@ -230,7 +226,7 @@ function PickerBody({
             asked={query !== ""}
             photos={photos}
             chosen={web}
-            onChoose={(p) => choose({ web: p })}
+            onChoose={(p) => setChoice({ web: p })}
             onBroken={(p) => setBroken((b) => new Set(b).add(p.url))}
           />
         </div>
