@@ -29,6 +29,7 @@ func TestSearch(t *testing.T) {
 	c, got := server(t, http.StatusOK, `{"results":[
 		{"url":"https://a.test/p","img_src":"https://a.test/1.jpg","thumbnail_src":"https://t.test/1","resolution":"1024×576","engine":"bing images"},
 		{"url":"https://commons.test/p","img_src":"//commons.test/2.jpg","thumbnail_src":"","resolution":"2339 x 1693","engine":"wikicommons.images"},
+		{"url":"https://w.test/p","img_src":"https://upload.wikimedia.org/w.jpg","engine":"bing images"},
 		{"url":"https://b.test/p","img_src":"https://b.test/3.jpg","thumbnail_src":"data:image/png;base64,AA","resolution":null,"engine":"google cse images"},
 		{"url":"https://c.test/p","img_src":"javascript:alert(1)","engine":"x"},
 		{"url":"https://d.test/p","engine":"x"}
@@ -39,6 +40,7 @@ func TestSearch(t *testing.T) {
 	assert.Equal(t, []photosearch.Photo{
 		{URL: "https://a.test/1.jpg", ThumbURL: "https://t.test/1", PageURL: "https://a.test/p", Width: 1024, Height: 576},
 		{URL: "https://commons.test/2.jpg", ThumbURL: "https://commons.test/2.jpg", PageURL: "https://commons.test/p", Width: 2339, Height: 1693, Archive: true},
+		{URL: "https://upload.wikimedia.org/w.jpg", ThumbURL: "https://upload.wikimedia.org/w.jpg", PageURL: "https://w.test/p", Archive: true},
 		{URL: "https://b.test/3.jpg", ThumbURL: "https://b.test/3.jpg", PageURL: "https://b.test/p"},
 	}, photos)
 

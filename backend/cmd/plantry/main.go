@@ -199,12 +199,13 @@ func run() error {
 		Source: sqlite.NewShoppingRepo(conn), Foods: foodRepo, Settings: settingsSvc, Slots: sqlite.NewSlotRepo(conn),
 	})
 
-	// Image store (optional).
+	// Web photo search (optional).
 	var photoSource photosearch.Source
 	if cfg.PhotoSearchURL != "" {
 		photoSource = searxng.New(cfg.PhotoSearchURL)
 	}
 
+	// Image store (optional).
 	var imgStore *imagestore.Store
 	if cfg.ImagePath != "" {
 		imgStore, err = imagestore.New(cfg.ImagePath, nil)

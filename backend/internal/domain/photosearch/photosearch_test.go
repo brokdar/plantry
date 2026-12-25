@@ -66,20 +66,20 @@ func TestSearch_DropsBadPhotos(t *testing.T) {
 		photo("a.test/recipe-pin.jpg", 1000, 2100),
 		photo("i.pinimg.com/736x/1.jpg", 1500, 1000),
 		stock,
-		photo("a.test/good.jpg", 1500, 1000),
+		photo("salamy.test/good.jpg", 1500, 1000), // not alamy
 	)
-	assert.Equal(t, []string{"https://a.test/good.jpg"}, got)
+	assert.Equal(t, []string{"https://salamy.test/good.jpg"}, got)
 }
 
-func TestSearch_SamePhotoOnce(t *testing.T) {
+func TestSearch_SamePhotoOnceInItsLargestSize(t *testing.T) {
 	got := search(t,
-		photo("a.test/kichererbsen-in-schale.jpg?w=1200", 1500, 1000),
-		photo("b.test/copy/Kichererbsen-in-Schale.jpg", 900, 600),
+		photo("a.test/kichererbsen-in-schale.jpg?w=900", 900, 600),
+		photo("b.test/copy/Kichererbsen-in-Schale.jpg", 1500, 1000),
 		photo("a.test/1.jpg", 1500, 1000),
 		photo("b.test/1.jpg", 1500, 1000),
 	)
 	assert.Equal(t, []string{
-		"https://a.test/kichererbsen-in-schale.jpg?w=1200", "https://a.test/1.jpg", "https://b.test/1.jpg",
+		"https://b.test/copy/Kichererbsen-in-Schale.jpg", "https://a.test/1.jpg", "https://b.test/1.jpg",
 	}, got)
 }
 

@@ -79,7 +79,7 @@ func (c *Client) Search(ctx context.Context, query, lang string) ([]photosearch.
 		w, h := dimensions(r.Resolution)
 		photos = append(photos, photosearch.Photo{
 			URL: src, ThumbURL: thumb, PageURL: r.URL, Width: w, Height: h,
-			Archive: strings.HasPrefix(r.Engine, "wikicommons"),
+			Archive: strings.HasPrefix(r.Engine, "wikicommons") || strings.Contains(src, "//upload.wikimedia.org/"),
 		})
 	}
 	if len(photos) == 0 && len(body.Unresponsive) > 0 {

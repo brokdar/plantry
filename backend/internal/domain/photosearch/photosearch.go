@@ -72,13 +72,19 @@ const (
 // other shapes, then media archives. Within a group the source's order stays.
 func pick(found []Photo) []Photo {
 	kept := make([]Photo, 0, len(found))
-	seen := map[string]bool{}
+	at := map[string]int{} // photo → index in kept
 	for _, p := range found {
-		key := fileName(p.URL)
-		if seen[key] || !usable(p) {
+		if !usable(p) {
 			continue
 		}
-		seen[key] = true
+		key := fileName(p.URL)
+		if i, dup := at[key]; dup {
+			if p.Width > kept[i].Width {
+				kept[i] = p
+			}
+			continue
+		}
+		at[key] = len(kept)
 		kept = append(kept, p)
 	}
 	slices.SortStableFunc(kept, func(a, b Photo) int { return group(a) - group(b) })
@@ -87,8 +93,8 @@ func pick(found []Photo) []Photo {
 
 func usable(p Photo) bool {
 	for _, u := range []string{p.URL, p.PageURL} {
-		host := hostOf(u)
-		if slices.ContainsFunc(watermarked, func(w string) bool { return strings.Contains(host, w) }) {
+		host := "." + hostOf(u)
+		if slices.ContainsFunc(watermarked, func(w string) bool { return strings.Contains(host, "."+w) }) {
 			return false
 		}
 	}
