@@ -89,7 +89,7 @@ All configuration is via environment variables. Set them in `docker-compose.yml`
 | `PLANTRY_AI_MODEL` | — | Model name for chosen provider |
 | `PLANTRY_AI_API_KEY` | — | API key for the AI provider |
 | `PLANTRY_SECRET_KEY` | auto-generated | Key that encrypts API keys saved in the UI (optional, at least 32 chars) |
-| `PLANTRY_PHOTO_SEARCH_URL` | — | Address of a [SearXNG](https://docs.searxng.org/) server, for the photo search (optional) |
+| `PLANTRY_PHOTO_SEARCH_URL` | — | Address of a [SearXNG](https://docs.searxng.org/) server, for the photo search (optional; `docker-compose.server.yml` brings one) |
 | `PLANTRY_OFF_DISABLED` | `false` | Skip Open Food Facts lookups (used by the e2e tests) |
 | `PLANTRY_TRUSTED_ORIGINS` | — | Comma-separated `scheme://host[:port]` allowed to save changes from a browser when a reverse proxy changes `Host` (see "Run on a server"); a bad value stops the start |
 
@@ -157,6 +157,8 @@ docker compose -f docker-compose.server.yml up -d
 ```
 
 Set `TZ` (in `.env`) to your own time zone: Plantry's "today" is the container's local date. If the package is private, log in once with a token that has `read:packages`: `docker login ghcr.io -u <github-user>`.
+
+**Photo search.** The file also starts [SearXNG](https://docs.searxng.org/), which finds photos for ingredients and recipes. Its port is not published, only Plantry asks it, and it needs about 130 MB of memory. To do without it, set `PLANTRY_PHOTO_SEARCH_URL=` (empty) in `.env` and start with `up -d plantry`.
 
 **Update.** Note the running version first (you need it to roll back, especially on `latest`), back up, then pull, restart, check:
 

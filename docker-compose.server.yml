@@ -21,10 +21,32 @@ services:
       # Optional: origins a reverse proxy shows the browser when it does not
       # keep the Host header (README, "Behind a reverse proxy").
       PLANTRY_TRUSTED_ORIGINS: "${PLANTRY_TRUSTED_ORIGINS:-}"
+      # The photo search asks the searxng service below; empty turns it off.
+      PLANTRY_PHOTO_SEARCH_URL: "${PLANTRY_PHOTO_SEARCH_URL-http://searxng:8080}"
       # "Today" is the container's local date, so it follows TZ.
       TZ: "${TZ:-Etc/UTC}"
     volumes:
       - plantry-data:/data
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Searches the web for photos. Only Plantry reaches it: no port is published.
+  searxng:
+    image: searxng/searxng:${SEARXNG_VERSION:-latest}
+    container_name: plantry-searxng
+    # Plantry reads JSON, which is off by default. SearXNG does not start
+    # without a secret; a new one per start is enough here.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        printf '%s\n' 'use_default_settings: true' 'search: {formats: [html, json]}' > /etc/searxng/settings.yml
+        export SEARXNG_SECRET="$$(head -c 32 /dev/urandom | base64)"
+        exec /usr/local/searxng/entrypoint.sh
     restart: unless-stopped
     logging:
       driver: json-file
