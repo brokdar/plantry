@@ -181,7 +181,9 @@ func TestFillEmptyMeals_FloorFailsAFillUnlessOpenAtTheStart(t *testing.T) {
 
 // The service path of keyDayMealEmpty (F2): with no no-cook food a fill cannot
 // hold. A day the run newly leaves under its minimum saves nothing; a day whose
-// hard issues were open at the start (SF1 a) saves what the run found.
+// hard issues were open at the start (SF1 a) saves what the run found: Sunday
+// lunch, which no cold plate can fill and Saturday's batch may not feed again
+// (one meal a dish a week), stays empty and the note says so.
 func TestDayReplan_KeyDayMealEmptyAndTheStartOpenExemption(t *testing.T) {
 	t.Parallel()
 	const noCold = "UPDATE foods SET no_cook = 0"
@@ -198,9 +200,11 @@ func TestDayReplan_KeyDayMealEmptyAndTheStartOpenExemption(t *testing.T) {
 	})
 	t.Run("an issue open at the start does not refuse the day", func(t *testing.T) {
 		t.Parallel()
-		v := regenDay(t, "chat-newuser", time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), noCold)
+		v := regenDay(t, "chat-newuser", time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), noCold,
+			"INSERT OR REPLACE INTO app_settings (key, value) VALUES ('plan.max_dish_meals_per_week', '1')")
 		assert.Equal(t, airun.StatusPartial, v.Status, "saved with its open issue: %s %s", v.ErrorKey, v.Notes)
 		assert.Empty(t, v.ErrorKey)
+		assert.Contains(t, v.Notes, "Sun lunch stays empty: no cooking time is left that day")
 	})
 }
 

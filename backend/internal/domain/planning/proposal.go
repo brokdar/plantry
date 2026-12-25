@@ -62,6 +62,10 @@ type ProposedComponent struct {
 	Grams      float64
 	SessionKey string
 	SessionID  int64
+	// Grows marks a component that eats a stored session (SessionID) which
+	// exactly covers its meals: the session cooks these portions more when the
+	// plate is saved (D11, plate.Sync), and Merge counts them the same way.
+	Grows bool
 }
 
 // eaters resolves a proposed plate's eaters (D16).
@@ -77,7 +81,8 @@ func (p ProposedPlate) eaters(s State) float64 {
 // even when the target names them (Check reports that as H6). A dropped
 // session takes the components eating from it along. Proposed plates get
 // negative ids (-1, -2, … in proposal order) and proposed sessions their
-// key; a proposed plate with a PlateID adds its components to that plate.
+// key; a proposed plate with a PlateID adds its components to that plate. A
+// stored session grows by the portions of the components marked Grows.
 // s is not modified.
 func Merge(s State, t Target, p Proposal) State {
 	dropPlate := idSet(t.PlateIDs)
@@ -124,6 +129,11 @@ func Merge(s State, t Target, p Proposal) State {
 		comps := make([]Component, len(pp.Components))
 		for j, pc := range pp.Components {
 			portions, grams := pc.Portions, pc.Grams
+			if pc.Grows {
+				if k := slices.IndexFunc(out.Sessions, func(ss Session) bool { return ss.ID == pc.SessionID && !ss.Proposed() }); k >= 0 {
+					out.Sessions[k].Portions += pp.eaters(s) * portions
+				}
+			}
 			comps[j] = Component{FoodID: pc.FoodID, Portions: &portions, SessionKey: pc.SessionKey, SessionID: pc.SessionID, Proposed: true}
 			if grams > 0 {
 				comps[j].Portions, comps[j].Grams = nil, &grams

@@ -1,8 +1,10 @@
 package planning
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -16,24 +18,30 @@ import (
 // ate Saturday's batch, the replan avoided it and the one cooking of the day
 // went to dinner, so lunch stayed empty and the day fell under its minimum):
 //  1. a cold plate of the household's no-cook foods beside the one cooked meal;
-//  2. the same dish twice: the meal eats the day's cooked dish (cooked at the
+//  2. an extra portion of a dish the plan already cooks: a stored batch cooked
+//     on or before the meal grows by the meal's portions (storedMeal);
+//  3. the same dish twice: the meal eats the day's cooked dish (cooked at the
 //     earlier of the two meals), only where no hard rule breaks, so never
 //     where dish variety (H8) triggers.
 // Order (spec KR7: "With no spare portion and cook-once, in this order: cold
 // plate > an extra portion of an earlier dish > the same dish twice"): the
 // spare portion the spec's precondition names (supplyFor) and growing a batch
-// the run already proposed (growable, the "extra portion of an earlier dish")
-// are the chooser's own picks, made before a cell is left empty; this file
-// runs only on a cell the chooser left empty, so the cold plate comes first
-// and the same dish twice last. Growing a stored batch of an earlier day from
-// a day run is not done.
+// the run already proposed (growable) are the chooser's own picks, made
+// before a cell is left empty; this file runs only on a cell the chooser left
+// empty. A day replan needs the second fallback: the cook it keeps on its day
+// for later meals (keepCooks) uses the day's cooking time, so a meal before
+// it can only eat what an earlier day cooked, and that batch shrank to its
+// other meals when the day's plates went (D11): it has no spare portion and
+// is no proposed batch, yet it fed the meal before the replan.
 // A batch of an earlier day with a spare portion is the chooser's own first
 // pick (supplyFor), so it is no fallback here. A fill must break no hard rule
 // the plan does not already break and leave the day at or above its minimum
-// after balancing; a meal no fallback fills stays empty and the day run saves
-// nothing (service: emptyDayMeals).
+// after balancing; a meal no fallback fills stays empty and the saved note
+// names it (emptyMealLines); a day newly under its minimum saves nothing
+// (service: emptyDayMeals).
 
-// The plate reasons of the two fallbacks (stored with the plate, shown on the board).
+// The plate reasons of the cold plate and the same dish twice (stored with
+// the plate, shown on the board); a stored batch's meal says "Leftovers from".
 const (
 	reasonColdFill     = "Cold plate, nothing to cook"
 	reasonSameDishFill = "The day's dish again"
@@ -52,12 +60,28 @@ func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal,
 		merged := Merge(in.State, in.Target, prop)
 		x := newIndex(merged, in.Target)
 		why := "no dish fits this meal"
-		if capUsed(merged, in.Target, c.Date) {
+		capped := capUsed(merged, in.Target, c.Date)
+		if capped {
 			why = "no cooking time is left that day"
+		}
+		// A breakfast or snack is filled only when the cooking cap emptied it
+		// (one no recipe suits has the chooser's own note), and never by
+		// moving the day's cook onto it.
+		light := x.mealOf(c.SlotID) != mealFull
+		if light && !capped {
+			continue
 		}
 		if next, ok := x.coldMeal(in, prop, merged, c, skip, startOpen); ok {
 			prop = next
 			notes = append(notes, fmt.Sprintf("Empty meal: %s %s is a cold plate, nothing to cook (%s).", c.Date.Weekday(), slotName(merged, c.SlotID), why))
+			continue
+		}
+		if next, name, ok := x.storedMeal(in, prop, merged, c, skip, startOpen); ok {
+			prop = next
+			notes = append(notes, fmt.Sprintf("Empty meal: %s %s eats %s, a batch the plan already cooks, which grows (%s).", c.Date.Weekday(), slotName(merged, c.SlotID), name, why))
+			continue
+		}
+		if light {
 			continue
 		}
 		if next, ok := x.sameDishMeal(in, prop, c, startOpen); ok {
@@ -75,14 +99,14 @@ func capUsed(s State, t Target, date time.Time) bool {
 	return limit > 0 && len(newIndex(s, t).occasions[dayOf(date)]) >= limit
 }
 
-// emptyMeals are the target's planned lunch and dinner cells (not routine,
-// not away) that hold no plate, in cell order.
+// emptyMeals are the target's planned cells (not routine, not away) that hold
+// no plate, in cell order: a breakfast is a meal left empty too (H1).
 func emptyMeals(s State, t Target) []plate.CellKey {
 	x := newIndex(s, t)
 	var out []plate.CellKey
 	for _, c := range s.Cells {
 		k := c.Key()
-		if c.Mode != availability.ModePlan || !x.inTarget(k) || x.mealOf(c.SlotID) != mealFull || len(x.byCell[idOf(k)]) > 0 {
+		if c.Mode != availability.ModePlan || !x.inTarget(k) || len(x.byCell[idOf(k)]) > 0 {
 			continue
 		}
 		out = append(out, k)
@@ -148,8 +172,69 @@ func (x *index) coldMeal(in ChooseInput, prop Proposal, merged State, c plate.Ce
 	return fillHolds(in, merged, next, startOpen)
 }
 
+// storedMeal lets the empty cell c eat a batch the plan already holds
+// (fallback 2): a stored batch cooked on or before c that still keeps, the
+// latest first, so the cook a day replan kept on its day comes before an
+// earlier day's. Only a batch that exactly covers its meals: it cooks the
+// meal's portions more when the plate is saved (D11), which is how the meal
+// was fed before the replan. Never a pinned batch, an excluded dish or a
+// routine's, and none that takes a dish past its weekly cap or the week past
+// its meat or fish amount (keepsWeekLimits); fillHolds refuses the rest (keep
+// days, meat days, variety). It returns the dish's name.
+func (x *index) storedMeal(in ChooseInput, prop Proposal, merged State, c plate.CellKey, skip map[int64]bool, startOpen []Issue) (Proposal, string, bool) {
+	var cands []Session
+	for _, ss := range merged.Sessions {
+		f, ok := merged.Foods[ss.FoodID]
+		if !ok || ss.ID <= 0 || ss.Proposed() || ss.Confirmed || skip[ss.FoodID] || x.routine(ss.CookCell()) ||
+			!varietyRole(f.Role) || !isMain(f.Role, x.mealOf(c.SlotID)) || plate.Before(c, ss.CookCell(), merged.SlotOrder) ||
+			plate.Classify(c, ss.CookSession, x.keepDays(ss.FoodID)) == plate.KindFrozen ||
+			math.Abs(ss.Portions-x.usage(ss).Total) >= plate.PortionEpsilon {
+			continue
+		}
+		cands = append(cands, ss)
+	}
+	slices.SortStableFunc(cands, func(a, b Session) int {
+		return cmp.Or(plate.Compare(b.CookCell(), a.CookCell(), merged.SlotOrder), cmp.Compare(a.ID, b.ID))
+	})
+	lang := noteLang(in.Locale)
+	before := evaluateLean(merged, in.Target)
+	for _, ss := range cands {
+		next := prop
+		next.Plates = append(slices.Clone(prop.Plates), ProposedPlate{
+			Date: c.Date, SlotID: c.SlotID, Eaters: in.EatersByDate[c.Date.Format(time.DateOnly)],
+			Reason:     fmt.Sprintf(texts[lang][textLeftovers], weekdays[lang][ss.CookDate.Weekday()]),
+			Components: []ProposedComponent{{FoodID: ss.FoodID, Portions: 1, SessionID: ss.ID, Grows: true}},
+		})
+		if !keepsWeekLimits(before, evaluateLean(Merge(in.State, in.Target, next), in.Target)) {
+			continue
+		}
+		if out, held := fillHolds(in, merged, next, startOpen); held {
+			return out, merged.Foods[ss.FoodID].Name, true
+		}
+	}
+	return prop, "", false
+}
+
+// keepsWeekLimits reports whether after takes no dish past its weekly cap (S8)
+// or further past it, and the week not past its meat or fish amount (S7),
+// compared with before.
+func keepsWeekLimits(before, after Evaluation) bool {
+	was := softIssues(before.Issues)
+	for _, is := range after.Issues {
+		switch is.Code {
+		case CodeDishRepeats, CodeWeekMeatAboveDGE, CodeWeekFishAboveDGE:
+			old, had := was[softKey(is)]
+			if !had || anyF(is.Params["meals"]) > anyF(old.Params["meals"]) || anyF(is.Params["meat_g"]) > anyF(old.Params["meat_g"])+epsilon ||
+				anyF(is.Params["fish_meals"]) > anyF(old.Params["fish_meals"]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // sameDishMeal lets the empty cell c eat the dish a proposed plate of the
-// same day cooks (fallback 2): the batch grows by the meal's portions and
+// same day cooks (fallback 3): the batch grows by the meal's portions and
 // cooks at the earlier of the two meals, so the day keeps one cooking time.
 func (x *index) sameDishMeal(in ChooseInput, prop Proposal, c plate.CellKey, startOpen []Issue) (Proposal, bool) {
 	merged := Merge(in.State, in.Target, prop)
