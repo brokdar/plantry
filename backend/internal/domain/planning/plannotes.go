@@ -68,7 +68,7 @@ var noteTexts = map[string]noteWords{
 		instead: "statt %s: %s (%s)", coldPlate: "%s ist ein kalter Teller, nichts zu kochen: %s (etwa %s kcal).",
 		newDish: "Das neue Gericht %s passte diese Woche nicht: %s.", newDishNoRoom: "keine Mahlzeit dieser Woche hatte Platz dafür",
 		sameDish:    "%s: %s und %s sind beide %s. Kein anderes Gericht passt: %s.",
-		emptyMeal:   "%s bleibt leer: An dem Tag ist keine Kochzeit mehr frei, und weder ein kalter Teller noch ein Gericht, das der Plan schon kocht, passt.",
+		emptyMeal:   "%s bleibt leer: An diesem Tag ist keine Kochzeit mehr frei, und weder ein kalter Teller noch ein Gericht, das der Plan schon kocht, passt.",
 		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",

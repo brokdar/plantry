@@ -177,15 +177,19 @@ func (x *index) coldMeal(in ChooseInput, prop Proposal, merged State, c plate.Ce
 // latest first, so the cook a day replan kept on its day comes before an
 // earlier day's. Only a batch that exactly covers its meals: it cooks the
 // meal's portions more when the plate is saved (D11), which is how the meal
-// was fed before the replan. Never a pinned batch, an excluded dish or a
-// routine's, and none that takes a dish past its weekly cap or the week past
-// its meat or fish amount (keepsWeekLimits); fillHolds refuses the rest (keep
-// days, meat days, variety). It returns the dish's name.
+// was fed before the replan. Never a batch cooked before today (a pot that
+// stands cannot grow), one the meal would take past its recipe's reference
+// portions (the stop of the heuristic's own cover), a pinned batch, an
+// excluded dish or a routine's, and none that takes a dish past its weekly cap
+// or the week past its meat or fish amount (keepsWeekLimits); fillHolds
+// refuses the rest (keep days, meat days, variety). It returns the dish's name.
 func (x *index) storedMeal(in ChooseInput, prop Proposal, merged State, c plate.CellKey, skip map[int64]bool, startOpen []Issue) (Proposal, string, bool) {
+	need := ProposedPlate{Eaters: in.EatersByDate[c.Date.Format(time.DateOnly)]}.eaters(merged)
 	var cands []Session
 	for _, ss := range merged.Sessions {
 		f, ok := merged.Foods[ss.FoodID]
 		if !ok || ss.ID <= 0 || ss.Proposed() || ss.Confirmed || skip[ss.FoodID] || x.routine(ss.CookCell()) ||
+			ss.CookDate.Before(merged.Today) || ss.Portions+need > f.ReferencePortions+epsilon ||
 			!varietyRole(f.Role) || !isMain(f.Role, x.mealOf(c.SlotID)) || plate.Before(c, ss.CookCell(), merged.SlotOrder) ||
 			plate.Classify(c, ss.CookSession, x.keepDays(ss.FoodID)) == plate.KindFrozen ||
 			math.Abs(ss.Portions-x.usage(ss).Total) >= plate.PortionEpsilon {

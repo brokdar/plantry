@@ -22,8 +22,9 @@ import (
 // 2200 kcal target and ten mains that keep three days; cold adds a bread, a
 // cheese and a cucumber. Its generated week cooks a batch on Tuesday lunch that
 // Wednesday eats while Wednesday dinner cooks its own, so a Tuesday replan
-// keeps that cook on Tuesday (keepCooks) and Tuesday may not cook again.
-func newKeptCookEnv(t *testing.T, cold bool) *svcEnv {
+// keeps that cook on Tuesday (keepCooks) and Tuesday may not cook again. The
+// plate service's clock reads *today.
+func newKeptCookEnv(t *testing.T, cold bool, today *string) *svcEnv {
 	t.Helper()
 	db := testhelper.NewTestDB(t)
 	e := &svcEnv{t: t, ctx: context.Background(), db: db, start: day(sat)}
@@ -47,7 +48,7 @@ func newKeptCookEnv(t *testing.T, cold bool) *svcEnv {
 		}
 	}
 	e.deps = testsvc.PlanningDeps(db)
-	e.plates, e.avail = testsvc.PlanAt(db, nil, func() time.Time { return day(svcToday) })
+	e.plates, e.avail = testsvc.PlanAt(db, nil, func() time.Time { return day(*today) })
 	e.deps.Plates, e.deps.Cells, e.deps.Overrides = e.plates, e.avail, e.avail
 	e.runs = newFakeRuns(t, db)
 	e.deps.RunLog, e.deps.Runs = e.runs, e.runs
@@ -60,15 +61,26 @@ func newKeptCookEnv(t *testing.T, cold bool) *svcEnv {
 // that cook uses the day's one cooking time. The breakfast before it ate an
 // earlier day's batch, which shrank to its other meals when the day's plates
 // went: no spare portion, nothing may be cooked, and the run saved the day
-// with breakfast empty (partial, a missing plate). Now the meal is fed: a cold
-// plate where the library has one, else the earlier batch grows again.
+// with breakfast empty (partial, a missing plate) without a word. Now the meal
+// is fed: a cold plate where the library has one, else the earlier batch grows
+// again, unless it is at its recipe's reference portions or was cooked before
+// today; then the meal stays empty and the note names it.
 func TestDayReplan_MealBeforeAKeptCookIsFed(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		cold bool
-	}{{"an earlier batch grows", false}, {"a cold plate", true}} {
+		name  string
+		cold  bool
+		ref   int    // the mains' reference portions at the replan (the week is generated with 4)
+		today string // the day of the replan
+		fed   bool
+	}{
+		{"a cold plate", true, 4, svcToday, true},
+		{"an earlier batch grows", false, 8, svcToday, true},
+		{"not past its reference portions", false, 4, svcToday, false},
+		{"not a batch cooked before today", false, 8, tue, false},
+	} {
 		t.Run(c.name, func(t *testing.T) {
-			e := newKeptCookEnv(t, c.cold)
+			today := svcToday
+			e := newKeptCookEnv(t, c.cold, &today)
 			e.ok(e.generate(e.req()))
 			before := e.window()
 			require.Len(t, before, 21, "the generated week is full")
@@ -78,9 +90,29 @@ func TestDayReplan_MealBeforeAKeptCookIsFed(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, earlier.CookDate.Before(day(tue)), "Tuesday breakfast ate an earlier day's batch")
 
-			end := e.runs.end(e.regenerate(planning.Scope{Kind: planning.ScopeDay, Date: day(tue)}))
-			require.Equal(t, airun.StatusOK, end.Status, "%s %s %s", end.ErrorKey, end.ViolationsJSON, end.Notes)
+			// The recipe as a larger pot: a portion stays 150 g.
+			e.exec(`UPDATE foods SET reference_portions = ? WHERE kind = 'composed'`, c.ref)
+			e.exec(`UPDATE food_components SET amount = ?, grams = ?`, 150*c.ref, 150*c.ref)
+			today = c.today
+			req := e.req()
+			req.Today, req.Scope = day(c.today), planning.Scope{Kind: planning.ScopeDay, Date: day(tue)}
+			id, err := e.svc.Regenerate(e.ctx, req)
+			require.NoError(t, err)
+			end := e.runs.end(id)
 			after := e.window()
+			if !c.fed {
+				// Lunch and dinner are planned; the breakfast nothing may feed is named.
+				require.Equal(t, airun.StatusPartial, end.Status, "%s %s %s", end.ErrorKey, end.ViolationsJSON, end.Notes)
+				assert.NotContains(t, after, key(tue, e.breakfast))
+				assert.Contains(t, after, key(tue, e.lunch))
+				assert.Contains(t, after, key(tue, e.dinner))
+				assert.Contains(t, end.Notes, "Tue breakfast stays empty: no cooking time is left that day")
+				still, err := e.plates.Session(e.ctx, earlier.ID)
+				require.NoError(t, err)
+				assert.Less(t, still.Portions, earlier.Portions, "the earlier batch lost the meal and did not grow back")
+				return
+			}
+			require.Equal(t, airun.StatusOK, end.Status, "%s %s %s", end.ErrorKey, end.ViolationsJSON, end.Notes)
 			for _, slot := range []int64{e.breakfast, e.lunch, e.dinner} {
 				assert.Contains(t, after, key(tue, slot), "no meal of the day is left empty")
 			}
@@ -117,6 +149,7 @@ func TestDayReplan_MealBeforeAKeptCookIsFed(t *testing.T) {
 			assert.True(t, grown.CookDate.Before(day(tue)), "cooked on %s", grown.CookDate.Format(time.DateOnly))
 			assert.Empty(t, grown.Warnings)
 			assert.InDelta(t, grown.Consumed, grown.Portions, plate.PortionEpsilon)
+			assert.LessOrEqual(t, grown.Portions, float64(c.ref))
 			assert.Equal(t, "leftovers", planning.ReasonCode(bf.Reason))
 		})
 	}
