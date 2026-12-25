@@ -29,6 +29,7 @@ type noteWords struct {
 	sidesAdded, sidesMore, dishesChanged   string
 	instead, coldPlate                     string
 	newDish, newDishNoRoom, sameDish       string
+	emptyMeal                              string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
 	notLight, notHearty, mealPart          string
@@ -46,6 +47,7 @@ var noteTexts = map[string]noteWords{
 		instead: "instead of %s: %s (%s)", coldPlate: "%s is a cold plate, nothing to cook: %s (about %s kcal).",
 		newDish: "The new dish %s did not fit this week: %s.", newDishNoRoom: "no meal this week had room for it",
 		sameDish:    "%s: %s and %s are both %s. No other dish fits: %s.",
+		emptyMeal:   "%s stays empty: no cooking time is left that day, and neither a cold plate nor a dish the plan already cooks fits.",
 		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
 		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
@@ -66,6 +68,7 @@ var noteTexts = map[string]noteWords{
 		instead: "statt %s: %s (%s)", coldPlate: "%s ist ein kalter Teller, nichts zu kochen: %s (etwa %s kcal).",
 		newDish: "Das neue Gericht %s passte diese Woche nicht: %s.", newDishNoRoom: "keine Mahlzeit dieser Woche hatte Platz dafür",
 		sameDish:    "%s: %s und %s sind beide %s. Kein anderes Gericht passt: %s.",
+		emptyMeal:   "%s bleibt leer: An diesem Tag ist keine Kochzeit mehr frei, und weder ein kalter Teller noch ein Gericht, das der Plan schon kocht, passt.",
 		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
@@ -153,6 +156,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(sidesLine(merged, orig, final, lang))
 	add(dayGapLines(in, ev, final, lang)...)
 	add(sameDishLines(x, merged, lang)...)
+	add(emptyMealLines(merged, in.Target, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
 	return out
@@ -379,6 +383,22 @@ func sameDishLines(x *index, merged State, lang string) []string {
 					out = append(out, fmt.Sprintf(noteTexts[lang].sameDish, weekdays[lang][d.Weekday()], slotWord(merged, a.SlotID, lang), slotWord(merged, b.SlotID, lang), plainName(merged, ma), x.kitchenSameDishReason(lang)))
 				}
 			}
+		}
+	}
+	return out
+}
+
+// emptyMealLines name the meals a short run leaves empty because their day's
+// cooking times are used and no fallback fits (fillEmptyMeals): the cell is
+// never left without a word. A meal no recipe suits has the chooser's own line.
+func emptyMealLines(merged State, t Target, lang string) []string {
+	if distinctDays(t) >= minDGEDays {
+		return nil
+	}
+	var out []string
+	for _, c := range emptyMeals(merged, t) {
+		if capUsed(merged, t, c.Date) {
+			out = append(out, fmt.Sprintf(noteTexts[lang].emptyMeal, cellIn(merged, c.Date, c.SlotID, lang)))
 		}
 	}
 	return out
