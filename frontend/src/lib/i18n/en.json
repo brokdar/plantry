@@ -962,7 +962,9 @@
     "role": "Role",
     "role_auto": "None",
     "role_hint": "Used when this ingredient is planned as a side. Leave it on none to follow the store section.",
-    "to_taste": "to taste"
+    "to_taste": "to taste",
+    "saved": "Saved {{name}}.",
+    "save_and_scan": "Save and scan next"
   },
   "component": {
     "edit_eyebrow": "Editor",
@@ -1265,7 +1267,10 @@
     "paste_hint": "Or paste a photo or a link.",
     "add": "Add a photo",
     "change": "Change photo",
-    "remove": "Remove photo"
+    "remove": "Remove photo",
+    "suggestions": "Suggestions",
+    "more": "More",
+    "product": "Photo of the product"
   },
   "profile": {
     "protein_pct": "Protein %",

@@ -1,8 +1,12 @@
 import { describe, expect, test, vi, beforeEach } from "vitest"
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderWithRouter } from "@/test/render"
-import { mockChickenBreast, mockLookupResponse } from "@/test/fixtures"
+import {
+  mockChickenBreast,
+  mockLookupCandidate,
+  mockLookupResponse,
+} from "@/test/fixtures"
 
 vi.mock("@/lib/api/foods", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/foods")>()
@@ -265,6 +269,36 @@ describe("IngredientEditor", () => {
       22.5
     )
     expect(screen.getByRole("spinbutton", { name: "Fat (g)" })).toHaveValue(2.6)
+  })
+
+  test("a slow product photo does not replace one chosen after it", async () => {
+    const user = userEvent.setup()
+    vi.mocked(lookupFoods).mockResolvedValue({
+      ...mockLookupResponse,
+      results: [
+        { ...mockLookupCandidate, image_url: "https://img.test/a.jpg" },
+      ],
+      recommended_index: 0,
+    })
+    let arrive: (photo: Blob) => void = () => {}
+    vi.mocked(fetchFirstImage).mockReturnValue(
+      new Promise((resolve) => (arrive = resolve))
+    )
+    vi.mocked(createFood).mockResolvedValue({ ...mockChickenBreast, id: 7 })
+
+    renderWithRouter(<IngredientEditor />)
+    await user.type(
+      await screen.findByPlaceholderText(/search by name or barcode/i),
+      "chicken"
+    )
+    await user.click(await screen.findByRole("button", { name: /use this/i }))
+    await user.click(screen.getByTestId("stage-image"))
+    await act(async () => arrive(new Blob(["package"])))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(uploadFoodImage).toHaveBeenCalled())
+    const file = vi.mocked(uploadFoodImage).mock.calls[0][1]
+    expect(await file.text()).toBe("fake")
   })
 
   test("loads the original product photo, or else the smaller one", async () => {

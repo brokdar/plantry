@@ -1,5 +1,8 @@
 import type { Area } from "react-easy-crop"
 
+/** Every food photo has this shape. */
+export const PHOTO_ASPECT = 4 / 3
+
 // What the server stores at most; a smaller crop is never enlarged.
 const MAX_OUTPUT_WIDTH = 1200
 // The server encodes once more, so keep this pass invisible.
@@ -40,6 +43,27 @@ export async function renderCrop(
       JPEG_QUALITY
     )
   })
+}
+
+/** The middle of the photo, cut to the shape. */
+export async function cropMiddle(photo: Blob, aspect: number): Promise<Blob> {
+  const src = URL.createObjectURL(photo)
+  try {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const area = middle(image.naturalWidth, image.naturalHeight, aspect)
+    return await renderCrop(src, area, aspect)
+  } finally {
+    URL.revokeObjectURL(src)
+  }
+}
+
+/** The largest centred area of this aspect. */
+export function middle(width: number, height: number, aspect: number): Area {
+  const w = Math.min(width, height * aspect)
+  const h = w / aspect
+  return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h }
 }
 
 /** The zoom at which the whole image is inside a crop of this aspect. */

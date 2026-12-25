@@ -61,6 +61,11 @@ var watermarked = []string{
 	"istockphoto.", "magnific.", "pinimg.", "pinterest.", "shutterstock.", "vecteezy.",
 }
 
+// packages lists product catalogues: they show the package, not the food.
+var packages = []string{
+	"amazon.", "ebay.", "fddb.", "knuspr.", "openfoodfacts.", "supermarktcheck.", "wolt.",
+}
+
 // The smallest photo worth saving: a card shows it at 480 px on most screens.
 const (
 	minWidth  = 480
@@ -69,7 +74,7 @@ const (
 
 // pick drops what would make a bad food photo and sorts the rest: landscape
 // first (it fills a 4:3 card, and a package photo is square or upright), then
-// other shapes, then media archives. Within a group the source's order stays.
+// other shapes, then media archives and product catalogues. Within a group the source's order stays.
 func pick(found []Photo) []Photo {
 	kept := make([]Photo, 0, len(found))
 	at := map[string]int{} // photo → index in kept
@@ -92,11 +97,8 @@ func pick(found []Photo) []Photo {
 }
 
 func usable(p Photo) bool {
-	for _, u := range []string{p.URL, p.PageURL} {
-		host := "." + hostOf(u)
-		if slices.ContainsFunc(watermarked, func(w string) bool { return strings.Contains(host, "."+w) }) {
-			return false
-		}
+	if from(p, watermarked) {
+		return false
 	}
 	if p.Width == 0 || p.Height == 0 {
 		return true
@@ -105,9 +107,17 @@ func usable(p Photo) bool {
 	return p.Width >= minWidth && p.Height >= minHeight && ratio >= 0.6 && ratio <= 2.2
 }
 
+// from reports whether the photo or its page is on one of the sites.
+func from(p Photo, sites []string) bool {
+	return slices.ContainsFunc([]string{p.URL, p.PageURL}, func(u string) bool {
+		host := "." + hostOf(u)
+		return slices.ContainsFunc(sites, func(s string) bool { return strings.Contains(host, "."+s) })
+	})
+}
+
 func group(p Photo) int {
 	switch {
-	case p.Archive:
+	case p.Archive || from(p, packages):
 		return 2
 	case p.Height > 0 && p.Width*10 >= p.Height*12 && p.Width*10 <= p.Height*18:
 		return 0

@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { ChevronLeft } from "lucide-react"
@@ -18,6 +19,8 @@ export const Route = createFileRoute("/recipes/ingredients/new")({
 function NewIngredientPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  // Counts the products saved in a row; each starts with an empty form.
+  const [saved, setSaved] = useState(0)
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 pt-8 pb-32 md:px-8 md:pt-12 md:pb-16">
@@ -36,6 +39,12 @@ function NewIngredientPage() {
         }
       />
       <IngredientEditor
+        key={saved}
+        scanAtStart={saved > 0}
+        onSavedNext={() => {
+          setSaved((n) => n + 1)
+          window.scrollTo({ top: 0 })
+        }}
         onSuccess={() => navigate({ to: "/recipes/ingredients" })}
       />
     </div>

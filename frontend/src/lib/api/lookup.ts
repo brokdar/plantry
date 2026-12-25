@@ -10,6 +10,8 @@ export interface LookupCandidate {
   source_name?: string
   /** The names the food gets when it is added to the library. */
   names?: FoodNames
+  /** Comma-separated brands of a product. */
+  brand?: string
   source: LookupSource
   barcode: string | null
   fdc_id: number | null

@@ -149,7 +149,7 @@ test.describe("Ingredient Resolution", () => {
         (res) =>
           res.url().includes("/api/foods") && res.request().method() === "POST"
       )
-      await page.getByRole("button", { name: /save/i }).click()
+      await page.getByRole("button", { name: "Save", exact: true }).click()
       const response = await savePromise
       const body = await response.json()
       createdId = body.id

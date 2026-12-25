@@ -7,11 +7,14 @@ import { imageURL } from "@/lib/image-url"
 import { useDeleteImage, useUploadImage } from "@/lib/queries/images"
 import { cn } from "@/lib/utils"
 
+import { PHOTO_ASPECT } from "./crop"
 import { imageFileFrom } from "./image-file"
 import { PhotoPicker } from "./PhotoPicker"
+import {
+  PhotoSuggestions,
+  type PhotoSuggestionsProps,
+} from "./PhotoSuggestions"
 import { useObjectUrl } from "./use-object-url"
-
-const ASPECT = 4 / 3
 
 type BoundProps = {
   mode: "bound"
@@ -28,6 +31,8 @@ type StagedProps = {
 export type ImageFieldProps = (BoundProps | StagedProps) & {
   /** The food's name, searched when the picker opens. */
   name: string
+  /** Web photos to choose from, right below the photo. */
+  suggestions?: PhotoSuggestionsProps
 }
 
 /** The photo of a food. A click on it opens the picker; a photo pasted or
@@ -102,7 +107,7 @@ export function ImageField(props: ImageFieldProps) {
           type="button"
           onClick={() => setPicker({ file: null })}
           className="group relative block w-full overflow-hidden rounded-cell bg-panel-sunken focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-          style={{ aspectRatio: ASPECT }}
+          style={{ aspectRatio: PHOTO_ASPECT }}
           data-testid="photo-open"
         >
           {src ? (
@@ -120,6 +125,13 @@ export function ImageField(props: ImageFieldProps) {
             </span>
           )}
         </button>
+        {props.suggestions && (
+          <PhotoSuggestions
+            key={props.suggestions.words}
+            {...props.suggestions}
+            onMore={() => setPicker({ file: null })}
+          />
+        )}
         {src && (
           <Button
             type="button"
@@ -139,7 +151,7 @@ export function ImageField(props: ImageFieldProps) {
         onClose={() => setPicker(null)}
         name={props.name}
         file={picker?.file}
-        aspect={ASPECT}
+        aspect={PHOTO_ASPECT}
         onPick={save}
       />
     </>

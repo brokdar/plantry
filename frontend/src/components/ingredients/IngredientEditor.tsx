@@ -10,8 +10,13 @@ import { NutritionPanel } from "@/components/editorial/NutritionPanel"
 import { SectionCard } from "@/components/editorial/SectionCard"
 import { StickyActionBar } from "@/components/editorial/StickyActionBar"
 import { ImageField } from "@/components/images/ImageField"
+import { cropMiddle, PHOTO_ASPECT } from "@/components/images/crop"
+import { photoWords } from "@/components/images/photo-words"
+import type { WebPhoto } from "@/lib/api/photos"
 import { useFetchImage, useUploadImage } from "@/lib/queries/images"
-import { toastError } from "@/lib/toast"
+import { useLoadPhoto } from "@/lib/queries/photos"
+import { toast, toastError } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -73,6 +78,10 @@ import { ApiError } from "@/lib/api/client"
 interface IngredientEditorProps {
   ingredient?: LeafFood
   onSuccess?: () => void
+  /** Offers "Save and scan next" after a scan. */
+  onSavedNext?: () => void
+  /** Start with the barcode scanner open. */
+  scanAtStart?: boolean
   onDeleted?: () => void
   onCancel?: () => void
 }
@@ -169,6 +178,8 @@ function noCookOverride(f: LeafFood): boolean | null {
 export function IngredientEditor({
   ingredient,
   onSuccess,
+  onSavedNext,
+  scanAtStart = false,
   onDeleted,
   onCancel,
 }: IngredientEditorProps) {
@@ -195,6 +206,19 @@ export function IngredientEditor({
   const noCookMutation = useSetNoCook()
 
   const [stagedImage, setStagedImage] = useState<Blob | null>(null)
+  // Counts photo changes: a photo that loads slowly must not replace one that
+  // was chosen after it.
+  const photoTurn = useRef(0)
+  // The product taken over from the lookup, its own photo, the suggestion
+  // being loaded and the last one taken.
+  const [applied, setApplied] = useState<LookupCandidate | null>(null)
+  const [productPhoto, setProductPhoto] = useState<{
+    of: LookupCandidate
+    photo: Blob | null
+  } | null>(null)
+  const [taken, setTaken] = useState<{ url: string; photo: Blob } | null>(null)
+  const [takingPhoto, setTakingPhoto] = useState<string | null>(null)
+  const loadPhoto = useLoadPhoto()
   const [stagedPortions, setStagedPortions] = useState<StagedPortion[]>([])
 
   const isPending = isEdit ? updateMutation.isPending : createMutation.isPending
@@ -210,16 +234,32 @@ export function IngredientEditor({
     kcal > 0 || protein > 0 || fat > 0 || carbs > 0 || fiber > 0 || sodium > 0
 
   const watchedName = useWatch({ control: form.control, name: "name" })
+  const appliedWords = applied && photoWords(applied.name, applied.brand)
+  const photoName =
+    applied && appliedWords && watchedName === applied.name
+      ? appliedWords
+      : (watchedName ?? "")
+  // Undefined while it loads; a slower one of an earlier match is not shown.
+  const ownPhoto =
+    productPhoto && productPhoto.of === applied ? productPhoto.photo : undefined
+  const chosenPhoto =
+    stagedImage === null
+      ? null
+      : stagedImage === ownPhoto
+        ? "product"
+        : stagedImage === taken?.photo
+          ? taken.url
+          : null
   const nameEmpty = !(watchedName ?? "").trim()
 
   // Focus the Name input on landing in create mode so keyboard users don't
   // have to Tab out of the app shell to reach the first form field.
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   useEffect(() => {
-    if (!isEdit) nameInputRef.current?.focus()
-  }, [isEdit])
+    if (!isEdit && !scanAtStart) nameInputRef.current?.focus()
+  }, [isEdit, scanAtStart])
 
-  async function onSubmit(values: LeafFoodFormValues) {
+  async function onSubmit(values: LeafFoodFormValues, done?: () => void) {
     // no_cook and the serving size share their own endpoint; the food
     // payload carries the role only.
     const { no_cook: noCook, serving_g: servingG, ...v } = values
@@ -278,7 +318,7 @@ export function IngredientEditor({
           setStagedPortions([])
         }
       }
-      onSuccess?.()
+      done?.()
     } catch (err) {
       if (err instanceof ApiError) {
         form.setError("root", { message: t(err.messageKey) })
@@ -286,16 +326,42 @@ export function IngredientEditor({
     }
   }
 
-  async function handleLookupSelect(candidate: LookupCandidate) {
-    form.reset(toFormValues(candidate))
-    if (!candidate.image_url) return
+  function stageImage(photo: Blob | null) {
+    photoTurn.current++
+    setStagedImage(photo)
+  }
+
+  async function takeSuggestion(web: WebPhoto) {
+    const turn = ++photoTurn.current
+    setTakingPhoto(web.url)
     try {
-      // The original can be too large or missing; the smaller version follows.
-      const urls = [candidate.image_full_url, candidate.image_url]
-      setStagedImage(await fetchImageMutation.mutateAsync({ urls }))
-    } catch {
-      // Keep the user's previously staged image — lookup nutrition still applies.
+      const photo = await cropMiddle(await loadPhoto(web), PHOTO_ASPECT)
+      if (turn !== photoTurn.current) return
+      setTaken({ url: web.url, photo })
+      setStagedImage(photo)
+    } catch (err) {
+      toastError(err, t)
+    } finally {
+      setTakingPhoto(null)
     }
+  }
+
+  async function handleLookupSelect(candidate: LookupCandidate) {
+    const turn = ++photoTurn.current
+    form.reset(toFormValues(candidate))
+    setApplied(candidate)
+    let photo: Blob | null = null
+    if (candidate.image_url) {
+      try {
+        // The original can be too large or missing; the smaller version follows.
+        const urls = [candidate.image_full_url, candidate.image_url]
+        photo = await fetchImageMutation.mutateAsync({ urls })
+      } catch {
+        // Keep the user's previously staged image — lookup nutrition still applies.
+      }
+    }
+    setProductPhoto({ of: candidate, photo })
+    if (photo && turn === photoTurn.current) setStagedImage(photo)
   }
 
   function handleCancel() {
@@ -306,8 +372,10 @@ export function IngredientEditor({
     router.history.back()
   }
 
+  const canScanNext = !!onSavedNext && !!applied?.barcode
+  const saveDisabled = isPending || nameEmpty || takingPhoto !== null
   const saveButton = (
-    <Button type="submit" disabled={isPending || nameEmpty}>
+    <Button type="submit" disabled={saveDisabled}>
       {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
       {t("common.save")}
     </Button>
@@ -331,7 +399,7 @@ export function IngredientEditor({
       <Form {...form}>
         <form
           noValidate
-          onSubmit={form.handleSubmit(onSubmit)}
+          onSubmit={form.handleSubmit((v) => onSubmit(v, onSuccess))}
           className="space-y-6"
         >
           {form.formState.errors.root && (
@@ -358,7 +426,10 @@ export function IngredientEditor({
               description={t("ingredient.lookup_primary_hint")}
               testId="lookup-primary-banner"
             >
-              <LookupPanel onSelect={handleLookupSelect} />
+              <LookupPanel
+                onSelect={handleLookupSelect}
+                scanAtStart={scanAtStart}
+              />
             </SectionCard>
           )}
 
@@ -562,7 +633,13 @@ export function IngredientEditor({
             </div>
 
             {/* Right column */}
-            <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
+            <div
+              className={cn(
+                "space-y-4 lg:sticky lg:top-6 lg:col-span-5 lg:self-start",
+                // On a phone the photo follows the match it belongs to.
+                applied && "max-lg:order-first"
+              )}
+            >
               <SectionCard
                 title={t("photo.section")}
                 description={t("ingredient.section_image_hint")}
@@ -577,9 +654,21 @@ export function IngredientEditor({
                 ) : (
                   <ImageField
                     mode="staged"
-                    name={watchedName ?? ""}
+                    name={photoName}
                     stagedBlob={stagedImage}
-                    onStagedChange={setStagedImage}
+                    onStagedChange={stageImage}
+                    suggestions={
+                      appliedWords
+                        ? {
+                            words: appliedWords,
+                            product: ownPhoto,
+                            chosen: chosenPhoto,
+                            taking: takingPhoto,
+                            onTake: takeSuggestion,
+                            onTakeProduct: () => stageImage(ownPhoto ?? null),
+                          }
+                        : undefined
+                    }
                   />
                 )}
               </SectionCard>
@@ -607,9 +696,32 @@ export function IngredientEditor({
           <StickyActionBar
             primary={savePrimary}
             secondary={
-              <Button type="button" variant="outline" onClick={handleCancel}>
-                {t("common.cancel")}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  // On a phone the back link above does the same.
+                  className={cn(canScanNext && "max-sm:hidden")}
+                  onClick={handleCancel}
+                >
+                  {t("common.cancel")}
+                </Button>
+                {canScanNext && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saveDisabled}
+                    onClick={form.handleSubmit((v) =>
+                      onSubmit(v, () => {
+                        toast.success(t("ingredient.saved", { name: v.name }))
+                        onSavedNext?.()
+                      })
+                    )}
+                  >
+                    {t("ingredient.save_and_scan")}
+                  </Button>
+                )}
+              </>
             }
             destructive={
               isEdit && ingredient ? (
