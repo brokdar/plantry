@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { Apple, ChevronLeft, Images, Loader2 } from "lucide-react"
@@ -133,7 +133,8 @@ function Round({ foods }: { foods: LeafFood[] }) {
       section.current?.focus({ preventScroll: true })
   }, [shownId])
 
-  useEffect(() => {
+  // A layout effect: a key never meets the listener of the one before.
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (
         !food ||

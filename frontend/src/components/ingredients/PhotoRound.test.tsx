@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
@@ -69,8 +69,15 @@ beforeEach(() => {
 })
 
 // Not user.click: the toast captures the pointer, which jsdom cannot.
-const undo = async () =>
-  fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+// By name: the toast before may still be fading out.
+const undoToast = async (name: string) =>
+  (await screen.findByText(`New photo for ${name}.`)).closest<HTMLElement>(
+    "[data-sonner-toast]"
+  )!
+const undo = async (name: string) =>
+  fireEvent.click(
+    within(await undoToast(name)).getByRole("button", { name: "Undo" })
+  )
 const current = (name: string) => screen.findByRole("heading", { name })
 const photo2 = () =>
   screen.findByRole("button", { name: "Photo 2 from two.test" })
@@ -117,7 +124,7 @@ it("Undo brings back the old photo, or none, and the ingredient", async () => {
   renderWithRouter(page)
   await user.click(await photo2())
   await current("Almonds")
-  await undo()
+  await undo("Beans 400 g")
   await current("Beans 400 g")
   expect(deleteFoodImage).toHaveBeenCalledWith(2)
 
@@ -126,7 +133,7 @@ it("Undo brings back the old photo, or none, and the ingredient", async () => {
   await user.click(await photo2())
   await current("Carrots")
   expect(getStoredImage).toHaveBeenCalledTimes(1)
-  await undo()
+  await undo("Almonds")
   await current("Almonds")
   await waitFor(() => expect(uploadFoodImage).toHaveBeenCalledTimes(3))
   const [id, before] = vi.mocked(uploadFoodImage).mock.calls[2]
@@ -145,10 +152,11 @@ it("Undo during the next save shows the undone one again, also later", async () 
   )
   await user.click(await photo2())
   await waitFor(() => expect(uploadFoodImage).toHaveBeenCalledTimes(2))
-  await undo()
+  await undo("Beans 400 g")
   await current("Beans 400 g")
   await act(async () => stored())
-  await screen.findByText("New photo for Almonds.")
+  // Its own toast, not the one that is fading out.
+  expect((await undoToast("Almonds")).dataset.removed).toBe("false")
   await current("Beans 400 g")
 
   unmount()
@@ -156,4 +164,28 @@ it("Undo during the next save shows the undone one again, also later", async () 
   await current("Beans 400 g")
   await user.keyboard("{ArrowRight}")
   await current("Carrots") // Almonds is done
+})
+
+it("a key acts on the ingredient shown, from its first moment on", async () => {
+  const user = userEvent.setup()
+  renderWithRouter(page)
+  await user.click(await photo2())
+  await current("Almonds")
+  // Undo shows Beans outside of an event, where React runs effects late.
+  const pressed = new Promise<void>((resolve) => {
+    const seen = new MutationObserver(() => {
+      if (!screen.queryByRole("heading", { name: "Beans 400 g" })) return
+      seen.disconnect()
+      fireEvent.keyDown(document.body, { key: "ArrowRight" })
+      resolve()
+    })
+    seen.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    })
+  })
+  await undo("Beans 400 g")
+  await pressed
+  await current("Almonds")
 })

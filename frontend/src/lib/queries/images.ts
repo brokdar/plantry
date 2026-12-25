@@ -1,5 +1,7 @@
+import { useRef } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import {
   deleteFoodImage,
@@ -46,6 +48,7 @@ export function useReplacePhoto(onUndone: (food: LeafFood) => void) {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offer = useUndoToast()
+  const offered = useRef<string | number | undefined>(undefined)
   const restore = useMutation({
     mutationFn: async ({
       food,
@@ -72,11 +75,12 @@ export function useReplacePhoto(onUndone: (food: LeafFood) => void) {
     },
     onSuccess: (before, { food }) => {
       invalidateFor(qc, food.id)
-      offer(
+      // One toast at a time. Not by a shared id: a toast that is fading out
+      // would take the new one with it.
+      if (offered.current !== undefined) toast.dismiss(offered.current)
+      offered.current = offer(
         t("photo.round.replaced", { name: food.name }),
-        () => restore.mutate({ food, before }),
-        undefined,
-        { id: "photo-round" }
+        () => restore.mutate({ food, before })
       )
     },
     onError: (err) => toastError(err, t),
