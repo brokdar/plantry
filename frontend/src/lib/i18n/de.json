@@ -1270,7 +1270,8 @@
     "remove": "Foto entfernen",
     "suggestions": "Vorschläge",
     "more": "Mehr",
-    "product": "Foto des Produkts"
+    "product": "Foto des Produkts",
+    "more_label": "Mehr Fotos"
   },
   "nutrition": {
     "section_core": "Makros",

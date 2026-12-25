@@ -209,6 +209,7 @@ export function IngredientEditor({
   // Counts photo changes: a photo that loads slowly must not replace one that
   // was chosen after it.
   const photoTurn = useRef(0)
+  const latestMatch = useRef<LookupCandidate | null>(null)
   // The product taken over from the lookup, its own photo, the suggestion
   // being loaded and the last one taken.
   const [applied, setApplied] = useState<LookupCandidate | null>(null)
@@ -221,7 +222,9 @@ export function IngredientEditor({
   const loadPhoto = useLoadPhoto()
   const [stagedPortions, setStagedPortions] = useState<StagedPortion[]>([])
 
-  const isPending = isEdit ? updateMutation.isPending : createMutation.isPending
+  // Until the photo and the portions are stored too: a second tap would
+  // create the ingredient twice.
+  const isPending = form.formState.isSubmitting
 
   const macroValues = useWatch({
     control: form.control,
@@ -350,6 +353,9 @@ export function IngredientEditor({
     const turn = ++photoTurn.current
     form.reset(toFormValues(candidate))
     setApplied(candidate)
+    latestMatch.current = candidate
+    // The photo of an earlier match does not belong to this one.
+    if (chosenPhoto !== null) setStagedImage(null)
     let photo: Blob | null = null
     if (candidate.image_url) {
       try {
@@ -360,6 +366,7 @@ export function IngredientEditor({
         // Keep the user's previously staged image — lookup nutrition still applies.
       }
     }
+    if (latestMatch.current !== candidate) return
     setProductPhoto({ of: candidate, photo })
     if (photo && turn === photoTurn.current) setStagedImage(photo)
   }
@@ -373,7 +380,11 @@ export function IngredientEditor({
   }
 
   const canScanNext = !!onSavedNext && !!applied?.barcode
-  const saveDisabled = isPending || nameEmpty || takingPhoto !== null
+  // Saving waits for the photo that is about to appear.
+  const photoComing =
+    takingPhoto !== null ||
+    (fetchImageMutation.isPending && stagedImage === null)
+  const saveDisabled = isPending || nameEmpty || photoComing
   const saveButton = (
     <Button type="submit" disabled={saveDisabled}>
       {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}

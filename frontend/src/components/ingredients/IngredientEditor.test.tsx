@@ -53,6 +53,7 @@ type ImageFieldMockProps =
       mode: "staged"
       stagedBlob: Blob | null
       onStagedChange: (blob: Blob | null) => void
+      suggestions?: { product?: Blob | null }
     }
   | { mode: "bound" }
 
@@ -72,6 +73,9 @@ vi.mock("@/components/images/ImageField", () => ({
           </button>
           <span data-testid="staged-blob-state">
             {props.stagedBlob ? "has-blob" : "no-blob"}
+          </span>
+          <span data-testid="product-photo">
+            {props.suggestions?.product?.size ?? "none"}
           </span>
         </div>
       )
@@ -299,6 +303,64 @@ describe("IngredientEditor", () => {
     await waitFor(() => expect(uploadFoodImage).toHaveBeenCalled())
     const file = vi.mocked(uploadFoodImage).mock.calls[0][1]
     expect(await file.text()).toBe("fake")
+  })
+
+  test("a second match gets its own photo, not the first one's", async () => {
+    const user = userEvent.setup()
+    const match = (name: string, image: string | null) => ({
+      ...mockLookupCandidate,
+      name,
+      image_url: image,
+    })
+    vi.mocked(lookupFoods).mockResolvedValue({
+      ...mockLookupResponse,
+      results: [
+        match("Slow", "slow.jpg"),
+        match("Fast", "fast.jpg"),
+        match("Bare", null),
+      ],
+      recommended_index: 0,
+    })
+    let arrive: (photo: Blob) => void = () => {}
+    vi.mocked(fetchFirstImage).mockImplementation(([, url]) =>
+      url === "slow.jpg"
+        ? new Promise((resolve) => (arrive = resolve))
+        : Promise.resolve(new Blob(["fast"]))
+    )
+    renderWithRouter(<IngredientEditor />)
+    await user.type(
+      await screen.findByPlaceholderText(/search by name or barcode/i),
+      "chicken"
+    )
+    const take = async (name: string) => {
+      await user.click(
+        await screen.findByRole("option", { name: new RegExp(name) })
+      )
+      await user.click(screen.getByRole("button", { name: /use this/i }))
+    }
+
+    await take("Slow")
+    // Saving now would lose the photo that is on its way.
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    await take("Fast")
+    await act(async () => arrive(new Blob(["slow photo"])))
+    expect(screen.getByTestId("product-photo")).toHaveTextContent("4")
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+
+    await take("Bare")
+    expect(screen.getByTestId("staged-blob-state")).toHaveTextContent("no-blob")
+  })
+
+  test("cannot be saved twice while the photo uploads", async () => {
+    const user = userEvent.setup()
+    vi.mocked(createFood).mockResolvedValue({ ...mockChickenBreast, id: 7 })
+    vi.mocked(uploadFoodImage).mockReturnValue(new Promise(() => {}))
+    renderWithRouter(<IngredientEditor />)
+    await user.type(await screen.findByLabelText("Name"), "Salt")
+    await user.click(screen.getByTestId("stage-image"))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(uploadFoodImage).toHaveBeenCalled())
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
   })
 
   test("loads the original product photo, or else the smaller one", async () => {

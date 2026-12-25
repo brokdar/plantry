@@ -1270,7 +1270,8 @@
     "remove": "Remove photo",
     "suggestions": "Suggestions",
     "more": "More",
-    "product": "Photo of the product"
+    "product": "Photo of the product",
+    "more_label": "More photos"
   },
   "profile": {
     "protein_pct": "Protein %",

@@ -28,7 +28,7 @@ export interface PhotoSuggestionsProps {
 }
 
 /** The product's photo and the first web photos of the food: one tap takes
- *  one. Shows nothing when the search finds nothing, fails or is not set up. */
+ *  one. Without web photos it only offers the way back to the product's. */
 export function PhotoSuggestions({
   words,
   product,
@@ -46,14 +46,15 @@ export function PhotoSuggestions({
   const photos = (search.data?.photos ?? [])
     .filter((p) => !broken.has(p.url))
     .slice(0, shown)
-  if (!search.isFetching && photos.length === 0) return null
+  const wayBack = !!product && chosen !== "product"
+  if (!search.isFetching && photos.length === 0 && !wayBack) return null
 
   const shape = { aspectRatio: PHOTO_ASPECT }
   const waiting = <Skeleton className="rounded-cell" style={shape} />
   return (
     <div className="flex flex-col gap-2" data-testid="photo-suggestions">
       <p className="text-small text-ink-muted">{t("photo.suggestions")}</p>
-      <ul className="grid grid-cols-5 gap-2">
+      <ul className="grid grid-cols-5 gap-2" aria-busy={search.isFetching}>
         {product !== null && (
           <li>
             {productSrc ? (
@@ -115,6 +116,7 @@ export function PhotoSuggestions({
         <li>
           <button
             type="button"
+            aria-label={t("photo.more_label")}
             onClick={onMore}
             className={cn(TILE, "text-small font-semibold text-ink")}
             style={shape}
