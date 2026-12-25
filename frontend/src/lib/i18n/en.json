@@ -1243,20 +1243,29 @@
       "name_other": "handfuls"
     }
   },
-  "image": {
-    "section_title": "Image",
-    "upload": "Upload image",
-    "take_photo": "Take photo",
-    "remove": "Remove image",
-    "url_placeholder": "Paste an image URL…",
-    "fetch": "Fetch",
-    "paste_hint": "Or paste an image from the clipboard",
-    "crop": {
-      "title": "Crop image",
-      "zoom": "Zoom",
-      "apply": "Apply",
-      "cancel": "Cancel"
-    }
+  "photo": {
+    "section": "Photo",
+    "title": "Choose a photo",
+    "search": "Search photos",
+    "search_action": "Search",
+    "searching": "Searching photos",
+    "option": "Photo {{number}} from {{site}}",
+    "preview": "Preview",
+    "loading": "Loading the photo",
+    "nothing_chosen": "The photo you choose appears here.",
+    "load_failed": "This photo cannot be loaded. Choose another one.",
+    "none": "No photos found. Try another word.",
+    "off": "The photo search is not set up. You can still upload a photo, or paste one.",
+    "zoom": "Zoom",
+    "fill": "Fill",
+    "whole": "Whole photo",
+    "use": "Use this photo",
+    "upload": "Upload",
+    "take": "Take photo",
+    "paste_hint": "Or paste a photo or a link.",
+    "add": "Add a photo",
+    "change": "Change photo",
+    "remove": "Remove photo"
   },
   "profile": {
     "protein_pct": "Protein %",

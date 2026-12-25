@@ -27,7 +27,7 @@ vi.mock("@/lib/api/lookup", () => ({
 vi.mock("@/lib/api/images", () => ({
   uploadFoodImage: vi.fn(),
   deleteFoodImage: vi.fn(),
-  fetchImageFromUrl: vi.fn(),
+  fetchFirstImage: vi.fn(),
 }))
 
 const toastErrorMock = vi.fn()
@@ -77,7 +77,7 @@ vi.mock("@/components/images/ImageField", () => ({
 }))
 
 import { createFood, refetchFood, updateFood } from "@/lib/api/foods"
-import { fetchImageFromUrl, uploadFoodImage } from "@/lib/api/images"
+import { fetchFirstImage, uploadFoodImage } from "@/lib/api/images"
 import { lookupFoods } from "@/lib/api/lookup"
 import { ApiError } from "@/lib/api/client"
 import { IngredientEditor } from "./IngredientEditor"
@@ -267,7 +267,7 @@ describe("IngredientEditor", () => {
     expect(screen.getByRole("spinbutton", { name: "Fat (g)" })).toHaveValue(2.6)
   })
 
-  test("falls back to the smaller photo when the original fails", async () => {
+  test("loads the original product photo, or else the smaller one", async () => {
     const user = userEvent.setup()
     vi.mocked(lookupFoods).mockResolvedValue({
       ...mockLookupResponse,
@@ -280,9 +280,7 @@ describe("IngredientEditor", () => {
       ],
       recommended_index: 0,
     })
-    vi.mocked(fetchImageFromUrl)
-      .mockRejectedValueOnce(new ApiError(400, "error.image.too_large"))
-      .mockResolvedValueOnce(new Blob(["small"], { type: "image/jpeg" }))
+    vi.mocked(fetchFirstImage).mockResolvedValue(new Blob(["x"]))
 
     renderWithRouter(<IngredientEditor />)
     await user.type(
@@ -296,9 +294,8 @@ describe("IngredientEditor", () => {
         "has-blob"
       )
     )
-    expect(vi.mocked(fetchImageFromUrl).mock.calls.map(([u]) => u)).toEqual([
-      "https://img.test/a.full.jpg",
-      "https://img.test/a.400.jpg",
+    expect(vi.mocked(fetchFirstImage).mock.calls).toEqual([
+      [["https://img.test/a.full.jpg", "https://img.test/a.400.jpg"]],
     ])
   })
 

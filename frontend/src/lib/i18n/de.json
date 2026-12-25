@@ -1243,20 +1243,29 @@
       "name_other": "Handvoll"
     }
   },
-  "image": {
-    "section_title": "Bild",
-    "upload": "Bild hochladen",
-    "take_photo": "Foto aufnehmen",
-    "remove": "Bild entfernen",
-    "url_placeholder": "Bild-URL einfügen…",
-    "fetch": "Laden",
-    "paste_hint": "Oder ein Bild aus der Zwischenablage einfügen",
-    "crop": {
-      "title": "Bild zuschneiden",
-      "zoom": "Zoom",
-      "apply": "Übernehmen",
-      "cancel": "Abbrechen"
-    }
+  "photo": {
+    "section": "Foto",
+    "title": "Foto auswählen",
+    "search": "Fotos suchen",
+    "search_action": "Suchen",
+    "searching": "Fotos werden gesucht",
+    "option": "Foto {{number}} von {{site}}",
+    "preview": "Vorschau",
+    "loading": "Foto wird geladen",
+    "nothing_chosen": "Hier erscheint das Foto, das du auswählst.",
+    "load_failed": "Dieses Foto lässt sich nicht laden. Wähle ein anderes.",
+    "none": "Keine Fotos gefunden. Versuch es mit einem anderen Wort.",
+    "off": "Die Fotosuche ist nicht eingerichtet. Du kannst trotzdem ein Foto hochladen oder einfügen.",
+    "zoom": "Zoom",
+    "fill": "Füllen",
+    "whole": "Ganzes Foto",
+    "use": "Dieses Foto verwenden",
+    "upload": "Hochladen",
+    "take": "Foto aufnehmen",
+    "paste_hint": "Oder füge ein Foto oder einen Link ein.",
+    "add": "Foto hinzufügen",
+    "change": "Foto ändern",
+    "remove": "Foto entfernen"
   },
   "nutrition": {
     "section_core": "Makros",

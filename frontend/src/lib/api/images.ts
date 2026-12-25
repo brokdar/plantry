@@ -36,3 +36,20 @@ export async function fetchImageFromUrl(url: string): Promise<Blob> {
   }
   return res.blob()
 }
+
+/** The first of urls that can be loaded: a photo's original, then smaller
+ *  versions of it. */
+export async function fetchFirstImage(
+  urls: (string | null | undefined)[]
+): Promise<Blob> {
+  let failure: unknown = new ApiError(400, "error.image.url_invalid")
+  for (const url of new Set(urls)) {
+    if (!url) continue
+    try {
+      return await fetchImageFromUrl(url)
+    } catch (err) {
+      failure = err
+    }
+  }
+  throw failure
+}

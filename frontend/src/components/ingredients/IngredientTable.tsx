@@ -1,7 +1,7 @@
 import { useDeferredValue, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
-import { Loader2, Plus, Search } from "lucide-react"
+import { Apple, Loader2, Plus, Search } from "lucide-react"
 
 import { FoodDietSelect } from "@/components/recipes/DietClassSelect"
 import { RecipesHeader } from "@/components/recipes/RecipesHeader"
@@ -16,6 +16,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import type { LeafFood } from "@/lib/api/foods"
 import { SHOP_SECTIONS, type ShopSection } from "@/lib/api/shopping"
+import { imageURL } from "@/lib/image-url"
 import { useFoods, useSetShopSection } from "@/lib/queries/foods"
 
 const PAGE_SIZE = 50
@@ -160,8 +161,24 @@ function IngredientRows({ search }: { search: string }) {
                   <Link
                     to="/recipes/ingredients/$id/edit"
                     params={{ id: String(item.id) }}
-                    className="inline-flex min-h-11 items-center text-ink underline-offset-2 hover:underline md:pointer-fine:min-h-8"
+                    className="inline-flex min-h-11 items-center gap-3 text-ink underline-offset-2 hover:underline max-sm:flex-col max-sm:items-start max-sm:gap-1 max-sm:py-1"
                   >
+                    <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden rounded-[8px] bg-panel-sunken text-ink-muted">
+                      {item.image_path ? (
+                        <img
+                          src={imageURL(item.image_path, item.updated_at, 160)}
+                          alt=""
+                          loading="lazy"
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <Apple
+                          className="size-4"
+                          strokeWidth={1.5}
+                          aria-hidden
+                        />
+                      )}
+                    </span>
                     {item.name}
                   </Link>
                 </th>

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import {
   deleteFoodImage,
-  fetchImageFromUrl,
+  fetchFirstImage,
   uploadFoodImage,
 } from "@/lib/api/images"
 
@@ -37,8 +37,9 @@ export function useDeleteImage() {
   })
 }
 
-export function useFetchImageFromUrl() {
+export function useFetchImage() {
   return useMutation({
-    mutationFn: ({ url }: { url: string }) => fetchImageFromUrl(url),
+    mutationFn: ({ urls }: { urls: (string | null | undefined)[] }) =>
+      fetchFirstImage(urls),
   })
 }
