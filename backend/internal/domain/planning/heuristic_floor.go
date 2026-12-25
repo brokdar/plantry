@@ -478,6 +478,9 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 	if (protein && adds.protein >= h.proteinAdds()) || (!protein && adds.filler >= maxFillerAdds) {
 		return false
 	}
+	if !h.spend() {
+		return false
+	}
 	merged := Merge(h.s, h.in.Target, h.prop)
 	y := newIndex(merged, h.in.Target)
 	var dk *DayKcal
@@ -694,6 +697,9 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 		})
 	}
 	for _, c := range cands {
+		if !h.spend() {
+			return false
+		}
 		o, ok := y.verify(c, h.in.Target, base, d, band, protein)
 		if !ok || (h.balance && o.CookOccasions > len(y.occasions[dayOf(date)])) {
 			// A model's plan keeps its cooking days: an add never cooks anew.
@@ -725,6 +731,19 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 		}
 	}
 	return false
+}
+
+// spend takes one evaluation from the week fit's budget (planner.evals) and
+// reports whether there was one; outside the fit there is no budget.
+func (h *planner) spend() bool {
+	if h.evals == nil {
+		return true
+	}
+	if *h.evals <= 0 {
+		return false
+	}
+	*h.evals--
+	return true
 }
 
 // spreadAdds puts every add candidate on each of the day's editable plates

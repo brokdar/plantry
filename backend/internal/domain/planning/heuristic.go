@@ -138,6 +138,10 @@ type planner struct {
 	nutritionPass bool
 	// adds counts each day's no-cook adds over every pass (dayAdds).
 	adds map[int]*dayAdds
+	// evals, when set, is the week fit's budget of evaluations still to
+	// spend: addNoCook takes one for its own and one for each food it
+	// verifies, and adds nothing once it is used up.
+	evals *int
 	// choices log what was chosen per cell and why (the run's
 	// heuristic.choices step).
 	choices []heuristicChoice

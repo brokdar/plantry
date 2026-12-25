@@ -193,6 +193,12 @@ func MaxMinutesAtCells(minutes int, cs ...plate.CellKey) map[cellID]int {
 // FitWeek exposes the week fit to the external tests.
 var FitWeek = fitWeek
 
+// MaxFitTrials is the week fit's budget of evaluations.
+const MaxFitTrials = maxFitTrials
+
+// Checks is how often the hard check has run in this process.
+func Checks() int64 { return checks.Load() }
+
 // FitKeeps reports whether the week fit would keep the change from before to
 // after under the profile of s.
 func FitKeeps(s State, before, after Evaluation) bool {
