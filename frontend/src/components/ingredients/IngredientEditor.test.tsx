@@ -294,9 +294,8 @@ describe("IngredientEditor", () => {
         "has-blob"
       )
     )
-    expect(fetchFirstImage).toHaveBeenCalledWith([
-      "https://img.test/a.full.jpg",
-      "https://img.test/a.400.jpg",
+    expect(vi.mocked(fetchFirstImage).mock.calls).toEqual([
+      [["https://img.test/a.full.jpg", "https://img.test/a.400.jpg"]],
     ])
   })
 
