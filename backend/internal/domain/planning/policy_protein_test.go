@@ -132,20 +132,23 @@ func TestEvaluate_ProteinPerKgAndMacroRanges(t *testing.T) {
 		})
 	}
 
-	t.Run("without a weight the share logic is unchanged", func(t *testing.T) {
+	t.Run("without a weight the share goal is judged per day and per week", func(t *testing.T) {
 		s := baseState()
 		s.Profile.KcalTarget = f64(1500)
 		s.Profile.ProteinPct = f64(40) // days hold 20 %
 		ev, _ := weekOf(s)
-		n := 0
+		n, week := 0, 0
 		for _, is := range ev.Issues {
 			if is.Code == planning.CodeProteinLow {
 				n++
-				assert.Contains(t, is.Params, "target_pct")
+				assert.Contains(t, is.Params, "min_g")
 			}
-			assert.NotEqual(t, planning.CodeWeekProteinLow, is.Code)
+			if is.Code == planning.CodeWeekProteinLow {
+				week++
+			}
 		}
 		assert.Equal(t, 7, n)
+		assert.Equal(t, 1, week)
 	})
 
 	t.Run("without a weight S5 still applies to carbs and fat, protein stays on the share", func(t *testing.T) {
@@ -162,9 +165,8 @@ func TestEvaluate_ProteinPerKgAndMacroRanges(t *testing.T) {
 			}
 			if is.Code == planning.CodeProteinLow {
 				protein++
-				assert.Contains(t, is.Params, "target_pct")
+				assert.Contains(t, is.Params, "min_g")
 			}
-			assert.NotEqual(t, planning.CodeWeekProteinLow, is.Code)
 		}
 		require.Contains(t, s5, planning.CodeWeekFatRange)
 		assert.InDelta(t, 20, s5[planning.CodeWeekFatRange]["pct"], 0.01)

@@ -136,9 +136,12 @@ func TestEvaluate_S3ProteinBelowTarget(t *testing.T) {
 	s3 := softOf(ev, "S3")
 	require.Len(t, s3, 1)
 	assert.Equal(t, planning.CodeProteinLow, s3[0].Code)
-	assert.InDelta(t, 25, s3[0].Params["min_pct"], 0.01)
+	// 90 % of the share's grams, the same rule and params as g per kg.
+	assert.InDelta(t, 138.8, s3[0].Params["target_g"], 0.01) // 1850 kcal x 30 % / 4
+	assert.InDelta(t, 124.9, s3[0].Params["min_g"], 0.01)
+	assert.Contains(t, s3[0].Params, "protein_g")
 
-	s.Profile.ProteinPct = f64(24) // within 5 points
+	s.Profile.ProteinPct = f64(21) // the day holds 20 %: over 90 % of it
 	assert.Empty(t, softOf(planning.Evaluate(s, windowTarget(s)), "S3"))
 }
 
@@ -160,19 +163,17 @@ func satDay(ev planning.Evaluation) planning.DayEval {
 	return planning.DayEval{}
 }
 
-// An S3 option must raise the day's protein share: raising low-protein rice
-// (80 -> 100 g) would lower it and is never offered.
-func TestEvaluate_S3OptionsRaiseTheProteinShare(t *testing.T) {
+// An S3 option must raise the day's protein grams, also for a share goal.
+func TestEvaluate_S3OptionsRaiseTheProteinGrams(t *testing.T) {
 	s := softState(1850)
 	s.Profile.ProteinPct = f64(30)
 	s.Profile.MeatDaysPerWeekMax = intp(7)
 	before := planning.Evaluate(s, windowTarget(s))
 	s3 := softOf(before, "S3")
 	require.Len(t, s3, 1)
-	dayPct := satDay(before).ProteinPct
+	require.NotEmpty(t, s3[0].Options)
 	for _, o := range s3[0].Options {
-		assert.Greater(t, o.DayProteinPct, dayPct-0.05, "option %+v", o)
-		assert.False(t, o.Action == "raise" && o.FoodID == riceLeaf, "rice lowers the share: %+v", o)
+		assert.Positive(t, o.ProteinDeltaG, "option %+v", o)
 	}
 }
 

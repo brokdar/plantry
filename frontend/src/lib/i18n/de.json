@@ -2373,7 +2373,6 @@
       "kcal_below_band": "{{day}}: {{kcal}} kcal, unter dem Bereich von {{low}}–{{high}} kcal.",
       "kcal_above_band": "{{day}}: {{kcal}} kcal, über dem Bereich von {{low}}–{{high}} kcal.",
       "protein_below_target": "{{day}}: {{protein}} g Eiweiß, Ziel {{target}} g.",
-      "protein_below_share": "{{day}}: Eiweiß macht {{pct}} % der Energie aus, Ziel {{target_pct}} %.",
       "meal_not_light": "{{day}}: Die leichte Mahlzeit hat {{kcal}} kcal; höchstens {{max}} wären richtig.",
       "add_on_excess_light_meal": "{{day}}: {{name}} ({{grams}} g) kommt zu einer leichten Mahlzeit.",
       "add_on_excess_duplicates_main": "{{day}}: {{name}} ({{grams}} g) steckt schon im Hauptgericht.",

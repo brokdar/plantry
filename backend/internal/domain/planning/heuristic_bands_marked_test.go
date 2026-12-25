@@ -210,6 +210,13 @@ func dayProtein(h *planner, tgt Target) (g, pct float64) {
 	return d.ProteinG, d.ProteinPct
 }
 
+// setProteinFloorBetween gives the profile a protein share whose day floor
+// (90 % of the target in grams) falls between g0 and g1.
+func setProteinFloorBetween(h *planner, g0, g1 float64) {
+	pct := (g0 + g1) / 2 / ProteinDayMin * 4 / *h.s.Profile.KcalTarget * 100
+	h.s.Profile.ProteinPct = &pct
+}
+
 // applyAfter applies the shrink of the bake to portions on a copy of the
 // proposal and returns the day's protein before and after, restoring it.
 func proteinAround(t *testing.T, h *planner, tgt Target, portions float64) (g0, pct0, g1, pct1 float64) {
@@ -230,15 +237,12 @@ func proteinAround(t *testing.T, h *planner, tgt Target, portions float64) (g0, 
 // soft issue it would open refuses it, and a refused move leaves the proposal
 // as it was.
 func TestApplyMoves_SoftIssueRefusesAndS3Exception(t *testing.T) {
-	proteinShare := func(h *planner, pct0, pct1 float64) {
-		target := (pct0+pct1)/2 + ProteinMarginPts // the day's floor falls between the two
-		h.s.Profile.ProteinPct = &target
-	}
+	proteinShare := func(h *planner, g0, g1 float64) { setProteinFloorBetween(h, g0, g1) }
 	t.Run("closing the day's kcal band may open the day's protein", func(t *testing.T) {
 		h, tgt := bandsDay(1.5, 1)
-		_, pct0, _, pct1 := proteinAround(t, h, tgt, 0.75)
-		require.Less(t, pct1, pct0)
-		proteinShare(h, pct0, pct1)
+		g0, _, g1, _ := proteinAround(t, h, tgt, 0.75)
+		require.Less(t, g1, g0)
+		proteinShare(h, g0, g1)
 		day, _ := bandsDayKcal(h, tgt)
 		require.Greater(t, day, 1.1*2200, "the day starts above its band")
 		meals, moves := shrinkBake(h, 0.75)
@@ -249,9 +253,9 @@ func TestApplyMoves_SoftIssueRefusesAndS3Exception(t *testing.T) {
 	})
 	t.Run("a day already in its band may not open the day's protein", func(t *testing.T) {
 		h, tgt := bandsDay(1, 1)
-		_, pct0, _, pct1 := proteinAround(t, h, tgt, 0.75)
-		require.Less(t, pct1, pct0)
-		proteinShare(h, pct0, pct1)
+		g0, _, g1, _ := proteinAround(t, h, tgt, 0.75)
+		require.Less(t, g1, g0)
+		proteinShare(h, g0, g1)
 		before := slices.Clone(h.prop.Plates[2].Components)
 		sessions := slices.Clone(h.prop.Sessions)
 		meals, moves := shrinkBake(h, 0.75)
@@ -315,15 +319,14 @@ func TestFitMealsToBands_RefusedCombinationUsesTheNext(t *testing.T) {
 		))
 	}
 	control, ctgt := two()
-	_, pct0 := dayProtein(control, ctgt)
+	g0, _ := dayProtein(control, ctgt)
 	control.fitMealsToBands()
-	_, pct1 := dayProtein(control, ctgt)
-	require.Less(t, pct1, pct0)
+	g1, _ := dayProtein(control, ctgt)
+	require.Less(t, g1, g0)
 	require.Equal(t, 0.75, portionsOf(plateOf(control, bfDinner), bfBake), "the best combination steps the bake")
 
 	h, tgt := two()
-	floor := (pct0+pct1)/2 + ProteinMarginPts
-	h.s.Profile.ProteinPct = &floor
+	setProteinFloorBetween(h, g0, g1)
 	require.NotContains(t, issueCodes(evaluateLean(Merge(h.s, tgt, h.prop), tgt).Issues), CodeProteinLow)
 	h.fitMealsToBands()
 	dinner := plateOf(h, bfDinner)
