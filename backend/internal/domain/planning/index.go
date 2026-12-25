@@ -92,6 +92,9 @@ type index struct {
 	links map[sessionRef][]plate.Link
 	// cooks are the state's cook events (see cookEvent), sessions first.
 	cooks []cookEvent
+	// elig memoises eligibleCands.
+	elig     []eligCand
+	haveElig bool
 	// merged reports whether the state holds proposed rows: a run's result
 	// rather than persisted data.
 	merged bool

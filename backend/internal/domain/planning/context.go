@@ -114,8 +114,9 @@ func NewBuilder(d BuilderDeps) *Builder { return &Builder{d: d} }
 // Build reads the state of window w as of today. Its cells span the window
 // widened to [from, to] (closure plates outside it), its plates and sessions
 // that range plus the keep-days lookback on both sides, its foods every
-// recipe plus every food a plate references, and its history the confirmed
-// plates of the 4 weeks before the window. Reads: settings, profile, slots,
+// recipe plus every food a plate references, its history the confirmed
+// plates of the 4 weeks before the window, and its earlier meals every plate
+// of the variety weeks before the plate range. Reads: settings, profile, slots,
 // availability, one plate range, one session range, the recipe list with
 // its history, one header lookup and one nutrition batch.
 //
@@ -253,6 +254,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	timesEaten := map[int64]int{}
 	var rated []plate.Plate // the rated plates of the feedback span (RatherNotSides)
 	eatenSince := today.AddDate(0, 0, -timesEatenIn)
+	// The plate range reaches back timesEatenIn days, the longest
+	// plan.variety_weeks: no further read.
+	varietyFrom := VarietySince(w.Start, s.Settings.VarietyWeeks)
 	for _, p := range plates {
 		confirmed := p.State == plate.StateConfirmed
 		if confirmed && p.Date.Before(w.Start) && !p.Date.Before(w.Start.AddDate(0, 0, -historyDays)) {
@@ -268,6 +272,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 			rated = append(rated, p)
 		}
 		if p.Date.Before(lo) {
+			if !p.Date.Before(varietyFrom) {
+				s.EarlierMeals = append(s.EarlierMeals, historyPlate(p))
+			}
 			continue
 		}
 		s.Plates = append(s.Plates, StatePlate(p))

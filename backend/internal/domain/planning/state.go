@@ -83,6 +83,15 @@ type State struct {
 	Profile  Profile
 	// History holds the confirmed plates of the 4 weeks before the window.
 	History []HistoryPlate
+	// EarlierMeals holds the plates, pinned or not, dated within the variety
+	// weeks before the window and before the range of Plates (which reaches
+	// back only the keep days): the weeks planned before this one, which the
+	// variety rule counts like eaten ones (H8) and no other rule reads.
+	EarlierMeals []HistoryPlate
+	// keepApart is set for a heuristic generation: a library too small for
+	// the variety weeks still keeps its mains apart for the days it has
+	// mains for (h8, keptDays). Chat edits and a model's plan leave it off.
+	keepApart bool
 	// Corrections are the user's recipe swaps of the 4 weeks before the
 	// window (D21): what the generator proposed and the user replaced.
 	Corrections []Replacement
@@ -300,7 +309,7 @@ type Profile struct {
 	Notes        string
 }
 
-// HistoryPlate is a past confirmed plate: its cell and its foods.
+// HistoryPlate is a plate before the window: its cell and its foods.
 type HistoryPlate struct {
 	Date    time.Time
 	SlotID  int64
