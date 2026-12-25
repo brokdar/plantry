@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
@@ -66,16 +67,21 @@ func missOf(ev Evaluation, pol Policy) (weekMiss, bool) {
 type fitMove struct {
 	prop Proposal
 	what string
+	// day is the day a portion step or a taken-off food is on.
+	day time.Time
+	// room is the refused key of a protein change's room-making part.
+	room string
 }
 
 // fitWeek brings a generated week toward the nutrition policy. Each step lists
-// the changes of the least disruptive kind that has a verified one (portions,
-// then a portion exchange inside a day, then taking a side or add-on off, then another dish on the same cooking
-// time), applies each to a copy, re-evaluates the whole plan and keeps the one
-// that leaves the week closest to its goals (fitKeeps). It stops when the week
-// is inside every band, when no change is verified, or at its bounds. Only the
-// proposal's own plates change, and never a new dish (newDish). One
-// plain-words note per change.
+// the changes kind by kind, least disruptive first (portions, then a portion
+// exchange inside a day, then room made for a protein food, then taking a side
+// or add-on off, then another dish on the same cooking time), applies each to
+// a copy, re-evaluates the whole plan and keeps the one that leaves the week
+// closest to its goals (fitKeeps). It stops when the week is inside every
+// band, when no change is verified, or at its bounds. Only the proposal's own
+// plates change, and never a new dish (newDish). One plain-words note per
+// change.
 func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 	base, t := in.State, in.Target
 	if k := base.Profile.KcalTarget; k == nil || *k <= 0 || len(prop.Plates) == 0 {
@@ -87,6 +93,11 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 	ev := evaluateLean(Merge(base, t, out), t)
 	var notes []string
 	trials, small := 0, false
+	// refused are the changes a step judged and fitKeeps refused, by what they
+	// do: they are judged again only once no other change is left (retry), so
+	// the trials go to changes not judged yet and not to the same refusals at
+	// every step.
+	refused, retry := map[string]bool{}, false
 	for range maxFitSteps {
 		miss, ok := missOf(ev, pol)
 		if !ok || miss.total() < 1e-9 {
@@ -94,7 +105,7 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 		}
 		x := newIndex(Merge(base, t, out), t)
 		// The least disruptive kind of change that closes a fair share of the
-		// miss wins; when none does, the least disruptive one that gains at all.
+		// miss wins; when none does, the change that closes the most.
 		type pick struct {
 			mv   fitMove
 			ev   Evaluation
@@ -102,15 +113,44 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 		}
 		var best *pick
 		fair := false
-		for _, list := range []func(Proposal) []fitMove{x.portionMoves, x.exchangeMoves, x.dropMoves, func(p Proposal) []fitMove { return x.dishMoves(p, skip) }} {
+		protein := func(p Proposal) []fitMove {
+			if miss[2]+miss[3] < 1e-9 {
+				return nil
+			}
+			short := map[string]bool{}
+			for _, d := range ev.Days {
+				short[d.Date] = d.ProteinTargetG > 0 && d.ProteinG < d.ProteinTargetG
+			}
+			return x.proteinMoves(in, p, short, refused, retry)
+		}
+		dishes := func(p Proposal) []fitMove {
+			if small && best != nil {
+				return nil
+			}
+			return x.dishMoves(p, skip)
+		}
+		for _, list := range []func(Proposal) []fitMove{x.portionMoves, x.exchangeMoves, protein, x.dropMoves, dishes} {
+			if trials == maxFitTrials {
+				break
+			}
 			var top *pick
+			same := map[string]int{}
 			for _, mv := range list(out) {
+				same[mv.what]++
+				key := fmt.Sprintf("%s #%d", mv.what, same[mv.what])
 				if trials == maxFitTrials {
 					break
+				}
+				if refused[key] && !retry {
+					continue
 				}
 				trials++
 				after := evaluateLean(Merge(base, t, mv.prop), t)
 				m, ok := fitKeeps(ev, after, pol)
+				refused[key] = !ok
+				if mv.room != "" {
+					refused[mv.room] = !ok
+				}
 				if ok && (top == nil || m.total() < top.miss.total()-1e-9) {
 					top = &pick{mv, after, m}
 				}
@@ -119,19 +159,24 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 				continue
 			}
 			fair = miss.total()-top.miss.total() >= fitShare*miss.total()
-			if fair || small {
+			if fair {
 				best = top
 				break
 			}
-			if best == nil {
+			if best == nil || top.miss.total() < best.miss.total()-1e-9 {
 				best = top
 			}
 		}
 		if best == nil {
-			break
+			if retry || trials == maxFitTrials {
+				break
+			}
+			retry = true
+			continue
 		}
-		// No kind had a fair share to give: from here on the first gain is
-		// taken, without a look at the more disruptive kinds.
+		retry = false
+		// No kind had a fair share to give: from here on another dish (the
+		// most trials by far) is looked at only when no other kind gains.
 		small = small || !fair
 		bestEv, bestMiss := best.ev, best.miss
 		notes = append(notes, "Week goals: "+best.mv.what+": "+fitWhy(miss, bestMiss, ev, bestEv)+".")
@@ -286,7 +331,8 @@ func (x *index) portionSteps(in Proposal) []portionStep {
 				floor = wayPortionMin
 			}
 			for _, n := range []float64{c.Portions - roundPortions, c.Portions + roundPortions} {
-				if n >= floor-epsilon && n <= MaxDishPortions+epsilon {
+				// A meal asked to be light never grows.
+				if n >= floor-epsilon && n <= MaxDishPortions+epsilon && (n < c.Portions || !x.s.lightMeal(p.Date, p.SlotID)) {
 					out = append(out, portionStep{pi, ci, n})
 				}
 			}
@@ -313,7 +359,7 @@ func (x *index) withPortions(in Proposal, steps ...portionStep) fitMove {
 		what += fmt.Sprintf("%s: %s from %s to %s portions", x.propLabel(p), food.Quote(x.s.Foods[c.FoodID].Name), num(c.Portions), num(st.n))
 		c.Portions = st.n
 	}
-	return fitMove{next, what}
+	return fitMove{prop: next, what: what, day: in.Plates[steps[0].pi].Date}
 }
 
 // portionMoves are each portion step alone, and half of every no-cook add-on.
@@ -330,7 +376,7 @@ func (x *index) portionMoves(in Proposal) []fitMove {
 			if g := math.Round(c.Grams/2/roundGrams) * roundGrams; x.leafAdd(p, ci) && !x.newDish(c.FoodID) && c.SessionID == 0 && g >= minAddGrams && g < c.Grams {
 				next := cloneProposal(in)
 				next.Plates[pi].Components[ci].Grams = g
-				out = append(out, fitMove{next, fmt.Sprintf("%s: %s from %s g to %s g", x.propLabel(p), food.Quote(x.s.Foods[c.FoodID].Name), num(c.Grams), num(g))})
+				out = append(out, fitMove{prop: next, what: fmt.Sprintf("%s: %s from %s g to %s g", x.propLabel(p), food.Quote(x.s.Foods[c.FoodID].Name), num(c.Grams), num(g))})
 			}
 		}
 	}
@@ -352,6 +398,66 @@ func (x *index) exchangeMoves(in Proposal) []fitMove {
 		}
 	}
 	return out
+}
+
+// proteinMoves make room on a day and fill it with protein: a quarter portion
+// off one recipe, or a side or add-on taken off, and in its place the
+// planner's own verified protein food for the day (addNoCook: a day under its
+// protein target, a food that fits its plate, the day's and the week's kcal
+// bands hold).
+//
+// short are the days under their protein target. A room-making change that
+// found no food, or whose change was not kept, is in refused under its room
+// key and is skipped until the retry (see fitWeek).
+func (x *index) proteinMoves(in ChooseInput, prop Proposal, short, refused map[string]bool, retry bool) []fitMove {
+	room := x.dropMoves(prop)
+	for _, st := range x.portionSteps(prop) {
+		if st.n < prop.Plates[st.pi].Components[st.ci].Portions {
+			room = append(room, x.withPortions(prop, st))
+		}
+	}
+	var out []fitMove
+	for _, mv := range room {
+		key := "room: " + mv.what
+		if !short[mv.day.Format(time.DateOnly)] || (refused[key] && !retry) {
+			continue
+		}
+		refused[key] = true
+		h := newPlanner(in)
+		h.adds, h.prop = map[int]*dayAdds{}, cloneProposal(mv.prop)
+		if !h.addNoCook(mv.day, true, 0) {
+			continue
+		}
+		for pi, p := range h.prop.Plates {
+			n := len(p.Components)
+			if n == len(mv.prop.Plates[pi].Components) {
+				continue
+			}
+			// A change of protein worth making (RelMinProteinG), not a vegetable.
+			add := p.Components[n-1]
+			if f := x.s.Foods[add.FoodID]; f.Macros.Protein*(add.Portions+add.Grams/100) >= RelMinProteinG && !x.dupAdd(p) {
+				out = append(out, fitMove{prop: h.prop, what: fmt.Sprintf("%s, %s: %s added", mv.what, x.propLabel(p), food.Quote(f.Name)), room: key})
+			}
+		}
+	}
+	return out
+}
+
+// dupAdd reports whether p holds an add-on its main holds already, at
+// dupMainGrams a portion or more (S9). The main is the one the saved plate
+// will have (plate.DerivePosition: its first recipe of role main, standalone
+// or none): the evaluation of a proposal knows only a lunch or dinner main,
+// so on a breakfast or snack the fit asks for itself.
+func (x *index) dupAdd(p ProposedPlate) bool {
+	mi := slices.IndexFunc(p.Components, func(c ProposedComponent) bool {
+		f := x.s.Foods[c.FoodID]
+		return f.Composed() && (f.Role == "" || f.Role == food.RoleMain || f.Role == food.RoleStandalone)
+	})
+	if mi < 0 {
+		return false
+	}
+	main := x.s.Foods[p.Components[mi].FoodID]
+	return slices.ContainsFunc(p.Components, func(c ProposedComponent) bool { return c.Grams > 0 && main.Leaves[c.FoodID] >= dupMainGrams })
 }
 
 // leafAdd reports whether component ci of p is a no-cook add-on: a leaf by
@@ -391,7 +497,7 @@ func (x *index) dropMoves(in Proposal) []fitMove {
 				}
 				break
 			}
-			out = append(out, fitMove{reanchorOrphans(in, next, x.s.SlotOrder), fmt.Sprintf("%s: %s taken off", x.propLabel(p), food.Quote(f.Name))})
+			out = append(out, fitMove{prop: reanchorOrphans(in, next, x.s.SlotOrder), what: fmt.Sprintf("%s: %s taken off", x.propLabel(p), food.Quote(f.Name)), day: p.Date})
 		}
 	}
 	return out
@@ -467,13 +573,17 @@ func (x *index) dishMoves(in Proposal, skip map[int64]bool) []fitMove {
 					floor := min(c.Portions, optPortionMin)
 					n := clamp(even-less, floor, MaxDishPortions)
 					lower = lower || n < clamp(even, floor, MaxDishPortions)
+					// A meal asked to be light never grows, by another dish either.
+					held = held || (f.Macros.Kcal*n > of.Macros.Kcal*c.Portions+epsilon && x.s.lightMeal(p.Date, p.SlotID))
 					if u.si >= 0 {
 						next.Sessions[u.si].Portions += p.eaters(x.s) * (n - c.Portions)
 					}
 					c.FoodID, c.Portions = f.ID, n
+					// The new dish must not hold a food the plate has beside it (S9).
+					held = held || x.dupAdd(*p)
 				}
 				if !held && lower {
-					out = append(out, fitMove{next, what})
+					out = append(out, fitMove{prop: next, what: what})
 				}
 			}
 		}
