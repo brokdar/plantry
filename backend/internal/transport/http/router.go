@@ -25,6 +25,7 @@ type Handlers struct {
 	Foods         *handlers.FoodHandler
 	Lookup        *handlers.LookupHandler
 	ImageProxy    *handlers.ImageProxyHandler
+	PhotoSearch   *handlers.PhotoSearchHandler
 	ImageStore    *imagestore.Store
 	Slots         *handlers.SlotHandler
 	Plates        *handlers.PlateHandler
@@ -367,6 +368,9 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 			})
 		}
 
+		if h.PhotoSearch != nil {
+			api.Get("/photos/search", h.PhotoSearch.Search)
+		}
 		if h.ImageProxy != nil {
 			api.Post("/image/fetch-url", h.ImageProxy.Fetch)
 		}

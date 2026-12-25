@@ -102,6 +102,19 @@ func TestLoadOFFDisabledInvalid(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestLoadPhotoSearchURL(t *testing.T) {
+	t.Setenv("PLANTRY_PHOTO_SEARCH_URL", "http://searxng:8080")
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "http://searxng:8080", cfg.PhotoSearchURL)
+
+	for _, v := range []string{"searxng:8080", "ftp://searxng", "http://"} {
+		t.Setenv("PLANTRY_PHOTO_SEARCH_URL", v)
+		_, err := config.Load()
+		assert.ErrorContains(t, err, "PLANTRY_PHOTO_SEARCH_URL", v)
+	}
+}
+
 func TestLoadDevClock(t *testing.T) {
 	t.Setenv("PLANTRY_DEV_MODE", "1")
 	t.Setenv("PLANTRY_DEV_CLOCK", "2031-03-01")

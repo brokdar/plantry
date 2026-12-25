@@ -31,6 +31,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/llmresolver"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/off"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/openai"
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/searxng"
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/config"
 	"github.com/jaltszeimer/plantry/backend/internal/devclock"
@@ -50,6 +51,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/libreview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/live"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/photosearch"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
@@ -196,6 +198,12 @@ func run() error {
 	shoppingSvc := shopping.NewService(shopping.Deps{
 		Source: sqlite.NewShoppingRepo(conn), Foods: foodRepo, Settings: settingsSvc, Slots: sqlite.NewSlotRepo(conn),
 	})
+
+	// Web photo search (optional).
+	var photoSource photosearch.Source
+	if cfg.PhotoSearchURL != "" {
+		photoSource = searxng.New(cfg.PhotoSearchURL)
+	}
 
 	// Image store (optional).
 	var imgStore *imagestore.Store
@@ -710,6 +718,7 @@ func run() error {
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
 		Lookup:       handlers.NewLookupHandler(resolver, foodSvc, fdcProvider),
+		PhotoSearch:  handlers.NewPhotoSearchHandler(photosearch.New(photoSource)),
 		ImageProxy:   handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
 		ImageStore:   imgStore,
 		Slots:        handlers.NewSlotHandler(slotSvc),

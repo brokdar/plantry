@@ -120,6 +120,7 @@ backend/
 │   │   ├── profile/                  # user profile aggregate + targets
 │   │   ├── preset/                   # saved day / week compositions
 │   │   ├── slot/, availability/      # time slots, cell modes
+│   │   ├── photosearch/              # web photos of a food, best first
 │   │   ├── settings/, setup/         # settings registry, first-run status
 │   │   ├── actor/                    # user | agent, carried in ctx
 │   │   ├── agent/                    # chat agent, tool registry, prompt composition
@@ -132,6 +133,7 @@ backend/
 │   │   ├── openai/                   # implements domain/llm.Client
 │   │   ├── anthropic/                # implements domain/llm.Client
 │   │   ├── off/                      # Open Food Facts client
+│   │   ├── searxng/                  # web photo search (implements domain/photosearch.Source)
 │   │   ├── fdc/                      # USDA FDC client
 │   │   ├── imagestore/               # filesystem image storage + imaging (resize/crop/encode)
 │   │   ├── jsonld/                   # schema.org Recipe parser
@@ -421,6 +423,7 @@ POST   /api/foods/{id}/refetch                      re-run the leaf lookup
 POST   /api/foods/{id}/image                        upload
 DELETE /api/foods/{id}/image
 POST   /api/image/fetch-url                         fetch a remote image
+GET    /api/photos/search?q=&lang=                  photos of a food from the web; {configured: false} without a search server
 ```
 
 Recipes carry `last_eaten`, `times_cooked` and `per_portion`; leaves carry `used_in_count` (derived, D16).

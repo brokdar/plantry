@@ -1407,6 +1407,10 @@
       "in_use": "Diese Mahlzeitzeit wird von Tellern verwendet und kann nicht gelöscht werden.",
       "invalid_bands": "Die Bereiche passen nicht zusammen: Die Minima dürfen höchstens 100 % ergeben, die Maxima mindestens 100 %."
     },
+    "photo": {
+      "invalid_query": "Gib ein Lebensmittel ein, um Fotos zu suchen.",
+      "search_failed": "Die Fotosuche hat nicht geantwortet. Versuch es noch einmal oder füge ein Foto ein."
+    },
     "image": {
       "upload_failed": "Bildvorgang fehlgeschlagen. Bitte versuche es erneut.",
       "url_invalid": "Die URL ist keine gültige Bildadresse.",

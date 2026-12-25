@@ -19,8 +19,11 @@ All optional unless noted. Prefix: `PLANTRY_`.
 | `SECRET_KEY` | `<dir of DB_PATH>/secret.key` | Encrypts API keys stored in the DB. Any string ≥ 32 chars (`crypto.MinSecretLen`) |
 | `DEV_MODE` | `false` | Exposes debug-only endpoints |
 | `OFF_DISABLED` | `false` | Skip Open Food Facts lookups (hermetic e2e runs) |
+| `PHOTO_SEARCH_URL` | — | Address of a SearXNG server (its settings must allow the `json` format); empty leaves the photo search off |
 
 **Secret key.** `config.EnsureSecretKey` runs at startup. If `PLANTRY_SECRET_KEY` is set it wins and no file is written. Otherwise the key is read from `secret.key` next to the database (`filepath.Dir(PLANTRY_DB_PATH)`), or generated there on first start: 32 random bytes as 64 hex chars, mode 0600. A key file shorter than 32 chars fails startup. In Docker the `/data` volume holds both the DB and the key; losing the key makes stored API keys undecryptable. `crypto.NilCipher` exists only for tests.
+
+**Photo search.** `domain/photosearch` searches the web for photos of a food and sorts them; its `Source` is `adapters/searxng`. `GET /api/photos/search` is only one caller: an agent tool would call `photosearch.Service.Search` and save the choice with `imagestore.Store.SaveFromURL` under a URL guard. A result URL is untrusted: the browser loads the preview, the server fetches the photo through the image proxy.
 
 ## Backup
 
