@@ -25,6 +25,7 @@ import { Route as RecipesIdCookRouteImport } from './routes/recipes/$id/cook'
 import { Route as RecipesIdEditRouteImport } from './routes/recipes/$id/edit'
 import { Route as RecipesIngredientsIndexRouteImport } from './routes/recipes/ingredients/index'
 import { Route as RecipesIngredientsNewRouteImport } from './routes/recipes/ingredients/new'
+import { Route as RecipesIngredientsPhotosRouteImport } from './routes/recipes/ingredients/photos'
 import { Route as SettingsAssistantInsightsRouteImport } from './routes/settings/assistant/insights'
 import { Route as RecipesIngredientsIdEditRouteImport } from './routes/recipes/ingredients/$id/edit'
 
@@ -108,6 +109,12 @@ const RecipesIngredientsNewRoute = RecipesIngredientsNewRouteImport.update({
   path: '/recipes/ingredients/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RecipesIngredientsPhotosRoute =
+  RecipesIngredientsPhotosRouteImport.update({
+    id: '/recipes/ingredients/photos',
+    path: '/recipes/ingredients/photos',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SettingsAssistantInsightsRoute =
   SettingsAssistantInsightsRouteImport.update({
     id: '/settings/assistant/insights',
@@ -136,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/recipes/$id/cook': typeof RecipesIdCookRoute
   '/recipes/$id/edit': typeof RecipesIdEditRoute
   '/recipes/ingredients/new': typeof RecipesIngredientsNewRoute
+  '/recipes/ingredients/photos': typeof RecipesIngredientsPhotosRoute
   '/settings/assistant/insights': typeof SettingsAssistantInsightsRoute
   '/recipes/$id/': typeof RecipesIdIndexRoute
   '/recipes/ingredients/': typeof RecipesIngredientsIndexRoute
@@ -156,6 +164,7 @@ export interface FileRoutesByTo {
   '/recipes/$id/cook': typeof RecipesIdCookRoute
   '/recipes/$id/edit': typeof RecipesIdEditRoute
   '/recipes/ingredients/new': typeof RecipesIngredientsNewRoute
+  '/recipes/ingredients/photos': typeof RecipesIngredientsPhotosRoute
   '/settings/assistant/insights': typeof SettingsAssistantInsightsRoute
   '/recipes/$id': typeof RecipesIdIndexRoute
   '/recipes/ingredients': typeof RecipesIngredientsIndexRoute
@@ -177,6 +186,7 @@ export interface FileRoutesById {
   '/recipes/$id/cook': typeof RecipesIdCookRoute
   '/recipes/$id/edit': typeof RecipesIdEditRoute
   '/recipes/ingredients/new': typeof RecipesIngredientsNewRoute
+  '/recipes/ingredients/photos': typeof RecipesIngredientsPhotosRoute
   '/settings/assistant/insights': typeof SettingsAssistantInsightsRoute
   '/recipes/$id/': typeof RecipesIdIndexRoute
   '/recipes/ingredients/': typeof RecipesIngredientsIndexRoute
@@ -199,6 +209,7 @@ export interface FileRouteTypes {
     | '/recipes/$id/cook'
     | '/recipes/$id/edit'
     | '/recipes/ingredients/new'
+    | '/recipes/ingredients/photos'
     | '/settings/assistant/insights'
     | '/recipes/$id/'
     | '/recipes/ingredients/'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/recipes/$id/cook'
     | '/recipes/$id/edit'
     | '/recipes/ingredients/new'
+    | '/recipes/ingredients/photos'
     | '/settings/assistant/insights'
     | '/recipes/$id'
     | '/recipes/ingredients'
@@ -239,6 +251,7 @@ export interface FileRouteTypes {
     | '/recipes/$id/cook'
     | '/recipes/$id/edit'
     | '/recipes/ingredients/new'
+    | '/recipes/ingredients/photos'
     | '/settings/assistant/insights'
     | '/recipes/$id/'
     | '/recipes/ingredients/'
@@ -260,6 +273,7 @@ export interface RootRouteChildren {
   RecipesIdCookRoute: typeof RecipesIdCookRoute
   RecipesIdEditRoute: typeof RecipesIdEditRoute
   RecipesIngredientsNewRoute: typeof RecipesIngredientsNewRoute
+  RecipesIngredientsPhotosRoute: typeof RecipesIngredientsPhotosRoute
   SettingsAssistantInsightsRoute: typeof SettingsAssistantInsightsRoute
   RecipesIdIndexRoute: typeof RecipesIdIndexRoute
   RecipesIngredientsIndexRoute: typeof RecipesIngredientsIndexRoute
@@ -380,6 +394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesIngredientsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/recipes/ingredients/photos': {
+      id: '/recipes/ingredients/photos'
+      path: '/recipes/ingredients/photos'
+      fullPath: '/recipes/ingredients/photos'
+      preLoaderRoute: typeof RecipesIngredientsPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/assistant/insights': {
       id: '/settings/assistant/insights'
       path: '/settings/assistant/insights'
@@ -412,6 +433,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecipesIdCookRoute: RecipesIdCookRoute,
   RecipesIdEditRoute: RecipesIdEditRoute,
   RecipesIngredientsNewRoute: RecipesIngredientsNewRoute,
+  RecipesIngredientsPhotosRoute: RecipesIngredientsPhotosRoute,
   SettingsAssistantInsightsRoute: SettingsAssistantInsightsRoute,
   RecipesIdIndexRoute: RecipesIdIndexRoute,
   RecipesIngredientsIndexRoute: RecipesIngredientsIndexRoute,

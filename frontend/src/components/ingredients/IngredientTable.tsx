@@ -1,7 +1,7 @@
 import { useDeferredValue, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
-import { Apple, Loader2, Plus, Search } from "lucide-react"
+import { Apple, Images, Loader2, Plus, Search } from "lucide-react"
 
 import { FoodDietSelect } from "@/components/recipes/DietClassSelect"
 import { RecipesHeader } from "@/components/recipes/RecipesHeader"
@@ -114,9 +114,17 @@ function IngredientRows({ search }: { search: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-small text-ink-muted tabular-nums">
-        {t("recipes.ingredients.count", { count: total })}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-small text-ink-muted tabular-nums">
+          {t("recipes.ingredients.count", { count: total })}
+        </p>
+        <Button asChild variant="ghost" size="sm" className="min-h-11">
+          <Link to="/recipes/ingredients/photos">
+            <Images data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+            {t("photo.round.title")}
+          </Link>
+        </Button>
+      </div>
       <div className="overflow-x-auto rounded-lg border border-line bg-panel">
         <table className="w-full text-body" data-testid="ingredients-table">
           <thead className="border-b border-line bg-panel-sunken text-left text-small whitespace-nowrap text-ink-muted">

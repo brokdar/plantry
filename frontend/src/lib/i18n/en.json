@@ -1271,7 +1271,19 @@
     "suggestions": "Suggestions",
     "more": "More",
     "product": "Photo of the product",
-    "more_label": "More photos"
+    "more_label": "More photos",
+    "round": {
+      "title": "Go through photos",
+      "progress": "{{at}} of {{total}}",
+      "current": "Current photo",
+      "keep": "Keep current",
+      "skip": "Skip",
+      "replaced": "New photo for {{name}}.",
+      "finished": "All ingredients seen",
+      "count_one": "{{count}} photo replaced.",
+      "count_other": "{{count}} photos replaced.",
+      "again": "Start over"
+    }
   },
   "profile": {
     "protein_pct": "Protein %",

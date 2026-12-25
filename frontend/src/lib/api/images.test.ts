@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest"
 
-import { fetchFirstImage } from "./images"
+import { fetchFirstImage, getStoredImage } from "./images"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -29,4 +29,13 @@ it("asks for the same URL once and reports why the last one failed", async () =>
     messageKey: "error.image.too_large",
   })
   expect(fetched).toEqual(["a"])
+})
+
+it("tells a photo that is gone from one that cannot be read now", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }))
+  expect(await getStoredImage("/images/a.jpg")).toBeNull()
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }))
+  await expect(getStoredImage("/images/a.jpg")).rejects.toMatchObject({
+    status: 503,
+  })
 })

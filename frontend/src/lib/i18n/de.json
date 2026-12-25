@@ -1271,7 +1271,19 @@
     "suggestions": "Vorschläge",
     "more": "Mehr",
     "product": "Foto des Produkts",
-    "more_label": "Mehr Fotos"
+    "more_label": "Mehr Fotos",
+    "round": {
+      "title": "Fotos durchgehen",
+      "progress": "{{at}} von {{total}}",
+      "current": "Aktuelles Foto",
+      "keep": "Foto behalten",
+      "skip": "Überspringen",
+      "replaced": "Neues Foto für {{name}}.",
+      "finished": "Alle Zutaten durchgesehen",
+      "count_one": "{{count}} Foto ersetzt.",
+      "count_other": "{{count}} Fotos ersetzt.",
+      "again": "Von vorn beginnen"
+    }
   },
   "nutrition": {
     "section_core": "Makros",
