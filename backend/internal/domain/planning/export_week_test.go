@@ -189,3 +189,13 @@ func MaxMinutesAtCells(minutes int, cs ...plate.CellKey) map[cellID]int {
 	}
 	return out
 }
+
+// FitWeek exposes the week fit to the external tests.
+var FitWeek = fitWeek
+
+// FitKeeps reports whether the week fit would keep the change from before to
+// after under the profile of s.
+func FitKeeps(s State, before, after Evaluation) bool {
+	_, ok := fitKeeps(before, after, PolicyOf(s.Profile))
+	return ok
+}

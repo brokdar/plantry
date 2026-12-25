@@ -595,10 +595,6 @@ func guardWeek(base State, t Target, in Proposal, skip map[int64]bool, instructi
 // whose whole plan passes guardKeeps wins. Batches that feed one plate are the
 // plate swap's.
 func (x *index) swapBatch(base State, t Target, in Proposal, before Evaluation, hard, soft map[string]bool, mode swapMode, skip map[int64]bool) (Proposal, string, bool) {
-	var household diet.Class
-	if DietRestricts(x.s.Profile.DietType) {
-		household = diet.Class(x.s.Profile.DietType)
-	}
 	type use struct{ pi, ci int }
 	type batch struct {
 		si   int
@@ -631,19 +627,12 @@ func (x *index) swapBatch(base State, t Target, in Proposal, before Evaluation, 
 		}
 	}
 	slices.SortStableFunc(batches, func(a, b batch) int { return cmp.Compare(b.meat, a.meat) })
-	ids := make([]int64, 0, len(x.s.Foods))
-	for id := range x.s.Foods {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
 	for _, b := range batches {
 		ss := in.Sessions[b.si]
 		of := x.s.Foods[ss.FoodID]
 		var cands []FoodFacts
-		for _, id := range ids {
-			f := x.s.Foods[id]
-			if id == ss.FoodID || skip[id] || !f.Composed() || f.Archived || f.Never || f.Macros.Kcal <= 0 || !isMain(f.Role, mealFull) || !fitsDiet(f.DietClass, household) ||
-				x.s.slotBlocked(f, plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}, x.s.householdPlates(f)) { // GATE-2 at the batch's cook cell
+		for _, f := range x.cookCands(ss.FoodID, plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}, skip) {
+			if !isMain(f.Role, mealFull) {
 				continue
 			}
 			switch {
