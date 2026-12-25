@@ -246,7 +246,7 @@ function MealContent({
 }) {
   const { t, i18n } = useTranslation()
   const name = cell.mainName ?? t("plan.cell.empty_plate")
-  const src = imageURL(cell.mainImage)
+  const src = imageURL(cell.mainImage, null, 480)
   const m = cell.macros
   const n = (v: number) =>
     Math.round(v).toLocaleString(i18n.language, { maximumFractionDigits: 0 })

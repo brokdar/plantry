@@ -19,8 +19,10 @@ interface ImageCropperDialogProps {
   onCropped: (blob: Blob) => void
 }
 
-const OUTPUT_WIDTH = 1200
-const JPEG_QUALITY = 0.9
+// What the server stores at most; a smaller crop is never enlarged.
+const MAX_OUTPUT_WIDTH = 1200
+// The server encodes once more, so keep this pass invisible.
+const JPEG_QUALITY = 0.95
 
 export function ImageCropperDialog({
   open,
@@ -117,7 +119,7 @@ async function renderCroppedImage(
   aspect: number
 ): Promise<Blob> {
   const image = await loadImage(src)
-  const outW = OUTPUT_WIDTH
+  const outW = Math.min(MAX_OUTPUT_WIDTH, Math.round(area.width))
   const outH = Math.round(outW / aspect)
 
   const canvas = document.createElement("canvas")

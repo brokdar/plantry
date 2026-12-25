@@ -33,7 +33,7 @@ export function DetailHero({
 }) {
   const { t } = useTranslation()
   const actions = useTileActions()
-  const src = imageURL(cell.mainImage)
+  const src = imageURL(cell.mainImage, null, 800)
   const pinned = cell.plate.state === "confirmed"
   const name = cell.mainName ?? t("plan.cell.empty_plate")
   // "New: never eaten yet" was true when the week was planned; a warning

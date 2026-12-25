@@ -20,7 +20,7 @@
         "fiber_100g": 10.1,
         "sodium_100g": 0.002
       },
-      "image_front_small_url": "https://images.openfoodfacts.org/images/products/rolled-oats.200.jpg"
+      "image_front_url": "https://images.openfoodfacts.org/images/products/rolled-oats.400.jpg"
     },
     {
       "product_name": "Instant Oatmeal",
@@ -39,7 +39,7 @@
         "fiber_100g": 9.4,
         "sodium_100g": 0.006
       },
-      "image_front_small_url": "https://images.openfoodfacts.org/images/products/instant-oatmeal.200.jpg"
+      "image_front_url": "https://images.openfoodfacts.org/images/products/instant-oatmeal.400.jpg"
     },
     {
       "product_name": "Steel Cut Oats",
@@ -58,7 +58,7 @@
         "fiber_100g": 10.0,
         "sodium_100g": 0.001
       },
-      "image_front_small_url": "https://images.openfoodfacts.org/images/products/steel-cut-oats.200.jpg"
+      "image_front_url": "https://images.openfoodfacts.org/images/products/steel-cut-oats.400.jpg"
     }
   ]
 }

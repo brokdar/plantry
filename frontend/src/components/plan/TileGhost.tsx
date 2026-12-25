@@ -9,7 +9,7 @@ import type { BoardCell } from "@/lib/plan/board"
  * dnd-kit sizes it to the tile it came from.
  */
 export function TileGhost({ cell }: { cell: BoardCell }) {
-  const src = imageURL(cell.mainImage)
+  const src = imageURL(cell.mainImage, null, 480)
   return (
     <div
       aria-hidden

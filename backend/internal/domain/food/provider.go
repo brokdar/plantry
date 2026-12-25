@@ -25,7 +25,9 @@ type Candidate struct {
 	Barcode    string `json:"barcode,omitempty"`
 	FdcID      int    `json:"fdc_id,omitempty"`
 	ImageURL   string `json:"image_url,omitempty"`
-	ExistingID *int64 `json:"existing_id,omitempty"`
+	// ImageFullURL is the largest version of ImageURL, when the source has one.
+	ImageFullURL string `json:"image_full_url,omitempty"`
+	ExistingID   *int64 `json:"existing_id,omitempty"`
 	// Exact marks a local candidate whose normalized name equals the
 	// normalized query; only these are safe to link without asking.
 	Exact bool `json:"exact,omitempty"`

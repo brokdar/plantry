@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { ComposedFood, ScaledIngredient } from "@/lib/api/foods"
 import { todayISO } from "@/lib/dates"
-import { imageURL } from "@/lib/image-url"
+import { imageSrcSet, imageURL } from "@/lib/image-url"
 import { MAX_PORTIONS } from "@/lib/portions"
 import { formatQuantity, type Formatter } from "@/lib/plan/format"
 import {
@@ -246,6 +246,8 @@ export function RecipeDetail({
           {recipe.image_path ? (
             <img
               src={imageURL(recipe.image_path, recipe.updated_at)}
+              srcSet={imageSrcSet(recipe.image_path, recipe.updated_at)}
+              sizes="(min-width: 768px) 42vw, 100vw"
               alt=""
               className="aspect-[4/3] w-full rounded-lg border border-line object-cover"
             />

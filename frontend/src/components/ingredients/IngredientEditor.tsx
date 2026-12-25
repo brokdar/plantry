@@ -288,14 +288,15 @@ export function IngredientEditor({
 
   async function handleLookupSelect(candidate: LookupCandidate) {
     form.reset(toFormValues(candidate))
-    if (!candidate.image_url) return
-    try {
-      const blob = await fetchImageMutation.mutateAsync({
-        url: candidate.image_url,
-      })
-      setStagedImage(blob)
-    } catch {
-      // Keep the user's previously staged image — lookup nutrition still applies.
+    // The original can be too large or missing; the smaller version follows.
+    for (const url of [candidate.image_full_url, candidate.image_url]) {
+      if (!url) continue
+      try {
+        setStagedImage(await fetchImageMutation.mutateAsync({ url }))
+        return
+      } catch {
+        // Without any image the user's previously staged one stays.
+      }
     }
   }
 

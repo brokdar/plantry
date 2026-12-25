@@ -548,7 +548,9 @@ GET    /api/import/lookup                           resolve one ingredient line
 #### Images (static)
 
 ```
-GET    /images/*                                    filesystem-backed image store
+GET    /images/{category}/{id}.jpg                  the stored image (long edge at most 1200 px)
+       ?w=160|480|800                               a smaller copy, made on first use and kept in .sizes/ (a cache, not exported)
+       ?v=<version>                                 cached for good by the browser; without it, checked on each use
 ```
 
 ### 6.3 Error key catalogue

@@ -927,7 +927,8 @@ export function RecipeEditor({
                           <img
                             src={imageURL(
                               variant.image_path,
-                              variant.updated_at
+                              variant.updated_at,
+                              480
                             )}
                             alt=""
                             className="h-full w-full object-cover"

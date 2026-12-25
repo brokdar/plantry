@@ -77,7 +77,7 @@ vi.mock("@/components/images/ImageField", () => ({
 }))
 
 import { createFood, refetchFood, updateFood } from "@/lib/api/foods"
-import { uploadFoodImage } from "@/lib/api/images"
+import { fetchImageFromUrl, uploadFoodImage } from "@/lib/api/images"
 import { lookupFoods } from "@/lib/api/lookup"
 import { ApiError } from "@/lib/api/client"
 import { IngredientEditor } from "./IngredientEditor"
@@ -265,6 +265,41 @@ describe("IngredientEditor", () => {
       22.5
     )
     expect(screen.getByRole("spinbutton", { name: "Fat (g)" })).toHaveValue(2.6)
+  })
+
+  test("falls back to the smaller photo when the original fails", async () => {
+    const user = userEvent.setup()
+    vi.mocked(lookupFoods).mockResolvedValue({
+      ...mockLookupResponse,
+      results: [
+        {
+          ...mockLookupResponse.results[0],
+          image_url: "https://img.test/a.400.jpg",
+          image_full_url: "https://img.test/a.full.jpg",
+        },
+      ],
+      recommended_index: 0,
+    })
+    vi.mocked(fetchImageFromUrl)
+      .mockRejectedValueOnce(new ApiError(400, "error.image.too_large"))
+      .mockResolvedValueOnce(new Blob(["small"], { type: "image/jpeg" }))
+
+    renderWithRouter(<IngredientEditor />)
+    await user.type(
+      await screen.findByPlaceholderText(/search by name/i),
+      "12345678"
+    )
+    await user.click(await screen.findByRole("button", { name: /use this/i }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId("staged-blob-state")).toHaveTextContent(
+        "has-blob"
+      )
+    )
+    expect(vi.mocked(fetchImageFromUrl).mock.calls.map(([u]) => u)).toEqual([
+      "https://img.test/a.full.jpg",
+      "https://img.test/a.400.jpg",
+    ])
   })
 
   test("applying a lookup candidate without image_url preserves staged image", async () => {
