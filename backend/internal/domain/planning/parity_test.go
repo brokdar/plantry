@@ -139,7 +139,7 @@ func TestStateParity_BoardLedger(t *testing.T) {
 // change any verdict: with the options blanked, both evaluations are equal.
 func TestEvaluateNoOptions_SameVerdicts(t *testing.T) {
 	e := newSvcEnv(t)
-	e.exec(`UPDATE user_profile SET kcal_target = 2200, weight_kg = 75 WHERE id = 1`)
+	e.exec(`UPDATE user_profile SET kcal_target = 2600, weight_kg = 75 WHERE id = 1`)
 	e.generate(e.req()) // partial: H9 stays a violation, so issues carry options
 	e.exec(`INSERT INTO plan_light (date, scope, slot) VALUES (?, 'day', '')`, mon)
 	e.exec(`INSERT INTO plan_light (date, scope, slot) VALUES (?, 'meal', 'dinner')`, wed)
