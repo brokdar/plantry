@@ -99,3 +99,16 @@ func TestSearch_Errors(t *testing.T) {
 	_, err = photosearch.New(source{err: down}).Search(context.Background(), "x", "de")
 	require.ErrorIs(t, err, down)
 }
+
+func TestSearch_ProductCataloguesLast(t *testing.T) {
+	got := search(t,
+		photo("images.openfoodfacts.org/front.jpg", 1500, 1000),
+		photo("cdn.knuspr.de/hummus.jpg", 1500, 1000),
+		photo("a.test/plate.jpg", 900, 900),
+		photo("b.test/bowl.jpg", 1500, 1000),
+	)
+	assert.Equal(t, []string{
+		"https://b.test/bowl.jpg", "https://a.test/plate.jpg",
+		"https://images.openfoodfacts.org/front.jpg", "https://cdn.knuspr.de/hummus.jpg",
+	}, got)
+}

@@ -962,7 +962,9 @@
     "role": "Rolle",
     "role_auto": "Keine",
     "role_hint": "Gilt, wenn diese Zutat als Beilage geplant wird. Bei „Keine“ folgt sie der Einkaufsabteilung.",
-    "to_taste": "nach Geschmack"
+    "to_taste": "nach Geschmack",
+    "saved": "{{name}} gespeichert.",
+    "save_and_scan": "Speichern und weiter scannen"
   },
   "component": {
     "edit_eyebrow": "Editor",
@@ -1265,7 +1267,11 @@
     "paste_hint": "Oder füge ein Foto oder einen Link ein.",
     "add": "Foto hinzufügen",
     "change": "Foto ändern",
-    "remove": "Foto entfernen"
+    "remove": "Foto entfernen",
+    "suggestions": "Vorschläge",
+    "more": "Mehr",
+    "product": "Foto des Produkts",
+    "more_label": "Mehr Fotos"
   },
   "nutrition": {
     "section_core": "Makros",

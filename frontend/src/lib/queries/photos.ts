@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchFirstImage } from "@/lib/api/images"
 import { searchPhotos, type WebPhoto } from "@/lib/api/photos"
@@ -23,12 +23,21 @@ export function usePhotoSearch(query: string, lang: string) {
 }
 
 /** The photo itself; its preview when the site refuses the download. */
-export function usePhotoFile(photo: WebPhoto | null) {
-  return useQuery({
+const photoFile = (photo: WebPhoto | null) =>
+  queryOptions({
     queryKey: photoKeys.file(photo?.url ?? ""),
     queryFn: () => fetchFirstImage([photo!.url, photo!.thumb_url]),
     enabled: photo !== null,
     staleTime: Infinity,
     retry: false,
   })
+
+export function usePhotoFile(photo: WebPhoto | null) {
+  return useQuery(photoFile(photo))
+}
+
+/** Loads a photo when it is asked for. */
+export function useLoadPhoto() {
+  const qc = useQueryClient()
+  return (photo: WebPhoto) => qc.fetchQuery(photoFile(photo))
 }

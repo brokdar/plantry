@@ -27,7 +27,12 @@ import { NutritionDetail } from "./NutritionDetail"
 
 interface LookupPanelProps {
   onSelect: (candidate: LookupCandidate) => void
+  /** Open the scanner at once (the next product of a row). */
+  scanAtStart?: boolean
 }
+
+const cameraAvailable = () =>
+  typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia
 
 /**
  * LookupPanel is the ingredient-resolution surface that sits inside the
@@ -36,11 +41,16 @@ interface LookupPanelProps {
  * selected candidate, and — when `?debug=true` is on the URL — surfaces the
  * full backend pipeline trace.
  */
-export function LookupPanel({ onSelect }: LookupPanelProps) {
+export function LookupPanel({
+  onSelect,
+  scanAtStart = false,
+}: LookupPanelProps) {
   const { t, i18n } = useTranslation()
   const [search, setSearch] = useState("")
   const [barcode, setBarcode] = useState("")
-  const [scannerOpen, setScannerOpen] = useState(false)
+  const [scannerOpen, setScannerOpen] = useState(
+    () => scanAtStart && cameraAvailable()
+  )
   // User-chosen index; null means "follow the server's recommendation".
   const [userSelectedIndex, setUserSelectedIndex] = useState<number | null>(
     null
@@ -91,8 +101,6 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
     typedBarcode ||
     (deferredSearch && deferredSearch.length >= 2)
   )
-  const cameraAvailable =
-    typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia
 
   // Resetting derived state when inputs change — React's canonical pattern
   // (https://react.dev/reference/react/useState#storing-information-from-previous-renders).
@@ -131,9 +139,10 @@ export function LookupPanel({ onSelect }: LookupPanelProps) {
             onChange={(e) => handleSearchChange(e.target.value)}
             placeholder={t("lookup.search_placeholder")}
             className="pl-9"
+            autoFocus={scanAtStart && !cameraAvailable()}
           />
         </div>
-        {cameraAvailable && (
+        {cameraAvailable() && (
           <Button
             type="button"
             variant="outline"
