@@ -703,18 +703,52 @@ func (x *index) keptDays(span, mains int) int {
 }
 
 // repeatOf is the date cook i's dish was eaten or cooked before it, on or
-// after since: its last meal up to today (LastEaten), else the earliest
-// plate before the state's plate range (State.EarlierMeals), else the
-// earliest earlier cook of the state.
+// after since: the newer of its last meal up to today (LastEaten) and its
+// newest plate before the state's plate range (State.EarlierMeals), else
+// the earliest earlier cook of the state.
 func (x *index) repeatOf(i int, since time.Time) (time.Time, bool) {
 	ev := x.cooks[i]
+	var prev time.Time
 	if le := x.s.Foods[ev.foodID].LastEaten; le != nil && !le.Before(since) && le.Before(ev.cell.Date) {
-		return *le, true
+		prev = *le
 	}
-	if d, ok := x.s.earlierMeal(ev.foodID, since); ok {
-		return d, true
+	if d, ok := x.s.earlierMeal(ev.foodID, since); ok && d.After(prev) {
+		prev = d
+	}
+	if !prev.IsZero() {
+		return prev, true
 	}
 	return x.earlierCook(i, since)
+}
+
+// lastSeen is the newest date before date on which the dish of id was eaten
+// or is planned (LastEaten, State.EarlierMeals, the state's cooks), zero
+// when never.
+func (x *index) lastSeen(id int64, date time.Time) time.Time {
+	var last time.Time
+	if le := x.s.Foods[id].LastEaten; le != nil && le.Before(date) {
+		last = *le
+	}
+	if d, ok := x.s.earlierMeal(id, last); ok && d.After(last) {
+		last = d
+	}
+	for _, o := range x.cooks {
+		if x.s.dish(o.foodID) == x.s.dish(id) && o.cell.Date.Before(date) && o.cell.Date.After(last) && !x.routine(o.cell) {
+			last = o.cell.Date
+		}
+	}
+	return last
+}
+
+// varietyRepeats counts the cooks that repeat a dish of the variety weeks
+// (H8), relaxed to a warning or not.
+func varietyRepeats(ev Evaluation) (n int) {
+	for _, is := range ev.Issues {
+		if is.Rule == "H8" {
+			n++
+		}
+	}
+	return n
 }
 
 // earlierCook finds the earliest other cook of cook i's food at an earlier

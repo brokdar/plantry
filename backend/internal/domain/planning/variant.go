@@ -28,20 +28,20 @@ func (s State) dish(id int64) int64 {
 	return id
 }
 
-// earlierMeal is the first date on or after since on which an EarlierMeals
+// earlierMeal is the newest date on or after since on which an EarlierMeals
 // plate holds the dish of id.
 func (s State) earlierMeal(id int64, since time.Time) (time.Time, bool) {
-	var first time.Time
+	var last time.Time
 	found := false
 	for _, m := range s.EarlierMeals {
-		if m.Date.Before(since) || (found && !m.Date.Before(first)) {
+		if m.Date.Before(since) || (found && !m.Date.After(last)) {
 			continue
 		}
 		if slices.ContainsFunc(m.FoodIDs, func(o int64) bool { return s.dish(o) == s.dish(id) }) {
-			first, found = m.Date, true
+			last, found = m.Date, true
 		}
 	}
-	return first, found
+	return last, found
 }
 
 // ShareGroupHistory gives every member of a variant group the newest

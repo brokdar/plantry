@@ -69,6 +69,13 @@ func TestBuild_VarietySeesTheWeekPlannedBefore(t *testing.T) {
 	first := week1[sat]
 	require.NotEmpty(t, first, "the first day of week 1 has a main")
 	dish := first[0]
+	// The newest day of week 1 that eats it (a batch feeds later days too).
+	last := sat
+	for d, ids := range week1 {
+		if slices.Contains(ids, dish) && d > last {
+			last = d
+		}
+	}
 
 	s := e.weekState(1)
 	for _, d := range s.Window.Days() {
@@ -78,7 +85,7 @@ func TestBuild_VarietySeesTheWeekPlannedBefore(t *testing.T) {
 		}), "H8")
 		if assert.Len(t, got, 1, "%s: the dish planned for %s is a repeat", d.Format(time.DateOnly), sat) {
 			assert.Equal(t, planning.CodeVarietyRepeat, got[0].Code)
-			assert.Equal(t, sat, got[0].Params["last_eaten"])
+			assert.Equal(t, last, got[0].Params["last_eaten"], "the newest earlier meal is named")
 		}
 	}
 
