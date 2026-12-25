@@ -3,7 +3,7 @@ import { Heart } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import type { ComposedFood } from "@/lib/api/foods"
-import { imageURL } from "@/lib/image-url"
+import { imageSrcSet, imageURL } from "@/lib/image-url"
 import { lastEatenAgo } from "@/lib/recipes/library"
 
 import { DietIcon } from "./DietIcon"
@@ -53,7 +53,9 @@ export function RecipeCard({ recipe, today }: RecipeCardProps) {
       <div className="relative">
         {image_path ? (
           <img
-            src={imageURL(image_path, updated_at)}
+            src={imageURL(image_path, updated_at, 480)}
+            srcSet={imageSrcSet(image_path, updated_at)}
+            sizes="(min-width: 1024px) 300px, (min-width: 768px) 33vw, calc(50vw - 24px)"
             alt=""
             loading="lazy"
             className="aspect-[4/3] w-full rounded-lg border border-line object-cover"

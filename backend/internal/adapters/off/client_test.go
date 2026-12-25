@@ -40,7 +40,7 @@ func TestLookupBarcode_Found(t *testing.T) {
 	assert.Equal(t, "Nutella", c.Name)
 	assert.Equal(t, "Ferrero", c.Brand)
 	assert.Equal(t, "3017620422003", c.Barcode)
-	assert.Equal(t, "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.820.200.jpg", c.ImageURL)
+	assert.Equal(t, "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.820.full.jpg", c.ImageURL)
 
 	require.NotNil(t, c.Kcal100g)
 	assert.InDelta(t, 539.0, *c.Kcal100g, 0.01)

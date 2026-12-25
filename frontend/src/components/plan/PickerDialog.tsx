@@ -659,7 +659,7 @@ function PickRow({
       <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-[8px] bg-panel-sunken text-ink-muted">
         {image ? (
           <img
-            src={imageURL(image)}
+            src={imageURL(image, null, 160)}
             alt=""
             className="size-full object-cover"
             loading="lazy"

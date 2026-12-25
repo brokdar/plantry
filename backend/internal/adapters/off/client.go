@@ -13,7 +13,7 @@ import (
 const (
 	defaultBaseURL = "https://world.openfoodfacts.org"
 	userAgent      = "Plantry/1.0 (https://github.com/jaltszeimer/plantry)"
-	productFields  = "product_name,product_name_de,product_name_en,brands,nutriments,serving_size,serving_quantity,product_quantity,product_quantity_unit,image_front_small_url"
+	productFields  = "product_name,product_name_de,product_name_en,brands,nutriments,serving_size,serving_quantity,product_quantity,product_quantity_unit,image_front_url"
 )
 
 // Client is an HTTP client for the Open Food Facts API.
@@ -160,7 +160,7 @@ func mapProduct(p offProduct, lang string) Candidate {
 		ServingQuantityG: serving,
 		Name:             localizedName(p, lang),
 		Brand:            p.Brands,
-		ImageURL:         p.ImageFrontSmallURL,
+		ImageURL:         fullSize(p.ImageFrontURL),
 		Kcal100g:         p.Nutriments.EnergyKcal100g,
 		Protein100g:      p.Nutriments.Proteins100g,
 		Fat100g:          p.Nutriments.Fat100g,
@@ -184,6 +184,15 @@ func mapProduct(p offProduct, lang string) Candidate {
 		VitaminB6100g:    p.Nutriments.VitaminB6100g,
 		Folate100g:       p.Nutriments.VitaminB9100g,
 	}
+}
+
+// fullSize turns OFF's 400 px front image URL into the uploaded original,
+// which is stored beside it under the same name.
+func fullSize(url string) string {
+	if base, ok := strings.CutSuffix(url, ".400.jpg"); ok {
+		return base + ".full.jpg"
+	}
+	return url
 }
 
 func localizedName(p offProduct, lang string) string {
@@ -226,7 +235,7 @@ type offProduct struct {
 	ProductQuantity     flexFloat     `json:"product_quantity"`
 	ProductQuantityUnit string        `json:"product_quantity_unit"`
 	Nutriments          offNutriments `json:"nutriments"`
-	ImageFrontSmallURL  string        `json:"image_front_small_url"`
+	ImageFrontURL       string        `json:"image_front_url"`
 }
 
 type offNutriments struct {

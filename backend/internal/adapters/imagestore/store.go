@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -21,7 +22,7 @@ import (
 
 const (
 	maxDimension = 1200
-	jpegQuality  = 85
+	jpegQuality  = 90       // the stored image; every smaller copy is made from it
 	maxBodyBytes = 10 << 20 // 10 MB, uploads
 
 	maxDownloadBytes = 5 << 20 // 5 MiB, SaveFromURL; matches httpfetch
@@ -33,6 +34,7 @@ type Store struct {
 	httpClient *http.Client
 	// guarded serves downloads whose ctx carries a URL guard.
 	guarded *http.Client
+	sizing  sync.Mutex // held while a smaller copy is made
 }
 
 // New creates a Store. Creates basePath directory if it doesn't exist.
@@ -104,18 +106,18 @@ func (s *Store) SaveUpload(_ context.Context, r io.Reader, category string, id i
 	return s.processAndSave(limited, category, id)
 }
 
-// Delete removes the image file for the given category and id.
+// Delete removes the image file and its smaller copies for the given category and id.
 // Returns nil if the file does not exist.
 func (s *Store) Delete(category string, id int64) error {
-	path := filepath.Join(s.basePath, category, fmt.Sprintf("%d.jpg", id))
-	err := os.Remove(path)
+	name := fmt.Sprintf("%d.jpg", id)
+	err := os.Remove(filepath.Join(s.basePath, category, name))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		err = nil
 	}
-	return err
+	return errors.Join(err, s.deleteSizes(category, name))
 }
 
-// BasePath returns the base directory for serving static images.
+// BasePath returns the base directory of the stored images.
 func (s *Store) BasePath() string {
 	return s.basePath
 }
@@ -141,7 +143,7 @@ func (s *Store) processAndSave(r io.Reader, category string, id int64) (string, 
 		return "", fmt.Errorf("decode image: %w", err)
 	}
 
-	img = resizeIfNeeded(img)
+	img = fitWithin(img, maxDimension)
 
 	dir := filepath.Join(s.basePath, category)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -159,14 +161,11 @@ func (s *Store) processAndSave(r io.Reader, category string, id int64) (string, 
 	return relPath, nil
 }
 
-func resizeIfNeeded(img image.Image) image.Image {
-	bounds := img.Bounds()
-	w := bounds.Dx()
-	h := bounds.Dy()
-
-	if w <= maxDimension && h <= maxDimension {
+// fitWithin scales img down so its long edge is at most limit.
+func fitWithin(img image.Image, limit int) image.Image {
+	b := img.Bounds()
+	if b.Dx() <= limit && b.Dy() <= limit {
 		return img
 	}
-
-	return imaging.Fit(img, maxDimension, maxDimension, imaging.Lanczos)
+	return imaging.Fit(img, limit, limit, imaging.Lanczos)
 }

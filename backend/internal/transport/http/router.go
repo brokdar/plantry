@@ -438,9 +438,9 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 		}
 	})
 
-	// Serve stored images as static files.
+	// Stored images; ?w= picks a smaller copy.
 	if h.ImageStore != nil {
-		r.Handle("/images/*", http.StripPrefix("/images/", http.FileServer(http.Dir(h.ImageStore.BasePath()))))
+		r.Handle("/images/*", http.StripPrefix("/images/", h.ImageStore))
 	}
 
 	if staticHandler != nil {

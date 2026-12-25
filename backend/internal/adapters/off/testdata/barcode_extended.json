@@ -5,7 +5,7 @@
   "product": {
     "product_name": "Test Extended",
     "brands": "Test",
-    "image_front_small_url": "",
+    "image_front_url": "",
     "nutriments": {
       "energy-kcal_100g": 200,
       "proteins_100g": 10,

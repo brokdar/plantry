@@ -15,6 +15,14 @@ import (
 // a small file that declares huge dimensions is refused before decoding.
 const maxReencodePixels = 25_000_000
 
+// Reencode output is a working copy that is cropped and stored afterwards:
+// twice the stored size leaves room to zoom in, and the high quality keeps
+// the second JPEG pass invisible.
+const (
+	reencodeDimension = 2 * maxDimension
+	reencodeQuality   = 95
+)
+
 // Errors returned by Reencode.
 var (
 	ErrNotImage      = errors.New("imagestore: not a supported image")
@@ -23,7 +31,7 @@ var (
 
 // Reencode decodes data as a JPEG, PNG, GIF or WebP image and encodes it
 // afresh: a JPEG stays a JPEG, anything else becomes a PNG (keeping
-// transparency). It returns the new bytes and their content type. Anything
+// transparency), scaled down to reencodeDimension. It returns the new bytes and their content type. Anything
 // else (SVG, HTML, a truncated file) is ErrNotImage, so only pixels from the
 // original bytes survive.
 func Reencode(data []byte) ([]byte, string, error) {
@@ -42,10 +50,11 @@ func Reencode(data []byte) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %w", ErrNotImage, err)
 	}
+	img = fitWithin(img, reencodeDimension)
 
 	var out bytes.Buffer
 	if format == "jpeg" {
-		if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: jpegQuality}); err != nil {
+		if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: reencodeQuality}); err != nil {
 			return nil, "", fmt.Errorf("encode jpeg: %w", err)
 		}
 		return out.Bytes(), "image/jpeg", nil
