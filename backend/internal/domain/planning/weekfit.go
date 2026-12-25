@@ -92,7 +92,9 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 	out := prop
 	ev := evaluateLean(Merge(base, t, out), t)
 	var notes []string
-	trials, small := 0, false
+	// left is the budget of evaluations: every change judged takes one, and so
+	// does every evaluation a protein change needs to find its food.
+	left, small := maxFitTrials, false
 	// refused are the changes a step judged and fitKeeps refused, by what they
 	// do: they are judged again only once no other change is left (retry), so
 	// the trials go to changes not judged yet and not to the same refusals at
@@ -121,7 +123,7 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 			for _, d := range ev.Days {
 				short[d.Date] = d.ProteinTargetG > 0 && d.ProteinG < d.ProteinTargetG
 			}
-			return x.proteinMoves(in, p, short, refused, retry)
+			return x.proteinMoves(in, p, short, refused, retry, &left)
 		}
 		dishes := func(p Proposal) []fitMove {
 			if small && best != nil {
@@ -130,7 +132,7 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 			return x.dishMoves(p, skip)
 		}
 		for _, list := range []func(Proposal) []fitMove{x.portionMoves, x.exchangeMoves, protein, x.dropMoves, dishes} {
-			if trials == maxFitTrials {
+			if left == 0 {
 				break
 			}
 			var top *pick
@@ -138,13 +140,13 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 			for _, mv := range list(out) {
 				same[mv.what]++
 				key := fmt.Sprintf("%s #%d", mv.what, same[mv.what])
-				if trials == maxFitTrials {
+				if left == 0 {
 					break
 				}
 				if refused[key] && !retry {
 					continue
 				}
-				trials++
+				left--
 				after := evaluateLean(Merge(base, t, mv.prop), t)
 				m, ok := fitKeeps(ev, after, pol)
 				refused[key] = !ok
@@ -168,7 +170,7 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 			}
 		}
 		if best == nil {
-			if retry || trials == maxFitTrials {
+			if retry || left == 0 {
 				break
 			}
 			retry = true
@@ -408,8 +410,11 @@ func (x *index) exchangeMoves(in Proposal) []fitMove {
 //
 // short are the days under their protein target. A room-making change that
 // found no food, or whose change was not kept, is in refused under its room
-// key and is skipped until the retry (see fitWeek).
-func (x *index) proteinMoves(in ChooseInput, prop Proposal, short, refused map[string]bool, retry bool) []fitMove {
+// key and is skipped until the retry (see fitWeek). Every evaluation the
+// search for a food needs comes out of left, the fit's budget. The day's cap
+// on protein adds holds over the passes before: an add-on the plan already
+// has counts as one when it brings RelMinProteinG or more.
+func (x *index) proteinMoves(in ChooseInput, prop Proposal, short, refused map[string]bool, retry bool, left *int) []fitMove {
 	room := x.dropMoves(prop)
 	for _, st := range x.portionSteps(prop) {
 		if st.n < prop.Plates[st.pi].Components[st.ci].Portions {
@@ -424,7 +429,18 @@ func (x *index) proteinMoves(in ChooseInput, prop Proposal, short, refused map[s
 		}
 		refused[key] = true
 		h := newPlanner(in)
-		h.adds, h.prop = map[int]*dayAdds{}, cloneProposal(mv.prop)
+		h.adds, h.prop, h.evals = map[int]*dayAdds{}, cloneProposal(mv.prop), left
+		had := h.addsOf(mv.day)
+		for _, p := range mv.prop.Plates {
+			for ci, c := range p.Components {
+				if dayOf(p.Date) == dayOf(mv.day) && x.leafAdd(p, ci) {
+					had.used[p.SlotID] = true
+					if x.s.Foods[c.FoodID].Macros.Protein*c.Grams/100 >= RelMinProteinG {
+						had.protein++
+					}
+				}
+			}
+		}
 		if !h.addNoCook(mv.day, true, 0) {
 			continue
 		}

@@ -255,6 +255,67 @@ func TestFitWeek_MakesRoomForProtein(t *testing.T) {
 	assert.Zero(t, beside(held, 106), "%v", heldNotes)
 }
 
+// proteinLeaves adds n no-cook protein foods of kcal per 100 g to s (ids from
+// 920).
+func proteinLeaves(s *planning.State, n int, kcal float64) {
+	for i := range n {
+		id := int64(920 + i)
+		s.Foods[id] = planning.FoodFacts{
+			ID: id, Name: fmt.Sprintf("Curd %d", i+1), Kind: food.KindLeaf, DietClass: diet.Vegetarian, NoCook: true, NutritionComplete: true,
+			Macros: nutrition.Macros{Kcal: kcal + float64(i), Protein: 11, Fat: 0.2, Carbs: 4},
+		}
+		s.NoCook = append(s.NoCook, id)
+	}
+}
+
+// The fit's budget counts every evaluation, also those the search for a
+// protein food runs: with a protein target out of reach and a large no-cook
+// library the pass still ends inside maxFitTrials (4,772 runs of the check
+// when the search is not counted). Not parallel: it reads the process's count.
+func TestFitWeek_StaysInsideItsBudget(t *testing.T) {
+	s := fitState()
+	s.Profile.WeightKg, s.Profile.ProteinGPerKg = f64(100), f64(2.5)
+	proteinLeaves(&s, 200, 250)
+	prop := fitPlan(s, [5]int64{106, 107, 108, spare1, spare2})
+
+	before := planning.Checks()
+	_, notes := fitRun(s, prop)
+	spent := planning.Checks() - before
+	require.NotEmpty(t, notes)
+	// One more for the evaluation the pass starts from.
+	assert.LessOrEqual(t, spent, int64(planning.MaxFitTrials)+1)
+	assert.Greater(t, spent, int64(planning.MaxFitTrials)/2, "the case does press on the budget")
+}
+
+// A day that already has its protein add gets no second one from the fit.
+func TestFitWeek_KeepsTheDaysProteinAddCap(t *testing.T) {
+	s := fitState()
+	s.Profile.WeightKg, s.Profile.ProteinGPerKg = f64(100), f64(1)
+	proteinLeaves(&s, 3, 60)
+	adds := func(p planning.Proposal) map[string]int {
+		out := map[string]int{}
+		for _, pl := range p.Plates {
+			for _, c := range pl.Components {
+				if c.FoodID >= 920 {
+					out[pl.Date.Format(time.DateOnly)]++
+				}
+			}
+		}
+		return out
+	}
+	prop := fitPlan(s, [5]int64{106, 107, 108, spare1, spare2})
+	free, _ := fitRun(s, prop)
+	require.NotEmpty(t, adds(free), "without an add of its own the day gets one")
+
+	for pi, pl := range prop.Plates {
+		if pl.SlotID == dinner {
+			prop.Plates[pi].Components = append(prop.Plates[pi].Components, planning.ProposedComponent{FoodID: 920, Grams: 100})
+		}
+	}
+	got, notes := fitRun(s, prop)
+	assert.Equal(t, adds(prop), adds(got), "%v", notes)
+}
+
 // A week under its calorie range grows, but not the meal that was asked to be
 // light.
 func TestFitWeek_NeverGrowsALightMeal(t *testing.T) {

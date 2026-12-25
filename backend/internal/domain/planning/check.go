@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
@@ -110,9 +111,14 @@ type Issue struct {
 // proposal, or the persisted state to check a window as it is.
 func Check(s State, t Target) []Issue { return check(newIndex(s, t)) }
 
+// checks counts the runs of check, the unit of a planner pass's cost: the
+// tests of a pass's bound read it (the week fit's maxFitTrials).
+var checks atomic.Int64
+
 // check is Check over an index already built (Evaluate shares its own, so the
 // per-day accounts are computed once).
 func check(x *index) []Issue {
+	checks.Add(1)
 	out := []Issue{}
 	out = append(out, x.h1()...)
 	out = append(out, x.h2()...)
