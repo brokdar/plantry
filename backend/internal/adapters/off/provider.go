@@ -54,6 +54,7 @@ func toDomainCandidates(candidates []Candidate) []food.Candidate {
 			Source:           food.SourceOFF,
 			Barcode:          c.Barcode,
 			ImageURL:         c.ImageURL,
+			ImageFullURL:     c.ImageFullURL,
 			Kcal100g:         c.Kcal100g,
 			Protein100g:      c.Protein100g,
 			Fat100g:          c.Fat100g,

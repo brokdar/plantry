@@ -27,16 +27,18 @@ type Option func(*Client)
 
 // Candidate represents a product found via the Open Food Facts API.
 type Candidate struct {
-	Name        string
-	Brand       string
-	Barcode     string
-	ImageURL    string
-	Kcal100g    *float64
-	Protein100g *float64
-	Fat100g     *float64
-	Carbs100g   *float64
-	Fiber100g   *float64
-	Sodium100g  *float64
+	Name     string
+	Brand    string
+	Barcode  string
+	ImageURL string // 400 px
+	// ImageFullURL is the uploaded original of ImageURL; it can be several MB.
+	ImageFullURL string
+	Kcal100g     *float64
+	Protein100g  *float64
+	Fat100g      *float64
+	Carbs100g    *float64
+	Fiber100g    *float64
+	Sodium100g   *float64
 
 	SaturatedFat100g *float64
 	TransFat100g     *float64
@@ -160,7 +162,8 @@ func mapProduct(p offProduct, lang string) Candidate {
 		ServingQuantityG: serving,
 		Name:             localizedName(p, lang),
 		Brand:            p.Brands,
-		ImageURL:         fullSize(p.ImageFrontURL),
+		ImageURL:         p.ImageFrontURL,
+		ImageFullURL:     fullSize(p.ImageFrontURL),
 		Kcal100g:         p.Nutriments.EnergyKcal100g,
 		Protein100g:      p.Nutriments.Proteins100g,
 		Fat100g:          p.Nutriments.Fat100g,
@@ -187,12 +190,14 @@ func mapProduct(p offProduct, lang string) Candidate {
 }
 
 // fullSize turns OFF's 400 px front image URL into the uploaded original,
-// which is stored beside it under the same name.
+// which is stored beside it under the same name. "" when the URL has another
+// form.
 func fullSize(url string) string {
-	if base, ok := strings.CutSuffix(url, ".400.jpg"); ok {
-		return base + ".full.jpg"
+	base, ok := strings.CutSuffix(url, ".400.jpg")
+	if !ok {
+		return ""
 	}
-	return url
+	return base + ".full.jpg"
 }
 
 func localizedName(p offProduct, lang string) string {

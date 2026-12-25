@@ -14,6 +14,8 @@ export interface LookupCandidate {
   barcode: string | null
   fdc_id: number | null
   image_url: string | null
+  /** The largest version of image_url, when the source has one. */
+  image_full_url?: string
   existing_id: number | null
   // Set on a local candidate whose name matches the query exactly; only
   // these may be linked without asking.

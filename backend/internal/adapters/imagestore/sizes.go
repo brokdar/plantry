@@ -3,6 +3,7 @@ package imagestore
 import (
 	"errors"
 	"fmt"
+	"image"
 	"io/fs"
 	"net/http"
 	"os"
@@ -92,12 +93,17 @@ func (s *Store) sized(category, name string, width int) (string, error) {
 	if dstInfo, err := os.Stat(dst); err == nil && dstInfo.ModTime().Equal(srcInfo.ModTime()) {
 		return dst, nil
 	}
+	// The header is enough to see that a small image needs no copy.
+	have, err := storedWidth(src)
+	if err != nil {
+		return "", err
+	}
+	if have <= width {
+		return src, nil
+	}
 	img, err := imaging.Open(src)
 	if err != nil {
 		return "", fmt.Errorf("open image: %w", err)
-	}
-	if img.Bounds().Dx() <= width {
-		return src, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", fmt.Errorf("create sizes dir: %w", err)
@@ -118,6 +124,19 @@ func (s *Store) sized(category, name string, width int) (string, error) {
 		return "", fmt.Errorf("save size: %w", err)
 	}
 	return dst, nil
+}
+
+func storedWidth(path string) (int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = f.Close() }()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, fmt.Errorf("read image size: %w", err)
+	}
+	return cfg.Width, nil
 }
 
 // deleteSizes removes the smaller copies of category/name.
