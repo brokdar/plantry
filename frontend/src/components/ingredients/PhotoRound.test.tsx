@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
@@ -68,6 +68,9 @@ beforeEach(() => {
   }))
 })
 
+// Not user.click: the toast captures the pointer, which jsdom cannot.
+const undo = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
 const current = (name: string) => screen.findByRole("heading", { name })
 const photo2 = () =>
   screen.findByRole("button", { name: "Photo 2 from two.test" })
@@ -114,7 +117,7 @@ it("Undo brings back the old photo, or none, and the ingredient", async () => {
   renderWithRouter(page)
   await user.click(await photo2())
   await current("Almonds")
-  await user.click(await screen.findByRole("button", { name: "Undo" }))
+  await undo()
   await current("Beans 400 g")
   expect(deleteFoodImage).toHaveBeenCalledWith(2)
 
@@ -123,10 +126,34 @@ it("Undo brings back the old photo, or none, and the ingredient", async () => {
   await user.click(await photo2())
   await current("Carrots")
   expect(getStoredImage).toHaveBeenCalledTimes(1)
-  await user.click(await screen.findByRole("button", { name: "Undo" }))
+  await undo()
   await current("Almonds")
   await waitFor(() => expect(uploadFoodImage).toHaveBeenCalledTimes(3))
   const [id, before] = vi.mocked(uploadFoodImage).mock.calls[2]
   expect(id).toBe(1)
   expect(await before.text()).toBe("before")
+})
+
+it("Undo during the next save shows the undone one again, also later", async () => {
+  const user = userEvent.setup()
+  const { unmount } = renderWithRouter(page)
+  await user.click(await photo2())
+  await current("Almonds")
+  let stored = () => {}
+  vi.mocked(uploadFoodImage).mockReturnValueOnce(
+    new Promise((resolve) => (stored = () => resolve({ image_path: "x" })))
+  )
+  await user.click(await photo2())
+  await waitFor(() => expect(uploadFoodImage).toHaveBeenCalledTimes(2))
+  await undo()
+  await current("Beans 400 g")
+  await act(async () => stored())
+  await screen.findByText("New photo for Almonds.")
+  await current("Beans 400 g")
+
+  unmount()
+  renderWithRouter(page)
+  await current("Beans 400 g")
+  await user.keyboard("{ArrowRight}")
+  await current("Carrots") // Almonds is done
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { Apple, ChevronLeft, Images, Loader2 } from "lucide-react"
@@ -52,38 +52,44 @@ export function PhotoRound() {
   )
 }
 
-/** Those not seen yet, first the ones without a photo. */
-function toSee(foods: LeafFood[], seen: ReadonlySet<string>) {
-  const open = foods.filter((f) => !seen.has(String(f.id)))
+/** The ids of those not seen yet, first the ones without a photo. */
+function toSee(foods: LeafFood[], seen: ReadonlySet<number>): number[] {
+  const open = foods.filter((f) => !seen.has(f.id))
   return [
     ...open.filter((f) => !f.image_path),
     ...open.filter((f) => f.image_path),
-  ]
+  ].map((f) => f.id)
 }
 
 function Round({ foods }: { foods: LeafFood[] }) {
   const { t, i18n } = useTranslation()
-  // The ids seen so far, so a round can be left and taken up again.
-  const [stored, setStored] = useLocalStorageState<string>(
+  // Stored too, so a round can be left and taken up again.
+  const [stored, store] = useLocalStorageState<string>(
     "plantry:photo-round",
     ""
   )
-  const seen = new Set(stored.split(",").filter(Boolean))
+  const [seen, setSeen] = useState<ReadonlySet<number>>(
+    () => new Set(stored.split(",").filter(Boolean).map(Number))
+  )
+  useEffect(() => store([...seen].join(",")), [seen, store])
   // The order stays while photos change and the list reloads.
   const [queue, setQueue] = useState(() => toSee(foods, seen))
-  const [at, setAt] = useState(0)
   const [replaced, setReplaced] = useState(0)
   const [taking, setTaking] = useState<string | null>(null)
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<LeafFood | null>(null)
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
 
-  const queued = queue[at] as LeafFood | undefined
-  const food = foods.find((f) => f.id === queued?.id) ?? queued
+  // Always the first one not seen: Undo makes an earlier one that again.
+  const round = queue.flatMap((id) => foods.find((f) => f.id === id) ?? [])
+  const [food, following] = round.filter((f) => !seen.has(f.id)) as (
+    | LeafFood
+    | undefined
+  )[]
   const words = food ? photoWords(food.name) : ""
   const lang = i18n.language.slice(0, 2)
   const search = usePhotoSearch(words, lang)
   // The next one is searched ahead, so its photos are there at once.
-  usePhotoSearch(queue[at + 1] ? photoWords(queue[at + 1].name) : "", lang)
+  usePhotoSearch(following ? photoWords(following.name) : "", lang)
   const photos = (search.data?.photos ?? [])
     .filter((p) => !broken.has(p.url))
     .slice(0, OFFERED)
@@ -91,30 +97,27 @@ function Round({ foods }: { foods: LeafFood[] }) {
   const loadPhoto = useLoadPhoto()
   const replace = useReplacePhoto((undone) => {
     setReplaced((n) => n - 1)
-    setAt(queue.findIndex((f) => f.id === undone.id))
+    setSeen((ids) => new Set([...ids].filter((id) => id !== undone.id)))
   })
   const busy = taking !== null || replace.isPending
 
-  function next() {
-    if (!food) return
-    setStored([...seen.add(String(food.id))].join(","))
-    setAt((i) => i + 1)
+  function done(id: number) {
+    setSeen((ids) => new Set(ids).add(id))
   }
 
-  async function save(photo: Blob) {
-    if (!food) return
-    await replace.mutateAsync({ food, photo })
+  async function save(of: LeafFood, photo: Blob) {
+    await replace.mutateAsync({ food: of, photo })
     setReplaced((n) => n + 1)
-    setPicking(false)
-    next()
+    setPicking(null)
+    done(of.id)
   }
 
-  async function take(web: WebPhoto) {
+  async function take(of: LeafFood, web: WebPhoto) {
     setTaking(web.url)
     try {
       const photo = await cropMiddle(await loadPhoto(web), PHOTO_ASPECT)
       // A failed upload is reported by the mutation.
-      await save(photo).catch(() => undefined)
+      await save(of, photo).catch(() => undefined)
     } catch (err) {
       toastError(err, t)
     } finally {
@@ -122,9 +125,25 @@ function Round({ foods }: { foods: LeafFood[] }) {
     }
   }
 
+  // The button that was pressed is gone with its ingredient.
+  const section = useRef<HTMLElement | null>(null)
+  const shownId = food?.id
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      section.current?.focus({ preventScroll: true })
+  }, [shownId])
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (busy || picking || e.repeat || e.ctrlKey || e.metaKey || e.altKey)
+      if (
+        !food ||
+        busy ||
+        picking ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
         return
       if (
         e.target instanceof Element &&
@@ -132,13 +151,20 @@ function Round({ foods }: { foods: LeafFood[] }) {
       )
         return
       const photo = /^[1-4]$/.test(e.key) ? photos[Number(e.key) - 1] : null
-      if (photo) void take(photo)
-      else if (e.key === "ArrowRight") next()
+      if (photo) void take(food, photo)
+      else if (e.key === "ArrowRight") done(food.id)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   })
 
+  if (foods.length === 0) {
+    return (
+      <p className="text-body text-ink-muted">
+        {t("recipes.ingredients.empty_body")}
+      </p>
+    )
+  }
   if (!food) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-lg border border-line bg-panel p-6">
@@ -148,20 +174,17 @@ function Round({ foods }: { foods: LeafFood[] }) {
         <p className="text-body text-ink-muted">
           {t("photo.round.count", { count: replaced })}
         </p>
-        {foods.length > 0 && (
-          <Button
-            variant="outline"
-            className="min-h-11"
-            onClick={() => {
-              setStored("")
-              setQueue(toSee(foods, new Set()))
-              setAt(0)
-              setReplaced(0)
-            }}
-          >
-            {t("photo.round.again")}
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          className="min-h-11"
+          onClick={() => {
+            setSeen(new Set())
+            setQueue(toSee(foods, new Set()))
+            setReplaced(0)
+          }}
+        >
+          {t("photo.round.again")}
+        </Button>
       </div>
     )
   }
@@ -174,8 +197,10 @@ function Round({ foods }: { foods: LeafFood[] }) {
   const shape = { aspectRatio: PHOTO_ASPECT }
   return (
     <section
+      ref={section}
+      tabIndex={-1}
       aria-label={food.name}
-      className="flex flex-col gap-4 rounded-lg border border-line bg-panel p-4 md:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-panel p-4 outline-none md:p-6"
       data-testid="photo-round"
     >
       <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6">
@@ -196,7 +221,10 @@ function Round({ foods }: { foods: LeafFood[] }) {
           </div>
           <div className="min-w-0" aria-live="polite">
             <p className="text-small text-ink-muted tabular-nums">
-              {t("photo.round.progress", { at: at + 1, total: queue.length })}
+              {t("photo.round.progress", {
+                at: round.indexOf(food) + 1,
+                total: round.length,
+              })}
             </p>
             <h2 className="text-h3 font-semibold break-words text-ink">
               {food.name}
@@ -229,7 +257,8 @@ function Round({ foods }: { foods: LeafFood[] }) {
                     number: i + 1,
                     site: p.site,
                   })}
-                  onClick={() => void take(p)}
+                  aria-keyshortcuts={String(i + 1)}
+                  onClick={() => void take(food, p)}
                   className="relative block w-full overflow-hidden rounded-cell bg-panel-sunken ring-offset-2 ring-offset-panel hover:ring-2 hover:ring-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
                   style={shape}
                 >
@@ -262,12 +291,17 @@ function Round({ foods }: { foods: LeafFood[] }) {
           variant="outline"
           className="h-11 max-md:flex-1"
           disabled={busy}
-          onClick={() => setPicking(true)}
+          onClick={() => setPicking(food)}
         >
           <Images data-icon="inline-start" strokeWidth={1.5} aria-hidden />
           {t("photo.more_label")}
         </Button>
-        <Button className="h-11 max-md:flex-1" disabled={busy} onClick={next}>
+        <Button
+          className="h-11 max-md:flex-1"
+          disabled={busy}
+          aria-keyshortcuts="ArrowRight"
+          onClick={() => done(food.id)}
+        >
           {t(food.image_path ? "photo.round.keep" : "photo.round.skip")}
           <span className={KEYCAP} aria-hidden>
             →
@@ -275,11 +309,13 @@ function Round({ foods }: { foods: LeafFood[] }) {
         </Button>
       </div>
       <PhotoPicker
-        open={picking}
-        onClose={() => setPicking(false)}
-        name={words}
+        open={picking !== null}
+        onClose={() => setPicking(null)}
+        name={picking ? photoWords(picking.name) : ""}
         aspect={PHOTO_ASPECT}
-        onPick={save}
+        onPick={async (photo) => {
+          if (picking) await save(picking, photo)
+        }}
       />
     </section>
   )
