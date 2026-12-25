@@ -268,7 +268,8 @@ type portionStep struct {
 }
 
 // portionSteps are a quarter portion more or less of every recipe on the
-// proposal's plates, within the portion limits fitDay uses.
+// proposal's plates, within the portion limits fitDay uses. A new dish of the
+// week keeps its portions, here and in every other kind of change.
 func (x *index) portionSteps(in Proposal) []portionStep {
 	var out []portionStep
 	for pi, p := range in.Plates {
@@ -277,7 +278,7 @@ func (x *index) portionSteps(in Proposal) []portionStep {
 		}
 		for ci, c := range p.Components {
 			f, ok := x.s.Foods[c.FoodID]
-			if !ok || !f.Composed() || f.Macros.Kcal <= 0 || c.SessionID != 0 || c.Portions <= 0 {
+			if !ok || !f.Composed() || f.Macros.Kcal <= 0 || c.SessionID != 0 || c.Portions <= 0 || x.newDish(f.ID) {
 				continue
 			}
 			floor := wayPortionShared
@@ -326,7 +327,7 @@ func (x *index) portionMoves(in Proposal) []fitMove {
 			continue
 		}
 		for ci, c := range p.Components {
-			if g := math.Round(c.Grams/2/roundGrams) * roundGrams; x.leafAdd(p, ci) && c.SessionID == 0 && g >= minAddGrams && g < c.Grams {
+			if g := math.Round(c.Grams/2/roundGrams) * roundGrams; x.leafAdd(p, ci) && !x.newDish(c.FoodID) && c.SessionID == 0 && g >= minAddGrams && g < c.Grams {
 				next := cloneProposal(in)
 				next.Plates[pi].Components[ci].Grams = g
 				out = append(out, fitMove{next, fmt.Sprintf("%s: %s from %s g to %s g", x.propLabel(p), food.Quote(x.s.Foods[c.FoodID].Name), num(c.Grams), num(g))})
@@ -374,7 +375,7 @@ func (x *index) dropMoves(in Proposal) []fitMove {
 		for ci, c := range p.Components {
 			f, ok := x.s.Foods[c.FoodID]
 			side := f.Composed() && sideRole(f.Role)
-			if !ok || c.SessionID != 0 || (!side && !x.leafAdd(p, ci)) {
+			if !ok || c.SessionID != 0 || (!side && !x.leafAdd(p, ci)) || x.newDish(f.ID) {
 				continue
 			}
 			next := cloneProposal(in)

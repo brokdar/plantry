@@ -1,8 +1,10 @@
 package planning_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -216,4 +218,83 @@ func TestFitWeek_IsDeterministic(t *testing.T) {
 	assert.Equal(t, a, b)
 	assert.Equal(t, an, bn)
 	assert.NotEqual(t, prop, a)
+}
+
+// A new dish of the week stays as it was placed: its main keeps its portions
+// and its batch, its side stays on the plate at its portion, although both
+// are what makes the week fatty.
+func TestFitWeek_KeepsANewDishAsPlaced(t *testing.T) {
+	const newSide int64 = 202
+	s := fitState()
+	for _, id := range []int64{fatty1, newSide} {
+		f := s.Foods[id]
+		f.ExploreTag, f.LastEaten = true, nil
+		if id == newSide {
+			f.Macros = nutrition.Macros{Kcal: 150, Protein: 2, Fat: 15, Carbs: 2}
+		}
+		s.Foods[id] = f
+		require.True(t, s.Foods[id].Explore())
+	}
+	prop := fitPlan(s, [5]int64{fatty1, 106, 107, 108, spare1})
+	for _, pi := range []int{3, 6, 9} { // the new side beside three other mains
+		prop.Plates[pi].Components = append(prop.Plates[pi].Components, planning.ProposedComponent{FoodID: newSide, Portions: 1})
+	}
+	pol := planning.PolicyOf(s.Profile)
+	require.Greater(t, fitEval(t, s, prop).Week.FatPct, pol.FatHigh)
+
+	got, notes := fitRun(s, prop)
+	require.NotEmpty(t, notes, "the pass did change the week")
+	newParts := func(p planning.Proposal) map[string][]planning.ProposedComponent {
+		out := map[string][]planning.ProposedComponent{}
+		for _, pl := range p.Plates {
+			for _, c := range pl.Components {
+				if c.FoodID == fatty1 || c.FoodID == newSide {
+					k := fmt.Sprintf("%s/%d", pl.Date.Format(time.DateOnly), pl.SlotID)
+					out[k] = append(out[k], c)
+				}
+			}
+		}
+		return out
+	}
+	assert.Equal(t, newParts(prop), newParts(got), "%v", notes)
+	assert.Equal(t, prop.Sessions[0], got.Sessions[0], "the new dish's batch: %v", notes)
+}
+
+// A dish the run may not hold (Exclude) or was asked to avoid (Avoid) is never
+// placed, although it is what would fix the week.
+func TestFitWeek_PlacesNoExcludedOrAvoidedDish(t *testing.T) {
+	s := fitState()
+	prop := fitPlan(s, fatWeek())
+	free, _ := fitRun(s, prop)
+	require.Positive(t, fitHolds(free, spare1)+fitHolds(free, spare2), "without the lists the spare dishes come in")
+
+	got, notes := planning.FitWeek(planning.ChooseInput{State: s, Target: windowTarget(s), Exclude: []int64{spare1}, Avoid: []int64{spare2}}, prop)
+	assert.Zero(t, fitHolds(got, spare1)+fitHolds(got, spare2), "%v", notes)
+}
+
+// A leaner dish that was eaten three days ago would fix the fat: it repeats
+// the weeks before (H8), so the change is refused.
+func TestFitWeek_RefusesAVarietyRepeat(t *testing.T) {
+	s := fitState()
+	before := fitEval(t, s, fitPlan(s, fatWeek()))
+	after := fitEval(t, s, fitPlan(s, [5]int64{101, fatty2, 106, 107, 108}))
+	require.Less(t, after.Week.FatPct, before.Week.FatPct)
+	assert.False(t, planning.FitKeeps(s, before, after))
+}
+
+// A leaner dish the week already eats three times would fix the fat: three
+// more meals take it past the dish cap (S8), so the change is refused. With
+// room under the cap it is kept.
+func TestFitWeek_RefusesADishPastItsCap(t *testing.T) {
+	s := fitState()
+	s.Settings.VarietyWeeks = 0 // the variety rule is not what refuses
+	s.Settings.MaxDishMealsPerWeek = 3
+	before := fitEval(t, s, fitPlan(s, fatWeek()))
+	twice := fitPlan(s, [5]int64{106, fatty2, 106, 107, 108})
+	after := fitEval(t, s, twice)
+	require.Less(t, after.Week.FatPct, before.Week.FatPct)
+	assert.False(t, planning.FitKeeps(s, before, after))
+
+	s.Settings.MaxDishMealsPerWeek = 6
+	assert.True(t, planning.FitKeeps(s, fitEval(t, s, fitPlan(s, fatWeek())), fitEval(t, s, twice)))
 }
