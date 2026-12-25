@@ -17,6 +17,12 @@ export async function uploadFoodImage(
   return res.json()
 }
 
+/** A stored photo as a file; null when it is gone. */
+export async function getStoredImage(url: string): Promise<Blob | null> {
+  const res = await fetch(url)
+  return res.ok ? res.blob() : null
+}
+
 export function deleteFoodImage(id: number): Promise<void> {
   return apiFetch(`/foods/${id}/image`, { method: "DELETE" })
 }

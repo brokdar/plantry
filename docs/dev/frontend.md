@@ -28,7 +28,8 @@ src/routes/
 │                      #   $id/ (detail, `?portions` starts its stepper), $id/edit.tsx, $id/cook.tsx
 │                      #   (`?portions=`, cook mode without a plan, D30); ingredients/ — the
 │                      #   Ingredients tab (table),
-│                      #   ingredients/new.tsx, ingredients/$id/edit.tsx
+│                      #   ingredients/new.tsx, ingredients/$id/edit.tsx, ingredients/photos.tsx (one
+│                      #   ingredient after another gets a web photo)
 ├── plan/              # `/plan?start&cell&day&run` — the plan board (components/plan, view model
 │                      #   lib/plan/board.ts); `day` focuses that day (Today's week strip); `run`
 │                      #   is the generation the board follows (progress bar, D35); new.tsx:
