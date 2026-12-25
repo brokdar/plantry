@@ -44,3 +44,32 @@ func TestGuardWeek_SwapsInTheDishPlannedLongestAgo(t *testing.T) {
 	require.NotEmpty(t, notes)
 	assert.Contains(t, notes[0], "Meatless 114", "planned 19 days ago, the others within the last week")
 }
+
+// How long ago a dish was eaten only breaks a tie: the guard still takes the
+// meatless main nearest the replaced dish in calories, eaten before or not,
+// so a week with nothing planned before it is guarded as it always was.
+func TestGuardWeek_FitRanksAboveHowLongAgo(t *testing.T) {
+	over := batchCooker()
+	over.Profile.KcalTarget = f64(1800)
+	for id := int64(101); id <= 110; id++ {
+		if id > 107 {
+			delete(over.Foods, id)
+			continue
+		}
+		withGroups(over, id, planning.FoodGroups{MeatG: 150})
+	}
+	prop := choose(t, planning.ChooseInput{State: over, Target: windowTarget(over)})
+	require.Greater(t, meatOf(over, prop), 300.0, "the picks overshoot")
+
+	s := over
+	for id := int64(111); id <= 116; id++ {
+		s.Foods[id] = recipe(id, fmt.Sprintf("Meatless %d", id), food.RoleMain, "vegetarian", 450)
+	}
+	near := recipe(114, "Meatless 114", food.RoleMain, "vegetarian", 600)
+	eaten := s.Window.Start.AddDate(0, 0, -25) // before the variety weeks
+	near.LastEaten = &eaten
+	s.Foods[114] = near
+	_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+	require.NotEmpty(t, notes)
+	assert.Contains(t, notes[0], "Meatless 114", "600 kcal like the dish it replaces; the others, never eaten, have 450")
+}
