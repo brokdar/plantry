@@ -1380,6 +1380,10 @@
       "in_use": "This time slot is used by plates and cannot be deleted.",
       "invalid_bands": "The meal bands do not add up: minimums must total at most 100 % and maximums at least 100 %."
     },
+    "photo": {
+      "invalid_query": "Type a food to search for photos.",
+      "search_failed": "The photo search did not answer. Try again, or paste a photo."
+    },
     "image": {
       "upload_failed": "Image operation failed. Please try again.",
       "url_invalid": "That URL is not a valid image address.",

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type Config struct {
 	SecretKey         string    // PLANTRY_SECRET_KEY: optional; falls back to <data>/secret.key (see EnsureSecretKey)
 	OFFDisabled       bool      // PLANTRY_OFF_DISABLED: skip Open Food Facts lookups (hermetic e2e)
 	DevClock          time.Time // PLANTRY_DEV_CLOCK: simulated start time; zero is the real clock; needs DevMode
+	PhotoSearchURL    string    // PLANTRY_PHOTO_SEARCH_URL: address of a SearXNG server; empty leaves the photo search off
 	TrustedOrigins    []string  // PLANTRY_TRUSTED_ORIGINS: comma-separated scheme://host[:port] allowed to make browser writes behind a proxy
 }
 
@@ -123,6 +125,14 @@ func Load() (Config, error) {
 		default:
 			return Config{}, fmt.Errorf("PLANTRY_OFF_DISABLED invalid: %q", v)
 		}
+	}
+
+	if v := os.Getenv("PLANTRY_PHOTO_SEARCH_URL"); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return Config{}, fmt.Errorf("PLANTRY_PHOTO_SEARCH_URL invalid: %q", v)
+		}
+		cfg.PhotoSearchURL = v
 	}
 
 	if v := os.Getenv("PLANTRY_DEV_CLOCK"); v != "" {
