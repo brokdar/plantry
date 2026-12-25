@@ -189,6 +189,7 @@ export function RecipeEditor({
     control: form.control,
     name: "reference_portions",
   })
+  const watchedName = useWatch({ control: form.control, name: "name" })
   const watchedPrep = useWatch({ control: form.control, name: "prep_minutes" })
   const watchedCook = useWatch({ control: form.control, name: "cook_minutes" })
   const totalTime = (Number(watchedPrep) || 0) + (Number(watchedCook) || 0)
@@ -876,19 +877,20 @@ export function RecipeEditor({
           {/* Right column */}
           <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-4 lg:self-start">
             <SectionCard
-              title={t("image.section_title")}
+              title={t("photo.section")}
               description={t("component.section_image_hint")}
             >
               {isEdit && component ? (
                 <ImageField
                   mode="bound"
+                  name={watchedName}
                   entityId={component.id}
                   currentImagePath={component.image_path}
-                  onImageChange={() => {}}
                 />
               ) : (
                 <ImageField
                   mode="staged"
+                  name={watchedName}
                   stagedBlob={stagedImage}
                   onStagedChange={setStagedImage}
                 />

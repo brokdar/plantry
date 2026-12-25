@@ -10,7 +10,7 @@ import { NutritionPanel } from "@/components/editorial/NutritionPanel"
 import { SectionCard } from "@/components/editorial/SectionCard"
 import { StickyActionBar } from "@/components/editorial/StickyActionBar"
 import { ImageField } from "@/components/images/ImageField"
-import { useFetchImageFromUrl, useUploadImage } from "@/lib/queries/images"
+import { useFetchImage, useUploadImage } from "@/lib/queries/images"
 import { toastError } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import {
@@ -190,7 +190,7 @@ export function IngredientEditor({
   const createMutation = useCreateFood()
   const updateMutation = useUpdateFood()
   const uploadMutation = useUploadImage()
-  const fetchImageMutation = useFetchImageFromUrl()
+  const fetchImageMutation = useFetchImage()
   const upsertPortionMutation = useUpsertPortion()
   const noCookMutation = useSetNoCook()
 
@@ -288,15 +288,13 @@ export function IngredientEditor({
 
   async function handleLookupSelect(candidate: LookupCandidate) {
     form.reset(toFormValues(candidate))
-    // The original can be too large or missing; the smaller version follows.
-    for (const url of [candidate.image_full_url, candidate.image_url]) {
-      if (!url) continue
-      try {
-        setStagedImage(await fetchImageMutation.mutateAsync({ url }))
-        return
-      } catch {
-        // Without any image the user's previously staged one stays.
-      }
+    if (!candidate.image_url) return
+    try {
+      // The original can be too large or missing; the smaller version follows.
+      const urls = [candidate.image_full_url, candidate.image_url]
+      setStagedImage(await fetchImageMutation.mutateAsync({ urls }))
+    } catch {
+      // Keep the user's previously staged image — lookup nutrition still applies.
     }
   }
 
@@ -566,19 +564,20 @@ export function IngredientEditor({
             {/* Right column */}
             <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
               <SectionCard
-                title={t("image.section_title")}
+                title={t("photo.section")}
                 description={t("ingredient.section_image_hint")}
               >
                 {isEdit && ingredient ? (
                   <ImageField
                     mode="bound"
+                    name={watchedName ?? ""}
                     entityId={ingredient.id}
                     currentImagePath={ingredient.image_path}
-                    onImageChange={() => {}}
                   />
                 ) : (
                   <ImageField
                     mode="staged"
+                    name={watchedName ?? ""}
                     stagedBlob={stagedImage}
                     onStagedChange={setStagedImage}
                   />
