@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Plan } from "@/lib/api/plan"
 import type { Plate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
-import { mockDraftPlan, mockPlateComponent, mockRun } from "@/test/fixtures"
+import {
+  mockDraftPlan,
+  mockPlateComponent,
+  mockRun,
+  noIssues,
+} from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
 // Phase 3 F2: the board's pin and re-plan actions (D33–D35), without accept
@@ -198,8 +203,8 @@ describe("plan toolbar (plan redesign D1)", () => {
 describe("plate sheet review actions", () => {
   it("F2-AC2: Pin on a leftover pins the whole batch, and Undo unpins it", async () => {
     const user = userEvent.setup()
-    vi.mocked(confirmPlate).mockResolvedValue(CHILI_CLOSURE)
-    vi.mocked(unlockPlate).mockResolvedValue(CHILI_CLOSURE)
+    vi.mocked(confirmPlate).mockResolvedValue(noIssues(CHILI_CLOSURE))
+    vi.mocked(unlockPlate).mockResolvedValue(noIssues(CHILI_CLOSURE))
     renderWithRouter(<PlanPage />)
     const grid = await screen.findByRole("grid")
     // Only the confirmed Tofu bowl has a padlock.
@@ -235,8 +240,8 @@ describe("plate sheet review actions", () => {
   it("F2-AC3: Unpin acts on the batch closure at once, and Undo pins it again", async () => {
     const user = userEvent.setup()
     vi.mocked(getPlan).mockResolvedValue(confirmedPlan)
-    vi.mocked(unlockPlate).mockResolvedValue(CHILI_CLOSURE)
-    vi.mocked(confirmPlate).mockResolvedValue(CHILI_CLOSURE)
+    vi.mocked(unlockPlate).mockResolvedValue(noIssues(CHILI_CLOSURE))
+    vi.mocked(confirmPlate).mockResolvedValue(noIssues(CHILI_CLOSURE))
     renderWithRouter(<PlanPage />)
     await user.click(await cellButton(MONDAY_DINNER))
     const sheet = await screen.findByRole("dialog", { name: "Chili" })

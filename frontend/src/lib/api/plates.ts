@@ -188,7 +188,7 @@ export function createPlate(input: CreatePlateInput): Promise<Plate & Edited> {
 export function updatePlate(
   id: number,
   input: UpdatePlateInput
-): Promise<Plate & Edited> {
+): Promise<PlateEdit & Edited> {
   return apiFetch(`/plates/${id}`, {
     method: "PUT",
     body: JSON.stringify(input),

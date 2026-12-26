@@ -2056,6 +2056,12 @@
       "restored": "Wiederhergestellt",
       "conflict": "Rückgängig nicht möglich: Die Mahlzeit wurde inzwischen geändert."
     },
+    "notice": {
+      "on_day": "{{day}}: {{text}}",
+      "keep": "Behalten",
+      "more_one": "Und {{count}} weitere Regel.",
+      "more_other": "Und {{count}} weitere Regeln."
+    },
     "board": {
       "label": "Essensplan, {{range}}",
       "loading": "Plan wird geladen",

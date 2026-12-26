@@ -12,6 +12,7 @@ import {
   mockProfile,
   mockRun,
   mockSettingsList,
+  mockNoIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -97,6 +98,7 @@ beforeEach(() => {
     items,
   }))
   vi.mocked(setAvailabilityOverride).mockResolvedValue({
+    issues: mockNoIssues,
     cell: {} as never,
     removed: null,
   })
@@ -146,6 +148,7 @@ describe("PlanWizard", () => {
 
   it("No plate on a pinned plate asks first, then removes it with Undo", async () => {
     vi.mocked(setAvailabilityOverride).mockResolvedValue({
+      issues: mockNoIssues,
       cell: {} as never,
       removed: mockRemovedBatch.removed,
     })
@@ -193,6 +196,7 @@ describe("PlanWizard", () => {
 
   it("a failed Undo marks the cell No plate again and names the conflict", async () => {
     vi.mocked(setAvailabilityOverride).mockResolvedValue({
+      issues: mockNoIssues,
       cell: {} as never,
       removed: mockRemovedBatch.removed,
     })
@@ -227,6 +231,7 @@ describe("PlanWizard", () => {
 
   it("plates of one batch are removed without Undo", async () => {
     vi.mocked(setAvailabilityOverride).mockResolvedValue({
+      issues: mockNoIssues,
       cell: {} as never,
       removed: mockRemovedBatch.removed,
     })
@@ -640,6 +645,7 @@ describe("PlanWizard", () => {
   it("a write failing part-way keeps Undo for the plates already removed", async () => {
     vi.mocked(setAvailabilityOverride)
       .mockResolvedValueOnce({
+        issues: mockNoIssues,
         cell: {} as never,
         removed: mockRemovedBatch.removed,
       })

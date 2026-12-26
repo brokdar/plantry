@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import type { Plan } from "@/lib/api/plan"
+import type { Issue, Plan } from "@/lib/api/plan"
 import i18n from "@/lib/i18n"
 import {
   mockDraftPlan,
@@ -342,6 +342,74 @@ describe("buildBoard: drafts and issues (F2)", () => {
     // An empty cell can need attention too.
     expect(cellAt(board, "2026-11-05", 3).attention).toBe(true)
     expect(board.warningCells).toEqual(["2026-11-01|3", "2026-11-05|3"])
+  })
+
+  it("too many cooking times marks every cooking meal of the day and the day header", () => {
+    // Monday: a dish cooks at lunch, the dinner's batch is a routine.
+    const second = {
+      ...mockDraftPlan.sessions[0],
+      id: 99,
+      cook_date: "2026-11-02",
+      cook_slot_id: 2,
+      links: [],
+      warnings: [],
+    }
+    const routine = { ...second, id: 98, cook_slot_id: 3, routine: true }
+    const h2: Issue = {
+      rule: "H2",
+      code: "too_many_cook_occasions",
+      severity: "violation",
+      date: "2026-11-02",
+      params: { count: 2, max: 1 },
+    }
+    const board = buildBoard(
+      {
+        ...mockDraftPlan,
+        sessions: [...mockDraftPlan.sessions, second, routine],
+        issues: [h2],
+      },
+      i18n
+    )
+    // The cooking meal carries it; the routine's meal on the same day
+    // does not (a routine is no cooking occasion).
+    expect(cellAt(board, "2026-11-02", 2).warnings.map((w) => w.issue)).toEqual(
+      [h2]
+    )
+    expect(cellAt(board, "2026-11-02", 3).warnings).toEqual([])
+    expect(board.warningCells).toEqual(["2026-11-02|2"])
+    const monday = board.days.find((d) => d.date === "2026-11-02")!
+    expect(monday.issues).toEqual([h2])
+    expect(board.days.filter((d) => d.issues.length > 0)).toEqual([monday])
+  })
+
+  it("a day-wide issue without a cause is the day header's, with one meal for the attention count", () => {
+    const h9: Issue = {
+      rule: "H9",
+      code: "kcal_below_floor",
+      severity: "violation",
+      date: "2026-11-02",
+      params: { kcal: 900, floor_kcal: 1500 },
+    }
+    const board = buildBoard({ ...mockDraftPlan, issues: [h9] }, i18n)
+    expect(board.days.find((d) => d.date === "2026-11-02")!.issues).toEqual([
+      h9,
+    ])
+    // Monday's first plate, not every cooking meal of the day.
+    expect(board.warningCells).toEqual(["2026-11-02|2"])
+  })
+
+  it("a week count stays off the day headers", () => {
+    const meat: Issue = {
+      rule: "H5",
+      code: "meat_days_exceeded",
+      severity: "violation",
+      date: mockDraftPlan.window.start,
+      params: { days: 4, max: 3 },
+    }
+    const board = buildBoard({ ...mockDraftPlan, issues: [meat] }, i18n)
+    expect(board.days.every((d) => d.issues.length === 0)).toBe(true)
+    // The attention count still reaches it.
+    expect(board.warningCells).toHaveLength(1)
   })
 
   it("an H9 warning on a confirmed day shows on its cell but is not counted", () => {

@@ -314,6 +314,11 @@
   [data-pulse] {
     animation: none !important;
   }
+
+  /* The edit notice's outline stays; only its drawing-in goes. */
+  [data-edit-notice] {
+    animation: none !important;
+  }
 }
 
 /* UX §5.6, D17: a board cell the assistant just changed flashes an accent
@@ -331,4 +336,21 @@
 
 [data-pulse] {
   animation: cell-pulse 200ms ease-out 1;
+}
+
+/* The meals (or the day) an open edit notice is about: an amber outline
+   for as long as the notice is open, drawn in once. */
+@keyframes edit-notice-in {
+  from {
+    outline-color: transparent;
+    outline-offset: 7px;
+  }
+}
+
+[data-edit-notice] {
+  outline: 2px solid var(--warning);
+  outline-offset: 2px;
+  /* Never stepped back by a batch highlight or a week hint. */
+  opacity: 1;
+  animation: edit-notice-in 320ms ease-out 1;
 }

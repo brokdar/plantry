@@ -437,7 +437,10 @@ function usePlace(restore?: () => Promise<void>) {
               void deletePlate(plate.id)
                 .then(() => restore?.())
                 .then(() => afterCellChange(qc))
-                .catch((err: unknown) => toastUndoError(err, t))
+                .catch((err: unknown) => toastUndoError(err, t)),
+            undefined,
+            // A broken rule: the edit notice, with this Undo.
+            { issues: plate.issues }
           ),
         // The hook toasts the error.
         () => undefined

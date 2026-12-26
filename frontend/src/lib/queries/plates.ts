@@ -14,19 +14,39 @@ import {
   type UpdatePlateInput,
 } from "@/lib/api/plates"
 import { restorePlan } from "@/lib/api/plan"
+import { mergeEditIssues } from "@/lib/plan/issues"
 import { toastError } from "@/lib/toast"
 
-import { invalidatePlanViews, useRevertUndo } from "./plan"
+import {
+  invalidatePlanViews,
+  toastUndoError,
+  useEditNotice,
+  useRevertUndo,
+} from "./plan"
+import type { DescribeAlsoChanged } from "./meal"
 
 // ── Plate mutations for the new screens (§3.1) ───────────────────────
-// Each invalidates exactly the plan views (planKeys, todayKeys, shoppingKeys).
+// Each invalidates exactly the plan views (planKeys, todayKeys, shoppingKeys)
+// and passes the response's `issues` to the edit notice.
 
+/** A new plate. It shows no toast of its own; when it breaks a rule, the
+ *  edit notice's Undo takes the plate out again. */
 export function useCreatePlate() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: (input: CreatePlateInput) => createPlate(input),
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: (plate) => {
+      notice(
+        plate.issues,
+        () =>
+          void deletePlate(plate.id)
+            .then(() => invalidatePlanViews(qc))
+            .catch((err: unknown) => toastUndoError(err, t))
+      )
+      return invalidatePlanViews(qc)
+    },
     onError: (err) => toastError(err, t),
   })
 }
@@ -37,6 +57,7 @@ export function useCreatePlate() {
 export function useReplaceDraftPlate() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: async ({
       draftId,
@@ -45,15 +66,31 @@ export function useReplaceDraftPlate() {
       draftId: number
       input: CreatePlateInput
     }) => {
-      const { removed } = await deletePlate(draftId)
+      const gone = await deletePlate(draftId)
       try {
-        return await createPlate(input)
+        const plate = await createPlate(input)
+        return {
+          plate,
+          removed: gone.removed,
+          issues: mergeEditIssues([gone.issues, plate.issues]),
+        }
       } catch (err) {
-        await restorePlan(removed)
+        await restorePlan(gone.removed)
         throw err
       }
     },
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: ({ plate, removed, issues }) => {
+      // Undo: the new plate out, the draft back.
+      notice(
+        issues,
+        () =>
+          void deletePlate(plate.id)
+            .then(() => restorePlan(removed))
+            .then(() => invalidatePlanViews(qc))
+            .catch((err: unknown) => toastUndoError(err, t))
+      )
+      return invalidatePlanViews(qc)
+    },
     onError: (err) => {
       void invalidatePlanViews(qc)
       toastError(err, t)
@@ -61,27 +98,38 @@ export function useReplaceDraftPlate() {
   })
 }
 
-/** Move (date, slot), eaters and note. */
+/** Move (date, slot), eaters and note. No Undo toast of its own (the
+ *  eaters stepper offers one); a broken rule shows the edit notice. */
 export function useUpdatePlate() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const offerRevert = useRevertUndo()
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: UpdatePlateInput }) =>
       updatePlate(id, input),
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: (res) => {
+      offerRevert(res.undo, null, undefined, res.issues)
+      return invalidatePlanViews(qc)
+    },
     onError: (err) => toastError(err, t),
   })
 }
 
-/** Deletes the plate and offers Undo through the revert token. */
-export function useDeletePlate() {
+/** Deletes the plate and offers Undo through the revert token; `describe`
+ *  turns the response's also_changed into the toast's second line. */
+export function useDeletePlate(describe?: DescribeAlsoChanged) {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offerRevert = useRevertUndo()
   return useMutation({
     mutationFn: (id: number) => deletePlate(id),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.undo.plate_removed"))
+      offerRevert(
+        res.undo,
+        t("plan.undo.plate_removed"),
+        describe?.(res.also_changed),
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -101,7 +149,12 @@ export function useAddComponent() {
       input: ComponentInput
     }) => addPlateComponent(plateId, input),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_added"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_added"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -124,7 +177,12 @@ export function useUpdateComponent() {
       input: UpdatePlateComponentInput
     }) => updatePlateComponent(plateId, componentId, input),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_changed"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_changed"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -144,7 +202,12 @@ export function useRemoveComponent() {
       componentId: number
     }) => deletePlateComponent(plateId, componentId),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_removed"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_removed"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),

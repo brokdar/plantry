@@ -2056,6 +2056,12 @@
       "restored": "Restored",
       "conflict": "Can't undo: that meal was changed in the meantime."
     },
+    "notice": {
+      "on_day": "{{day}}: {{text}}",
+      "keep": "Keep",
+      "more_one": "And {{count}} more rule.",
+      "more_other": "And {{count}} more rules."
+    },
     "board": {
       "label": "Meal plan, {{range}}",
       "loading": "Loading the plan",

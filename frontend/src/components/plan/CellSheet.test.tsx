@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Plan, PlanCell } from "@/lib/api/plan"
 import type { ApplyResult, Preset } from "@/lib/api/presets"
 import i18n from "@/lib/i18n"
-import { mockPlan, mockPlate, mockSession, edited } from "@/test/fixtures"
+import {
+  mockPlan,
+  mockPlate,
+  mockSession,
+  edited,
+  mockNoIssues,
+  noIssues,
+} from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
 vi.mock("@/lib/api/plates", () => ({ createPlate: vi.fn() }))
@@ -78,9 +85,10 @@ beforeEach(async () => {
     total: 1,
     known_tags: [],
   })
-  vi.mocked(applyPreset).mockResolvedValue(applied)
-  vi.mocked(createPlate).mockResolvedValue(mockPlate())
+  vi.mocked(applyPreset).mockResolvedValue(noIssues(applied))
+  vi.mocked(createPlate).mockResolvedValue(noIssues(mockPlate()))
   vi.mocked(setAvailabilityOverride).mockResolvedValue({
+    issues: mockNoIssues,
     cell: { ...mockPlan.cells[0], mode: "none" },
     removed: null,
   })

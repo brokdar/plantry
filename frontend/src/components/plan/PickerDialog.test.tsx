@@ -9,7 +9,7 @@ import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
 import type { DescribeAlsoChanged } from "@/lib/queries/meal"
 import { toast } from "@/lib/toast"
-import { mockPlan, mockUndo } from "@/test/fixtures"
+import { mockPlan, mockUndo, mockNoIssues } from "@/test/fixtures"
 import { createHookWrapper } from "@/test/render"
 
 import { PickerDialog } from "./PickerDialog"
@@ -211,6 +211,7 @@ describe("PickerDialog", () => {
       from_slot_id: 3,
     }
     vi.mocked(replaceComponent).mockResolvedValue({
+      issues: mockNoIssues,
       plates: [],
       session_ids: [],
       also_changed: [moved],

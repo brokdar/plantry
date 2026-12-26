@@ -11,6 +11,7 @@ import {
   mockPlateComponent,
   mockProfile,
   edited,
+  noIssues,
 } from "@/test/fixtures"
 
 vi.mock("@/lib/api/plan", () => ({ getPlan: vi.fn(), restorePlan: vi.fn() }))
@@ -82,7 +83,7 @@ describe("AddToPlanSheet", () => {
       ...mockProfile,
       household_portions: 2,
     })
-    vi.mocked(createPlate).mockResolvedValue(mockPlate())
+    vi.mocked(createPlate).mockResolvedValue(noIssues(mockPlate()))
   })
 
   it("F6-AC3: preselects the first empty plan cell and skips none/routine/occupied cells", async () => {

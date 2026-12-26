@@ -30,7 +30,7 @@ export function useApplyTip() {
   return useMutation({
     mutationFn: (id: number) => applyTip(id),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("tips.applied"))
+      offerRevert(res.undo, t("tips.applied"), undefined, res.issues)
       return invalidatePlanViews(qc)
     },
     onError: (err) => {

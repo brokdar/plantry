@@ -37,13 +37,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import type { PlateFeedbackStatus } from "@/lib/api/feedback"
-import { KNOWN_ISSUE_CODES, type Plan } from "@/lib/api/plan"
+import type { Plan } from "@/lib/api/plan"
 import type { Plate, PlateComponent } from "@/lib/api/plates"
 import type { Session, SessionWarning } from "@/lib/api/sessions"
 import { todayISO } from "@/lib/dates"
 import { colourBatches } from "@/lib/plan/batch-colours"
 import { closureCells, type BoardCell } from "@/lib/plan/board"
-import { formatAmount, formatDate, formatNumber } from "@/lib/plan/format"
+import { formatAmount, formatNumber } from "@/lib/plan/format"
+import { issueText } from "@/lib/plan/issues"
+import type { DescribeAlsoChanged } from "@/lib/queries/meal"
 import { plateMacros } from "@/lib/plan/plate-macros"
 import { useClearFeedback, useRecordFeedback } from "@/lib/queries/feedback"
 import type { NotForMeReason } from "@/lib/api/foods"
@@ -299,7 +301,7 @@ export function PlateSheet({
               { id, input: { eaters: next } },
               {
                 onSettled: () => setEaters(null),
-                onSuccess: () =>
+                onSuccess: (res) =>
                   offerUndo(
                     t("plan.meal.undo.eaters"),
                     () => updatePlate.mutate({ id, input: { eaters: before } }),
@@ -307,6 +309,7 @@ export function PlateSheet({
                     {
                       id: `eaters-${id}`,
                       onClose: () => (eatersBefore.current = null),
+                      issues: res.issues,
                     }
                   ),
               }
@@ -326,6 +329,7 @@ export function PlateSheet({
             setAlt({ what: "meal", title: t("plan.alt.something_else") })
           }
           onClose={onClose}
+          describe={describe}
         />
       )}
     </div>
@@ -335,7 +339,7 @@ export function PlateSheet({
 /** The checker's issues on this cell (D22): `plan.issue.<code>` with its
  *  params, a generic line for codes the UI has no copy for. */
 function IssueList({ cell }: { cell: BoardCell }) {
-  const { t, i18n } = useTranslation()
+  const { i18n } = useTranslation()
   const issues = cell.warnings.flatMap((w) => (w.issue ? [w.issue] : []))
   if (issues.length === 0) return null
   return (
@@ -356,19 +360,7 @@ function IssueList({ cell }: { cell: BoardCell }) {
             strokeWidth={2}
             aria-hidden
           />
-          {(KNOWN_ISSUE_CODES as readonly string[]).includes(issue.code)
-            ? t(`plan.issue.${issue.code}`, {
-                ...issue.params,
-                ...(typeof issue.params.last_eaten === "string" && {
-                  last_eaten: formatDate(issue.params.last_eaten, i18n, {
-                    day: "numeric",
-                    month: "long",
-                  }),
-                }),
-              })
-            : t(`plan.rule.${issue.code}`, {
-                defaultValue: t("plan.issue.other"),
-              })}
+          {issueText(issue, i18n)}
         </li>
       ))}
     </ul>
@@ -388,17 +380,19 @@ function DetailActions({
   running,
   onSomethingElse,
   onClose,
+  describe,
 }: {
   cell: BoardCell & { plate: Plate }
   plan: Plan
   running: boolean
   onSomethingElse: () => void
   onClose: () => void
+  describe: DescribeAlsoChanged
 }) {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const unlock = useUnlock()
-  const deletePlate = useDeletePlate()
+  const deletePlate = useDeletePlate(describe)
   const notForMe = useNotForMe()
   const commands = usePlanCommands()
   const plate = cell.plate

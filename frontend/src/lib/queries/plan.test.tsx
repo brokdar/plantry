@@ -9,10 +9,14 @@ import {
   mockRemovedBatch,
   mockReplanPreview,
   mockTodayByVerdict,
+  mockNoIssues,
+  noIssues,
 } from "@/test/fixtures"
 import { createHookWrapper, invalidatedBy } from "@/test/render"
 
-vi.mock("@/lib/api/plan", () => ({
+vi.mock("@/lib/api/plan", async (orig) => ({
+  // The issue codes the notice has copy for.
+  ...(await orig<typeof import("@/lib/api/plan")>()),
   getPlan: vi.fn(),
   clearPlan: vi.fn(),
   restorePlan: vi.fn(),
@@ -40,7 +44,11 @@ vi.mock("@/lib/api/availability", () => ({
 vi.mock("@/lib/api/today", () => ({ getToday: vi.fn() }))
 
 const toastMock = vi.hoisted(() =>
-  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() })
+  Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn(),
+  })
 )
 const toastErrorMock = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/toast", () => ({
@@ -64,9 +72,13 @@ import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
 import { getToday } from "@/lib/api/today"
 
+import type { EditIssues, Issue } from "@/lib/api/plan"
+import { editHighlight } from "@/lib/stores/edit-notice"
+
 import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 import {
   UNDO_MS,
+  useEditNotice,
   useClearWindow,
   useConfirm,
   emptyUndo,
@@ -157,7 +169,7 @@ describe("plan mutations invalidate the plan views (F1-AC2)", () => {
   })
 
   it("useClearWindow, offering Undo", async () => {
-    vi.mocked(clearPlan).mockResolvedValue(mockRemovedBatch)
+    vi.mocked(clearPlan).mockResolvedValue(noIssues(mockRemovedBatch))
     expect(
       await invalidatedBy(() => useClearWindow(), {
         from: "2026-10-31",
@@ -256,6 +268,165 @@ describe("useUndoableRemoval", () => {
   })
 })
 
+describe("the edit notice", () => {
+  const undo = { first_event_id: 4, last_event_id: 9, cells: [] }
+  // 2026-11-02 is a Monday.
+  const cooks: Issue = {
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-02",
+    params: { count: 2, max: 1 },
+  }
+  const broke: EditIssues = { new: [cooks], worsened: [], checked: true }
+
+  interface NoticeOptions {
+    id: string
+    duration: number
+    description: string
+    cancel: { label: string; onClick: () => void }
+    action?: { label: string; onClick: () => void }
+    onDismiss: () => void
+  }
+  const notice = () => {
+    const call = toastMock.mock.calls.at(-1)!
+    return { title: call[0] as string, opts: call[1] as NoticeOptions }
+  }
+
+  function revertUndo() {
+    return renderHook(() => useRevertUndo(), { wrapper: createHookWrapper() })
+      .result.current
+  }
+
+  beforeEach(() => editHighlight.clear())
+
+  it("an edit that breaks a rule names it and stays until Keep or Undo", () => {
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", "Lasagne will now be cooked", broke))
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    const { title, opts } = notice()
+    expect(title).toBe(
+      "Monday: 2 cooking occasions on this day; your limit is 1."
+    )
+    expect(opts.description).toBe("Lasagne will now be cooked")
+    expect(opts.duration).toBe(Infinity)
+    expect(opts.cancel.label).toBe("Keep")
+    expect(opts.action?.label).toBe("Undo")
+    // The board emphasises the meals for as long as it is open.
+    expect(editHighlight.get()?.issues).toEqual([cooks])
+  })
+
+  it("Keep leaves the edit and ends the emphasis", () => {
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    act(() => notice().opts.cancel.onClick())
+    expect(revertPlan).not.toHaveBeenCalled()
+    expect(editHighlight.get()).toBeNull()
+  })
+
+  it("Undo reverts once and ends the emphasis", async () => {
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [1], session_ids: [] })
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    const { opts } = notice()
+    act(() => {
+      opts.action!.onClick()
+      opts.action!.onClick()
+    })
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledTimes(1))
+    expect(revertPlan).toHaveBeenCalledWith(undo)
+    expect(editHighlight.get()).toBeNull()
+  })
+
+  it.each<[string, EditIssues]>([
+    [
+      "a soft hint",
+      {
+        new: [
+          {
+            rule: "S3",
+            code: "protein_low",
+            severity: "soft",
+            date: "2026-11-02",
+            params: {},
+          },
+        ],
+        worsened: [],
+        checked: true,
+      },
+    ],
+    ["an edit the server could not check", { ...broke, checked: false }],
+    ["an edit that broke nothing", mockNoIssues],
+  ])("%s keeps the plain Undo toast", (_name, issues) => {
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, issues))
+    const { message, opts } = lastToast()
+    expect(message).toBe("Moved")
+    expect(opts.duration).toBe(UNDO_MS)
+    expect(editHighlight.get()).toBeNull()
+  })
+
+  it("the next edit ends a notice still open", () => {
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    expect(toastMock.dismiss).not.toHaveBeenCalled()
+    act(() => offer(undo, "Moved", undefined, mockNoIssues))
+    expect(toastMock.dismiss).toHaveBeenCalledWith("plan-edit-notice")
+    // Sonner then reports the dismissal.
+    const first = toastMock.mock.calls[0][1] as NoticeOptions
+    act(() => first.onDismiss())
+    expect(editHighlight.get()).toBeNull()
+  })
+
+  it("a closing notice does not end its successor's emphasis", () => {
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    const first = notice().opts
+    act(() => offer(undo, "Moved", undefined, broke))
+    act(() => first.onDismiss())
+    expect(editHighlight.get()?.issues).toEqual([cooks])
+  })
+
+  it("an edit without an Undo toast shows the notice with its token as Undo", async () => {
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [1], session_ids: [] })
+    const offer = revertUndo()
+    act(() => offer(undo, null, undefined, mockNoIssues))
+    expect(toastMock).not.toHaveBeenCalled()
+    act(() => offer(undo, null, undefined, broke))
+    act(() => notice().opts.action!.onClick())
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledWith(undo))
+  })
+
+  it("an edit that cannot be taken back is only acknowledged", () => {
+    const { result } = renderHook(() => useEditNotice(), {
+      wrapper: createHookWrapper(),
+    })
+    let shown = false
+    act(() => {
+      shown = result.current(broke)
+    })
+    expect(shown).toBe(true)
+    const { opts } = notice()
+    expect(opts.action).toBeUndefined()
+    expect(opts.cancel.label).toBe("Close")
+    expect(opts.duration).toBe(Infinity)
+  })
+
+  it("the removal Undo turns into the notice too", async () => {
+    const { result } = renderHook(() => useUndoableRemoval(), {
+      wrapper: createHookWrapper(),
+    })
+    act(() =>
+      result.current({ ...mockRemovedBatch, issues: broke }, "plate_removed")
+    )
+    expect(notice().title).toMatch(/^Monday: 2 cooking occasions/)
+    act(() => notice().opts.action!.onClick())
+    await waitFor(() =>
+      expect(restorePlan).toHaveBeenCalledWith(mockRemovedBatch.removed)
+    )
+  })
+})
+
 describe("useRevertUndo", () => {
   const undo = { first_event_id: 4, last_event_id: 9, cells: [] }
 
@@ -327,6 +498,7 @@ describe("usePlanDay", () => {
     vi.mocked(clearAvailabilityOverride).mockResolvedValue(undefined)
     vi.mocked(getAvailabilityRange).mockResolvedValue({ items: [] })
     vi.mocked(setAvailabilityOverride).mockResolvedValue({
+      issues: mockNoIssues,
       cell: {} as never,
       removed: null,
     })
@@ -363,7 +535,11 @@ describe("usePlanDay partial failure", () => {
 
   it("reports how many cells were set when a later one fails", async () => {
     vi.mocked(setAvailabilityOverride)
-      .mockResolvedValueOnce({ cell: {} as never, removed: null })
+      .mockResolvedValueOnce({
+        cell: {} as never,
+        removed: null,
+        issues: mockNoIssues,
+      })
       .mockRejectedValueOnce(new ApiError(500, "error.internal"))
     const { result } = renderHook(() => usePlanDay(), {
       wrapper: createHookWrapper(),
@@ -489,8 +665,8 @@ describe("pin and unpin act on the closure", () => {
     ["plate", confirmPlate, unlockPlate],
     ["session", confirmSession, unlockSession],
   ] as const)("%s target", async (kind, confirm, unlock) => {
-    vi.mocked(confirm).mockResolvedValue(ACCEPTED)
-    vi.mocked(unlock).mockResolvedValue(ACCEPTED)
+    vi.mocked(confirm).mockResolvedValue(noIssues(ACCEPTED))
+    vi.mocked(unlock).mockResolvedValue(noIssues(ACCEPTED))
     expect(await invalidatedBy(() => useConfirm(), { kind, id: 7 })).toEqual(
       PLAN_VIEWS
     )
@@ -502,8 +678,8 @@ describe("pin and unpin act on the closure", () => {
   })
 
   it("F2-AC2: Pin offers a 6 s Undo that unpins the same target", async () => {
-    vi.mocked(confirmPlate).mockResolvedValue(ACCEPTED)
-    vi.mocked(unlockPlate).mockResolvedValue(ACCEPTED)
+    vi.mocked(confirmPlate).mockResolvedValue(noIssues(ACCEPTED))
+    vi.mocked(unlockPlate).mockResolvedValue(noIssues(ACCEPTED))
     await invalidatedBy(() => useConfirm(), { kind: "plate", id: 2 })
     const { message, opts } = lastToast()
     expect(message).toBe("3 meals pinned.")
@@ -513,8 +689,8 @@ describe("pin and unpin act on the closure", () => {
   })
 
   it("Unpin offers a 6 s Undo that pins the same target again", async () => {
-    vi.mocked(confirmSession).mockResolvedValue(ACCEPTED)
-    vi.mocked(unlockSession).mockResolvedValue(ACCEPTED)
+    vi.mocked(confirmSession).mockResolvedValue(noIssues(ACCEPTED))
+    vi.mocked(unlockSession).mockResolvedValue(noIssues(ACCEPTED))
     await invalidatedBy(() => useUnlock(), { kind: "session", id: 7 })
     const { message, opts } = lastToast()
     expect(message).toBe("3 meals no longer pinned.")

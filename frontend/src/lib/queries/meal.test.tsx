@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api/client"
 import type { Alternative, Undo } from "@/lib/api/meal"
 import { createHookWrapper, invalidatedBy } from "@/test/render"
-import { edited, mockPlate, mockUndo } from "@/test/fixtures"
+import { edited, mockPlate, mockUndo, mockNoIssues } from "@/test/fixtures"
 
 vi.mock("@/lib/api/meal", () => ({
   copyPlate: vi.fn(),
@@ -138,6 +138,7 @@ describe("meal mutations", () => {
 
   it("useSetAway also refreshes availability; a whole day words its Undo", async () => {
     vi.mocked(setAway).mockResolvedValue({
+      issues: mockNoIssues,
       removed: null,
       also_changed: [],
       undo: mockUndo,

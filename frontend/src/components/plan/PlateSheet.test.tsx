@@ -16,6 +16,8 @@ import {
   mockRemovedBatch,
   mockSession,
   edited,
+  mockNoIssues,
+  noIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -162,11 +164,11 @@ beforeEach(async () => {
       },
     ],
   })
-  vi.mocked(updatePlate).mockResolvedValue(mockAc1Plates[0])
+  vi.mocked(updatePlate).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(updatePlateComponent).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(deletePlateComponent).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(deletePlate).mockResolvedValue(edited(mockRemovedBatch))
-  vi.mocked(updateSession).mockResolvedValue(mockSession)
+  vi.mocked(updateSession).mockResolvedValue(noIssues(mockSession))
   vi.mocked(putFeedback).mockResolvedValue({
     plate_id: 1,
     status: "loved",
@@ -174,6 +176,7 @@ beforeEach(async () => {
   })
   vi.mocked(deleteFeedback).mockResolvedValue(undefined)
   vi.mocked(setAvailabilityOverride).mockResolvedValue({
+    issues: mockNoIssues,
     cell: { ...mockPlan.cells[0], mode: "none" },
     removed: mockRemovedBatch.removed,
   })
