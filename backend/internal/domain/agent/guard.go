@@ -367,11 +367,11 @@ func refusedFact(whatEN, whatDE, why, whyDE string) map[string]any {
 // under its minimum, create any other hard issue the request did not
 // explicitly ask for (away and delete_plate are explicit), or make a hard
 // issue that is already open worse, kept by the user or not (brokenHard), is
-// not saved as it stands. A call of several independent ops saves the safe subset (each op
-// alone, then together) and says what it left out and why, with a verified
-// replacement offered for a removed add-on; a single unsafe op is refused with
-// the reason and the offer. The model gets the right outcome in one call: it
-// never has to work out the subset itself.
+// not saved as it stands. A call of several independent ops saves the safe
+// subset (each op alone, then together) and says what it left out and why,
+// with a verified replacement offered for a removed add-on; a single unsafe op
+// is refused with the reason and the offer. The model gets the right outcome
+// in one call: it never has to work out the subset itself.
 func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInput, ignored map[int][]string) (applyRun, error) {
 	if in.quiet || len(in.Ops) == 0 {
 		return runApply(ctx, svc, w, in, ignored)
