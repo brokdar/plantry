@@ -53,6 +53,14 @@ func TestKitchenHandler(t *testing.T) {
 	m = get()
 	assert.EqualValues(t, 20, m["minutes_weekday"])
 	assert.Equal(t, "beginner", m["skill"])
+	assert.Equal(t, "preparation", m["minutes_count"], "the kitchen minutes count the preparation time unless told otherwise")
+
+	// What the minutes count is saved with the rest; an unknown value is refused.
+	w = do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":20,"minutes_weekend":75,"minutes_count":"total","equipment":["oven"]}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "total", get()["minutes_count"])
+	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":20,"minutes_weekend":75,"minutes_count":"active"}`).Code)
+	assert.Equal(t, "total", get()["minutes_count"])
 
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":1,"minutes_weekend":60}`).Code)
 

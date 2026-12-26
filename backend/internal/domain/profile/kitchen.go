@@ -14,6 +14,9 @@ type Kitchen struct {
 	// for one cook (KIT-1).
 	MinutesWeekday int
 	MinutesWeekend int
+	// MinutesCount is which of a recipe's times the minutes count; "" reads
+	// as CountPreparation.
+	MinutesCount MinutesCount
 	// Skill is "" while unknown; an unknown skill counts as home cook (KIT-2).
 	Skill Skill
 	// Equipment is the tools present. Oven and stovetop are the default; a
@@ -22,6 +25,18 @@ type Kitchen struct {
 	// Heat is "" while unknown (KIT-5).
 	Heat Heat
 }
+
+// MinutesCount says which of a recipe's times count against the kitchen
+// minutes (KIT-1).
+type MinutesCount string
+
+const (
+	// CountPreparation counts the preparation time only: the minutes somebody
+	// has to do something. The default.
+	CountPreparation MinutesCount = "preparation"
+	// CountTotal counts preparation and cooking time together.
+	CountTotal MinutesCount = "total"
+)
 
 // Skill is the household's cooking skill.
 type Skill string
@@ -76,6 +91,11 @@ func (k Kitchen) validate() error {
 			return bad(fmt.Sprintf("minutes must be between %d and %d", MinAllowanceMinutes, MaxAllowanceMinutes))
 		}
 	}
+	switch k.MinutesCount {
+	case CountPreparation, CountTotal:
+	default:
+		return bad("unknown minutes count")
+	}
 	switch k.Skill {
 	case "", SkillBeginner, SkillHomeCook, SkillConfident:
 	default:
@@ -94,8 +114,12 @@ func (k Kitchen) validate() error {
 	return nil
 }
 
-// normalised turns a nil equipment list into an empty one.
+// normalised turns a nil equipment list into an empty one and a missing
+// minutes count into the default.
 func (k Kitchen) normalised() Kitchen {
+	if k.MinutesCount == "" {
+		k.MinutesCount = CountPreparation
+	}
 	if k.Equipment == nil {
 		k.Equipment = []string{}
 	}

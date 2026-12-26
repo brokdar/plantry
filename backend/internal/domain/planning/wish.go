@@ -266,14 +266,22 @@ func (s State) wishOver(c plate.CellKey, minutes int) bool {
 // cellMinutes is the cooking time of cell c: the minutes of every recipe
 // cooked there (main and sides), none of the food skip (a dish being replaced).
 func (s State) cellMinutes(c plate.CellKey, skip int64) int {
+	return s.cellSum(c, skip, FoodFacts.totalMinutes)
+}
+
+// cellSum adds of for every recipe cooked in cell c, none of the food skip.
+func (s State) cellSum(c plate.CellKey, skip int64, of func(FoodFacts) int) int {
 	total := 0
 	for _, ss := range s.Sessions {
 		if ss.FoodID == skip || dayOf(ss.CookDate) != dayOf(c.Date) || ss.CookSlotID != c.SlotID {
 			continue
 		}
-		if f := s.Foods[ss.FoodID]; f.Composed() && f.Minutes > 0 {
-			total += f.Minutes
+		if f := s.Foods[ss.FoodID]; f.Composed() {
+			total += of(f)
 		}
 	}
 	return total
 }
+
+// totalMinutes is a recipe's preparation and cooking time, 0 when unknown.
+func (f FoodFacts) totalMinutes() int { return max(f.Minutes, 0) }

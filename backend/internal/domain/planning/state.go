@@ -184,8 +184,13 @@ type FoodFacts struct {
 	Macros            nutrition.Macros
 	NutritionComplete bool
 	// FiberMissing: a leaf of the food has no fibre value (counted as 0).
-	FiberMissing      bool
+	FiberMissing bool
+	// Minutes is a recipe's preparation and cooking time together (0:
+	// unknown). PrepMinutes is the preparation time alone when PrepKnown (the
+	// recipe has one recorded); see State.KitchenMinutes.
 	Minutes           int
+	PrepMinutes       int
+	PrepKnown         bool
 	ReferencePortions float64
 	KeepDays          *int
 	Freezable         bool
@@ -301,6 +306,9 @@ type Profile struct {
 	// 0 means no allowance (a hand-built State).
 	MinutesWeekday int
 	MinutesWeekend int
+	// MinutesCount is which of a recipe's times they count; "" reads as
+	// preparation only (see State.KitchenMinutes).
+	MinutesCount profile.MinutesCount
 	// Locale is the language of the chooser's reasons and notes.
 	Locale string
 	// Restrictions and Notes (the user's notes to the assistant) are free

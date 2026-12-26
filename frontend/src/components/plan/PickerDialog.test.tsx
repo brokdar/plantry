@@ -54,8 +54,8 @@ function food(
     no_cook_source: "derived",
     created_at: "",
     updated_at: "",
-    prep_minutes: minutes,
-    cook_minutes: 0,
+    prep_minutes: 10,
+    cook_minutes: minutes - 10,
     last_eaten: null,
     times_cooked: 0,
     per_portion: { kcal, protein, complete: true },
@@ -113,7 +113,7 @@ describe("PickerDialog", () => {
     expect(await names()).toEqual(["Chicken pan", "Pancakes", "Falafel"])
     // The day has no meal yet (0 kcal) of its 2,200 kcal target.
     expect(screen.getAllByTestId("picker-row")[0]).toHaveTextContent(
-      "440 kcal · P 31 g · 30 min · day after: 20 % of target"
+      "440 kcal · P 31 g · 10 min prep · 20 min cooking · day after: 20 % of target"
     )
   })
 

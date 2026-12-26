@@ -1,4 +1,8 @@
 {
+  "recipe_time": {
+    "prep": "{{n}} min prep",
+    "cook": "{{n}} min cooking"
+  },
   "nav": {
     "brand": "Plantry",
     "generate_plan": "Generate plan",
@@ -680,6 +684,15 @@
       "weekday_effect": "Plantry prefers recipes with up to {{count}} minutes of active cooking on weekdays.",
       "weekend_label": "Cooking time on weekends",
       "weekend_effect": "Up to {{count}} minutes on weekends and on days you cook a batch for 3 or more meals.",
+      "count_label": "What the minutes count",
+      "count": {
+        "preparation": "Preparation only",
+        "total": "Preparation and cooking"
+      },
+      "count_effect": {
+        "preparation": "Only the time you are busy counts: a dish that then bakes for an hour still fits a short day.",
+        "total": "A recipe's preparation and cooking time count together."
+      },
       "minutes": "{{count}} min",
       "skill_label": "Cooking skill",
       "skill_effect": {
@@ -2431,6 +2444,8 @@
       "week_fish_above_dge": "{{fish_meals}} fish meals this week; the DGE suggests one or two a week.",
       "week_fish_below_dge": "No fish meal this week; the DGE suggests one or two a week.",
       "week_legumes_below_dge": "No legume meal this week; the DGE suggests at least one.",
+      "kitchen_minutes_exceeded_preparation": "{{minutes}} minutes of preparation, your limit is {{max}}.",
+      "kitchen_minutes_exceeded_total": "{{minutes}} minutes of preparation and cooking, your limit is {{max}}.",
       "meal_outside_slot_band_below": "This meal has {{kcal}} kcal, less than its usual share of the day ({{min_kcal}}–{{max_kcal}} kcal).",
       "meal_outside_slot_band_above": "This meal has {{kcal}} kcal, more than its usual share of the day ({{min_kcal}}–{{max_kcal}} kcal).",
       "add_on_excess_light_meal": "{{name}} ({{grams}} g) is added to a light meal.",
@@ -2518,6 +2533,7 @@
         "S8": "dish as main too often",
         "S9": "side over its usual serving",
         "S10": "meal over its share of the day",
+        "S11": "day over your kitchen minutes",
         "other": "does not fit the plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2618,6 +2634,7 @@
       "week_fish_below_dge": "The week would have no fish meal.",
       "week_fish_above_dge": "The week would have more fish meals than recommended.",
       "week_legumes_below_dge": "The week would have no legume meal.",
+      "kitchen_minutes_exceeded": "The day would take more time in the kitchen than you have.",
       "leftover_before_cook": "Eaten before the batch is cooked.",
       "past_keep_days": "Eaten when the batch no longer keeps.",
       "deficit": "Too few portions are cooked.",
@@ -2814,7 +2831,7 @@
       "pinned": "Pinned",
       "ingredients_one": "Ingredients for {{portions}} portion",
       "ingredients_other": "Ingredients for {{portions}} portions",
-      "steps_time": "Steps · {{minutes}} min in all",
+      "steps_time": "Steps · {{time}}",
       "open_recipe": "Open recipe",
       "original": "Original recipe",
       "rate_later": "You can rate it from the day it is planned.",

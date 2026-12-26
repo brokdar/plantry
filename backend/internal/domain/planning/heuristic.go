@@ -1127,7 +1127,8 @@ func (h *planner) batchPlates(f FoodFacts, c plate.CellKey) int {
 // time allowance (KIT-1): the weekday one, the weekend one on Saturday and
 // Sunday and on a batch cook day (a recipe for at least 3 plates). A soft
 // preference only: it ranks below the wish's hard limit and above the rest.
-// Unknown minutes never exceed it.
+// Unknown minutes never exceed it. The minutes are the ones the kitchen
+// counts (State.KitchenMinutes).
 func (h *planner) overAllowance(f FoodFacts, c plate.CellKey) bool {
 	return h.s.overAllowance(f, c, h.batchPlates(f, c))
 }
@@ -1135,21 +1136,15 @@ func (h *planner) overAllowance(f FoodFacts, c plate.CellKey) bool {
 // overAllowance is the planner-free form of the KIT-1 check: plates is the
 // number of plates the cook would feed.
 func (s State) overAllowance(f FoodFacts, c plate.CellKey, plates int) bool {
-	return f.Composed() && f.Minutes > 0 && s.overAllowanceMin(f.Minutes, c, plates)
+	m := s.KitchenMinutes(f)
+	return m > 0 && s.overAllowanceMin(m, c, plates)
 }
 
 // overAllowanceMin is the allowance check for a cook of minutes in c: the
-// whole plate's cooking time when it has sides.
+// whole plate's kitchen minutes when it has sides.
 func (s State) overAllowanceMin(minutes int, c plate.CellKey, plates int) bool {
-	p := s.Profile
-	if p.MinutesWeekday == 0 {
-		return false
-	}
-	limit := p.MinutesWeekday
-	if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || plates >= batchDayPlates {
-		limit = p.MinutesWeekend
-	}
-	return minutes > limit
+	limit := s.kitchenLimit(c.Date, plates)
+	return limit > 0 && minutes > limit
 }
 
 // slotBlocked is GATE-2: with the Chef on, a recipe over the slot's time
@@ -1287,10 +1282,7 @@ func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 		if !h.slotBlocked(f, c) {
 			continue
 		}
-		limit := h.s.Profile.MinutesWeekday
-		if wd := c.Date.Weekday(); wd == time.Saturday || wd == time.Sunday || h.batchPlates(f, c) >= batchDayPlates {
-			limit = h.s.Profile.MinutesWeekend
-		}
+		limit := h.s.kitchenLimit(c.Date, h.batchPlates(f, c))
 		if limit > 0 && (best == 0 || limit < best) {
 			best = limit
 		}
@@ -1409,10 +1401,11 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 	// The plate's cooking time so far, counting only what is cooked in c: a
 	// side that takes it over a wish's limit or, with the Chef on, the slot's
 	// allowance is no choice.
-	plateMin := h.cellCookMinutes(c, main, exclude)
+	plateMin := h.cellCookMinutes(c, main, exclude, FoodFacts.totalMinutes)
+	kitchenMin := h.cellCookMinutes(c, main, exclude, h.s.KitchenMinutes)
 	var cands []candidate
 	for _, f := range h.s.Foods {
-		if f.Composed() && f.Minutes > 0 && h.sideTooLong(plateMin+f.Minutes, main, f, c) {
+		if f.Composed() && f.Minutes > 0 && h.sideTooLong(plateMin+f.Minutes, kitchenMin+h.s.KitchenMinutes(f), main, f, c) {
 			continue
 		}
 		if maxKcal > 0 && f.Macros.Kcal > maxKcal {
@@ -1455,34 +1448,35 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 // cellCookMinutes is the cooking time already in cell c for a plate with the
 // given main: every session cooked there (state and proposal; none of the
 // food skip), plus the main's own minutes when it has no session yet (it is
-// cooked here, not a leftover of an earlier cook).
-func (h *planner) cellCookMinutes(c plate.CellKey, main, skip int64) int {
-	total := h.s.cellMinutes(c, skip)
+// cooked here, not a leftover of an earlier cook). of is the time of one
+// recipe: all of it for a wish's limit, the kitchen's count for the allowance.
+func (h *planner) cellCookMinutes(c plate.CellKey, main, skip int64, of func(FoodFacts) int) int {
+	total := h.s.cellSum(c, skip, of)
 	cooked := false
 	for _, ss := range h.s.Sessions {
 		cooked = cooked || ss.FoodID == main
 	}
 	for _, ss := range h.prop.Sessions {
 		cooked = cooked || ss.FoodID == main
-		if f := h.s.Foods[ss.FoodID]; ss.FoodID != skip && dayOf(ss.CookDate) == dayOf(c.Date) && ss.CookSlotID == c.SlotID && f.Composed() && f.Minutes > 0 {
-			total += f.Minutes
+		if f := h.s.Foods[ss.FoodID]; ss.FoodID != skip && dayOf(ss.CookDate) == dayOf(c.Date) && ss.CookSlotID == c.SlotID && f.Composed() {
+			total += of(f)
 		}
 	}
-	if m := h.s.Foods[main]; !cooked && m.Composed() && m.Minutes > 0 {
-		total += m.Minutes
+	if m := h.s.Foods[main]; !cooked && m.Composed() {
+		total += of(m)
 	}
 	return total
 }
 
 // sideTooLong reports whether a plate cooking minutes in c breaks a wish's
-// time limit, or with the Chef on the slot's allowance (GATE-2 counts the
-// plate's sides, not the main alone).
-func (h *planner) sideTooLong(minutes int, main int64, side FoodFacts, c plate.CellKey) bool {
+// time limit, or with the Chef on its kitchen minutes the slot's allowance
+// (GATE-2 counts the plate's sides, not the main alone).
+func (h *planner) sideTooLong(minutes, kitchen int, main int64, side FoodFacts, c plate.CellKey) bool {
 	if h.s.wishOver(c, minutes) {
 		return true
 	}
 	plates := max(h.batchPlates(h.s.Foods[main], c), h.batchPlates(side, c))
-	return h.s.Settings.ChefOn && h.s.overAllowanceMin(minutes, c, plates)
+	return h.s.Settings.ChefOn && h.s.overAllowanceMin(kitchen, c, plates)
 }
 
 // sideToday reports whether food id is on another plate of c's day than c:

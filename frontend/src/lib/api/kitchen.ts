@@ -22,6 +22,11 @@ export const EQUIPMENT_TOOLS = [
 ] as const
 export type EquipmentTool = (typeof EQUIPMENT_TOOLS)[number]
 
+/** What the kitchen minutes count of a recipe's time: its preparation
+ *  time (the default) or preparation and cooking time together. */
+export type MinutesCount = "preparation" | "total"
+export const MINUTES_COUNTS: readonly MinutesCount[] = ["preparation", "total"]
+
 export interface KitchenFood {
   id: number
   name: string
@@ -31,6 +36,7 @@ export interface KitchenFood {
 export interface KitchenSettings {
   minutes_weekday: number
   minutes_weekend: number
+  minutes_count: MinutesCount
   /** null while unknown; an unknown skill counts as home cook. */
   skill: Skill | null
   /** The tools present; one not listed counts as absent. */

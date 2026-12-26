@@ -243,6 +243,7 @@ const cases: Case[] = [
       updateKitchen({
         minutes_weekday: 30,
         minutes_weekend: 60,
+        minutes_count: "total",
         skill: null,
         equipment: ["oven"],
         heat: "mild",
@@ -252,6 +253,7 @@ const cases: Case[] = [
     body: {
       minutes_weekday: 30,
       minutes_weekend: 60,
+      minutes_count: "total",
       skill: null,
       equipment: ["oven"],
       heat: "mild",

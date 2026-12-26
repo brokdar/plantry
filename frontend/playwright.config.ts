@@ -66,6 +66,7 @@ const GLOBAL_SETTINGS_SPECS = [
   "discovery-explore-plan.spec.ts",
   "plan-anchor-settings.spec.ts",
   "plan-generate-heuristic.spec.ts",
+  "plan-kitchen-minutes.spec.ts",
   "plan-replan.spec.ts",
   "plan-verdict.spec.ts",
   "plan-week-ledger.spec.ts",

@@ -816,6 +816,43 @@ describe("buildBoard: soft hints", () => {
     ])
   })
 
+  it("a day over its kitchen minutes marks the day and the meals cooked on it", () => {
+    // Chili is cooked on Sunday dinner; Monday and Tuesday eat its leftovers.
+    const over = soft(
+      "kitchen_minutes_exceeded",
+      { minutes: 50, max: 30, count: "preparation" },
+      { date: "2026-11-01" }
+    )
+    const board = buildBoard(plan([over]), i18n)
+    expect(board.days.find((d) => d.date === "2026-11-01")!.hints).toEqual([
+      over,
+    ])
+    const marked = board.days
+      .flatMap((d) => d.cells)
+      .filter((c) => c.hints.length > 0)
+    expect(marked.map((c) => c.key)).toEqual(["2026-11-01|3"])
+    expect(board.weekHints).toEqual([])
+    // Kept, it is listed once, with its day.
+    const kept = { ...over, accepted: true }
+    expect(buildBoard(plan([kept]), i18n).weekHints).toEqual([
+      { issue: kept, where: "Sun 1" },
+    ])
+  })
+
+  it("one meal alone over the kitchen minutes is the one marked", () => {
+    const over = soft(
+      "kitchen_minutes_exceeded",
+      { minutes: 50, max: 30, count: "total", slot_id: 2 },
+      { date: "2026-11-01" }
+    )
+    const board = buildBoard(plan([over]), i18n)
+    expect(cellAt(board, "2026-11-01", 2).hints).toEqual([over])
+    expect(cellAt(board, "2026-11-01", 3).hints).toEqual([])
+    expect(board.days.find((d) => d.date === "2026-11-01")!.hints).toEqual([
+      over,
+    ])
+  })
+
   it("a hint whose meal the board does not show falls back to its day", () => {
     const board = buildBoard(plan([{ ...extra, slot_id: 404 }]), i18n)
     expect(board.days.find((d) => d.date === "2026-11-02")!.hints).toHaveLength(

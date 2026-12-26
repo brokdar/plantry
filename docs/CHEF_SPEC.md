@@ -246,13 +246,13 @@ Requirement ids are stable; plans and tests cite them.
 
 ### 5.13 Kitchen (KIT)
 
-- **KIT-1** Active cooking time: minutes for weekdays and the weekend (defaults 30 and 60). A batch cook day (a session for ≥ 3 plates) gets the weekend allowance.
+- **KIT-1** Active cooking time: minutes for weekdays and the weekend (defaults 30 and 60). A batch cook day (a session for ≥ 3 plates) gets the weekend allowance. The user chooses what the minutes count: a recipe's preparation time (default; a recipe with no preparation time recorded counts with the time it has) or preparation and cooking time together. A day whose cooking takes more than its allowance is reported as a hint on that day (never a broken rule; it can be kept).
 - **KIT-2** Skill: beginner / home cook / confident; unknown counts as home cook. The assistant asks once, in context, when a recipe needs an advanced technique.
 - **KIT-3** Equipment checklist: oven, stovetop, microwave, air fryer, pressure cooker, slow cooker, blender, food processor, stand mixer, wok, grill. Oven and stovetop default to present; an unknown tool counts as absent and is asked about once, in context.
 - **KIT-4** Basics at home: a list of foods, prefilled (salt, pepper, oil, sugar, flour, common dried spices), editable in Settings and from the shopping list ("Always at home" on an item). On the shopping list they sit in a collapsed "Probably at home" group. Not learned from ticks (ticks stay in the browser).
 - **KIT-5** Heat tolerance (none / mild / medium / hot) and up to five flavour leanings, learned (TASTE) and editable.
 - **KIT-6** The setup wizard gets no new step: a time row in the cooking step and a heat row in the assistant step.
-- **KIT-7** Kitchen data is visible and editable without a key; without the Chef it has no effect except the time allowance as a soft preference in the heuristic.
+- **KIT-7** Kitchen data is visible and editable without a key; without the Chef it has no effect except the time allowance as a soft preference in the heuristic and as the day's hint (KIT-1).
 
 ### 5.14 Help on the spot (HELP)
 

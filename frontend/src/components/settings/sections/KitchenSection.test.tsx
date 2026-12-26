@@ -102,6 +102,33 @@ describe("KitchenSection", () => {
     )
   })
 
+  it("counts preparation only by default and saves the other choice", async () => {
+    serve()
+    const u = userEvent.setup()
+    renderSection()
+    expect(
+      await screen.findByRole("radio", { name: "Preparation only" })
+    ).toBeChecked()
+    expect(
+      screen.getByText(
+        "Only the time you are busy counts: a dish that then bakes for an hour still fits a short day."
+      )
+    ).toBeInTheDocument()
+    await u.click(
+      screen.getByRole("radio", { name: "Preparation and cooking" })
+    )
+    await waitFor(() =>
+      expect(updateKitchen).toHaveBeenLastCalledWith(
+        expect.objectContaining({ minutes_count: "total", minutes_weekday: 30 })
+      )
+    )
+    expect(
+      await screen.findByText(
+        "A recipe's preparation and cooking time count together."
+      )
+    ).toBeInTheDocument()
+  })
+
   it("lists the basics and removes one", async () => {
     serve({ basics: [{ id: 7, name: "Salz" }] })
     const u = userEvent.setup()

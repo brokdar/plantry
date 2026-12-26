@@ -688,7 +688,8 @@ func statusOfIssue(code string) string {
 		planning.CodeWeekKcalBelowBand, planning.CodeMealNotHearty:
 		return statusUnder
 	case planning.CodeKcalAboveBand, planning.CodeWeekKcalAboveBand, planning.CodeMealNotLight, planning.CodeWeekMeatAboveDGE,
-		planning.CodeMeatDaysExceeded, planning.CodeDishRepeats, planning.CodeAddOnExcess, planning.CodeTooManyCookOccasions:
+		planning.CodeMeatDaysExceeded, planning.CodeDishRepeats, planning.CodeAddOnExcess, planning.CodeTooManyCookOccasions,
+		planning.CodeKitchenMinutes:
 		return statusOver
 	}
 	return statusUnknown
@@ -819,6 +820,11 @@ func badnessWordsL(code string, v float64, lg lang) string {
 			return fmtComma(math.Round(v*10)/10) + " Punkte"
 		}
 		return fmtNum(math.Round(v*10)/10) + " points"
+	case planning.CodeKitchenMinutes:
+		if lg == langDE {
+			return fmtComma(v) + " Minuten"
+		}
+		return fmtNum(v) + " minutes"
 	}
 	if lg == langDE {
 		return fmtComma(v)
@@ -918,6 +924,13 @@ func issueSentence(is planning.Issue, st planning.State) (en, de string) {
 	case planning.CodeMeatDaysExceeded:
 		return both(fmt.Sprintf("%.0f days of the week have meat; the limit is %.0f.", n("days"), n("max")),
 			fmt.Sprintf("An %.0f Tagen der Woche gibt es Fleisch; erlaubt sind %.0f.", n("days"), n("max")))
+	case planning.CodeKitchenMinutes:
+		what, whatDE := "preparation", "Vorbereitung"
+		if is.Params["count"] == "total" {
+			what, whatDE = "preparation and cooking", "Vorbereitung und Kochen"
+		}
+		return both(fmt.Sprintf("%s: %.0f minutes of %s; the kitchen limit that day is %.0f minutes.", where, n("minutes"), what, n("max")),
+			fmt.Sprintf("%s: %.0f Minuten %s; die Küchenzeit an dem Tag sind %.0f Minuten.", whereDE, n("minutes"), whatDE, n("max")))
 	case planning.CodeAddOnExcess:
 		why := map[string][2]string{
 			"light_meal":      {"added to a light meal", "zu einer leichten Mahlzeit dazugegeben"},
