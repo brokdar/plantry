@@ -43,6 +43,9 @@ type ledger struct {
 	days   map[string]planning.DayEval
 	// light are the stored light requests of the window.
 	light []planning.LightIntent
+	// ev and pol are what the verdict is read from (planning.Verdicts).
+	ev  planning.Evaluation
+	pol planning.Policy
 }
 
 // evaluate checks the window as persisted with one planning.Evaluate over
@@ -58,6 +61,8 @@ func (s *Service) evaluate(ctx context.Context, in checkInput) (ledger, error) {
 		soft:   planning.BoardSoftIssues(st, ev.Issues),
 		days:   make(map[string]planning.DayEval, len(ev.Days)),
 		light:  st.Light,
+		ev:     ev,
+		pol:    planning.PolicyOf(st.Profile),
 	}
 	if ev.Week != nil && ev.Week.Days >= planning.MinWeekDays {
 		l.week = ev.Week

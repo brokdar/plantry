@@ -77,6 +77,9 @@ type planDayResponse struct {
 	LightSlot  string   `json:"light_slot,omitempty"`
 	// LightLevel is "hearty" for a hearty day or meal, omitted for light.
 	LightLevel string `json:"light_level,omitempty"`
+	// Verdict is whether the day fits its targets (planning.Verdicts); null
+	// for a day the checker does not judge.
+	Verdict *planning.Verdict `json:"verdict"`
 }
 
 type planTargetsResponse struct {
@@ -105,8 +108,11 @@ type planResponse struct {
 	Soft []boardIssue `json:"soft"`
 	// Week is the weekly nutrition ledger, null without a kcal target or
 	// under 3 complete days.
-	Week         *planning.WeekEval `json:"week"`
-	RunningRunID *int64             `json:"running_run_id"`
+	Week *planning.WeekEval `json:"week"`
+	// Verdict is whether the week fits the targets, from the same issues as
+	// Issues and Soft; null without a kcal target.
+	Verdict      *planning.WeekVerdict `json:"verdict"`
+	RunningRunID *int64                `json:"running_run_id"`
 }
 
 // boardIssue is an issue of the board with its accepted mark: true while the
@@ -165,6 +171,7 @@ func toPlanResponse(p *planview.Plan) planResponse {
 		Issues:       boardIssues(p.Issues, p.Accepted),
 		Soft:         boardIssues(p.Soft, p.Accepted),
 		Week:         p.Week,
+		Verdict:      p.Verdict,
 		RunningRunID: p.RunningRunID,
 	}
 	for i, s := range p.Slots {
@@ -189,6 +196,7 @@ func toPlanResponse(p *planview.Plan) planResponse {
 			Macros:   dayMacrosResponse{Kcal: d.Macros.Kcal, Protein: d.Macros.Protein, Fat: d.Macros.Fat, Carbs: d.Macros.Carbs},
 			Complete: d.Complete, Missing: d.Missing,
 			TargetKcal: d.TargetKcal, Light: d.Light, LightSlot: d.LightSlot, LightLevel: d.LightLevel,
+			Verdict: d.Verdict,
 		}
 	}
 	if t := p.Targets; t != nil {

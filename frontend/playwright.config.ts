@@ -67,6 +67,7 @@ const GLOBAL_SETTINGS_SPECS = [
   "plan-anchor-settings.spec.ts",
   "plan-generate-heuristic.spec.ts",
   "plan-replan.spec.ts",
+  "plan-verdict.spec.ts",
   "plan-week-ledger.spec.ts",
   "plan-review-llm.spec.ts",
   "plan-wizard.spec.ts",

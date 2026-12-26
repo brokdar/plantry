@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 )
 
 // readAPI is planAPI with AC-1's shape: shopping day Saturday, a breakfast
@@ -313,6 +315,87 @@ func TestPlanHTTP_WeekLedger(t *testing.T) {
 			assert.NotEqual(t, "S2", rule, "no below-band hint: %v", body["soft"])
 			assert.NotEqual(t, "S4", rule, "no week hint: %v", body["soft"])
 		}
+	})
+}
+
+// The verdict of the week and of each day is read from the issues the same
+// response carries: a figure is off exactly where an issue says so, and a kept
+// issue no longer counts.
+func TestPlanHTTP_Verdict(t *testing.T) {
+	a := newReadAPI(t)
+	_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = 2000, protein_pct = 30, fat_pct = 30, carbs_pct = 40 WHERE id = 1`)
+	require.NoError(t, err)
+	// Nov 1 and 3 hold 1950 kcal, Nov 2 holds 1500 (75 % of the target).
+	for d, portions := range map[string]float64{"2026-11-01": 6.5, "2026-11-02": 5, "2026-11-03": 6.5} {
+		for _, slot := range []int64{a.breakfast, a.lunch, a.dinner} {
+			code, body := a.do(http.MethodPost, "/api/plates",
+				fmt.Sprintf(`{"date":"%s","slot_id":%d,"components":[{"food_id":%d,"portions":%v}]}`, d, slot, a.chili, portions))
+			require.Equal(t, http.StatusCreated, code, body)
+		}
+	}
+	read := func() (week map[string]any, days map[string]map[string]any, soft map[string]bool) {
+		code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-10-30", "")
+		require.Equal(t, http.StatusOK, code, body)
+		days, soft = map[string]map[string]any{}, map[string]bool{}
+		for _, it := range body["days"].([]any) {
+			d := it.(map[string]any)
+			require.Contains(t, d, "verdict")
+			if v, ok := d["verdict"].(map[string]any); ok {
+				days[d["date"].(string)] = v
+			}
+		}
+		for _, it := range body["soft"].([]any) {
+			is := it.(map[string]any)
+			date, _ := is["date"].(string)
+			soft[is["code"].(string)+"@"+date] = true
+		}
+		return body["verdict"].(map[string]any), days, soft
+	}
+	figure := func(v map[string]any, quantity string) map[string]any {
+		for _, it := range v["figures"].([]any) {
+			if f := it.(map[string]any); f["quantity"] == quantity {
+				return f
+			}
+		}
+		t.Fatalf("no %s figure in %v", quantity, v)
+		return nil
+	}
+
+	week, days, soft := read()
+	require.Len(t, days, 3, "only the three complete days are judged")
+	for date, v := range days {
+		kcal := figure(v, "kcal")
+		assert.Equal(t, soft["kcal_below_band@"+date], kcal["state"] == "low", "%s: %v", date, kcal)
+		assert.Equal(t, soft["protein_below_target@"+date], figure(v, "protein")["state"] == "low", date)
+	}
+	low := figure(days["2026-11-02"], "kcal")
+	assert.Equal(t, "low", low["state"])
+	assert.Equal(t, "kcal_below_band", low["code"])
+	assert.EqualValues(t, 1500, low["value"])
+	assert.EqualValues(t, 1800, low["low"])
+	assert.Equal(t, "ok", figure(days["2026-11-01"], "kcal")["state"])
+	assert.Equal(t, "off", week["state"])
+	assert.EqualValues(t, 1, week["kcal_days_off"])
+	assert.Equal(t, soft["week_kcal_below_band@"], figure(week, "kcal")["state"] == "low")
+
+	// Kept: the figure still says low, and it no longer counts.
+	key := planning.AcceptKey(planning.Issue{Rule: "S2", Code: planning.CodeKcalBelowBand, Date: "2026-11-02"})
+	_, err = a.db.Exec(`INSERT INTO plan_issue_accepts (window_start, issue_key) VALUES ('2026-10-31', ?)`, key)
+	require.NoError(t, err)
+	week, days, _ = read()
+	kept := figure(days["2026-11-02"], "kcal")
+	assert.Equal(t, "low", kept["state"])
+	assert.Equal(t, true, kept["kept"])
+	assert.EqualValues(t, 0, week["kcal_days_off"])
+	assert.EqualValues(t, 1, week["kept"])
+
+	t.Run("without a kcal target there is no verdict", func(t *testing.T) {
+		_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = NULL WHERE id = 1`)
+		require.NoError(t, err)
+		code, body := a.do(http.MethodGet, "/api/plan?start=2026-10-31&today=2026-10-30", "")
+		require.Equal(t, http.StatusOK, code, body)
+		assert.Contains(t, body, "verdict")
+		assert.Nil(t, body["verdict"])
 	})
 }
 

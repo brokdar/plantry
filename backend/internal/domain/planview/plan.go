@@ -50,6 +50,10 @@ type Plan struct {
 	// Week is the weekly ledger, nil without a kcal target or under
 	// planning.MinWeekDays complete days.
 	Week *planning.WeekEval
+	// Verdict says whether the week fits the targets, read from the same
+	// evaluation as Issues and Soft (planning.Verdicts); nil without a kcal
+	// target. Each day's own verdict is Day.Verdict.
+	Verdict *planning.WeekVerdict
 	// RunningRunID is the generation running for the window, nil when none.
 	RunningRunID *int64
 	// PrepAhead is the prep-ahead mark of a session's recipe by session id
@@ -80,6 +84,9 @@ type Day struct {
 	Light      string
 	LightSlot  string
 	LightLevel string
+	// Verdict is whether the day fits its targets; nil for a day the checker
+	// does not judge (a meal still open, nutrition data missing, no target).
+	Verdict *planning.Verdict
 }
 
 // Targets are the profile's daily targets in kcal and grams.
@@ -169,6 +176,15 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 	if s.d.Accepted != nil {
 		if p.Accepted, err = s.d.Accepted.List(ctx, w.Start); err != nil {
 			return nil, err
+		}
+	}
+	if p.Targets != nil {
+		week, byDay := planning.Verdicts(led.ev, led.pol, p.Accepted)
+		p.Verdict = &week
+		for i := range p.Days {
+			if v, ok := byDay[p.Days[i].Date.Format(time.DateOnly)]; ok {
+				p.Days[i].Verdict = &v
+			}
 		}
 	}
 	if s.d.Progress != nil {

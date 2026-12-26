@@ -653,6 +653,8 @@ export const mockPlan: Plan = {
       complete: true,
       missing: [],
       target_kcal: 2200,
+      // No day of the fixture is fully planned: the check judges none.
+      verdict: null,
     }
   }),
   targets: { kcal: 2200, protein_g: 140, fat_g: 70, carbs_g: 250 },
@@ -660,6 +662,14 @@ export const mockPlan: Plan = {
   issues: [],
   soft: [],
   week: null,
+  verdict: {
+    state: "fits",
+    figures: [],
+    days: 0,
+    kcal_days_off: 0,
+    protein_days_low: 0,
+    kept: 0,
+  },
   running_run_id: null,
 }
 

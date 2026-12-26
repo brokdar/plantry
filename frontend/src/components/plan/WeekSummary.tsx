@@ -15,9 +15,15 @@ import { useTranslation } from "react-i18next"
 import type { Plan } from "@/lib/api/plan"
 import { todayISO } from "@/lib/dates"
 import type { Board } from "@/lib/plan/board"
-import { dayFit, fitOf, type Fit, type MacroKey } from "@/lib/plan/fit"
-import { formatNumber } from "@/lib/plan/format"
 import { isOpenHint } from "@/lib/plan/hints"
+import {
+  calmOf,
+  figureNumbers,
+  figureOf,
+  isOpenFigure,
+  stateWord,
+  weekSentence,
+} from "@/lib/plan/verdict"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
@@ -28,17 +34,13 @@ type WeekHint =
   | { kind: "mark"; id: string; keys: string[] }
   | { kind: "ask"; id: string; text: string }
 
-interface Figure {
-  key: MacroKey
-  value: number
-  target: number
-  fit: Fit
-}
-
 /**
  * The week summary card (plan redesign D10): a one-sentence verdict, the
- * average per day against the target (an amber arrow only when off), and
- * neutral hint buttons computed from the plan, each hidden at 0. Pointing at
+ * average per day against the target (an arrow only when off: amber, or grey
+ * for a near miss and for what the user kept), and neutral hint buttons
+ * computed from the plan, each hidden at 0. Sentence, figures and arrows
+ * render the server's verdict (`plan.verdict`, the planner's own check);
+ * nothing here compares a number with a target. Pointing at
  * a hint marks its tiles; "Eiweiß erhöhen" opens the assistant with that
  * request. Below them, folded, the soft hints about the week as a whole
  * (its averages, meat, fish, a dish too often) and every hint the user
@@ -58,7 +60,6 @@ export function WeekSummary({
   onAsk?: (text: string) => void
 }) {
   const { t, i18n } = useTranslation()
-  const n = (v: number) => formatNumber(v, i18n)
   const today = todayISO()
   // A clicked hint keeps its tiles marked; pointing at another shows its
   // tiles meanwhile. The marks follow the hints as they are now: a hint
@@ -66,44 +67,21 @@ export function WeekSummary({
   const [pinned, setPinned] = useState<string | null>(null)
   const [pointed, setPointed] = useState<string | null>(null)
 
-  const fits = board.days.flatMap((d) =>
-    d.nutrition && d.cells.some((c) => c.plate)
-      ? [dayFit(d.nutrition, plan.targets)].filter((f) => f !== null)
-      : []
-  )
-  const planned = fits.length
-  const kcalOff = fits.filter((f) => f.fit.kcal !== "ok").length
-  const proteinLow = fits.filter((f) => f.fit.protein === "low").length
-
-  const figures: Figure[] = []
-  if (planned > 0) {
-    for (const key of ["kcal", "protein", "carbs", "fat"] as const) {
-      const value = fits.reduce((s, f) => s + f.value[key], 0) / planned
-      const target = fits.reduce((s, f) => s + f.target[key], 0) / planned
-      figures.push({ key, value, target, fit: fitOf(key, value, target) })
-    }
-  }
-
-  let verdict: string
-  if (planned === 0) {
-    verdict = plan.targets
-      ? t("plan.week.verdict_empty")
-      : t("plan.week.verdict_no_target")
-  } else if (kcalOff === 0 && proteinLow === 0) {
-    verdict = t("plan.week.verdict_fits")
-  } else {
-    verdict = [
-      kcalOff === 0
-        ? t("plan.week.verdict_kcal_ok")
-        : t("plan.week.verdict_kcal_off", { count: kcalOff }),
-      proteinLow > 0 &&
-        t("plan.week.verdict_protein_low", { count: proteinLow, planned }),
-    ]
-      .filter(Boolean)
-      .join(" ")
-  }
-
   const cells = board.days.flatMap((d) => d.cells)
+  const verdict = plan.verdict
+  const figures = verdict?.figures ?? []
+  const sentence = weekSentence(
+    verdict,
+    cells.some((c) => c.plate),
+    i18n
+  )
+  // Protein is short over the week, or on at least half of its days.
+  const weekProtein = figureOf(verdict, "protein")
+  const proteinShort =
+    !!verdict &&
+    ((isOpenFigure(weekProtein) && !weekProtein.near) ||
+      (verdict.protein_days_low > 0 &&
+        verdict.protein_days_low * 2 >= verdict.days))
   const open = cells.filter(
     (c) => !c.plate && c.mode === "plan" && c.date >= today
   )
@@ -144,7 +122,7 @@ export function WeekSummary({
       tip: tip(t("plan.week.hint_cook_title"), t("plan.week.hint_cook_tip")),
     })
   }
-  if (onAsk && !board.readOnly && planned > 0 && proteinLow * 2 >= planned) {
+  if (onAsk && !board.readOnly && proteinShort) {
     hints.push({
       kind: "ask",
       id: "protein",
@@ -180,41 +158,48 @@ export function WeekSummary({
         data-testid="week-verdict"
         className="flex-[1_1_100%] text-[17px] leading-snug font-bold text-ink"
       >
-        {verdict}
+        {sentence}
       </p>
       {figures.length > 0 && (
         <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-[13.5px] text-ink-muted tabular-nums">
           <span>{t("plan.week.avg_per_day")}</span>
           {figures.map((f) => {
-            const unit = f.key === "kcal" ? "kcal" : "g"
-            const label = t(`plan.week.fig_${f.key}`)
+            const label = t(`plan.week.fig_${f.quantity}`)
+            const nums = figureNumbers(f, i18n)
+            const calm = calmOf(f)
+            const word = stateWord(f, i18n)
             return (
               <span
-                key={f.key}
+                key={f.quantity}
                 tabIndex={0}
-                data-testid={`week-fig-${f.key}`}
-                data-fit={f.fit}
+                data-testid={`week-fig-${f.quantity}`}
+                data-fit={f.state}
+                data-calm={calm}
                 data-tip={tip(
-                  t("plan.week.fig_tip_title", {
-                    label,
-                    value: n(f.value),
-                    unit,
-                  }),
-                  t("plan.week.fig_tip_target", { target: n(f.target), unit }),
-                  t(`plan.week.fig_tip_${f.fit}`)
+                  t(`plan.week.fig_tip_title_${f.unit}`, { label, ...nums }),
+                  t(`plan.week.fig_tip_range_${f.quantity}`, nums),
+                  word.charAt(0).toLocaleUpperCase(i18n.language) +
+                    word.slice(1) +
+                    "."
                 )}
                 className="inline-flex items-center gap-0.5 rounded focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
               >
                 {label}&nbsp;
-                <b className="font-semibold text-ink">{n(f.value)}</b>
-                &nbsp;/ {n(f.target)} {unit}
-                {f.fit !== "ok" && (
+                <b className="font-semibold text-ink">{nums.value}</b>
+                &nbsp;/{" "}
+                {f.unit === "pct"
+                  ? t("plan.week.fig_share", nums)
+                  : `${nums.target} ${t(`units.${f.unit}`)}`}
+                {f.state !== "ok" && (
                   <span
                     role="img"
-                    aria-label={t(`plan.day.fit_${f.fit}`)}
-                    className="inline-flex text-warning"
+                    aria-label={word}
+                    className={cn(
+                      "inline-flex",
+                      calm ? "text-ink-muted" : "text-warning"
+                    )}
                   >
-                    {f.fit === "low" ? (
+                    {f.state === "low" ? (
                       <ArrowDown className="size-3.5" strokeWidth={2} />
                     ) : (
                       <ArrowUp className="size-3.5" strokeWidth={2} />
