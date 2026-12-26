@@ -2060,7 +2060,9 @@
       "on_day": "{{day}}: {{text}}",
       "keep": "Keep",
       "more_one": "And {{count}} more rule.",
-      "more_other": "And {{count}} more rules."
+      "more_other": "And {{count}} more rules.",
+      "hints_one": "Also {{count}} hint.",
+      "hints_other": "Also {{count}} hints."
     },
     "kept": {
       "action": "Keep it",
@@ -2412,19 +2414,43 @@
       "meal": "Hearty: {{slot}}"
     },
     "soft": {
-      "week_meat_above_dge": "Meat: {{meat}} g this week, over the {{max}} g DGE limit.",
+      "meal_not_light": "This light meal has {{kcal}} kcal; aim for at most {{max_kcal}}.",
+      "meal_not_hearty": "This hearty meal has {{kcal}} kcal; at least {{min_kcal}} would make it filling.",
+      "week_kcal_below_band": "The week averages {{avg_kcal}} kcal a day, below your goal of {{target_kcal}} kcal.",
+      "week_kcal_above_band": "The week averages {{avg_kcal}} kcal a day, above your goal of {{target_kcal}} kcal.",
+      "kcal_below_band": "{{kcal}} kcal, below the {{band_low_kcal}}–{{band_high_kcal}} kcal range.",
+      "kcal_above_band": "{{kcal}} kcal, above the {{band_low_kcal}}–{{band_high_kcal}} kcal range.",
+      "week_protein_below_target": "The week averages {{avg_protein_g}} g protein a day; your goal is {{target_protein_g}} g.",
+      "protein_below_target": "{{protein_g}} g protein, target {{target_g}} g.",
+      "week_carbs_out_of_range_low": "Carbohydrates are {{pct}} % of the week's energy, below your range of {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_carbs_out_of_range_high": "Carbohydrates are {{pct}} % of the week's energy, above your range of {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_fat_out_of_range_low": "Fat is {{pct}} % of the week's energy, below your range of {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_fat_out_of_range_high": "Fat is {{pct}} % of the week's energy, above your range of {{range_low_pct}}–{{range_high_pct}} %.",
+      "dish_repeats_exceeded": "{{name}} is the main dish of {{meals}} meals this week; your limit is {{max}}.",
+      "week_meat_above_dge": "Meat: {{meat_g}} g this week, over the {{max_g}} g DGE limit.",
+      "week_fish_above_dge": "{{fish_meals}} fish meals this week; the DGE suggests one or two a week.",
       "week_fish_below_dge": "No fish meal this week; the DGE suggests one or two a week.",
-      "week_fish_above_dge": "More than {{max_meals}} fish meals this week ({{fish}}); the DGE suggests one or two a week.",
       "week_legumes_below_dge": "No legume meal this week; the DGE suggests at least one.",
-      "kcal_below_band": "{{day}}: {{kcal}} kcal, below the {{low}}–{{high}} kcal range.",
-      "kcal_above_band": "{{day}}: {{kcal}} kcal, above the {{low}}–{{high}} kcal range.",
-      "protein_below_target": "{{day}}: {{protein}} g protein, target {{target}} g.",
-      "meal_not_light": "{{day}}: the light meal holds {{kcal}} kcal; aim for at most {{max}}.",
-      "add_on_excess_light_meal": "{{day}}: {{name}} ({{grams}} g) is added to a light meal.",
-      "add_on_excess_duplicates_main": "{{day}}: {{name}} ({{grams}} g) is already in the main dish.",
-      "add_on_excess_over_cap": "{{day}}: {{grams}} g {{name}} added; keep it to {{max_grams}} g.",
-      "add_on_excess_day_limit": "{{day}}: too many add-ons in one day ({{name}}).",
-      "add_on_excess_repeated": "{{day}}: {{name}} is added to many meals this week."
+      "meal_outside_slot_band_below": "This meal has {{kcal}} kcal, less than its usual share of the day ({{min_kcal}}–{{max_kcal}} kcal).",
+      "meal_outside_slot_band_above": "This meal has {{kcal}} kcal, more than its usual share of the day ({{min_kcal}}–{{max_kcal}} kcal).",
+      "add_on_excess_light_meal": "{{name}} ({{grams}} g) is added to a light meal.",
+      "add_on_excess_duplicates_main": "{{name}} ({{grams}} g) is already in the main dish.",
+      "add_on_excess_over_cap": "{{grams}} g {{name}} added; keep it to {{max_grams}} g.",
+      "add_on_excess_day_limit": "Too many add-ons in one day ({{name}}).",
+      "add_on_excess_repeated": "{{name}} is added to many meals this week."
+    },
+    "hint": {
+      "title_one": "Hint",
+      "title_other": "{{count}} hints",
+      "cell": "has a hint",
+      "toast": "Hint: {{text}}",
+      "toast_day": "Hint for {{day}}: {{text}}",
+      "more": "+{{n}} more",
+      "week_one": "{{count}} hint for the week",
+      "week_other": "{{count}} hints for the week",
+      "kept_one": "{{count}} kept hint",
+      "kept_other": "{{count}} kept hints",
+      "list": "Hints for the week"
     },
     "meal": {
       "undo": {

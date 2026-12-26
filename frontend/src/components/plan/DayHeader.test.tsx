@@ -2,7 +2,12 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { acceptIssue, unacceptIssue, type Issue } from "@/lib/api/plan"
+import {
+  acceptIssue,
+  unacceptIssue,
+  type Issue,
+  type SoftIssue,
+} from "@/lib/api/plan"
 
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardDay } from "@/lib/plan/board"
@@ -249,5 +254,95 @@ describe("DayHeader", () => {
         screen.queryByRole("button", { name: "Keep it" })
       ).not.toBeInTheDocument()
     })
+  })
+})
+
+describe("DayHeader: the day's hints", () => {
+  const protein = (date: string, accepted: boolean): SoftIssue => ({
+    rule: "S3",
+    code: "protein_below_target",
+    severity: "soft",
+    date,
+    params: { protein_g: 92.4, target_g: 165 },
+    accepted,
+  })
+  const kcal = (date: string): SoftIssue => ({
+    rule: "S2",
+    code: "kcal_above_band",
+    severity: "soft",
+    date,
+    params: { kcal: 2300, band_low_kcal: 1800, band_high_kcal: 2100 },
+    accepted: false,
+  })
+
+  it("one grey mark for all of them, lower than a warning, with the hints as its name", () => {
+    const day = dayWith(2000)
+    renderEditable({
+      ...day,
+      hints: [kcal(day.date), protein(day.date, false)],
+    })
+    expect(screen.queryByTestId("day-warning")).not.toBeInTheDocument()
+    const mark = screen.getByTestId("day-hint")
+    expect(mark).toHaveClass("text-ink-muted")
+    expect(mark).toHaveAccessibleName(
+      `2 hints ${day.weekday}: 2,300 kcal, above the 1,800–2,100 kcal range. ${day.weekday}: 92.4 g protein, target 165 g.`
+    )
+    expect(mark).toHaveAttribute(
+      "data-tip",
+      "2 hints|2,300 kcal, above the 1,800–2,100 kcal range.|92.4 g protein, target 165 g."
+    )
+  })
+
+  it("its popover keeps a hint", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    const day = dayWith(2000)
+    const hint = protein(day.date, false)
+    renderEditable({ ...day, hints: [hint] })
+    await userEvent.click(screen.getByTestId("day-hint"))
+    const popover = await screen.findByTestId("day-hint-popover")
+    expect(popover).toHaveTextContent("92.4 g protein, target 165 g.")
+    await userEvent.click(screen.getByRole("button", { name: "Keep it" }))
+    await waitFor(() =>
+      expect(acceptIssue).toHaveBeenCalledWith(
+        mockPlan.window.start,
+        hint,
+        expect.any(String)
+      )
+    )
+  })
+
+  it("an open hint's popover also takes a kept one back", async () => {
+    vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+    const day = dayWith(2000)
+    const kept = protein(day.date, true)
+    renderEditable({ ...day, hints: [kcal(day.date), kept] })
+    expect(screen.getByTestId("day-hint")).toHaveAccessibleName(/^Hint /)
+    await userEvent.click(screen.getByTestId("day-hint"))
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Don't keep" })
+    )
+    await waitFor(() =>
+      expect(unacceptIssue).toHaveBeenCalledWith(mockPlan.window.start, kept)
+    )
+  })
+
+  it("is gone once every hint of the day is kept", () => {
+    const day = dayWith(2000)
+    renderEditable({ ...day, hints: [protein(day.date, true)] })
+    expect(screen.queryByTestId("day-hint")).not.toBeInTheDocument()
+  })
+
+  it("a past week explains the hint by tooltip and offers nothing", async () => {
+    const day = dayWith(2000)
+    renderHeader({ ...day, hints: [protein(day.date, false)] })
+    const mark = screen.getByTestId("day-hint")
+    expect(mark).toHaveAttribute(
+      "data-tip",
+      "Hint|92.4 g protein, target 165 g."
+    )
+    vi.stubGlobal("matchMedia", () => ({ matches: false }))
+    await userEvent.click(mark)
+    vi.unstubAllGlobals()
+    expect(screen.queryByTestId("day-hint-popover")).not.toBeInTheDocument()
   })
 })

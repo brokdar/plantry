@@ -33,6 +33,7 @@ import {
   type PlanCell,
   type ReplanCell,
   type ReplanInput,
+  type SoftIssue,
 } from "@/lib/api/plan"
 import {
   confirmPlate,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
 import type { Formatter } from "@/lib/plan/format"
+import { editHintLine, softEditIssues } from "@/lib/plan/hints"
 import {
   editNoticeText,
   hardEditIssues,
@@ -143,8 +145,13 @@ export function useKeepIssue() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   return useMutation({
-    mutationFn: ({ start, issue }: { start: string; issue: Issue }) =>
-      acceptIssue(start, issue, todayISO()),
+    mutationFn: ({
+      start,
+      issue,
+    }: {
+      start: string
+      issue: Issue | SoftIssue
+    }) => acceptIssue(start, issue, todayISO()),
     onSuccess: () => invalidatePlanViews(qc),
     onError: () => {
       // The issue may have closed meanwhile: show the plan as it is.
@@ -159,8 +166,13 @@ export function useUnkeepIssue() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   return useMutation({
-    mutationFn: ({ start, issue }: { start: string; issue: Issue }) =>
-      unacceptIssue(start, issue),
+    mutationFn: ({
+      start,
+      issue,
+    }: {
+      start: string
+      issue: Issue | SoftIssue
+    }) => unacceptIssue(start, issue),
     onSuccess: () => invalidatePlanViews(qc),
     onError: (err) => {
       void invalidatePlanViews(qc)
@@ -176,7 +188,9 @@ export function useUnkeepIssue() {
  * `keepIssues`) or Undo. The board
  * emphasises the meals meanwhile (`editHighlight`). An edit that broke
  * nothing ends a notice still open; `issues` undefined is no plan edit and
- * changes nothing. Returns whether the notice is shown.
+ * changes nothing. Returns whether the notice is shown. Soft hints never
+ * raise it; beside a broken rule it says in one line how many the edit
+ * opened (`softEditIssues`), and Keep accepts the rules only.
  */
 function showEditNotice(
   qc: QueryClient,
@@ -191,6 +205,7 @@ function showEditNotice(
     return false
   }
   const { title, more } = editNoticeText(hard, f)
+  const hints = softEditIssues(issues).length
   const shown = editHighlight.show(hard)
   const close = () => {
     editHighlight.clear(shown)
@@ -205,7 +220,13 @@ function showEditNotice(
       strokeWidth: 2,
       "aria-hidden": true,
     }),
-    description: [...more, o.description].filter(Boolean).join(" "),
+    description: [
+      ...more,
+      hints > 0 && f.t("plan.notice.hints", { count: hints }),
+      o.description,
+    ]
+      .filter(Boolean)
+      .join(" "),
     duration: Infinity,
     // An edit that cannot be taken back is only acknowledged.
     cancel: {
@@ -267,12 +288,24 @@ export async function actionIssues(
 }
 
 /** The edit notice for a plan edit that has no Undo toast of its own;
- *  `undo`, when the edit can be taken back, is the notice's Undo. */
+ *  `undo`, when the edit can be taken back, is the notice's Undo. An edit
+ *  that only opened a hint says so in a toast that goes by itself. */
 export function useEditNotice() {
   const qc = useQueryClient()
-  const { i18n } = useTranslation()
-  return (issues: EditIssues | undefined, undo?: () => void) =>
-    showEditNotice(qc, i18n, issues, { undo: undo && once(undo) })
+  const { t, i18n } = useTranslation()
+  return (issues: EditIssues | undefined, undo?: () => void) => {
+    const run = undo && once(undo)
+    if (showEditNotice(qc, i18n, issues, { undo: run })) return true
+    const hint = editHintLine(softEditIssues(issues), i18n)
+    if (hint !== null) {
+      toast(hint, {
+        testId: "edit-hint",
+        duration: UNDO_MS,
+        action: run && { label: t("common.undo"), onClick: run },
+      })
+    }
+    return false
+  }
 }
 
 /** Runs `fn` on the first call only (a double click on Undo). */
@@ -299,7 +332,9 @@ function blurActive() {
  * function shows `message` for UNDO_MS with an Undo action that runs `undo`
  * once, and not after the toast has closed. With the `issues` of a plan
  * edit that broke a rule it is the edit notice instead (`showEditNotice`),
- * with the same Undo.
+ * with the same Undo. An edit that only opened a hint keeps this toast,
+ * which names the most important one in a line of its own (`editHintLine`)
+ * and goes by itself as always.
  */
 export function useUndoToast() {
   const qc = useQueryClient()
@@ -332,9 +367,13 @@ export function useUndoToast() {
       })
     )
       return EDIT_NOTICE_ID
+    const hint = editHintLine(softEditIssues(opts?.issues), i18n)
     return toast(message, {
       id: opts?.id,
-      description,
+      testId: hint === null ? undefined : "edit-hint",
+      // The hint is a line of its own under what else changed.
+      description: [description, hint].filter(Boolean).join("\n") || undefined,
+      descriptionClassName: "whitespace-pre-line",
       duration: UNDO_MS,
       action: { label: t("common.undo"), onClick: run },
       onDismiss: close,

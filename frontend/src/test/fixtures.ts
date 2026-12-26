@@ -630,11 +630,12 @@ export const mockPlan: Plan = {
     next_start: "2026-11-07",
     shopping_day: 5,
   },
-  slots: mockTimeSlots.map(({ id, name_key, icon, sort_order }) => ({
+  slots: mockTimeSlots.map(({ id, name_key, icon, sort_order, kind }) => ({
     id,
     name_key,
     icon,
     sort_order,
+    kind,
   })),
   cells: ac1Cells,
   sessions: [mockSession],

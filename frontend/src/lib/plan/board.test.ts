@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import type { Issue, Plan } from "@/lib/api/plan"
+import type { Issue, Plan, SoftIssue } from "@/lib/api/plan"
 import i18n from "@/lib/i18n"
 import {
+  mockAc1Plates,
   mockDraftPlan,
   mockPlan,
   mockPlate,
@@ -651,5 +652,140 @@ describe("buildBoard: a broken rule the user kept", () => {
     expect(cell.attention).toBe(true)
     expect(cell.kept).toBe(false)
     expect(board.warningCells).toEqual(["2026-11-02|2"])
+  })
+})
+
+describe("buildBoard: soft hints", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en")
+  })
+
+  const soft = (
+    code: string,
+    params: SoftIssue["params"] = {},
+    at: Pick<SoftIssue, "date" | "slot_id" | "accepted"> = {}
+  ): SoftIssue => ({ rule: "S2", code, severity: "soft", params, ...at })
+  // Chili (food 10) is the main of Sunday, Monday and Tuesday dinner.
+  const extra = soft(
+    "add_on_excess",
+    { name: "Apple", grams: 150, reason: "duplicates_main" },
+    { date: "2026-11-02", slot_id: 3 }
+  )
+  const protein = soft(
+    "protein_below_target",
+    { protein_g: 92.4, target_g: 165 },
+    { date: "2026-11-02" }
+  )
+  const kcal = soft(
+    "kcal_below_band",
+    { kcal: 1450, band_low_kcal: 1800, band_high_kcal: 2100 },
+    { date: "2026-11-02" }
+  )
+  const meat = soft("week_meat_above_dge", { meat_g: 466, max_g: 300 })
+  const dish = soft("dish_repeats_exceeded", {
+    food_id: mockAc1Plates[0].components[0].food_id,
+    name: "Chili",
+    meals: 4,
+    max: 3,
+  })
+  const plan = (softIssues: SoftIssue[]): Plan => ({
+    ...mockPlan,
+    soft: softIssues,
+  })
+
+  it("puts a hint on its meal, its day or the week", () => {
+    const board = buildBoard(plan([meat, protein, extra, kcal]), i18n)
+    expect(cellAt(board, "2026-11-02", 3).hints).toEqual([extra])
+    // The day's hints, most important first.
+    expect(board.days.find((d) => d.date === "2026-11-02")!.hints).toEqual([
+      kcal,
+      protein,
+    ])
+    expect(board.weekHints).toEqual([{ issue: meat, where: null }])
+    // Nothing else carries one.
+    expect(
+      board.days.flatMap((d) => d.cells).filter((c) => c.hints.length > 0)
+    ).toHaveLength(1)
+    expect(board.days.filter((d) => d.hints.length > 0)).toHaveLength(1)
+  })
+
+  it("a dish that is the main too often sits on each of its meals", () => {
+    const board = buildBoard(plan([dish]), i18n)
+    const marked = board.days
+      .flatMap((d) => d.cells)
+      .filter((c) => c.hints.length > 0)
+    expect(marked.map((c) => c.key)).toEqual(
+      mockAc1Plates.map((p) => `${p.date}|${p.slot_id}`)
+    )
+    expect(marked.length).toBeGreaterThan(1)
+    // On its meals it needs no second place.
+    expect(board.weekHints).toEqual([])
+  })
+
+  it("the dish as a breakfast is not one of the counted meals", () => {
+    const breakfast = { ...mockAc1Plates[0], id: 77, slot_id: 1 }
+    const base = plan([dish])
+    const board = buildBoard(
+      {
+        ...base,
+        cells: base.cells.map((c) =>
+          c.date === breakfast.date && c.slot_id === 1
+            ? { ...c, plate: breakfast }
+            : c
+        ),
+      },
+      i18n
+    )
+    expect(cellAt(board, breakfast.date, 1).hints).toEqual([])
+    expect(cellAt(board, breakfast.date, 3).hints).toEqual([dish])
+  })
+
+  it("a dish no meal of the board shows is a hint about the week", () => {
+    const other = { ...dish, params: { ...dish.params, food_id: 99999 } }
+    const board = buildBoard(plan([other]), i18n)
+    expect(board.days.flatMap((d) => d.cells.flatMap((c) => c.hints))).toEqual(
+      []
+    )
+    expect(board.weekHints).toEqual([{ issue: other, where: null }])
+  })
+
+  it("is no attention: not in the count, not in the step-through", () => {
+    const board = buildBoard(plan([meat, protein, extra, kcal, dish]), i18n)
+    expect(board.warningCells).toEqual([])
+    const cell = cellAt(board, "2026-11-02", 3)
+    expect(cell.attention).toBe(false)
+    expect(cell.warnings).toEqual([])
+    expect(cell.ariaLabel).toMatch(/has a hint$/)
+    expect(cell.ariaLabel).not.toMatch(/needs attention/)
+    expect(board.days.every((d) => d.issues.length === 0)).toBe(true)
+  })
+
+  it("a kept hint stays with its meal and day, listed after the open ones, and is found in the week list", () => {
+    const k = <T extends SoftIssue>(h: T) => ({ ...h, accepted: true })
+    const board = buildBoard(
+      plan([k(extra), k(protein), kcal, k(dish), meat]),
+      i18n
+    )
+    const cell = cellAt(board, "2026-11-02", 3)
+    expect(cell.hints).toEqual([k(dish), k(extra)])
+    // Nothing open on the meal: its label says nothing about a hint.
+    expect(cell.ariaLabel).not.toMatch(/hint/)
+    expect(board.days.find((d) => d.date === "2026-11-02")!.hints).toEqual([
+      kcal,
+      k(protein),
+    ])
+    expect(board.weekHints).toEqual([
+      { issue: meat, where: null },
+      { issue: k(dish), where: null },
+      { issue: k(protein), where: "Mon 2" },
+      { issue: k(extra), where: "Mon dinner" },
+    ])
+  })
+
+  it("a hint whose meal the board does not show falls back to its day", () => {
+    const board = buildBoard(plan([{ ...extra, slot_id: 404 }]), i18n)
+    expect(board.days.find((d) => d.date === "2026-11-02")!.hints).toHaveLength(
+      1
+    )
   })
 })

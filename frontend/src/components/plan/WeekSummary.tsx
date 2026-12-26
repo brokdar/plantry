@@ -1,13 +1,15 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   Clock,
   CookingPot,
+  Info,
   Plus,
   Sparkles,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { Plan } from "@/lib/api/plan"
@@ -15,8 +17,11 @@ import { todayISO } from "@/lib/dates"
 import type { Board } from "@/lib/plan/board"
 import { dayFit, fitOf, type Fit, type MacroKey } from "@/lib/plan/fit"
 import { formatNumber } from "@/lib/plan/format"
+import { isOpenHint } from "@/lib/plan/hints"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
+
+import { HintList } from "./HintList"
 
 /** A hint button's tiles, or the assistant request it opens. */
 type WeekHint =
@@ -35,7 +40,9 @@ interface Figure {
  * average per day against the target (an amber arrow only when off), and
  * neutral hint buttons computed from the plan, each hidden at 0. Pointing at
  * a hint marks its tiles; "Eiweiß erhöhen" opens the assistant with that
- * request.
+ * request. Below them, folded, the soft hints about the week as a whole
+ * (its averages, meat, fish, a dish too often) and every hint the user
+ * kept, each with Keep or its way back.
  */
 export function WeekSummary({
   plan,
@@ -261,6 +268,63 @@ export function WeekSummary({
           })}
         </div>
       )}
+      <WeekHints board={board} />
     </section>
+  )
+}
+
+/**
+ * The week's hints behind one quiet line ("3 hints for the week, 1 kept
+ * hint"): closed until asked for, so a week with several stays calm.
+ */
+function WeekHints({ board }: { board: Board }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const hints = board.weekHints
+  if (hints.length === 0) return null
+  const openCount = hints.filter((h) => isOpenHint(h.issue)).length
+  const keptCount = hints.length - openCount
+  const parts = [
+    openCount > 0 && t("plan.hint.week", { count: openCount }),
+    keptCount > 0 && t("plan.hint.kept", { count: keptCount }),
+  ].filter((p) => p !== false)
+  return (
+    <div className="flex flex-[1_1_100%] flex-col items-start gap-2 text-small">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        data-testid="soft-hints"
+        onClick={() => setOpen(!open)}
+        className="-mx-1 inline-flex min-h-[30px] items-center gap-1.5 rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+      >
+        <Info className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        {parts.join(", ")}
+        <ChevronDown
+          className={cn(
+            "size-4 transition-transform duration-150 ease-out motion-reduce:transition-none",
+            open && "rotate-180"
+          )}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div
+          id={id}
+          role="region"
+          aria-label={t("plan.hint.list")}
+          data-testid="soft-hint-list"
+          className="max-w-[70ch]"
+        >
+          <HintList
+            hints={hints}
+            keepStart={board.readOnly ? undefined : board.start}
+            id={`${id}-hint`}
+          />
+        </div>
+      )}
+    </div>
   )
 }

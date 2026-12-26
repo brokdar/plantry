@@ -1,5 +1,12 @@
 import type { AvailabilityMode } from "@/lib/api/availability"
-import type { DayMacros, Issue, Plan, PlanCell, PlanDay } from "@/lib/api/plan"
+import type {
+  DayMacros,
+  Issue,
+  Plan,
+  PlanCell,
+  PlanDay,
+  SoftIssue,
+} from "@/lib/api/plan"
 import type { PrepAhead } from "@/lib/api/foods"
 import type {
   PlanState,
@@ -21,6 +28,7 @@ import {
   type Formatter,
 } from "@/lib/plan/format"
 import { cellMark, type CellMark, type ReviewCell } from "@/lib/assistant/cells"
+import { isOpenHint, sortHints } from "@/lib/plan/hints"
 import { isCookLimit, isDayWide } from "@/lib/plan/issues"
 import { lightLabel } from "@/lib/plan/ledger"
 import { slotLabel } from "@/lib/slot-label"
@@ -102,6 +110,9 @@ export interface BoardCell {
   attention: boolean
   /** No open violation, but one the user accepted: the calm mark. */
   kept: boolean
+  /** The soft hints about this meal, most important first, kept ones last.
+   *  They are no attention: an open one shows the small hint mark. */
+  hints: SoftIssue[]
   /** The component "Different side" replaces: the first side, else the
    *  first other component; null on a plate without one. */
   sideComponentId: number | null
@@ -145,6 +156,9 @@ export interface BoardDay {
    *  under the floor): the header's warning mark, calm when the user
    *  accepted every one (`Issue.accepted`). */
   issues: Issue[]
+  /** The soft hints about the day as a whole (its calories, its protein),
+   *  most important first, kept ones last. */
+  hints: SoftIssue[]
   /** The day's cells in slot order. */
   cells: BoardCell[]
 }
@@ -159,9 +173,20 @@ export interface BoardRow {
   cells: BoardCell[]
 }
 
+/** A line of the week summary's hint list. */
+export interface WeekHint {
+  issue: SoftIssue
+  /** Where a kept hint of a meal or a day belongs ("Tue dinner", "Tue
+   *  24"); null for a hint about the week. */
+  where: string | null
+}
+
 export interface Board {
   /** The window's first day: the plan an accepted issue belongs to. */
   start: string
+  /** The week summary's hints: those about the week as a whole, then every
+   *  hint the user kept, whose mark on its meal or day is gone. */
+  weekHints: WeekHint[]
   days: BoardDay[]
   rows: BoardRow[]
   /** Batches cooked in this window, in cook order, with their colours. */
@@ -249,6 +274,7 @@ export function buildBoard(
     }
   }
   const issuesByCell = placeIssues(plan, cells)
+  const hints = placeHints(plan, cells, dates)
 
   const listFormat = new Intl.ListFormat(f.language, { type: "conjunction" })
 
@@ -371,6 +397,7 @@ export function buildBoard(
       warnings,
       attention: warnings.some(isOpen),
       kept: !warnings.some(isOpen) && warnings.some(isKept),
+      hints: hints.cells.get(key) ?? [],
       sideComponentId: side?.id ?? null,
       sessionIds,
       cookOf,
@@ -411,6 +438,7 @@ export function buildBoard(
           issue.severity === "violation" &&
           isDayWide(issue)
       ),
+      hints: hints.days.get(date) ?? [],
       cells: grid[i],
     }
   })
@@ -430,8 +458,32 @@ export function buildBoard(
     d.cells.filter((c) => c.attention).map((c) => c.key)
   )
 
+  const short = (date: string) => formatDate(date, f, { weekday: "short" })
+  const kept = (list: SoftIssue[], where: string) =>
+    list.filter((h) => !isOpenHint(h)).map((issue) => ({ issue, where }))
+  const weekHints: WeekHint[] = [
+    ...hints.week.map((issue) => ({ issue, where: null })),
+    ...days.flatMap((d) => [
+      ...kept(d.hints, `${short(d.date)} ${d.dayNumber}`),
+      ...d.cells.flatMap((c) =>
+        // A hint about a dish sits on each of its meals and is listed once.
+        kept(
+          c.hints.filter((h) => h.date),
+          f.t("plan.cell.name", {
+            weekday: short(c.date),
+            slot: slotName.get(c.slotId) ?? "",
+          })
+        )
+      ),
+    ]),
+  ]
+
   return {
     start: plan.window.start,
+    weekHints: [
+      ...weekHints.filter((h) => isOpenHint(h.issue)),
+      ...weekHints.filter((h) => !isOpenHint(h.issue)),
+    ],
     days,
     rows,
     cookStrip: coloured.filter(
@@ -493,6 +545,59 @@ function placeIssues(
         push(out, cellKey(c.date, c.slot_id), issue)
       }
     }
+  }
+  return out
+}
+
+/**
+ * Where each soft hint shows, most important first and kept ones last: on
+ * its meal (`date` and `slot_id`), on its day (`date` alone), else in the
+ * week summary. A dish that is the main of too many meals names no day: it
+ * sits on every meal of that dish, and a kept one also in the week summary
+ * (once), where every kept hint is found.
+ */
+function placeHints(
+  plan: Plan,
+  cells: Map<string, PlanCell>,
+  dates: string[]
+): {
+  cells: Map<string, SoftIssue[]>
+  days: Map<string, SoftIssue[]>
+  week: SoftIssue[]
+} {
+  const out = {
+    cells: new Map<string, SoftIssue[]>(),
+    days: new Map<string, SoftIssue[]>(),
+    week: [] as SoftIssue[],
+  }
+  const sorted = sortHints(plan.soft)
+  for (const hint of [
+    ...sorted.filter(isOpenHint),
+    ...sorted.filter((h) => !isOpenHint(h)),
+  ]) {
+    if (hint.date && dates.includes(hint.date)) {
+      const key = cellKey(hint.date, hint.slot_id ?? 0)
+      if (hint.slot_id != null && cells.has(key)) push(out.cells, key, hint)
+      else push(out.days, hint.date, hint)
+      continue
+    }
+    if (hint.code === "dish_repeats_exceeded") {
+      // The rule counts lunches and dinners, not breakfasts and snacks.
+      const counted = new Set(
+        plan.slots.filter((s) => s.kind === "meal").map((s) => s.id)
+      )
+      const meals = plan.cells.filter(
+        (c) =>
+          c.plate &&
+          counted.has(c.slot_id) &&
+          mainComponent(sortedComponents(c.plate))?.food_id ===
+            hint.params.food_id
+      )
+      for (const c of meals) push(out.cells, cellKey(c.date, c.slot_id), hint)
+      // On its meals an open one needs no second place.
+      if (meals.length > 0 && isOpenHint(hint)) continue
+    }
+    out.week.push(hint)
   }
   return out
 }
@@ -625,6 +730,7 @@ function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
   }
   if (cell.attention) parts.push(f.t("plan.cell.needs_attention"))
   else if (cell.kept) parts.push(f.t("plan.kept.cell"))
+  if (cell.hints.some(isOpenHint)) parts.push(f.t("plan.hint.cell"))
   if (cell.changed) {
     parts.push(
       cell.changed.kind === "cook"

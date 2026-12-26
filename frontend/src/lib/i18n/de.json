@@ -2060,7 +2060,9 @@
       "on_day": "{{day}}: {{text}}",
       "keep": "Behalten",
       "more_one": "Und {{count}} weitere Regel.",
-      "more_other": "Und {{count}} weitere Regeln."
+      "more_other": "Und {{count}} weitere Regeln.",
+      "hints_one": "Dazu {{count}} Hinweis.",
+      "hints_other": "Dazu {{count}} Hinweise."
     },
     "kept": {
       "action": "So behalten",
@@ -2412,19 +2414,43 @@
       "meal": "Deftig: {{slot}}"
     },
     "soft": {
-      "week_meat_above_dge": "Fleisch: {{meat}} g diese Woche, über der DGE-Grenze von {{max}} g.",
+      "meal_not_light": "Die leichte Mahlzeit hat {{kcal}} kcal; höchstens {{max_kcal}} wären richtig.",
+      "meal_not_hearty": "Die deftige Mahlzeit hat {{kcal}} kcal; mindestens {{min_kcal}} wären richtig.",
+      "week_kcal_below_band": "Die Woche hat im Schnitt {{avg_kcal}} kcal pro Tag und liegt unter deinem Ziel von {{target_kcal}} kcal.",
+      "week_kcal_above_band": "Die Woche hat im Schnitt {{avg_kcal}} kcal pro Tag und liegt über deinem Ziel von {{target_kcal}} kcal.",
+      "kcal_below_band": "{{kcal}} kcal, unter dem Bereich von {{band_low_kcal}}–{{band_high_kcal}} kcal.",
+      "kcal_above_band": "{{kcal}} kcal, über dem Bereich von {{band_low_kcal}}–{{band_high_kcal}} kcal.",
+      "week_protein_below_target": "Die Woche hat im Schnitt {{avg_protein_g}} g Eiweiß pro Tag; dein Ziel sind {{target_protein_g}} g.",
+      "protein_below_target": "{{protein_g}} g Eiweiß, Ziel {{target_g}} g.",
+      "week_carbs_out_of_range_low": "Kohlenhydrate liefern {{pct}} % der Energie der Woche, weniger als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_carbs_out_of_range_high": "Kohlenhydrate liefern {{pct}} % der Energie der Woche, mehr als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_fat_out_of_range_low": "Fett liefert {{pct}} % der Energie der Woche, weniger als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
+      "week_fat_out_of_range_high": "Fett liefert {{pct}} % der Energie der Woche, mehr als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
+      "dish_repeats_exceeded": "{{name}} ist diese Woche bei {{meals}} Mahlzeiten das Hauptgericht; vorgesehen sind höchstens {{max}}.",
+      "week_meat_above_dge": "Fleisch: {{meat_g}} g diese Woche, über der DGE-Grenze von {{max_g}} g.",
+      "week_fish_above_dge": "{{fish_meals}} Fischmahlzeiten diese Woche; die DGE empfiehlt ein bis zwei pro Woche.",
       "week_fish_below_dge": "Diese Woche keine Fischmahlzeit; die DGE empfiehlt ein bis zwei pro Woche.",
-      "week_fish_above_dge": "Mehr als {{max_meals}} Fischmahlzeiten diese Woche ({{fish}}); die DGE empfiehlt ein bis zwei pro Woche.",
       "week_legumes_below_dge": "Diese Woche keine Hülsenfrüchte; die DGE empfiehlt mindestens eine Mahlzeit.",
-      "kcal_below_band": "{{day}}: {{kcal}} kcal, unter dem Bereich von {{low}}–{{high}} kcal.",
-      "kcal_above_band": "{{day}}: {{kcal}} kcal, über dem Bereich von {{low}}–{{high}} kcal.",
-      "protein_below_target": "{{day}}: {{protein}} g Eiweiß, Ziel {{target}} g.",
-      "meal_not_light": "{{day}}: Die leichte Mahlzeit hat {{kcal}} kcal; höchstens {{max}} wären richtig.",
-      "add_on_excess_light_meal": "{{day}}: {{name}} ({{grams}} g) kommt zu einer leichten Mahlzeit.",
-      "add_on_excess_duplicates_main": "{{day}}: {{name}} ({{grams}} g) steckt schon im Hauptgericht.",
-      "add_on_excess_over_cap": "{{day}}: {{grams}} g {{name}} dazu; halte es bei {{max_grams}} g.",
-      "add_on_excess_day_limit": "{{day}}: zu viele Extras an einem Tag ({{name}}).",
-      "add_on_excess_repeated": "{{day}}: {{name}} kommt diese Woche zu vielen Mahlzeiten."
+      "meal_outside_slot_band_below": "Diese Mahlzeit hat {{kcal}} kcal, weniger als ihr üblicher Anteil am Tag ({{min_kcal}}–{{max_kcal}} kcal).",
+      "meal_outside_slot_band_above": "Diese Mahlzeit hat {{kcal}} kcal, mehr als ihr üblicher Anteil am Tag ({{min_kcal}}–{{max_kcal}} kcal).",
+      "add_on_excess_light_meal": "{{name}} ({{grams}} g) kommt zu einer leichten Mahlzeit.",
+      "add_on_excess_duplicates_main": "{{name}} ({{grams}} g) steckt schon im Hauptgericht.",
+      "add_on_excess_over_cap": "{{grams}} g {{name}} dazu; halte es bei {{max_grams}} g.",
+      "add_on_excess_day_limit": "Zu viele Extras an einem Tag ({{name}}).",
+      "add_on_excess_repeated": "{{name}} kommt diese Woche zu vielen Mahlzeiten."
+    },
+    "hint": {
+      "title_one": "Hinweis",
+      "title_other": "{{count}} Hinweise",
+      "cell": "mit Hinweis",
+      "toast": "Hinweis: {{text}}",
+      "toast_day": "Hinweis für {{day}}: {{text}}",
+      "more": "+{{n}} weitere",
+      "week_one": "{{count}} Hinweis zur Woche",
+      "week_other": "{{count}} Hinweise zur Woche",
+      "kept_one": "{{count}} behaltener Hinweis",
+      "kept_other": "{{count}} behaltene Hinweise",
+      "list": "Hinweise zur Woche"
     },
     "meal": {
       "undo": {

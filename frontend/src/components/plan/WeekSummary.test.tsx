@@ -1,13 +1,25 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { Plan } from "@/lib/api/plan"
+import {
+  acceptIssue,
+  unacceptIssue,
+  type Plan,
+  type SoftIssue,
+} from "@/lib/api/plan"
 import i18n from "@/lib/i18n"
 import { buildBoard } from "@/lib/plan/board"
 import { mockPlan } from "@/test/fixtures"
+import { createHookWrapper } from "@/test/render"
 
 import { WeekSummary } from "./WeekSummary"
+
+vi.mock("@/lib/api/plan", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api/plan")>()),
+  acceptIssue: vi.fn(),
+  unacceptIssue: vi.fn(),
+}))
 
 /** The fixture with every planned day at the given kcal and protein. */
 function planWith(kcal: number, protein: number): Plan {
@@ -113,5 +125,97 @@ describe("WeekSummary", () => {
       "false"
     )
     expect(onMark).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe("WeekSummary: the week's hints", () => {
+  const meat: SoftIssue = {
+    rule: "S7",
+    code: "week_meat_above_dge",
+    severity: "soft",
+    params: { days: 7, meat_g: 466, max_g: 300 },
+    accepted: false,
+  }
+  const carbs: SoftIssue = {
+    rule: "S5",
+    code: "week_carbs_out_of_range",
+    severity: "soft",
+    params: { days: 7, pct: 47, range_low_pct: 35, range_high_pct: 45 },
+    accepted: false,
+  }
+  const protein: SoftIssue = {
+    rule: "S3",
+    code: "protein_below_target",
+    severity: "soft",
+    date: "2026-11-02",
+    params: { protein_g: 92.4, target_g: 165 },
+    accepted: true,
+  }
+
+  function renderHints(soft: SoftIssue[]) {
+    const plan = { ...planWith(2200, 140), soft }
+    render(
+      <WeekSummary
+        plan={plan}
+        board={buildBoard(plan, i18n)}
+        onMark={vi.fn()}
+      />,
+      { wrapper: createHookWrapper() }
+    )
+  }
+
+  it("shows nothing without hints", () => {
+    renderHints([])
+    expect(screen.queryByTestId("soft-hints")).toBeNull()
+  })
+
+  it("folds them behind one quiet line, most important first", async () => {
+    const user = userEvent.setup()
+    renderHints([meat, carbs, protein])
+    // The verdict is about the targets; hints do not change it.
+    expect(screen.getByTestId("week-verdict")).toHaveTextContent(
+      "The week fits your targets."
+    )
+    const toggle = screen.getByTestId("soft-hints")
+    expect(toggle).toHaveTextContent("2 hints for the week, 1 kept hint")
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByTestId("soft-hint-list")).toBeNull()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    const rows = within(
+      screen.getByRole("region", { name: "Hints for the week" })
+    ).getAllByTestId("hint")
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Carbohydrates are 47 % of the week's energy, above your range of 35–45 %.Keep it",
+      "Meat: 466 g this week, over the 300 g DGE limit.Keep it",
+      // A kept hint of a day says where it belongs.
+      "Mon 2: 92.4 g protein, target 165 g.Kept on purposeDon't keep",
+    ])
+  })
+
+  it("keeps a hint and takes a kept one back", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+    const user = userEvent.setup()
+    renderHints([meat, protein])
+    await user.click(screen.getByTestId("soft-hints"))
+    await user.click(screen.getByRole("button", { name: "Keep it" }))
+    await waitFor(() =>
+      expect(acceptIssue).toHaveBeenCalledWith(
+        mockPlan.window.start,
+        meat,
+        expect.any(String)
+      )
+    )
+    await user.click(screen.getByRole("button", { name: "Don't keep" }))
+    await waitFor(() =>
+      expect(unacceptIssue).toHaveBeenCalledWith(mockPlan.window.start, protein)
+    )
+  })
+
+  it("says so when only kept hints are left", () => {
+    renderHints([{ ...meat, accepted: true }])
+    expect(screen.getByTestId("soft-hints")).toHaveTextContent(/^1 kept hint$/)
   })
 })

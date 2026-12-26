@@ -76,7 +76,7 @@ import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
 import { getToday } from "@/lib/api/today"
 
-import type { EditIssues, Issue } from "@/lib/api/plan"
+import type { EditIssues, Issue, SoftIssue } from "@/lib/api/plan"
 import { editHighlight } from "@/lib/stores/edit-notice"
 
 import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
@@ -962,5 +962,163 @@ describe("re-plan", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(toastErrorMock).not.toHaveBeenCalled()
     expect(navigateMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("an edit that opens a hint", () => {
+  const undo = { first_event_id: 4, last_event_id: 9, cells: [] }
+  const dish: SoftIssue = {
+    rule: "S8",
+    code: "dish_repeats_exceeded",
+    severity: "soft",
+    params: { food_id: 51, name: "Chili", meals: 4, max: 3 },
+  }
+  // 2026-11-02 is a Monday.
+  const protein: SoftIssue = {
+    rule: "S3",
+    code: "protein_below_target",
+    severity: "soft",
+    date: "2026-11-02",
+    params: { protein_g: 92.4, target_g: 165 },
+  }
+  const cooks: Issue = {
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-02",
+    params: { count: 2, max: 1 },
+  }
+  const opened = (...issues: (Issue | SoftIssue)[]): EditIssues => ({
+    new: issues,
+    worsened: [],
+    checked: true,
+  })
+  interface HintToast {
+    testId?: string
+    description?: string
+    duration: number
+    cancel?: unknown
+    action?: { label: string; onClick: () => void }
+  }
+  const last = () => {
+    const call = toastMock.mock.calls.at(-1)!
+    return { message: call[0] as string, opts: call[1] as HintToast }
+  }
+  const offerRevert = () =>
+    renderHook(() => useRevertUndo(), { wrapper: createHookWrapper() }).result
+      .current
+
+  beforeEach(() => editHighlight.clear())
+
+  it("keeps the normal Undo toast, with one more line naming the hint", async () => {
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [1], session_ids: [] })
+    const offer = offerRevert()
+    act(() => offer(undo, "Added", undefined, opened(dish)))
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    const { message, opts } = last()
+    expect(message).toBe("Added")
+    expect(opts.description).toBe(
+      "Hint: Chili is the main dish of 4 meals this week; your limit is 3."
+    )
+    // It goes by itself like any Undo toast: no notice, no Keep, no ring.
+    expect(opts.duration).toBe(UNDO_MS)
+    expect(opts.cancel).toBeUndefined()
+    expect(opts.testId).toBe("edit-hint")
+    expect(editHighlight.get()).toBeNull()
+    act(() => opts.action!.onClick())
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledWith(undo))
+  })
+
+  it("names the most important hint and counts the others, under what else changed", () => {
+    const offer = offerRevert()
+    act(() =>
+      offer(undo, "Moved", "Lasagne will now be cooked", opened(dish, protein))
+    )
+    expect(last().opts.description).toBe(
+      "Lasagne will now be cooked\nHint for Monday: 92.4 g protein, target 165 g. +1 more"
+    )
+  })
+
+  it("an edit without hints is the toast it always was", () => {
+    const offer = offerRevert()
+    act(() => offer(undo, "Moved", undefined, mockNoIssues))
+    expect(last().opts.description).toBeUndefined()
+    expect(last().opts.testId).toBeUndefined()
+  })
+
+  it("beside a broken rule the notice wins and counts the hints in one line", () => {
+    const offer = offerRevert()
+    act(() =>
+      offer(
+        undo,
+        "Moved",
+        "Lasagne will now be cooked",
+        opened(dish, cooks, protein)
+      )
+    )
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    const { message, opts } = last()
+    expect(message).toBe(
+      "Monday: 2 cooking occasions on this day; your limit is 1."
+    )
+    expect(opts.description).toBe("Also 2 hints. Lasagne will now be cooked")
+    expect(opts.duration).toBe(Infinity)
+    // Only the broken rule is emphasised.
+    expect(editHighlight.get()?.issues).toEqual([cooks])
+  })
+
+  it("the notice's Keep accepts the broken rule, not the hints", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    qc.setQueryData(planKeys.window(mockPlan.window.start), mockPlan)
+    const { result } = renderHook(() => useRevertUndo(), {
+      wrapper: createHookWrapper(qc),
+    })
+    act(() => result.current(undo, "Moved", undefined, opened(dish, cooks)))
+    act(() => (last().opts.cancel as { onClick: () => void }).onClick())
+    await waitFor(() => expect(acceptIssue).toHaveBeenCalledTimes(1))
+    expect(acceptIssue).toHaveBeenCalledWith(
+      mockPlan.window.start,
+      cooks,
+      expect.any(String)
+    )
+  })
+
+  it("an edit without an Undo toast says the hint in a toast that goes by itself", async () => {
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [1], session_ids: [] })
+    const offer = offerRevert()
+    act(() => offer(undo, null, undefined, opened(protein)))
+    const { message, opts } = last()
+    expect(message).toBe("Hint for Monday: 92.4 g protein, target 165 g.")
+    expect(opts.duration).toBe(UNDO_MS)
+    act(() => opts.action!.onClick())
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledWith(undo))
+  })
+
+  it("an edit that cannot be taken back still says its hint, without Undo", () => {
+    const { result } = renderHook(() => useEditNotice(), {
+      wrapper: createHookWrapper(),
+    })
+    let shown = true
+    act(() => {
+      shown = result.current(opened(dish))
+    })
+    // No notice: a hint never blocks.
+    expect(shown).toBe(false)
+    expect(last().message).toMatch(/^Hint: Chili is the main dish/)
+    expect(last().opts.action).toBeUndefined()
+    expect(last().opts.duration).toBe(UNDO_MS)
+  })
+
+  it("says nothing when the server could not check the edit", () => {
+    const { result } = renderHook(() => useEditNotice(), {
+      wrapper: createHookWrapper(),
+    })
+    act(() => {
+      result.current({ ...opened(dish), checked: false })
+    })
+    expect(toastMock).not.toHaveBeenCalled()
   })
 })

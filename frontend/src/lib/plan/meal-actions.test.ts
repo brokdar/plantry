@@ -27,6 +27,7 @@ const slots = [1, 2, 3].map((id) => ({
   name_key: `slot.${id}`,
   icon: "",
   sort_order: id,
+  kind: "meal" as const,
 }))
 
 function cell(

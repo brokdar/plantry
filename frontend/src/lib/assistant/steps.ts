@@ -6,7 +6,7 @@ import type {
   StepFact,
   StepIssue,
 } from "@/lib/domain/assistantEvents"
-import { dayHint } from "@/lib/plan/ledger"
+import { hintLine } from "@/lib/plan/hints"
 import { formatDate, type Formatter } from "@/lib/plan/format"
 
 /** A tool call of the assistant's turn. `running` and `stopped` have no
@@ -161,24 +161,16 @@ export interface CheckLine {
 export function issueText(issue: StepIssue, f: Formatter): string {
   const params = issue.params ?? {}
   if (issue.rule.startsWith("S")) {
-    if (issue.date) {
-      return dayHint(
-        {
-          rule: issue.rule as "S2",
-          code: issue.code,
-          severity: "soft",
-          date: issue.date,
-          params,
-        },
-        f
-      )
-    }
-    return f.t(`plan.soft.${issue.code}`, {
-      ...params,
-      defaultValue: f.t(`plan.rule.${issue.code}`, {
-        defaultValue: f.t("plan.issue.other"),
-      }),
-    })
+    return hintLine(
+      {
+        rule: issue.rule as "S2",
+        code: issue.code,
+        severity: "soft",
+        date: issue.date,
+        params,
+      },
+      f
+    )
   }
   return f.t(`plan.issue.${issue.code}`, {
     ...params,

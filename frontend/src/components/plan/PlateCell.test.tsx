@@ -365,3 +365,44 @@ describe("PlateCell changed mark", () => {
     expect(assistantStream.get().pulse).toBeNull()
   })
 })
+
+describe("PlateCell: a soft hint", () => {
+  const extra = (accepted: boolean): Plan => ({
+    ...mockPlan,
+    soft: [
+      {
+        rule: "S9",
+        code: "add_on_excess",
+        severity: "soft",
+        date: "2026-11-01",
+        slot_id: 3,
+        params: { name: "Apple", grams: 150, reason: "duplicates_main" },
+        accepted,
+      },
+    ],
+  })
+
+  it("is a grey mark, lower than a warning, that explains itself", () => {
+    const button = renderCell(cell("2026-11-01|3", extra(false)))
+    const mark = screen.getByTestId("cell-hint")
+    expect(mark).toHaveClass("text-ink-muted")
+    expect(mark).not.toHaveClass("text-warning")
+    expect(mark).toHaveAttribute(
+      "data-tip",
+      "Hint|Apple (150 g) is already in the main dish."
+    )
+    expect(mark).toHaveAccessibleName(
+      "Hint Apple (150 g) is already in the main dish."
+    )
+    // No warning, no attention.
+    expect(screen.queryByTestId("cell-warning")).not.toBeInTheDocument()
+    expect(button).toHaveAccessibleName(/has a hint$/)
+    expect(button).not.toHaveAccessibleName(/needs attention/)
+  })
+
+  it("is gone from the tile once kept", () => {
+    const button = renderCell(cell("2026-11-01|3", extra(true)))
+    expect(screen.queryByTestId("cell-hint")).not.toBeInTheDocument()
+    expect(button).not.toHaveAccessibleName(/hint/)
+  })
+})
