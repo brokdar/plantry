@@ -1,6 +1,11 @@
 package planning
 
-import "github.com/jaltszeimer/plantry/backend/internal/domain/food"
+import (
+	"slices"
+	"time"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+)
 
 // A recipe and its variants (one variant group) are one dish for H8 (VAR-3):
 // the group is not eaten again within the variety weeks, and its members count
@@ -21,6 +26,22 @@ func (s State) dish(id int64) int64 {
 		return -g
 	}
 	return id
+}
+
+// earlierMeal is the newest date on or after since on which an EarlierMeals
+// plate holds the dish of id.
+func (s State) earlierMeal(id int64, since time.Time) (time.Time, bool) {
+	var last time.Time
+	found := false
+	for _, m := range s.EarlierMeals {
+		if m.Date.Before(since) || (found && !m.Date.After(last)) {
+			continue
+		}
+		if slices.ContainsFunc(m.FoodIDs, func(o int64) bool { return s.dish(o) == s.dish(id) }) {
+			last, found = m.Date, true
+		}
+	}
+	return last, found
 }
 
 // ShareGroupHistory gives every member of a variant group the newest

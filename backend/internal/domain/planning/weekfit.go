@@ -234,15 +234,7 @@ func fitKeeps(before, after Evaluation, pol Policy) (weekMiss, bool) {
 	}
 	// A small library relaxes the variety rule to a warning: the count of
 	// dishes that repeat the weeks before still must not grow.
-	repeats := func(ev Evaluation) (n int) {
-		for _, is := range ev.Issues {
-			if is.Rule == "H8" {
-				n++
-			}
-		}
-		return n
-	}
-	if repeats(after) > repeats(before) {
+	if varietyRepeats(after) > varietyRepeats(before) {
 		return ma, false
 	}
 	b, a := before.Week, after.Week

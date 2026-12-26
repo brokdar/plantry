@@ -106,6 +106,8 @@ type planner struct {
 	// could not meet (a meat day past the limit, a cell without a main).
 	notes []string
 	seen  map[int64][]time.Time
+	// kept caches keptDays per number of main cooks.
+	kept map[int]int
 	// exposed are the eaten and placed plates' mains (monotony, TASTE-9).
 	exposed []exposure
 	used    map[int64]int
@@ -162,7 +164,7 @@ func newPlanner(in ChooseInput) *planner {
 	h := &planner{
 		in: in, s: s, x: newIndex(s, in.Target), order: s.SlotOrder,
 		done: map[cellID]bool{}, occasions: map[int]map[cellID]bool{},
-		meatDays: map[int]bool{}, seen: map[int64][]time.Time{}, used: map[int64]int{}, usedDish: map[int64]int{},
+		meatDays: map[int]bool{}, seen: map[int64][]time.Time{}, kept: map[int]int{}, used: map[int64]int{}, usedDish: map[int64]int{},
 		avoid: idSet(in.Avoid), avoidBatch: idSet(in.AvoidBatches), exclude: idSet(in.Exclude), routineFoods: nil,
 	}
 	h.routineFoods = h.x.routineFoods()
@@ -193,7 +195,7 @@ func newPlanner(in ChooseInput) *planner {
 		k := s.dish(ss.FoodID)
 		h.seen[k] = append(h.seen[k], ss.CookDate)
 	}
-	for _, hp := range s.History {
+	for _, hp := range slices.Concat(s.History, s.EarlierMeals) {
 		for _, id := range hp.FoodIDs {
 			k := s.dish(id)
 			h.seen[k] = append(h.seen[k], hp.Date)
@@ -498,10 +500,29 @@ func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) 
 }
 
 // cookRepeats reports whether the main a cook on c would pick is a dish the
-// plan already cooks or one eaten within the variety weeks (H8).
+// plan already cooks or one eaten within the days the library can keep its
+// mains apart for (H8, keptDays).
 func (h *planner) cookRepeats(c plate.CellKey) bool {
 	id, ok := h.pickMain(c)
-	return ok && (h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, 7*h.s.Settings.VarietyWeeks))
+	return ok && (h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, h.keptDays()))
+}
+
+// keptDays is how many days the library can keep its mains apart for when
+// the plan cooks one more (h8's keptDays; the variety weeks unless the
+// library is small). The plan's later cooks can only shorten it.
+func (h *planner) keptDays() int {
+	cooks := 1
+	for _, ss := range h.prop.Sessions {
+		if f := h.s.Foods[ss.FoodID]; f.Composed() && varietyRole(f.Role) && f.Role != food.RoleStandalone && h.s.Window.Contains(ss.CookDate) {
+			cooks++
+		}
+	}
+	days, ok := h.kept[cooks]
+	if !ok {
+		days = h.x.keptDays(7*h.s.Settings.VarietyWeeks, cooks)
+		h.kept[cooks] = days
+	}
+	return days
 }
 
 // growable is the most recent proposed session c could eat from as a
@@ -887,6 +908,7 @@ type candidate struct {
 // lunch).
 func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	span := 7 * h.s.Settings.VarietyWeeks
+	keptSpan := h.keptDays()
 	share := h.kcalShare(c)
 	light := h.s.lightMeal(c.Date, c.SlotID) || h.s.lightDay(c.Date)
 	// A light slot (breakfast) takes a standalone recipe before a main.
@@ -914,9 +936,15 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 				newKey = 2
 			}
 		}
+		// The newest date the dish was eaten or is planned: a library with
+		// fewer dishes than the variety weeks need goes through all of them
+		// before one comes again.
 		last := 0.0
 		if f.LastEaten != nil {
 			last = float64(f.LastEaten.Unix())
+		}
+		for _, d := range h.seen[h.s.dish(f.ID)] {
+			last = max(last, float64(d.Unix()))
 		}
 		fit := 0.0
 		if share > 0 {
@@ -932,7 +960,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 			themeKey = b2f(f.Theme != wantTheme)
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
-			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
+			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), b2f(f.Macros.Kcal*MaxDishPortions < reach), last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}

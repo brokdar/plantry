@@ -383,6 +383,8 @@ func (x *index) swapsFor(t Target, base Evaluation, pis []int, mode swapMode, sk
 				cmp.Compare(a.newMeatG, b.newMeatG),
 				cmp.Compare(math.Abs(a.a.DayPct-100), math.Abs(b.a.DayPct-100)),
 				cmp.Compare(a.a.rank.source, b.a.rank.source),
+				// Of dishes alike in all of that the one eaten or planned longest ago.
+				x.lastSeen(a.c.food.ID, p.Date).Compare(x.lastSeen(b.c.food.ID, p.Date)),
 				cmp.Compare(a.c.food.ID, b.c.food.ID),
 			)
 		})
@@ -644,7 +646,7 @@ func (x *index) swapBatch(base State, t Target, in Proposal, before Evaluation, 
 			cands = append(cands, f)
 		}
 		slices.SortStableFunc(cands, func(a, c FoodFacts) int {
-			return cmp.Or(cmp.Compare(a.Groups.MeatG, c.Groups.MeatG), cmp.Compare(math.Abs(a.Macros.Kcal-of.Macros.Kcal), math.Abs(c.Macros.Kcal-of.Macros.Kcal)), cmp.Compare(a.ID, c.ID))
+			return cmp.Or(cmp.Compare(a.Groups.MeatG, c.Groups.MeatG), cmp.Compare(math.Abs(a.Macros.Kcal-of.Macros.Kcal), math.Abs(c.Macros.Kcal-of.Macros.Kcal)), x.lastSeen(a.ID, ss.CookDate).Compare(x.lastSeen(c.ID, ss.CookDate)), cmp.Compare(a.ID, c.ID))
 		})
 		sk, others := x.batchSide(in, b.uses[0].pi, b.uses[0].ci)
 		for tries, f := range cands {
@@ -757,6 +759,11 @@ func guardKeeps(before, after Evaluation, hard, soft map[string]bool, mode swapM
 	}
 	b, a := before.Week, after.Week
 	if a == nil || b == nil || cookDays(after) > cookDays(before) {
+		return false
+	}
+	// A small library relaxes the variety rule to a warning: the count of
+	// dishes that repeat the weeks before still must not grow.
+	if varietyRepeats(after) > varietyRepeats(before) {
 		return false
 	}
 	if a.TargetProteinG > 0 && a.ProteinPct < math.Min(b.ProteinPct, ProteinWeekMin*100)-1e-9 {
