@@ -200,16 +200,23 @@ type replyTurn struct {
 	dates   map[dateKey]bool // the days the code wrote (plan state, tool results) or the user named: a date naming one is no figure
 	year    int              // the year of the turn's ISO dates, 0 when none: a weekday before a date is checked against it
 	foods   []string         // the names of the foods of the plan: a write's text names none the block does not
-	write   bool             // a plan-writing tool was called (also as a check)
-	checked bool             // a check (dry run, preview) ran: "not saved" may be true of it
-	ran     bool             // a tool ran that is no food lookup finding nothing (noSaveLine)
-	missed  bool             // a food lookup found nothing: the food asked for is not in the library (noSaveLine)
-	guardEN string           // the reason the guard refused a checked change (noSaveLine)
-	guardDE string
-	noAlt   bool // find_alternatives found nothing: the question of the model does not stand (noSaveLine)
-	failed  bool // a write tool failed with an error and saved nothing (noSaveLine)
-	coded   bool // code lines follow the model's text (composeReply)
-	unlock  bool // unlock ran: the user answers its card, the change waits (noSaveLine)
+	// goals and figures are the numbers of the plan page's verdict when the
+	// turn began (planNumbers): a goal (target, range, minimum) holds whatever
+	// the turn saves, a measured figure only while the turn saved nothing.
+	// keptDays are the weekdays of the breaks the user chose to keep.
+	goals    map[string]bool
+	figures  map[string]bool
+	keptDays map[string]bool
+	write    bool   // a plan-writing tool was called (also as a check)
+	checked  bool   // a check (dry run, preview) ran: "not saved" may be true of it
+	ran      bool   // a tool ran that is no food lookup finding nothing (noSaveLine)
+	missed   bool   // a food lookup found nothing: the food asked for is not in the library (noSaveLine)
+	guardEN  string // the reason the guard refused a checked change (noSaveLine)
+	guardDE  string
+	noAlt    bool // find_alternatives found nothing: the question of the model does not stand (noSaveLine)
+	failed   bool // a write tool failed with an error and saved nothing (noSaveLine)
+	coded    bool // code lines follow the model's text (composeReply)
+	unlock   bool // unlock ran: the user answers its card, the change waits (noSaveLine)
 	// found are the foods lookups for the message's words found, with every
 	// word of the search in their name (noSaveLine, deniesFound); missedQ are
 	// the searches in the message's words that found nothing.
@@ -426,6 +433,15 @@ func (t replyTurn) final() replyTurn {
 		t.write, t.block = true, t.ways
 	}
 	return t
+}
+
+// savedChange reports a turn whose reply follows a saved change: only there
+// do the shape rules of a change's reply hold (two sentences, no question, no
+// offer; spec v1.8). A turn that saved nothing (refused, skipped, only
+// checked, read-only) keeps its truth checks and loses no true sentence to
+// the shape of a reply it is not.
+func (t replyTurn) savedChange() bool {
+	return t.write && t.block != nil && !t.block.nothingSaved
 }
 
 // lang is the language of the reply: the user's message, else the earlier
@@ -1157,7 +1173,7 @@ var notDishWord = map[string]bool{
 
 // A done-claim next to a refused call (nothing saved) says what did not happen.
 var (
-	doneClaim = regexp.MustCompile(`(?i)\b(moved|swapped|replaced|added|removed|changed|(is|are) now|verschoben|getauscht|ersetzt|hinzugefügt|entfernt|geändert|ist jetzt)\b`)
+	doneClaim = regexp.MustCompile(`(?i)\b(moved|swapped|replaced|added|removed|changed|made (?:the|that|this|your) change|(is|are) now|änderung (?:vorgenommen|gemacht|gespeichert)|verschoben|getauscht|ersetzt|hinzugefügt|entfernt|geändert|ist jetzt)\b`)
 	negation  = regexp.MustCompile(`(?i)(\bnot\b|n't|\bcannot\b|\bno\b|\bnothing\b|\bnicht\b|\bkeine?\b|\bnichts\b)`)
 )
 
@@ -1266,6 +1282,7 @@ var (
 	offerDE    = regexp.MustCompile(`(?i)tausch|ersetz|eintrag|hinzufüg`)
 	affordance = regexp.MustCompile(`(?i)\b(?:you can|du kannst)((?:\s+(?:undo|accept|review|check|see|it|this|that|them|the (?:plan|week|change)|on the (?:board|planner)|or|prüfen|ansehen|annehmen|bestätigen|rückgängig machen|sie|ihn|es|das|die woche|den plan|auf dem board|im planer|oder))+)`)
 	affordVerb = regexp.MustCompile(`(?i)undo|accept|review|check|see|prüfen|ansehen|annehmen|bestätigen|rückgängig`)
+	undoVerb   = regexp.MustCompile(`(?i)undo|accept|annehmen|rückgängig`)
 	keepOld    = regexp.MustCompile(`(?i)\bif you(?:'d| would) rather keep (?:the|your) (?:previous|old|earlier) (?:version|plan|week)\b`)
 )
 
@@ -1339,38 +1356,82 @@ func lintModelText(text string, t replyTurn, lg lang) string {
 				said[normNumber(m[1])+" "+timeUnitClass(m[2])] = "y"
 			}
 		}
+		// While nothing was saved the plan is the one the turn began with, so
+		// its goals, its figures and the user's own numbers back a number, as
+		// on a read-only turn (lab D8, B4: "the 165 g goal is not reachable",
+		// "Friday is already light at 1191 kcal" were dropped as invented).
+		// After a saved change a goal backs its number only in a sentence
+		// that says it is not reached (lab D6): "now right on your 2200 kcal
+		// target" would be a result the block does not tell.
+		saved := !t.block.nothingSaved
+		sets := []map[string]bool{backed, t.numbers}
+		switch {
+		case !saved:
+			sets = append(sets, t.goals, t.state, t.figures, t.userNumbers())
+		case shortfall.MatchString(text):
+			sets = append(sets, t.goals)
+		}
 		free := withoutKnownDates(text, known, t.year)
 		for _, ix := range numberRe.FindAllStringIndex(free, -1) {
 			n := normModelNumber(free[ix[0]:ix[1]], lg)
-			if backedBy(n, backed, t.numbers) || userTimeBacks(said, n, free, ix) {
+			if backedBy(n, sets...) || userTimeBacks(said, n, free, ix) {
 				continue
 			}
 			return "number"
 		}
-		if modelCookingWords.MatchString(text) && !cookingBacked(text, t) {
+		// A question claims nothing about the cooking; after a saved change it
+		// is dropped as a question, on a turn that saved nothing it stands.
+		asks := !saved && strings.HasSuffix(strings.TrimSpace(text), "?") && len(sentences(text)) == 1
+		if modelCookingWords.MatchString(withoutCookingNames(text)) && !asks && !cookingBacked(text, t) {
 			return "cooking_claim"
 		}
-		if modelOptionWords.MatchString(withoutNonOffers(withoutComparisons(text), !t.block.nothingSaved)) {
+		// The one offer after a change is the program's (G3). A turn that saved
+		// nothing may say what else could be done, and ask.
+		if saved && modelOptionWords.MatchString(withoutNonOffers(withoutComparisons(text), true)) {
+			return "option"
+		}
+		// Nothing was saved, so there is nothing to undo or accept.
+		if m := affordance.FindStringSubmatch(text); !saved && m != nil && undoVerb.MatchString(m[1]) {
+			return "option"
+		}
+		if !saved && undoWord.MatchString(text) && !negation.MatchString(text) {
 			return "option"
 		}
 		lower := strings.ToLower(blockText)
 		// A dish is named in the block or not at all: a quoted span, or the
 		// name of a food of the plan. A dish a changed meal kept counts as
 		// named, in a sentence that says no dish was added, removed or moved.
+		// On a turn that saved nothing the plan is as the model read it, so a
+		// sentence that tells no change as done may name its dishes and what
+		// the user quoted (lab C2, C3), as a read-only answer may. A sentence
+		// that puts a dish somewhere is no such sentence unless it negates or
+		// asks: "I put the salad on Friday" is a change that did not happen.
 		kept := func(name string) bool { return !dishAction.MatchString(text) && t.block.keeps(name) }
+		asIs := !saved && !unnegatedDone(text) &&
+			(!placing.MatchString(text) || negation.MatchString(text) || strings.HasSuffix(strings.TrimSpace(text), "?"))
+		userLower := strings.ToLower(t.user)
 		for _, m := range quotedRe.FindAllString(text, -1) {
-			if name := strings.Trim(m, `"„“”`); !strings.Contains(lower, strings.ToLower(name)) && !kept(name) {
-				return "dish"
+			name := strings.Trim(m, `"„“”`)
+			if strings.Contains(lower, strings.ToLower(name)) || kept(name) {
+				continue
 			}
+			if asIs && (strings.Contains(userLower, strings.ToLower(name)) || slices.ContainsFunc(t.foods, func(f string) bool { return strings.EqualFold(strings.TrimSpace(f), name) })) {
+				continue
+			}
+			return "dish"
 		}
 		for _, name := range t.foods {
-			if namesFood(text, name) && !namesFood(blockText, name) && !kept(name) {
+			if !asIs && namesFood(text, name) && !namesFood(blockText, name) && !kept(name) {
 				return "dish"
 			}
 		}
 		for _, w := range weekdayRe.FindAllString(text, -1) {
-			// A day the block names, or one the user named (v1.3, P-6).
-			if k := weekdayKey(w); k == "" || (!namesWeekday(blockText, k) && !userNamesWeekday(t.user, k)) {
+			// A day the block names, or one the user named (v1.3, P-6), or the
+			// day of a break the user keeps in a sentence that says it was
+			// left as it is (lab B2b).
+			k := weekdayKey(w)
+			keptDay := t.keptDays[k] && keptLeft.MatchString(text)
+			if k == "" || (!namesWeekday(blockText, k) && !userNamesWeekday(t.user, k) && !keptDay) {
 				return "weekday"
 			}
 		}
@@ -1382,14 +1443,52 @@ func lintModelText(text string, t replyTurn, lg lang) string {
 	if banned.MatchString(stripExtraPerson(quotedRe.ReplaceAllString(text, ""))) {
 		return "planner_word"
 	}
-	have := map[string]bool{}
-	numbersIn(t.user, have)
+	have := t.userNumbers()
 	for _, m := range numberRe.FindAllString(withoutKnownDates(text, t.dates, t.year), -1) {
-		if n := normModelNumber(m, lg); !backedBy(n, t.numbers, t.state, have) {
+		if n := normModelNumber(m, lg); !backedBy(n, t.numbers, t.state, have, t.goals, t.figures) {
 			return "number"
 		}
 	}
 	return ""
+}
+
+// userNumbers are the numbers of the user's own messages of the conversation.
+func (t replyTurn) userNumbers() map[string]bool {
+	have := map[string]bool{}
+	for _, u := range append([]string{t.user}, t.earlier...) {
+		numbersIn(u, have)
+	}
+	return have
+}
+
+// keptLeft is a sentence that says a break the user keeps was left as it is.
+// placing is a sentence that puts a dish on the plan or takes one off it, or
+// says where a dish is now.
+var placing = regexp.MustCompile(`(?i)` + dishAction.String()[4:] + `|\b(?:goes|went|now|jetzt|nun|kommt|gesetzt|gelegt|geplant)\b|\b(?:is|are|ist|sind|steht|stehen)\s+(?:on|for|am|auf|für)\b`)
+
+// undoWord is talk of undoing; on a turn that saved nothing no form of it is true.
+var undoWord = regexp.MustCompile(`(?i)\bundo\w*|rückgängig|\bput it back\b`)
+
+var keptLeft = regexp.MustCompile(`(?i)\b(?:(?:chose|decided|want(?:ed)?|asked) to keep|you keep|kept|behalten|beibehalten|so gewollt|bewusst so)\b`)
+
+// A cooking word that names no cooking: inside a quoted name (the routine
+// "Fresh lunch", lab C2), or in the name of the cooking-times rule ("the
+// cooking-times deviation you chose to keep", "ohne die Anzahl der Kochzeiten
+// zu verletzen", lab B2b, D6). "Then there are two cooking times" names no
+// rule and stays a claim.
+var (
+	cookRuleName  = regexp.MustCompile(`(?i)\bcooking[- ]times?[- ](?:limit|deviation|rule|break|breach|maximum)\b|\b(?:limit|maximum|rule)\s+(?:of|on|for)\s+(?:the\s+)?cooking[- ]times?\b|\bkochzeit(?:en)?[- ]?(?:limit|grenze|regel|abweichung)\w*|\b(?:limit|grenze|höchstzahl|regel)\s+(?:der|für|an|von)\s+(?:die\s+)?kochzeiten\b`)
+	cookRuleCount = regexp.MustCompile(`(?i)\b(?:number|count)\s+of\s+(?:the\s+)?cooking[- ]times?\b|\b(?:an)?zahl\s+der\s+kochzeiten\b`)
+	limitVerb     = regexp.MustCompile(`(?i)\b(?:verletz\w*|überschr\w*|einh[aä]lt\w*|einzuhalten|exceed\w*|break\w*|breach\w*|violat\w*)\b`)
+)
+
+// withoutCookingNames is text without those names.
+func withoutCookingNames(text string) string {
+	text = cookRuleName.ReplaceAllString(quotedRe.ReplaceAllString(text, " "), " ")
+	if limitVerb.MatchString(text) {
+		text = cookRuleCount.ReplaceAllString(text, " ")
+	}
+	return text
 }
 
 // composeReply is the reply a household reads: the model's text (at most two
@@ -1469,25 +1568,39 @@ func composeModelReply(model string, t replyTurn) string {
 		}
 		text = strings.Join(kept, " ")
 	}
-	if t.write {
-		// A write turn ends on the block or the offer, never on a question.
+	if t.savedChange() {
+		// The reply of a saved change ends on the block or the offer, never
+		// on a question. A turn that saved nothing may ask (lab C1, C2, C3).
 		ss := sentences(text)
 		kept := ss
 		for len(kept) > 0 && strings.HasSuffix(kept[len(kept)-1], "?") {
 			kept = kept[:len(kept)-1]
 		}
-		if len(kept) > 0 || t.block != nil {
-			for _, q := range ss[len(kept):] {
-				drop(q, "question")
-			}
-			text = strings.Join(kept, " ")
+		for _, q := range ss[len(kept):] {
+			drop(q, "question")
 		}
+		text = strings.Join(kept, " ")
+	} else if t.block != nil && t.block.offer != nil {
+		// The program's offer follows: a question that only points ("Shall I
+		// make that change?") has nothing of its own to ask (E036).
+		ss := sentences(text)
+		kept := ss
+		for len(kept) > 0 && bareAsk(kept[len(kept)-1]) {
+			kept = kept[:len(kept)-1]
+		}
+		for _, q := range ss[len(kept):] {
+			drop(q, "question")
+		}
+		text = strings.Join(kept, " ")
 	}
 	// A write's text keeps at most two sentences (G4), counted among the
 	// sentences the lint passes: a dropped first sentence leaves room for a
 	// passing third (round 9 M5, dev-v2d new2 g2-swap-23: "Ich habe nichts
 	// geändert." was cut by position while the two before it were dropped).
-	capped := t.block != nil && t.write
+	// A sentence that says a goal is not reached is the honest answer the
+	// user asked for: it is no third sentence and stands without the one
+	// before it (lab D6: "Damit bleiben wir deutlich unter den 165 g").
+	capped := t.savedChange()
 	if ss := sentences(text); lintModelText(text, t, lg) != "" || capped && len(ss) > 2 {
 		// The text keeps every sentence the lint passes: a sentence that breaks it
 		// is dropped, not the whole text (G4 lint per sentence, v1.3 P-6; RP4).
@@ -1496,19 +1609,23 @@ func composeModelReply(model string, t replyTurn) string {
 		// has lost what it says, so it goes too (round 9, M5's twin: dev-v2d new2
 		// h2-limit-05 about an offer the lint dropped).
 		var kept []string
-		prevDropped := false
+		prevDropped, counted := false, 0
 		for _, s := range ss {
 			why := lintModelText(s, t, lg)
+			short := shortfall.MatchString(s)
 			switch {
 			case why != "":
 				drop(s, why)
-			case capped && prevDropped && pointsBack.MatchString(s):
+			case t.block != nil && t.write && prevDropped && !short && (pointsBack.MatchString(s) && !dummyIt.MatchString(s) || bareAsk(s)):
 				why = "dangling"
 				drop(s, why)
-			case capped && len(kept) == 2:
+			case capped && counted == 2 && !short:
 				drop(s, "third_sentence")
 			default:
 				kept = append(kept, s)
+				if !short {
+					counted++
+				}
 			}
 			prevDropped = why != ""
 		}
@@ -1574,7 +1691,23 @@ func composeModelReply(model string, t replyTurn) string {
 
 // pointsBack is a sentence that opens on a word pointing back to the one
 // before it.
-var pointsBack = regexp.MustCompile(`(?i)^\W*(that|this|these|those|then|das|dies\w*|dann|damit|dadurch|so)\b`)
+var pointsBack = regexp.MustCompile(`(?i)^\W*(that|this|these|those|then|it|they|das|dies\w*|dann|damit|dadurch|so)\b`)
+
+// bareQuestion asks about something it only points to ("Do you want that
+// swap?", "Soll ich das so machen?"): it stands on the sentence before it.
+var bareQuestion = regexp.MustCompile(`(?i)^\W*(?:shall (?:i|we)|should (?:i|we)|do you want|would you like|want me to|soll(?:en)? (?:ich|wir)|möchtest du|willst du)\b[^?]{0,40}?\b(?:that|this|it|so|das|dies\w*|es)\b[^?]{0,20}\?$`)
+
+// bareAsk reports such a question that names no dish, day or meal of its own.
+func bareAsk(s string) bool {
+	return bareQuestion.MatchString(s) && !quotedRe.MatchString(s) && !weekdayRe.MatchString(s) && len(mealsNear(s)) == 0
+}
+
+// dummyIt opens a sentence on an "it" that points to nothing ("It isn't
+// possible to ...").
+var dummyIt = regexp.MustCompile(`(?i)^\W*it(?:'s| is| isn't| was| wasn't)\s+(?:not\s+)?(?:possible|impossible|true|clear|too)\b`)
+
+// shortfall is a sentence that says a goal is not reached or cannot be.
+var shortfall = regexp.MustCompile(`(?i)\b(?:not|n't|cannot|never|nicht|kein\w*|nie)\b[^.!?]{0,60}\b(?:reach\w*|achiev\w*|attain\w*|erreich\w*|schaff\w*)|\b(?:erreich\w*|schaff\w*)\b[^.!?]{0,40}\bnicht\b|\b(?:unreachable|out of reach|unerreichbar|falls? short|short of)\b|\b(?:stay|stays|remain|remains|still|bleib\w*)\b[^.!?]{0,30}\b(?:below|under|unter|darunter)\b`)
 
 // lintDrop is a sentence of the model's final text the reply left out, with
 // the reason: a lint reason of lintModelText (planner_word, not_found,
@@ -1799,6 +1932,12 @@ func savedBlock(tool string, output json.RawMessage) *replyBlock {
 		}
 	case "apply_preset":
 		en, de = "The routine is applied.", "Die Routine ist angewendet."
+		// "Applied" only when it created or replaced something (lab C2: its
+		// one meal was skipped and the reply said "applied").
+		nothing := len(anyList(obj["created_plate_ids"]))+len(anyList(obj["replaced"]))+len(anyList(obj["created_overrides"])) == 0
+		if nothing {
+			en, de = "The routine was not applied: it put no meal on the plan.", "Die Routine wurde nicht angewendet: sie hat keine Mahlzeit in den Plan gesetzt."
+		}
 		var skipped []string
 		var skippedDE []string
 		for _, k := range []struct{ key, en, de string }{
@@ -1812,8 +1951,14 @@ func savedBlock(tool string, output json.RawMessage) *replyBlock {
 			}
 		}
 		if len(skipped) > 0 {
+			if nothing {
+				en, de = "The routine was not applied.", "Die Routine wurde nicht angewendet."
+			}
 			en += " Skipped cells: " + strings.Join(skipped, ", ") + "."
 			de += " Übersprungene Zellen: " + strings.Join(skippedDE, ", ") + "."
+		}
+		if nothing {
+			return &replyBlock{facts: []fact{{Class: classRefused, Kind: kindRefused, Status: statusOK, EN: en, DE: de}}, nothingSaved: true}
 		}
 	case "regenerate":
 		if obj["status"] == "error" {
@@ -1822,6 +1967,12 @@ func savedBlock(tool string, output json.RawMessage) *replyBlock {
 		en, de = "The plan was made again.", "Der Plan wurde neu gemacht."
 	}
 	return &replyBlock{facts: []fact{{Class: classChanged, Kind: kindMeal, Status: statusOK, EN: en, DE: de}}}
+}
+
+// anyList is a JSON list, nil for anything else.
+func anyList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }
 
 // undoReasons are the code-rendered reasons of a refused undo, by kind (G4.1).

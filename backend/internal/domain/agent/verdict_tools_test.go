@@ -266,6 +266,30 @@ func (e *planToolEnv) secondCookDay() string {
 	return date
 }
 
+// A routine whose only meal lands on a taken cell changes nothing: the call
+// records no change, so the chat shows no change line and the reply says the
+// routine was not applied (lab C2: "The routine is applied." with nothing created).
+func TestApplyPreset_AllSkippedIsNoChange(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	date, slotID := e.cookDay()
+	id := e.routine("Fresh lunch", slotID, e.unusedFood("main"), 0)
+	ctx, _ := e.chat()
+	before, dump := e.dbCounts(), e.planDump()
+
+	out, _, ch, err := e.ts.Execute(ctx, "apply_preset", json.RawMessage(fmt.Sprintf(`{"preset_id":%d,"target_date":%q}`, id, date)))
+	require.NoError(t, err)
+	var res map[string]any
+	require.NoError(t, json.Unmarshal(out, &res))
+
+	assert.Empty(t, res["created_plate_ids"])
+	assert.Empty(t, res["replaced"])
+	assert.Len(t, res["skipped_occupied"], 1)
+	assert.Nil(t, ch, "nothing created or replaced is no change")
+	assert.Equal(t, before, e.dbCounts())
+	assert.Equal(t, dump, e.planDump(), "the plan is as it was")
+}
+
 // A routine that would open a hard break is refused in the shape of a refused
 // apply_changes call, and nothing of it is saved.
 func TestApplyPreset_RefusedWhenItOpensTooManyCookingTimes(t *testing.T) {

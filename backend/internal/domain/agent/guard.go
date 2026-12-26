@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -169,7 +170,14 @@ var hardLabelDE = map[string]string{
 // hardWhyIn is hardWhyL with, for a day of too many cooking times, the
 // batches and meals that already cook that day, so the reason names what is in
 // the way and not only the count.
-func hardWhyIn(ctx context.Context, svc Services, w window.Window, is planning.Issue) (en, de string) {
+//
+// A day that would fall under its minimum is told with what it holds now
+// (before, the plan before the call) and, when it is under already and the
+// user keeps it so, that this is the amount they chose to keep (floorWhy).
+func hardWhyIn(ctx context.Context, svc Services, w window.Window, is planning.Issue, before planning.Evaluation, acc acceptedBy) (en, de string) {
+	if is.Code == planning.CodeKcalBelowFloor {
+		return floorWhy(is, before, acc)
+	}
 	en, de = hardWhyL(is)
 	if is.Code != planning.CodeTooManyCookOccasions || svc.State == nil || is.Date == "" {
 		return en, de
@@ -184,6 +192,43 @@ func hardWhyIn(ctx context.Context, svc Services, w window.Window, is planning.I
 	}
 	return strings.TrimSuffix(en, ")") + "; already cooking that day: " + strings.Join(cooks, ", ") + ")",
 		strings.TrimSuffix(de, ")") + "; an dem Tag wird schon gekocht: " + strings.Join(cooksDE, ", ") + ")"
+}
+
+// floorWhy is hardWhyL for a day that would fall under its minimum, with the
+// day's energy now: "would fall from 1191 kcal to 998 kcal". The bare reason
+// hid that the day was under its minimum before the call, and that the user
+// keeps it there (lab B4, C3: the model's own sentence saying so was the only
+// place it was told).
+func floorWhy(is planning.Issue, before planning.Evaluation, acc acceptedBy) (en, de string) {
+	en, de = hardWhyL(is)
+	kcal, _ := is.Params["kcal"].(float64)
+	floor, _ := is.Params["floor_kcal"].(float64)
+	now := -1.0
+	for _, d := range before.Days {
+		if d.Date == is.Date {
+			now = d.Kcal
+		}
+	}
+	if math.Round(now) <= math.Round(kcal) {
+		return en, de // no day to compare with, or not a fall
+	}
+	day := dayLabelStr(is.Date)
+	kept := false
+	for _, b := range before.Issues {
+		if b.Code == is.Code && b.Date == is.Date && acc != nil && acc(b).Covers(b) {
+			kept = true
+		}
+	}
+	switch {
+	case kept:
+		return fmt.Sprintf("%s would fall from %.0f kcal to %.0f kcal, further under its minimum of %.0f kcal than the %.0f kcal you chose to keep", day, now, kcal, floor, now),
+			fmt.Sprintf("%s würde von %.0f kcal auf %.0f kcal fallen, weiter unter den Mindestwert von %.0f kcal als die %.0f kcal, die du so behalten wolltest", deDay(day), now, kcal, floor, now)
+	case math.Round(now) < math.Round(floor):
+		return fmt.Sprintf("%s would fall from %.0f kcal to %.0f kcal, further under its minimum of %.0f kcal", day, now, kcal, floor),
+			fmt.Sprintf("%s würde von %.0f kcal auf %.0f kcal fallen, weiter unter den Mindestwert von %.0f kcal", deDay(day), now, kcal, floor)
+	}
+	return fmt.Sprintf("%s would fall from %.0f kcal to %.0f kcal, under its minimum of %.0f kcal", day, now, kcal, floor),
+		fmt.Sprintf("%s würde von %.0f kcal auf %.0f kcal fallen, unter den Mindestwert von %.0f kcal", deDay(day), now, kcal, floor)
 }
 
 // cooksOnDay lists the cooking times of a day in the plan as it is: each batch
@@ -455,7 +500,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 			continue
 		}
 		if hs := brokenHard(r.before, r.after, acc); len(hs) > 0 {
-			en, de := hardWhyIn(ctx, svc, w, hs[0])
+			en, de := hardWhyIn(ctx, svc, w, hs[0], r.before, acc)
 			wEN, wDE := refusedPart(ctx, svc, w, op, r)
 			skipped = append(skipped, skip{i, wEN, wDE, en, de})
 			continue
@@ -470,7 +515,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 		last := safe[len(safe)-1]
 		why, whyDE := "together with the other changes it would leave a day under its minimum", "zusammen mit den anderen Änderungen würde ein Tag unter seinen Mindestwert fallen"
 		if err == nil {
-			en, de := hardWhyIn(ctx, svc, w, broken(r)[0])
+			en, de := hardWhyIn(ctx, svc, w, broken(r)[0], r.before, acc)
 			why, whyDE = en+" together with the other changes", de+" zusammen mit den anderen Änderungen"
 		}
 		wEN, wDE := refusedPart(ctx, svc, w, in.Ops[last], applyRun{})

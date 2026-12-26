@@ -102,15 +102,24 @@ func TestComposeReply_CapCountsPassingSentences(t *testing.T) {
 		block: &replyBlock{nothingSaved: true, facts: []fact{swap23}},
 	}
 	got := composeReply("Ein direkter Tausch klappt so nicht: Das Kartoffelgratin wird am Dienstagabend gekocht und mittwochs mittags weitergegessen. Würde es nach Donnerstag wandern, bräuchte Mittwoch eine zweite Kochzeit, und das Limit ist eine pro Tag. Ich habe nichts geändert. Soll ich stattdessen nur ein anderes Gericht für Dienstag- oder Donnerstagabend vorschlagen?", turn)
-	assert.True(t, strings.HasPrefix(got, "Würde es nach Donnerstag wandern, bräuchte Mittwoch eine zweite Kochzeit, und das Limit ist eine pro Tag. Ich habe nichts geändert.\n\n- "+nothingChangedDE), got)
+	// Nothing was saved: the question that names its own change stays (spec v1.8).
+	assert.True(t, strings.HasPrefix(got, "Würde es nach Donnerstag wandern, bräuchte Mittwoch eine zweite Kochzeit, und das Limit ist eine pro Tag. Ich habe nichts geändert. Soll ich stattdessen nur ein anderes Gericht für Dienstag- oder Donnerstagabend vorschlagen?\n\n- "+nothingChangedDE), got)
+	assert.Equal(t, "cooking_claim", drops[0].Reason, "the first sentence still goes")
 
 	cookref03 := refusedLine(
 		`Left out: cooking "Lasagne bolognese" on Tue 1 Dec lunch (Sat 28 Nov dinner, Sun 29 Nov lunch and Sun 29 Nov dinner eat it before then).`, "x")
 	drops = nil
 	turn = replyTurn{user: "cook the Lasagne bolognese on Tuesday lunch", write: true, drops: &drops, foods: []string{"Lasagne bolognese"}, block: &replyBlock{nothingSaved: true, facts: []fact{cookref03}}}
 	got = composeReply("I can't move the Lasagne bolognese cook to Tuesday lunch. It's already eaten on Saturday dinner and on Sunday lunch and dinner, so the cooking has to happen before those meals. The plan is unchanged.", turn)
-	assert.True(t, strings.HasPrefix(got, "I can't move the Lasagne bolognese cook to Tuesday lunch. It's already eaten on Saturday dinner and on Sunday lunch and dinner, so the cooking has to happen before those meals.\n\n- "+nothingChangedEN), got)
-	assert.Equal(t, []lintDrop{{Sentence: "The plan is unchanged.", Reason: "third_sentence"}}, drops, "two passing sentences already: the third goes")
+	// The cap of two sentences is the shape of a saved change's reply: a
+	// refusal keeps every true sentence (spec v1.8).
+	assert.True(t, strings.HasPrefix(got, "I can't move the Lasagne bolognese cook to Tuesday lunch. It's already eaten on Saturday dinner and on Sunday lunch and dinner, so the cooking has to happen before those meals. The plan is unchanged.\n\n- "+nothingChangedEN), got)
+	assert.Empty(t, drops)
+	drops = nil
+	done := replyTurn{user: "add an orange to Monday dinner", write: true, drops: &drops, block: &replyBlock{facts: []fact{{Class: classChanged, Kind: kindMeal, Status: statusOK, EN: "Mon 30 Nov dinner: added \"Orange\".", DE: "x"}}}}
+	got = composeReply("I added it. Monday is the day you asked for. The plan is updated.", done)
+	assert.True(t, strings.HasPrefix(got, "I added it. Monday is the day you asked for.\n\n- "), got)
+	assert.Equal(t, []lintDrop{{Sentence: "The plan is updated.", Reason: "third_sentence"}}, drops, "after a saved change: two passing sentences already, the third goes")
 
 	// A passing sentence that points back to a dropped one does not move up
 	// (new2 h2-limit-05, new g2-remove-22).
@@ -120,9 +129,17 @@ func TestComposeReply_CapCountsPassingSentences(t *testing.T) {
 	}
 	drops = nil
 	turn = replyTurn{user: "make Thursday's lunch a really filling meal", write: true, drops: &drops, numbers: map[string]bool{"927": true}, block: ways}
-	got = composeReply("I could add bread and tofu, if you want. That brings lunch to about 927 kcal, keeps the day inside its range, and adds a warning about tofu being repeated as a side. Nothing has been changed.", turn)
+	got = composeReply("I could add bread and tofu on Friday, if you want. That brings lunch to about 927 kcal, keeps the day inside its range, and adds a warning about tofu being repeated as a side. Nothing has been changed.", turn)
 	assert.True(t, strings.HasPrefix(got, "Nothing has been changed.\n\n- "+nothingChangedEN), got)
+	require.Len(t, drops, 2)
+	assert.Equal(t, "weekday", drops[0].Reason)
 	assert.Equal(t, "dangling", drops[1].Reason)
+	// With its first sentence kept (nothing was saved, so the model may say
+	// what else could be done) the second stands.
+	drops = nil
+	got = composeReply("I could add bread and tofu, if you want. That brings lunch to about 927 kcal, keeps the day inside its range, and adds a warning about tofu being repeated as a side. Nothing has been changed.", turn)
+	assert.True(t, strings.HasPrefix(got, "I could add bread and tofu, if you want. That brings lunch to about 927 kcal"), got)
+	assert.Empty(t, drops)
 }
 
 // M1: "extra" as the plate position or a quantity is no planner word; the

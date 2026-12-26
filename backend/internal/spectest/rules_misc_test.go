@@ -113,11 +113,12 @@ func TestNU3_MeatLimitStatedOnce(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(txt, "meat days per week at most")+strings.Count(txt, "meat at most"), "the meat limit is stated more than once")
 }
 
-// RP2: a model reply that ends on a question loses the question.
+// RP2 as changed by spec v1.8: a reply after a saved change that ends on a
+// question loses the question.
 func TestRP2_ReplyDoesNotEndOnAQuestion(t *testing.T) {
 	e := newEnv(t, "chat-dev", chatWeek)
-	e.final = "I moved the dinner to Friday. Do you want me to change anything else?"
-	e.turn("move the dinner", tc{"apply_changes", `{"ops":[{"op":"set_eaters","plate_id":28,"eaters":2}],"dry_run":true}`})
+	e.final = "The dinner is changed. Do you want me to change anything else?"
+	e.turn("change the dinner", tc{"apply_changes", `{"ops":[{"op":"set_eaters","plate_id":28,"eaters":2}]}`})
 	require.NotEmpty(t, e.text)
 	assert.False(t, strings.HasSuffix(strings.TrimSpace(e.text), "?"), "reply ends on a question: %q", e.text)
 }

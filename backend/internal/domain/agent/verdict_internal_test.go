@@ -54,7 +54,7 @@ func weekLines(before, after planning.Evaluation, acc planning.Accepted) []strin
 func TestWeekFacts_EnergyIsOffWhereTheCheckerSaysSo(t *testing.T) {
 	t.Parallel()
 	got := weekLines(weekEv(98, 100), weekEv(94.7, 100, weekKcalLow(94.7)), nil)
-	assert.Equal(t, []string{"For the week: average energy is 95% of the target (was 98%); the week's range is 95–105%."}, got)
+	assert.Equal(t, []string{"For the week: average energy is 94.7% of the target (was 98%); the week's range is 95–105%."}, got)
 }
 
 // Fits: no issue, no line, however far the average moved inside its range.
@@ -63,12 +63,76 @@ func TestWeekFacts_FitsTellsNothing(t *testing.T) {
 	assert.Empty(t, weekLines(weekEv(104, 100), weekEv(96, 100), nil))
 }
 
-// The step only asks whether this change moved the week noticeably: off, but
-// by less than three points, is an earlier warning, not news of the change.
+// The step only asks whether this change moved the week noticeably: off
+// before and after, and moved by less than three points, is an earlier
+// warning, not news of the change.
 func TestWeekFacts_StepIsOnlyAboutTheMove(t *testing.T) {
 	t.Parallel()
-	assert.Empty(t, weekLines(weekEv(96, 100), weekEv(94, 100, weekKcalLow(94)), nil), "two points")
+	assert.Empty(t, weekLines(weekEv(94, 100, weekKcalLow(94)), weekEv(92, 100, weekKcalLow(92)), nil), "two points")
 	assert.Empty(t, weekLines(weekEv(100, 99, weekProteinLow(99)), weekEv(100, 96, weekProteinLow(96)), nil), "three grams")
+}
+
+func weekKcalHigh(pct float64) planning.Issue {
+	return planning.Issue{
+		Rule: "S4", Code: planning.CodeWeekKcalAboveBand, Severity: planning.SeveritySoft,
+		Params: map[string]any{"pct": pct, "band_low_pct": 95.0, "band_high_pct": 105.0},
+	}
+}
+
+// A figure the change takes out of its range, or back into it, is always
+// told, whatever the step and outside the cap of the block (lab D6: 105 % to
+// 107 % put the week over its range and the reply said nothing).
+func TestWeekFacts_CrossingIsAlwaysTold(t *testing.T) {
+	t.Parallel()
+	lines := func(before, after planning.Evaluation) (*factSink, []string) {
+		in := reportInput{facts: &factSink{}, before: before, after: after}
+		weekFacts(in, planning.State{}, planning.State{})
+		return in.facts, enLines(in.facts)
+	}
+	sink, out := lines(weekEv(104.6, 100), weekEv(106.9, 100, weekKcalHigh(106.9)))
+	assert.Equal(t, []string{"For the week: average energy is 107% of the target (was 105%); the week's range is 95–105%."}, out)
+	require.Len(t, sink.items, 1)
+	assert.True(t, sink.items[0].Must, "never cut")
+	assert.Equal(t, classWorse, sink.items[0].Class)
+	assert.Equal(t, []string{"Für die Woche: durchschnittliche Energie 107 % des Ziels (vorher 105 %); der Bereich der Woche liegt bei 95–105 %."}, deLines(sink))
+
+	_, out = lines(weekEv(96, 100), weekEv(94, 100, weekKcalLow(94)))
+	assert.Equal(t, []string{"For the week: average energy is 94% of the target (was 96%); the week's range is 95–105%."}, out, "two points, but out of the range")
+
+	// Two figures that would read the same are told with a decimal.
+	_, out = lines(weekEv(104.9, 100), weekEv(105.2, 100, weekKcalHigh(105.2)))
+	assert.Equal(t, []string{"For the week: average energy is 105.2% of the target (was 104.9%); the week's range is 95–105%."}, out)
+
+	// Kept at 94 % and now further down: no longer what the user chose to keep.
+	kept := planning.Accept(weekKcalLow(94))
+	in := reportInput{facts: &factSink{}, before: weekEv(94, 100, weekKcalLow(94)), after: weekEv(93, 100, weekKcalLow(93)), acc: planning.Accepted{kept.Key: kept}}
+	weekFacts(in, planning.State{}, planning.State{})
+	assert.Equal(t, []string{"For the week: average energy is 93% of the target (was 94%); the week's range is 95–105%."}, enLines(in.facts))
+
+	// A figure over the limit never reads as on it.
+	_, out = lines(weekEv(103, 100), weekEv(105.4, 100, weekKcalHigh(105.4)))
+	assert.Equal(t, []string{"For the week: average energy is 105.4% of the target (was 103%); the week's range is 95–105%."}, out)
+
+	// Back into the range: good news, told as a change and not as worse.
+	sink, out = lines(weekEv(106, 100, weekKcalHigh(106)), weekEv(104, 100))
+	assert.Equal(t, []string{"For the week: average energy is 104% of the target (was 106%), back inside the week's range of 95–105%."}, out)
+	require.Len(t, sink.items, 1)
+	assert.True(t, sink.items[0].Must)
+	assert.Equal(t, classChanged, sink.items[0].Class)
+	assert.Equal(t, statusOK, sink.items[0].Status)
+	assert.Equal(t, []string{"Für die Woche: durchschnittliche Energie 104 % des Ziels (vorher 106 %), wieder im Bereich der Woche von 95–105 %."}, deLines(sink))
+
+	// Protein: under its target by two grams is told when it was met before,
+	// and so is meeting it again.
+	_, out = lines(weekEv(100, 101), weekEv(100, 99, weekProteinLow(99)))
+	assert.Equal(t, []string{"For the week: protein averages 99 g a day, just under the 100 g wanted (was 101 g)."}, out)
+	sink, out = lines(weekEv(100, 98, weekProteinLow(98)), weekEv(100, 101))
+	assert.Equal(t, []string{"For the week: protein averages 101 g a day and now meets the 100 g wanted (was 98 g)."}, out)
+	assert.Equal(t, []string{"Für die Woche: Eiweiß liegt im Schnitt bei 101 g pro Tag und erreicht jetzt die gewünschten 100 g (vorher 98 g)."}, deLines(sink))
+
+	// Inside the range before and after: no news, however far it moved.
+	_, out = lines(weekEv(104, 100), weekEv(96, 100))
+	assert.Empty(t, out)
 }
 
 // Near: the week's protein under its target but at 95 % or more reads "just

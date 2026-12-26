@@ -278,7 +278,11 @@ func toolApplyPreset(svc Services) Tool {
 			if refused != nil {
 				return mustJSON(refused), ToolEffectNone, nil
 			}
-			noteChange(ctx, "apply_preset", map[string]any{"name": p.Name, "date": in.TargetDate})
+			// A routine whose cells were all skipped changed nothing: no change
+			// line, and the reply says it was not applied (savedBlock).
+			if len(result.CreatedPlateIDs)+len(result.Removed.Plates)+len(result.CreatedOverrides) > 0 {
+				noteChange(ctx, "apply_preset", map[string]any{"name": p.Name, "date": in.TargetDate})
+			}
 			return withEffect(ctx, svc, applyResultSummary(result), affected{Plates: result.CreatedPlateIDs, Dates: []string{in.TargetDate}}), ToolEffectNone, nil
 		},
 	}
@@ -328,7 +332,7 @@ func applyPresetGuarded(ctx context.Context, svc Services, p *preset.Preset, req
 	day := dayLabel(req.TargetDate)
 	whatEN := "applying the routine " + food.Quote(p.Name) + " on " + day
 	whatDE := "die Routine " + deQuote(p.Name) + " am " + deDay(day) + " anwenden"
-	why, whyDE := hardWhyIn(ctx, svc, w, hard[0])
+	why, whyDE := hardWhyIn(ctx, svc, w, hard[0], before, acc)
 	entry := map[string]any{"op": 1, "what": whatEN, "why": why, "why_de": whyDE}
 	for k, v := range refusedFact(whatEN, whatDE, why, whyDE) {
 		entry[k] = v
