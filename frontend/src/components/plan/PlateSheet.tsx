@@ -380,9 +380,7 @@ function IssueList({
               />
               <span id={id}>{issueText(issue, i18n)}</span>
             </span>
-            {keepStart && (
-              <KeepIssue start={keepStart} issue={issue} describedBy={id} />
-            )}
+            <KeepIssue start={keepStart} issue={issue} describedBy={id} />
           </li>
         )
       })}

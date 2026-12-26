@@ -259,6 +259,16 @@ describe("PlateSheet: keeping a broken rule", () => {
       screen.queryByRole("button", { name: "Keep it" })
     ).not.toBeInTheDocument()
   })
+
+  it("a past week still says that a rule was kept", async () => {
+    await renderSheet({ ...mockPlan, issues: [cooks(true)] }, SUNDAY, true)
+    expect(screen.getByTestId("issue-kept")).toHaveTextContent(
+      "Kept on purpose"
+    )
+    expect(
+      screen.queryByRole("button", { name: "Don't keep" })
+    ).not.toBeInTheDocument()
+  })
 })
 
 describe("PlateSheet", () => {

@@ -237,7 +237,7 @@ function DayIssues({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
         data-testid="day-warning-popover"
       >
         {/* A kept rule says so on its own line, beside its way back. */}
-        {!(kept && keepStart) && <b className="mb-1 block">{title}</b>}
+        {!kept && <b className="mb-1 block">{title}</b>}
         <ul className="flex flex-col gap-3">
           {day.issues.map((issue, i) => {
             const id = `day-issue-${day.date}-${i}`
@@ -246,9 +246,7 @@ function DayIssues({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
                 <span id={id} className="text-ink-muted">
                   {issueText(issue, i18n)}
                 </span>
-                {keepStart && (
-                  <KeepIssue start={keepStart} issue={issue} describedBy={id} />
-                )}
+                <KeepIssue start={keepStart} issue={issue} describedBy={id} />
               </li>
             )
           })}
