@@ -108,6 +108,68 @@ func TestPlanAccept_StaysAcceptedUntilWorse(t *testing.T) {
 	assert.Zero(t, a.acceptRows())
 }
 
+// The posted issue only names the break. What is accepted is the plan's own
+// issue as it stands, so a copy without its numbers (or an old one) cannot
+// store a level the plan does not have.
+func TestPlanAccept_LevelComesFromThePlanNotTheBody(t *testing.T) {
+	a := newEditAPI(t)
+	a.twoCooksOnMonday()
+
+	code, body := a.do(http.MethodPost, "/api/plan/issues/accept",
+		`{"start":"2030-01-05","issue":{"rule":"H2","code":"too_many_cook_occasions","date":"2030-01-07"}}`)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, true, a.mondayH2()["accepted"], "accepted: true is what the next read shows")
+
+	// A copy claiming four cooking times accepts the two the day has.
+	code, body = a.do(http.MethodPost, "/api/plan/issues/accept",
+		`{"start":"2030-01-05","issue":{"rule":"H2","code":"too_many_cook_occasions","date":"2030-01-07","params":{"count":4,"max":1}}}`)
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = a.do(http.MethodPost, "/api/plates",
+		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":1}]}`, mon, a.breakfast, a.soup))
+	require.Equal(t, http.StatusCreated, code, body)
+	_, worse := issuesOf(t, body)
+	requireH2(t, worse, mon, 3)
+	assert.Equal(t, false, a.mondayH2()["accepted"])
+}
+
+// A break closed by a write that runs no edit check (here the Undo of the
+// move that opened it; the assistant and a re-plan end the same way) loses
+// its acceptance when that request ends. Opened again in the same way, it
+// asks again.
+func TestPlanAccept_ClosedByAnotherWritePathThenReopenedAsksAgain(t *testing.T) {
+	a := newEditAPI(t)
+	a.plateOn(mon, a.dinner, a.chili)
+	curry, _ := a.plateOn(tue, a.lunch, a.curry)
+	move := func() map[string]any {
+		code, body := a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/move", curry),
+			fmt.Sprintf(`{"date":%q,"slot_id":%d}`, mon, a.lunch))
+		require.Equal(t, http.StatusOK, code, body)
+		return body
+	}
+	moved := move()
+	fresh, _ := issuesOf(t, moved)
+	requireH2(t, fresh, mon, 2)
+	code, body := a.accept("accept", fresh[0])
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, 1, a.acceptRows())
+
+	// A failed write and a dry run change nothing and prune nothing.
+	code, _ = a.do(http.MethodPost, "/api/plan/revert", `{`)
+	require.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, 1, a.acceptRows())
+
+	undo, err := json.Marshal(moved["undo"])
+	require.NoError(t, err)
+	code, body = a.do(http.MethodPost, "/api/plan/revert", string(undo))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.NotContains(t, body, "issues", "a revert runs no edit check")
+	assert.Zero(t, a.acceptRows(), "the break is closed: its acceptance goes with it")
+
+	fresh, _ = issuesOf(t, move())
+	requireH2(t, fresh, mon, 2)
+	assert.Equal(t, false, a.mondayH2()["accepted"], "reopened identically: it asks again")
+}
+
 // Accepted within a level: after one cooking time less and more again the
 // edit made the day worse than it was, but no worse than accepted.
 func TestPlanAccept_WorseWithinTheAcceptedLevelIsNotReported(t *testing.T) {
@@ -198,18 +260,19 @@ func TestPlanAccept_StaleAcceptanceDoesNotHideAReopenedBreak(t *testing.T) {
 	assert.Equal(t, false, a.mondayH2()["accepted"])
 }
 
-// Accepting cleans up: the window's acceptances whose break is gone and the
-// acceptances of weeks long past.
-func TestPlanAccept_AcceptPrunes(t *testing.T) {
+// Every write ends with the prune: an acceptance without an open break goes,
+// in whatever week; one whose break is open stays however old its week is.
+func TestPlanAccept_WritesPruneOnlyClosedBreaks(t *testing.T) {
 	a := newEditAPI(t)
-	_, h2 := a.twoCooksOnMonday()
-	a.insert(`INSERT INTO plan_issue_accepts (window_start, issue_key) VALUES ('2030-01-05', 'H2|too_many_cook_occasions|2030-01-09|0')`)
-	a.insert(`INSERT INTO plan_issue_accepts (window_start, issue_key) VALUES ('2029-10-06', 'H2|too_many_cook_occasions|2029-10-08|0')`)
+	// A week three months back that still cooks twice on a day, accepted.
+	a.plateOn("2029-10-08", a.dinner, a.chili)
+	a.plateOn("2029-10-08", a.lunch, a.curry)
+	a.insert(`INSERT INTO plan_issue_accepts (window_start, issue_key, level) VALUES ('2029-10-06', 'H2|too_many_cook_occasions|2029-10-08|0', 1)`)
 	a.insert(`INSERT INTO plan_issue_accepts (window_start, issue_key) VALUES ('2029-12-29', 'H2|too_many_cook_occasions|2029-12-31|0')`)
+	a.insert(`INSERT INTO plan_issue_accepts (window_start, issue_key) VALUES ('2030-01-05', 'H2|too_many_cook_occasions|2030-01-09|0')`)
+	_, h2 := a.twoCooksOnMonday()
 
-	raw, err := json.Marshal(map[string]any{"start": week, "issue": h2})
-	require.NoError(t, err)
-	code, body := a.do(http.MethodPost, "/api/plan/issues/accept?today=2030-01-07", string(raw))
+	code, body := a.accept("accept", h2)
 	require.Equal(t, http.StatusOK, code, body)
 
 	rows, err := a.db.Query(`SELECT window_start, issue_key FROM plan_issue_accepts ORDER BY window_start`)
@@ -223,7 +286,7 @@ func TestPlanAccept_AcceptPrunes(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{
-		"2029-12-29 H2|too_many_cook_occasions|2029-12-31|0", // last week: kept
+		"2029-10-06 H2|too_many_cook_occasions|2029-10-08|0", // old, but still open
 		"2030-01-05 H2|too_many_cook_occasions|2030-01-07|0", // the accepted break
 	}, got)
 }

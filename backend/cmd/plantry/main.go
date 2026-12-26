@@ -385,13 +385,19 @@ func run() error {
 		Loves:    lovedCuisines(tasteSvc.View),
 		Now:      clock.Now,
 	})
+	// Set once the plan read model exists: a run that saved its plan drops
+	// the acceptances whose break it closed.
+	var settleAccepted func(ctx context.Context, today time.Time) error
 	planningSvc := planning.NewService(planning.Deps{
 		Builder:     planBuilder,
 		Finds:       readyFinds,
 		ThemeDishes: themeSvc.NewDishes,
 		Light:       planLight,
 		Accepted:    planAccepts.List,
-		Plates:      plateSvc, PlateRows: plateRepo, Sessions: sessionRepo, Cells: availabilitySvc, Overrides: availabilitySvc, FoodRows: foodRepo, Settings: settingsSvc,
+		Settle: func(ctx context.Context, today time.Time) error {
+			return settleAccepted(ctx, today)
+		},
+		Plates: plateSvc, PlateRows: plateRepo, Sessions: sessionRepo, Cells: availabilitySvc, Overrides: availabilitySvc, FoodRows: foodRepo, Settings: settingsSvc,
 		RunLog: planning.RecorderLog{Recorder: runRecorder}, Runs: aiRunRepo, Tx: txRunner,
 		Progress: planning.NewProgress(),
 		Choosers: map[airun.Chooser]planning.Chooser{
@@ -441,6 +447,8 @@ func run() error {
 		},
 		Tx: txRunner,
 	})
+	planAcceptSvc := planaccept.NewService(planAccepts, planViewSvc, txRunner)
+	settleAccepted = planAcceptSvc.Prune
 
 	// Food resolver depends on llmResolver for optional AI translation
 	// and pick-best ranking; nil llmResolver disables those features.
@@ -721,7 +729,6 @@ func run() error {
 
 	// Every hand edit of the plan runs the board check before and after it.
 	// A break the user accepted is not reported again.
-	planAcceptSvc := planaccept.NewService(planAccepts, planViewSvc, txRunner)
 	editCheck := handlers.NewEditCheck(planViewSvc, clock.Now).WithAccepted(planAcceptSvc)
 	restart := make(chan struct{}, 1) // an import was staged: start again
 	h := transport.Handlers{

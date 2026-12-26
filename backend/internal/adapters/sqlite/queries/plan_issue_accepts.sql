@@ -10,5 +10,5 @@ ON CONFLICT (window_start, issue_key) DO UPDATE SET level = excluded.level;
 -- name: DeletePlanIssueAccept :exec
 DELETE FROM plan_issue_accepts WHERE window_start = ? AND issue_key = ?;
 
--- name: DeletePlanIssueAcceptsBefore :exec
-DELETE FROM plan_issue_accepts WHERE window_start < ?;
+-- name: ListPlanIssueAcceptWindows :many
+SELECT DISTINCT window_start FROM plan_issue_accepts ORDER BY window_start;

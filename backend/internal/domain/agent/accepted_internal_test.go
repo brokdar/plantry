@@ -21,13 +21,13 @@ func repeatOf(food, session int64) planning.Issue {
 	}
 }
 
-func acceptedOf(issues ...planning.Issue) planning.Accepted {
+func acceptedOf(issues ...planning.Issue) acceptedBy {
 	acc := planning.Accepted{}
 	for _, is := range issues {
 		a := planning.Accept(is)
 		acc[a.Key] = a
 	}
-	return acc
+	return func(planning.Issue) planning.Accepted { return acc }
 }
 
 // The user accepted a repeated dish on Monday dinner. A change that gives
@@ -69,14 +69,30 @@ func TestDeltaOf_AcceptedBreakIsNotReportedAgain(t *testing.T) {
 		"worse than accepted")
 }
 
-func TestAcceptedIn_JoinsTheWindowsAndFailsClosed(t *testing.T) {
+// A call that touches two weeks: each week's acceptances cover that week
+// only. A rule of the whole week has no date in its key, so the same dish
+// too often next week is not covered by this week's acceptance.
+func TestAcceptedIn_KeepsEachWindowApartAndFailsClosed(t *testing.T) {
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
 	w1 := window.Window{Start: day("2030-01-05"), End: day("2030-01-11")}
 	w2 := window.Window{Start: day("2030-01-12"), End: day("2030-01-18")}
+	often := planning.Issue{Rule: "S8", Code: planning.CodeDishRepeats, Severity: planning.SeveritySoft, Params: map[string]any{"food_id": int64(12), "meals": 4, "max": 3}}
+	cooks := func(date string) planning.Issue {
+		return planning.Issue{Rule: "H2", Code: planning.CodeTooManyCookOccasions, Date: date, Params: map[string]any{"count": 2, "max": 1}}
+	}
 	svc := Services{Accepted: func(_ context.Context, start time.Time) (planning.Accepted, error) {
-		return planning.Accepted{start.Format(time.DateOnly): {Key: start.Format(time.DateOnly)}}, nil
+		acc := planning.Accepted{}
+		for _, is := range map[string][]planning.Issue{"2030-01-05": {cooks("2030-01-07")}, "2030-01-12": {often, cooks("2030-01-14")}}[start.Format(time.DateOnly)] {
+			acc[planning.AcceptKey(is)] = planning.Accept(is)
+		}
+		return acc, nil
 	}}
-	assert.Len(t, acceptedIn(context.Background(), svc, w1, w2), 2)
+	acc := acceptedIn(context.Background(), svc, w1, w2)
+	assert.True(t, acc(cooks("2030-01-07")).Covers(cooks("2030-01-07")))
+	assert.True(t, acc(cooks("2030-01-14")).Covers(cooks("2030-01-14")))
+	assert.False(t, acc(often).Covers(often), "accepted in the second week only: the first week's rule is not covered")
+	assert.True(t, acceptedIn(context.Background(), svc, w2)(often).Covers(often))
+	assert.False(t, acc(cooks("2030-02-01")).Covers(cooks("2030-02-01")), "a date outside both windows")
 	assert.Nil(t, acceptedIn(context.Background(), Services{}, w1), "no reader: nothing is accepted")
 	svc.Accepted = func(context.Context, time.Time) (planning.Accepted, error) { return nil, errors.New("down") }
 	assert.Nil(t, acceptedIn(context.Background(), svc, w1), "a failed read accepts nothing")

@@ -123,7 +123,7 @@ func PlanningDeps(db *sql.DB) planning.Deps {
 	set := Settings(db)
 	return planning.Deps{
 		Builder: planning.NewBuilder(BuilderDeps(db, avail)),
-		Light:   sqlite.NewPlanLightRepo(db), Accepted: sqlite.NewPlanAcceptRepo(db).List,
+		Light:   sqlite.NewPlanLightRepo(db), Accepted: sqlite.NewPlanAcceptRepo(db).List, Settle: PlanAccept(db).Prune,
 		Plates: plates, PlateRows: sqlite.NewPlateRepo(db), Sessions: sqlite.NewCookSessionRepo(db), Cells: avail, Overrides: avail, FoodRows: foods, Settings: set,
 		Tx: sqlite.NewTxRunner(db), Progress: planning.NewProgress(),
 		Choosers: map[airun.Chooser]planning.Chooser{airun.ChooserHeuristic: planning.Heuristic{}},

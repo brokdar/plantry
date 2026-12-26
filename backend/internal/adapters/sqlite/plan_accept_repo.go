@@ -64,10 +64,19 @@ func (r *PlanAcceptRepo) Delete(ctx context.Context, start time.Time, key string
 	return nil
 }
 
-// DeleteBefore removes the acceptances of the windows starting before day.
-func (r *PlanAcceptRepo) DeleteBefore(ctx context.Context, day time.Time) error {
-	if err := r.queriesFor(ctx).DeletePlanIssueAcceptsBefore(ctx, day.Format(dateLayout)); err != nil {
-		return fmt.Errorf("prune accepted issues: %w", err)
+// Windows lists the starts of the windows that hold an acceptance.
+func (r *PlanAcceptRepo) Windows(ctx context.Context) ([]time.Time, error) {
+	rows, err := r.queriesFor(ctx).ListPlanIssueAcceptWindows(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list accepted windows: %w", err)
 	}
-	return nil
+	out := make([]time.Time, 0, len(rows))
+	for _, s := range rows {
+		d, err := time.Parse(dateLayout, s)
+		if err != nil {
+			return nil, fmt.Errorf("accepted window %q: %w", s, err)
+		}
+		out = append(out, d)
+	}
+	return out, nil
 }

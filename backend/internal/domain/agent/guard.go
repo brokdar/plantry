@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -30,9 +29,9 @@ var exemptOps = map[string]bool{"away": true, "set_availability": true, "delete_
 // A break the user accepted (acc) that was open before is not new, also when
 // the change gave its plate or batch a new id: the agent neither opened it
 // nor has to close it.
-func newHard(before, after planning.Evaluation, acc planning.Accepted) []planning.Issue {
+func newHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue {
 	var out []planning.Issue
-	for _, is := range acc.Diff(before.Issues, after.Issues).New {
+	for _, is := range acc.diff(before.Issues, after.Issues).New {
 		if is.Severity == planning.SeverityViolation && is.Code != planning.CodeMissingPlate {
 			out = append(out, is)
 		}
@@ -40,23 +39,46 @@ func newHard(before, after planning.Evaluation, acc planning.Accepted) []plannin
 	return out
 }
 
-// acceptedIn are the breaks the user accepted in the plan windows ws, in one
-// set: an evaluation of several windows is one list of issues. Without a
-// reader, or when it fails, nothing counts as accepted.
-func acceptedIn(ctx context.Context, svc Services, ws ...window.Window) planning.Accepted {
-	if svc.Accepted == nil {
+// acceptedBy returns the acceptances of the plan window an issue belongs
+// to; nil accepts nothing.
+type acceptedBy func(planning.Issue) planning.Accepted
+
+func (a acceptedBy) diff(before, after []planning.Issue) planning.IssueDiff {
+	if a == nil {
+		return planning.DiffIssues(before, after)
+	}
+	return planning.DiffAccepted(before, after, a)
+}
+
+// acceptedIn are the breaks the user accepted in the plan windows ws, each
+// kept to its own window: an issue is judged by the acceptances of the window
+// holding its date, and one without a date (a rule of the whole week) by the
+// first window's, whose week rules an evaluation of several windows lists
+// (evalWindows). Without a reader, or when it fails, nothing counts as
+// accepted.
+func acceptedIn(ctx context.Context, svc Services, ws ...window.Window) acceptedBy {
+	if svc.Accepted == nil || len(ws) == 0 {
 		return nil
 	}
-	out := planning.Accepted{}
-	for _, w := range ws {
-		acc, err := svc.Accepted(ctx, w.Start)
-		if err != nil {
+	sets := make([]planning.Accepted, len(ws))
+	for i, w := range ws {
+		var err error
+		if sets[i], err = svc.Accepted(ctx, w.Start); err != nil {
 			slog.WarnContext(ctx, "agent.accepted read failed", "error", err)
 			return nil
 		}
-		maps.Copy(out, acc)
 	}
-	return out
+	return func(is planning.Issue) planning.Accepted {
+		if d, err := time.Parse(time.DateOnly, is.Date); err == nil {
+			for i, w := range ws {
+				if w.Contains(d) {
+					return sets[i]
+				}
+			}
+			return nil
+		}
+		return sets[0]
+	}
 }
 
 // hardWhyL is hardWhy in English and German.

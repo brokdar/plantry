@@ -73,6 +73,31 @@ type Handlers struct {
 	TrustedOrigins []string
 }
 
+// afterWrite calls fn after a request that may have changed data and did not
+// fail: any method but GET, HEAD and OPTIONS, answered below 400, and no dry
+// run. The plan has many write paths (hand edits, undo and restore, the
+// assistant, a re-plan, settings that change a rule); what must hold after
+// each of them runs here once.
+func afterWrite(fn func(*http.Request)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			read := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
+			if read || r.URL.Query().Get("dry_run") == "1" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ww, ok := w.(middleware.WrapResponseWriter)
+			if !ok {
+				ww = middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			}
+			next.ServeHTTP(ww, r)
+			if ww.Status() < http.StatusBadRequest {
+				fn(r)
+			}
+		})
+	}
+}
+
 func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http.Handler {
 	r := chi.NewRouter()
 
@@ -93,6 +118,9 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 		// this server never grants.
 		api.Use(plantrymw.CrossSiteGuard(logger, h.TrustedOrigins))
 		api.Use(plantrymw.RequireBodyType(logger, bodyType))
+		if h.PlanAccept != nil {
+			api.Use(afterWrite(h.PlanAccept.AfterWrite))
+		}
 		api.Get("/health", handlers.Health(h.Version))
 		api.Get("/units", handlers.Units)
 

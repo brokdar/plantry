@@ -156,7 +156,7 @@ type issueBaseline struct {
 
 // readIssues returns the window's checker issues by key with the breaks the
 // user accepted, or why they could not be read.
-func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, planning.Accepted, string) {
+func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, acceptedBy, string) {
 	w, ok := windowFrom(ctx)
 	if !ok {
 		return nil, nil, "no planning window"
@@ -173,7 +173,7 @@ func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, p
 	for _, is := range p.Issues {
 		m[planning.IssueKey(is)] = is
 	}
-	return m, p.Accepted, ""
+	return m, func(planning.Issue) planning.Accepted { return p.Accepted }, ""
 }
 
 // withIssueBaseline snapshots the window's issues before a write tool runs,
@@ -215,7 +215,7 @@ func issueDelta(ctx context.Context, svc Services, out map[string]any) {
 // when there are any), each list capped at maxEffectIssues, with the open
 // total. A break the user accepted (acc) that the write left as it was is
 // neither new nor worsened.
-func deltaOf(base, now map[string]planning.Issue, acc planning.Accepted) map[string]any {
+func deltaOf(base, now map[string]planning.Issue, acc acceptedBy) map[string]any {
 	noOptions := func(is planning.Issue) effectIssue {
 		e := toEffectIssue(is)
 		e.Options = nil // a resolved issue offers nothing: its options were checked against the old plan
@@ -232,7 +232,7 @@ func deltaOf(base, now map[string]planning.Issue, acc planning.Accepted) map[str
 		}
 		return out
 	}
-	d := acc.Diff(sorted(base), sorted(now))
+	d := acc.diff(sorted(base), sorted(now))
 	for _, is := range d.New {
 		newIs = append(newIs, toEffectIssue(is))
 	}

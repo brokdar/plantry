@@ -48,11 +48,7 @@ func TestPlanAcceptRepo_PutListDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 
-	require.NoError(t, repo.DeleteBefore(ctx, next))
-	got, err = repo.List(ctx, week)
+	windows, err := repo.Windows(ctx)
 	require.NoError(t, err)
-	assert.Empty(t, got, "the earlier window is pruned")
-	got, err = repo.List(ctx, next)
-	require.NoError(t, err)
-	assert.Len(t, got, 1, "the window starting that day stays")
+	assert.Equal(t, []time.Time{week, next}, windows, "each window once, in order")
 }

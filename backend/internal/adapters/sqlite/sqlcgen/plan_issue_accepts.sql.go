@@ -24,13 +24,31 @@ func (q *Queries) DeletePlanIssueAccept(ctx context.Context, arg DeletePlanIssue
 	return err
 }
 
-const deletePlanIssueAcceptsBefore = `-- name: DeletePlanIssueAcceptsBefore :exec
-DELETE FROM plan_issue_accepts WHERE window_start < ?
+const listPlanIssueAcceptWindows = `-- name: ListPlanIssueAcceptWindows :many
+SELECT DISTINCT window_start FROM plan_issue_accepts ORDER BY window_start
 `
 
-func (q *Queries) DeletePlanIssueAcceptsBefore(ctx context.Context, windowStart string) error {
-	_, err := q.db.ExecContext(ctx, deletePlanIssueAcceptsBefore, windowStart)
-	return err
+func (q *Queries) ListPlanIssueAcceptWindows(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPlanIssueAcceptWindows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var window_start string
+		if err := rows.Scan(&window_start); err != nil {
+			return nil, err
+		}
+		items = append(items, window_start)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPlanIssueAccepts = `-- name: ListPlanIssueAccepts :many

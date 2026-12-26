@@ -91,22 +91,29 @@ func (a Accepted) Covers(is Issue) bool {
 // A break that was not open before is new whatever was accepted: the
 // acceptance belongs to an earlier break.
 func (a Accepted) Diff(before, after []Issue) IssueDiff {
-	d := DiffIssues(before, after)
 	if len(a) == 0 {
-		return d
+		return DiffIssues(before, after)
 	}
+	return DiffAccepted(before, after, func(Issue) Accepted { return a })
+}
+
+// DiffAccepted is Accepted.Diff for issues of several plan windows: of
+// returns the acceptances of the window an issue belongs to, so a break
+// accepted in one week never covers the same rule in another.
+func DiffAccepted(before, after []Issue, of func(Issue) Accepted) IssueDiff {
+	d := DiffIssues(before, after)
 	open := make(map[string]bool, len(before))
 	for _, is := range before {
 		open[AcceptKey(is)] = true
 	}
 	out := IssueDiff{}
 	for _, is := range d.New {
-		if !a.Covers(is) || !open[AcceptKey(is)] {
+		if !of(is).Covers(is) || !open[AcceptKey(is)] {
 			out.New = append(out.New, is)
 		}
 	}
 	for _, c := range d.Worsened {
-		if !a.Covers(c.After) {
+		if !of(c.After).Covers(c.After) {
 			out.Worsened = append(out.Worsened, c)
 		}
 	}
@@ -114,9 +121,8 @@ func (a Accepted) Diff(before, after []Issue) IssueDiff {
 }
 
 // withoutAccepted drops from still, the hard issues a finished plan holds,
-// those the user accepted that were open before the run and did not get
-// worse: a break on plates the run keeps does not make it fail. A break the
-// run opened or made worse stays, accepted or not.
+// those the user accepted that the run left no worse (keptAccepted): a break
+// on plates the run keeps does not make it fail.
 func (s *Service) withoutAccepted(ctx context.Context, start time.Time, before, still []Issue) []Issue {
 	if s.d.Accepted == nil || len(still) == 0 {
 		return still
@@ -126,11 +132,23 @@ func (s *Service) withoutAccepted(ctx context.Context, start time.Time, before, 
 		s.d.Logger.WarnContext(ctx, "plan.run.accepted read failed", "error", err)
 		return still
 	}
-	open := make(map[string]bool, len(before))
-	for _, is := range before {
-		open[AcceptKey(is)] = true
+	return slices.DeleteFunc(still, func(is Issue) bool { return keptAccepted(acc, before, is) })
+}
+
+// keptAccepted reports whether is, open after a run, is a break the user
+// accepted that the run only kept: it was open before the run, is no worse
+// than it was then, and no worse than what was accepted. A break the run
+// opened or made worse is the run's, accepted or not.
+func keptAccepted(acc Accepted, before []Issue, is Issue) bool {
+	if !acc.Covers(is) {
+		return false
 	}
-	return slices.DeleteFunc(still, func(is Issue) bool { return acc.Covers(is) && open[AcceptKey(is)] })
+	for _, b := range before {
+		if AcceptKey(b) == AcceptKey(is) {
+			return !Worsened(b, is)
+		}
+	}
+	return false
 }
 
 // AcceptStore keeps the accepted breaks per plan window (plan_issue_accepts).
@@ -142,6 +160,6 @@ type AcceptStore interface {
 	Put(ctx context.Context, start time.Time, a Acceptance) error
 	// Delete removes the acceptance of key; none is no error.
 	Delete(ctx context.Context, start time.Time, key string) error
-	// DeleteBefore removes the acceptances of the windows starting before day.
-	DeleteBefore(ctx context.Context, day time.Time) error
+	// Windows lists the starts of the windows that hold an acceptance.
+	Windows(ctx context.Context) ([]time.Time, error)
 }

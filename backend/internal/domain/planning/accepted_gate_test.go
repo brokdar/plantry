@@ -9,6 +9,8 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
 // The user cooks twice on Sunday (two pinned meals, the household allows one
@@ -39,6 +41,50 @@ func TestService_AcceptedBreakOnKeptPlatesDoesNotStopARun(t *testing.T) {
 			assert.Equal(t, *dinner, w[key(sun, e.dinner)])
 		})
 	}
+}
+
+// A run that closes an accepted break ends its acceptance: when the same
+// break opens again later it asks again.
+func TestService_RunThatClosesAnAcceptedBreakEndsItsAcceptance(t *testing.T) {
+	e := newSvcEnv(t)
+	h2 := planning.Issue{Rule: "H2", Code: planning.CodeTooManyCookOccasions, Date: sun, Params: map[string]any{"count": 2, "max": 1}}
+	store := sqlite.NewPlanAcceptRepo(e.db)
+	twoCooks := func() {
+		lunch := e.userPlate(sun, e.lunch, e.mains[5])
+		dinner := e.userPlate(sun, e.dinner, e.mains[6])
+		// Unpinned, so a window generate replaces them.
+		_, err := e.plates.Unlock(e.ctx, plate.RowSet{PlateIDs: []int64{lunch.ID, dinner.ID}})
+		require.NoError(t, err)
+	}
+	accepted := func() bool {
+		p, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
+		require.NoError(t, err)
+		for _, is := range p.Issues {
+			if is.Code == planning.CodeTooManyCookOccasions && is.Date == sun {
+				return p.Accepted.Covers(is)
+			}
+		}
+		t.Fatal("Sunday has no H2")
+		return false
+	}
+	twoCooks()
+	require.NoError(t, store.Put(e.ctx, e.start, planning.Accept(h2)))
+	require.True(t, accepted())
+
+	e.ok(e.generate(e.req())) // one cooking time a day again
+
+	rows, err := store.List(e.ctx, e.start)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "the run closed the break")
+
+	for _, p := range e.window() {
+		if p.DateString() == sun && p.SlotID != e.breakfast {
+			_, err := e.plates.Delete(e.ctx, p.ID)
+			require.NoError(t, err)
+		}
+	}
+	twoCooks()
+	assert.False(t, accepted(), "reopened identically: not accepted")
 }
 
 // An acceptance covers the break as it was: a run that would leave the day
