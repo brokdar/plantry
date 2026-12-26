@@ -1,4 +1,5 @@
 import { apiFetch } from "./client"
+import type { Edited } from "./plan"
 import type { PlanSnapshot } from "./plates"
 
 /** What a slot expects: a planned plate, a routine (preset), or no plate. */
@@ -74,7 +75,7 @@ export function setAvailabilityOverride(
   date: string,
   slotId: number,
   input: SetAvailabilityOverrideInput
-): Promise<SetAvailabilityOverrideResponse> {
+): Promise<SetAvailabilityOverrideResponse & Edited> {
   return apiFetch(`/availability/${encodeURIComponent(date)}/${slotId}`, {
     method: "PUT",
     body: JSON.stringify(input),
@@ -84,7 +85,7 @@ export function setAvailabilityOverride(
 export function clearAvailabilityOverride(
   date: string,
   slotId: number
-): Promise<void> {
+): Promise<Edited | undefined> {
   return apiFetch(`/availability/${encodeURIComponent(date)}/${slotId}`, {
     method: "DELETE",
   })

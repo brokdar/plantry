@@ -719,6 +719,12 @@ func (y *run) name(t *Tip) {
 	}
 }
 
+// WindowStart is the first day of the plan window the tip belongs to.
+func (s *Service) WindowStart(ctx context.Context, id int64) (time.Time, error) {
+	t, err := s.d.Store.Get(ctx, id)
+	return t.WindowStart, err
+}
+
 // Apply makes a shown tip's change on its plate (TIP-4): a normal plate
 // change whose Undo reverts it through POST /api/plan/revert. The plate
 // service's rules for a hand edit apply, a confirmed plate's included (TIP-7).

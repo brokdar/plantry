@@ -48,7 +48,7 @@ func BatchDates(b *batch) []string { return b.aff.Dates }
 // NewBatch is an empty batch.
 func NewBatch() *batch { return &batch{} }
 
-var IssueKey = issueKey
+var IssueKey = planning.IssueKey
 
 // PromptCharBudget is the prompt budget, for the size tests.
 const PromptCharBudget = promptCharBudget
@@ -79,7 +79,7 @@ func WithTurnSeq(ctx context.Context, conversationID int64, seq uint64) context.
 // Worsened, ModelView and AddDerived expose the report's "worse" rule and the
 // model-facing views of a tool result.
 var (
-	Worsened   = worsened
+	Worsened   = planning.Worsened
 	ModelView  = modelView
 	AddDerived = addDerived
 )

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -145,28 +144,6 @@ func changeEffect(ctx context.Context, svc Services, a affected) map[string]any 
 // maxEffectIssues caps each issue list of an `after` block.
 const maxEffectIssues = 10
 
-func issueKey(is planning.Issue) string {
-	n := func(p *int64) int64 {
-		if p == nil {
-			return 0
-		}
-		return *p
-	}
-	// A warning is the same warning wherever its plate went: an extra is
-	// identified by its food and reason, a repeated dish by its food, a light
-	// or filling meal by its cell. Plate and batch ids are not part of it, so
-	// a move or an undo (new ids) does not make an old warning new.
-	switch is.Rule {
-	case "S9":
-		return fmt.Sprintf("S9|%s|%v|%v", is.Code, is.Params["food_id"], is.Params["reason"])
-	case "S8":
-		return fmt.Sprintf("S8|%s|%v", is.Code, is.Params["food_id"])
-	case "S6", "S6b":
-		return fmt.Sprintf("%s|%s|%s|%d", is.Rule, is.Code, is.Date, n(is.SlotID))
-	}
-	return fmt.Sprintf("%s|%s|%s|%d|%d|%d", is.Rule, is.Code, is.Date, n(is.SlotID), n(is.PlateID), n(is.SessionID))
-}
-
 type issueBaselineKey struct{}
 
 // issueBaseline is the window's issues before a write, keyed by issueKey.
@@ -194,7 +171,7 @@ func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, s
 	}
 	m := make(map[string]planning.Issue, len(p.Issues))
 	for _, is := range p.Issues {
-		m[issueKey(is)] = is
+		m[planning.IssueKey(is)] = is
 	}
 	return m, ""
 }
@@ -247,18 +224,23 @@ func deltaOf(base, now map[string]planning.Issue) map[string]any {
 	var worse []effectWorsened
 	// Keys in order, so equal inputs give equal lists (B-replay: issues of one
 	// date, rule and code came out in map order, g2-away-02, g2-swap-17).
-	for _, k := range slices.Sorted(maps.Keys(now)) {
-		is := now[k]
-		had, ok := base[k]
-		switch {
-		case !ok:
-			newIs = append(newIs, toEffectIssue(is))
-		case worsened(had, is):
-			worse = append(worse, effectWorsened{
-				Rule: is.Rule, Code: is.Code, Severity: string(is.Severity), Date: is.Date,
-				SlotID: is.SlotID, PlateID: is.PlateID, Session: is.SessionID, Before: had.Params, After: is.Params,
-			})
+	sorted := func(m map[string]planning.Issue) []planning.Issue {
+		out := make([]planning.Issue, 0, len(m))
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			out = append(out, m[k])
 		}
+		return out
+	}
+	d := planning.DiffIssues(sorted(base), sorted(now))
+	for _, is := range d.New {
+		newIs = append(newIs, toEffectIssue(is))
+	}
+	for _, c := range d.Worsened {
+		is := c.After
+		worse = append(worse, effectWorsened{
+			Rule: is.Rule, Code: is.Code, Severity: string(is.Severity), Date: is.Date,
+			SlotID: is.SlotID, PlateID: is.PlateID, Session: is.SessionID, Before: c.Before.Params, After: is.Params,
+		})
 	}
 	for _, k := range slices.Sorted(maps.Keys(base)) {
 		is := base[k]
@@ -288,81 +270,6 @@ func deltaOf(base, now map[string]planning.Issue) map[string]any {
 		res["worsened"] = worse
 	}
 	return res
-}
-
-// badness is how bad an open issue is, larger is worse, from the numbers in
-// its params; false for an issue without a measure (a rule that is either
-// broken or not).
-func badness(is planning.Issue) (float64, bool) {
-	p := func(k string) float64 {
-		switch v := is.Params[k].(type) {
-		case float64:
-			return v
-		case int:
-			return float64(v)
-		}
-		return 0
-	}
-	switch is.Code {
-	case planning.CodeKcalBelowBand:
-		return p("band_low_kcal") - p("kcal"), true
-	case planning.CodeKcalAboveBand:
-		return p("kcal") - p("band_high_kcal"), true
-	case planning.CodeKcalBelowFloor:
-		return p("floor_kcal") - p("kcal"), true
-	case planning.CodeProteinLow:
-		return p("min_g") - p("protein_g"), true
-	case planning.CodeMealNotLight:
-		return p("kcal") - p("max_kcal"), true
-	case planning.CodeMealNotHearty:
-		return p("min_kcal") - p("kcal"), true
-	case planning.CodeWeekMeatAboveDGE:
-		return p("meat_g") - p("max_g"), true
-	case planning.CodeMeatDaysExceeded:
-		return p("days") - p("max"), true
-	case planning.CodeWeekKcalBelowBand:
-		return p("band_low_pct") - p("pct"), true
-	case planning.CodeWeekKcalAboveBand:
-		return p("pct") - p("band_high_pct"), true
-	case planning.CodeWeekProteinLow:
-		return p("target_protein_g") - p("avg_protein_g"), true
-	case planning.CodeWeekCarbsRange, planning.CodeWeekFatRange:
-		return max(p("range_low_pct")-p("pct"), p("pct")-p("range_high_pct")), true
-	case planning.CodeTooManyCookOccasions:
-		return p("count") - p("max"), true
-	case planning.CodeDishRepeats:
-		return p("meals") - p("max"), true
-	}
-	return 0, false
-}
-
-// worseStep is the smallest step in badness's unit that counts as "got
-// worse" for an issue that was already open: a share moving 0.2 points or the
-// week's meat 4 g further out is the same warning, not a new one. Day and meal
-// kcal: 50 kcal; protein grams: 5 g; week meat: 25 g; shares (weekly energy,
-// carbs, fat): 1 percentage point; counts (meat days, cooking times, dish
-// repeats): 1.
-func worseStep(code string) float64 {
-	switch code {
-	case planning.CodeKcalBelowBand, planning.CodeKcalAboveBand, planning.CodeKcalBelowFloor, planning.CodeMealNotLight, planning.CodeMealNotHearty:
-		return 50
-	case planning.CodeProteinLow, planning.CodeWeekProteinLow:
-		return 5
-	case planning.CodeWeekMeatAboveDGE:
-		return 25
-	}
-	return 1
-}
-
-// worsened reports whether an issue open before and after got worse by at
-// least its worseStep.
-func worsened(before, after planning.Issue) bool {
-	b, ok := badness(before)
-	if !ok {
-		return false
-	}
-	a, ok := badness(after)
-	return ok && a >= b+worseStep(after.Code)-1e-9
 }
 
 func toEffectIssue(is planning.Issue) effectIssue {

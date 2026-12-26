@@ -22,13 +22,24 @@ type planWriteService interface {
 // PlanWriteHandler exposes the plan-wide writes: clear a range and restore a
 // snapshot.
 type PlanWriteHandler struct {
-	svc planWriteService
+	svc   planWriteService
+	check *EditCheck
+}
+
+// WithEditCheck makes a clear report the rules it broke.
+func (h *PlanWriteHandler) WithEditCheck(c *EditCheck) *PlanWriteHandler {
+	h.check = c
+	return h
 }
 
 // NewPlanWriteHandler creates a PlanWriteHandler.
 func NewPlanWriteHandler(svc planWriteService) *PlanWriteHandler {
 	return &PlanWriteHandler{svc: svc}
 }
+
+// maxClearWindows bounds the plan windows the check of one clear reads; a
+// longer range is checked on its first weeks and its last.
+const maxClearWindows = 6
 
 // Clear handles DELETE /api/plan?from&to[&slot_id] and returns what restores it.
 func (h *PlanWriteHandler) Clear(w http.ResponseWriter, r *http.Request) {
@@ -49,12 +60,21 @@ func (h *PlanWriteHandler) Clear(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	snap, err := h.svc.ClearRange(r.Context(), from, to, slotID)
+	// One date per week of the range names every plan window it touches.
+	dates := []time.Time{to}
+	for d := from; d.Before(to) && len(dates) < maxClearWindows; d = d.AddDate(0, 0, 7) {
+		dates = append(dates, d)
+	}
+	var snap plate.PlanSnapshot
+	issues, err := h.check.run(r, nil, dates, func(ctx context.Context) (err error) {
+		snap, err = h.svc.ClearRange(ctx, from, to, slotID)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, removedResponse{Removed: snap})
+	writeEdited(w, http.StatusOK, removedResponse{Removed: snap}, issues)
 }
 
 // Restore handles POST /api/plan/restore with a PlanSnapshot. It writes all

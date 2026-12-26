@@ -17,6 +17,8 @@ import (
 type TipService interface {
 	Sync(ctx context.Context, date time.Time) (tips.View, error)
 	Apply(ctx context.Context, id int64) (plate.Undo, error)
+	// WindowStart is the first day of the plan window a tip belongs to.
+	WindowStart(ctx context.Context, id int64) (time.Time, error)
 	Dismiss(ctx context.Context, id int64) error
 	Counts(ctx context.Context, from, to time.Time) (tips.Counts, error)
 	On(ctx context.Context) (bool, error)
@@ -41,6 +43,13 @@ type TipHandler struct {
 	// spend returns the capped spend by kind for the month of t.
 	spend func(ctx context.Context, t time.Time) ([]KindSpend, error)
 	now   func() time.Time
+	check *EditCheck
+}
+
+// WithEditCheck makes applying a tip report the rules it broke.
+func (h *TipHandler) WithEditCheck(c *EditCheck) *TipHandler {
+	h.check = c
+	return h
 }
 
 // NewTipHandler creates the handler.
@@ -143,12 +152,23 @@ func (h *TipHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	undo, err := h.svc.Apply(r.Context(), id)
+	var dates []time.Time
+	if h.check != nil {
+		// A tip that does not exist names no window: Apply reports it.
+		if start, err := h.svc.WindowStart(r.Context(), id); err == nil {
+			dates = append(dates, start)
+		}
+	}
+	var undo plate.Undo
+	issues, err := h.check.run(r, nil, dates, func(ctx context.Context) (err error) {
+		undo, err = h.svc.Apply(ctx, id)
+		return err
+	})
 	if err != nil {
 		h.tipError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]plate.Undo{"undo": undoOf(undo)})
+	writeEdited(w, http.StatusOK, map[string]plate.Undo{"undo": undoOf(undo)}, issues)
 }
 
 // Dismiss handles POST /api/tips/{id}/dismiss.

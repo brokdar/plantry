@@ -16,6 +16,7 @@ import (
 // Defined as an interface so tests can inject a stub without a real DB.
 type platesService interface {
 	Get(ctx context.Context, id int64) (*plate.Plate, error)
+	Session(ctx context.Context, id int64) (*plate.SessionView, error)
 	Create(ctx context.Context, in plate.PlateInput) (*plate.Plate, error)
 	UpdateMeal(ctx context.Context, id int64, patch plate.PlatePatch) (plate.MealResult, error)
 	MoveMeal(ctx context.Context, plateID int64, to plate.CellKey, occ plate.Occupant) (plate.MealResult, error)
@@ -34,7 +35,50 @@ type platesService interface {
 
 // PlateHandler exposes plate + plate_component mutation endpoints.
 type PlateHandler struct {
-	svc platesService
+	svc   platesService
+	check *EditCheck
+}
+
+// WithEditCheck makes every edit report the rules it broke.
+func (h *PlateHandler) WithEditCheck(c *EditCheck) *PlateHandler {
+	h.check = c
+	return h
+}
+
+// plateDates are the plate's date, the cook and meal dates of the batches
+// it eats from (an edit can move their cook, also into another plan week)
+// and more: the days an edit of the plate changes, for the check. A plate
+// that does not exist adds none (the edit reports it).
+func (h *PlateHandler) plateDates(ctx context.Context, id int64, more ...time.Time) []time.Time {
+	if h.check == nil {
+		return nil
+	}
+	p, err := h.svc.Get(ctx, id)
+	if err != nil {
+		return more
+	}
+	more = append(more, p.Date)
+	for _, c := range p.Components {
+		if c.CookSessionID == nil {
+			continue
+		}
+		if v, err := h.svc.Session(ctx, *c.CookSessionID); err == nil {
+			more = append(more, v.CookDate)
+			for _, l := range v.Links {
+				more = append(more, l.Cell.Date)
+			}
+		}
+	}
+	return more
+}
+
+// urlPlateDates is plateDates for the plate the path names.
+func (h *PlateHandler) urlPlateDates(r *http.Request, more ...time.Time) []time.Time {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		return more
+	}
+	return h.plateDates(r.Context(), id, more...)
 }
 
 // NewPlateHandler creates a PlateHandler backed by a concrete plate.Service.
@@ -105,19 +149,23 @@ func (h *PlateHandler) Create(w http.ResponseWriter, r *http.Request) {
 	for _, c := range req.Components {
 		in.Components = append(in.Components, c.toComponent())
 	}
-	p, err := h.svc.Create(r.Context(), in)
+	var p *plate.Plate
+	issues, err := h.check.run(r, nil, []time.Time{d}, func(ctx context.Context) (err error) {
+		p, err = h.svc.Create(ctx, in)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toPlateResponse(p))
+	writeEdited(w, http.StatusCreated, toPlateResponse(p), issues)
 }
 
 // Confirm handles POST /api/plates/{id}/confirm: it confirms the plate's
 // batch closure and returns {plate_ids, session_ids}.
 func (h *PlateHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 	if id, ok := parseIDParam(w, r, "id"); ok {
-		writeStateChange(w, r, plate.RowSet{PlateIDs: []int64{id}}, h.svc.Confirm)
+		writeStateChange(w, r, h.check, h.plateDates(r.Context(), id), plate.RowSet{PlateIDs: []int64{id}}, h.svc.Confirm)
 	}
 }
 
@@ -125,7 +173,7 @@ func (h *PlateHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 // closure to draft and returns {plate_ids, session_ids}.
 func (h *PlateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	if id, ok := parseIDParam(w, r, "id"); ok {
-		writeStateChange(w, r, plate.RowSet{PlateIDs: []int64{id}}, h.svc.Unlock)
+		writeStateChange(w, r, h.check, h.plateDates(r.Context(), id), plate.RowSet{PlateIDs: []int64{id}}, h.svc.Unlock)
 	}
 }
 
@@ -184,6 +232,7 @@ func (h *PlateHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	patch := plate.PlatePatch{SlotID: req.SlotID, Eaters: req.Eaters, Note: req.Note, SetNote: req.NoteSet}
+	var to []time.Time
 	if req.Date != nil && *req.Date != "" {
 		d, err := time.Parse("2006-01-02", *req.Date)
 		if err != nil {
@@ -191,15 +240,20 @@ func (h *PlateHandler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch.Date = &d
+		to = append(to, d)
 	}
-	res, err := h.svc.UpdateMeal(r.Context(), id, patch)
+	var res plate.MealResult
+	issues, err := h.check.run(r, nil, h.plateDates(r.Context(), id, to...), func(ctx context.Context) (err error) {
+		res, err = h.svc.UpdateMeal(ctx, id, patch)
+		return err
+	})
 	if err != nil {
 		writeMealError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, plateChangeResponse{
+	writeEdited(w, http.StatusOK, plateChangeResponse{
 		plateResponse: toPlateResponse(&res.Plates[0]), AlsoChanged: alsoChanged(res.AlsoChanged), Undo: undoOf(res.Undo),
-	})
+	}, issues)
 }
 
 // plateChangeResponse is a plate with what else changed and the revert
@@ -225,19 +279,24 @@ func undoOf(u plate.Undo) plate.Undo {
 }
 
 // writeComponentChange runs a component edit under plate.Service.Recorded
-// and writes the plate with its undo token.
-func (h *PlateHandler) writeComponentChange(w http.ResponseWriter, r *http.Request, status int, edit func(ctx context.Context) (*plate.Plate, error)) {
+// and writes the plate with its undo token and the issues the edit opened
+// on dates.
+func (h *PlateHandler) writeComponentChange(w http.ResponseWriter, r *http.Request, status int, dates []time.Time, edit func(ctx context.Context) (*plate.Plate, error)) {
 	var p *plate.Plate
-	undo, err := h.svc.Recorded(r.Context(), func(ctx context.Context) error {
-		var err error
-		p, err = edit(ctx)
+	var undo plate.Undo
+	issues, err := h.check.run(r, nil, dates, func(ctx context.Context) (err error) {
+		undo, err = h.svc.Recorded(ctx, func(ctx context.Context) error {
+			var err error
+			p, err = edit(ctx)
+			return err
+		})
 		return err
 	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, status, plateChangeResponse{plateResponse: toPlateResponse(p), AlsoChanged: []plate.AlsoChanged{}, Undo: undoOf(undo)})
+	writeEdited(w, status, plateChangeResponse{plateResponse: toPlateResponse(p), AlsoChanged: []plate.AlsoChanged{}, Undo: undoOf(undo)}, issues)
 }
 
 // Delete handles DELETE /api/plates/{id} and returns what restores it.
@@ -246,12 +305,16 @@ func (h *PlateHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.svc.RemoveMeals(r.Context(), []int64{id})
+	var res plate.MealResult
+	issues, err := h.check.run(r, nil, h.plateDates(r.Context(), id), func(ctx context.Context) (err error) {
+		res, err = h.svc.RemoveMeals(ctx, []int64{id})
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	writeEdited(w, http.StatusOK, res, issues)
 }
 
 // AddComponent handles POST /api/plates/{id}/components and returns the plate.
@@ -266,6 +329,7 @@ func (h *PlateHandler) AddComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var cookAt *plate.CellKey
+	var cookDate []time.Time
 	if req.CookAt != nil {
 		c, ok := req.CookAt.key()
 		if !ok {
@@ -273,8 +337,9 @@ func (h *PlateHandler) AddComponent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cookAt = &c
+		cookDate = append(cookDate, c.Date)
 	}
-	h.writeComponentChange(w, r, http.StatusCreated, func(ctx context.Context) (*plate.Plate, error) {
+	h.writeComponentChange(w, r, http.StatusCreated, h.plateDates(r.Context(), plateID, cookDate...), func(ctx context.Context) (*plate.Plate, error) {
 		return h.svc.AddComponentAt(ctx, plateID, req.toComponent(), cookAt)
 	})
 }
@@ -316,11 +381,11 @@ func (h *PlateHandler) UpdateComponent(w http.ResponseWriter, r *http.Request) {
 			q := req.toQuantity()
 			override = &q
 		}
-		h.writeComponentChange(w, r, http.StatusOK, func(ctx context.Context) (*plate.Plate, error) {
+		h.writeComponentChange(w, r, http.StatusOK, h.urlPlateDates(r), func(ctx context.Context) (*plate.Plate, error) {
 			return h.svc.SwapComponent(ctx, pcID, *req.FoodID, override)
 		})
 	case req.hasQuantity():
-		h.writeComponentChange(w, r, http.StatusOK, func(ctx context.Context) (*plate.Plate, error) {
+		h.writeComponentChange(w, r, http.StatusOK, h.urlPlateDates(r), func(ctx context.Context) (*plate.Plate, error) {
 			return h.svc.UpdateComponentQuantity(ctx, pcID, req.toQuantity())
 		})
 	default:
@@ -335,7 +400,7 @@ func (h *PlateHandler) DeleteComponent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeComponentChange(w, r, http.StatusOK, func(ctx context.Context) (*plate.Plate, error) {
+	h.writeComponentChange(w, r, http.StatusOK, h.urlPlateDates(r), func(ctx context.Context) (*plate.Plate, error) {
 		return h.svc.RemoveComponent(ctx, pcID)
 	})
 }

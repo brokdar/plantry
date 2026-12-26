@@ -1,4 +1,5 @@
 import { apiFetch } from "./client"
+import type { Edited } from "./plan"
 import type { PlanState, RemovedResponse, StateChange } from "./plates"
 import type { PrepAhead } from "./foods"
 
@@ -75,7 +76,7 @@ export function getSession(id: number): Promise<Session> {
 export function updateSession(
   id: number,
   input: UpdateSessionInput
-): Promise<Session> {
+): Promise<Session & Edited> {
   return apiFetch(`/cook-sessions/${id}`, {
     method: "PUT",
     body: JSON.stringify(input),
@@ -90,7 +91,10 @@ export function getLeftoverCells(
   return apiFetch(`/cook-sessions/${id}/leftover-cells?count=${count}`)
 }
 
-export function addLeftovers(id: number, cells: Cell[]): Promise<Session> {
+export function addLeftovers(
+  id: number,
+  cells: Cell[]
+): Promise<Session & Edited> {
   return apiFetch(`/cook-sessions/${id}/leftovers`, {
     method: "POST",
     body: JSON.stringify({ cells }),
@@ -98,16 +102,16 @@ export function addLeftovers(id: number, cells: Cell[]): Promise<Session> {
 }
 
 /** "Remove batch": deletes the session, its links and emptied plates. */
-export function deleteSession(id: number): Promise<RemovedResponse> {
+export function deleteSession(id: number): Promise<RemovedResponse & Edited> {
   return apiFetch(`/cook-sessions/${id}`, { method: "DELETE" })
 }
 
 /** POST /api/cook-sessions/{id}/confirm: confirms the session's closure. */
-export function confirmSession(id: number): Promise<StateChange> {
+export function confirmSession(id: number): Promise<StateChange & Edited> {
   return apiFetch(`/cook-sessions/${id}/confirm`, { method: "POST" })
 }
 
 /** POST /api/cook-sessions/{id}/unlock: returns its closure to draft. */
-export function unlockSession(id: number): Promise<StateChange> {
+export function unlockSession(id: number): Promise<StateChange & Edited> {
   return apiFetch(`/cook-sessions/${id}/unlock`, { method: "POST" })
 }

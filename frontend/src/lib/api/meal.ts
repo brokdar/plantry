@@ -1,7 +1,7 @@
 import { todayISO } from "@/lib/dates"
 
 import { apiFetch } from "./client"
-import type { Issue } from "./plan"
+import type { Edited, Issue } from "./plan"
 import type { Plate, PlanSnapshot } from "./plates"
 
 // Meal operations (meal editing slices 2b/3, backend `handlers/meal_ops.go`):
@@ -71,7 +71,7 @@ export function movePlate(
   id: number,
   input: MoveInput,
   dryRun?: boolean
-): Promise<MealResult> {
+): Promise<MealResult & Edited> {
   return apiFetch(`/plates/${id}/move${q(dryRun)}`, {
     method: "POST",
     body: JSON.stringify(input),
@@ -95,7 +95,7 @@ export function replaceComponent(
   id: number,
   input: ReplaceInput,
   dryRun?: boolean
-): Promise<MealResult> {
+): Promise<MealResult & Edited> {
   return apiFetch(`/plates/${id}/replace${q(dryRun)}`, {
     method: "POST",
     body: JSON.stringify(input),
@@ -107,7 +107,7 @@ export function copyPlate(
   id: number,
   cells: MealCell[],
   as: "fresh" | "leftover"
-): Promise<MealResult> {
+): Promise<MealResult & Edited> {
   return apiFetch(`/plates/${id}/copy`, {
     method: "POST",
     body: JSON.stringify({ cells, as }),
@@ -116,7 +116,10 @@ export function copyPlate(
 
 /** POST /api/cook-sessions/{id}/move-cook: refused (400) when a meal
  *  would come before the cook or past its keeping time. */
-export function moveCook(id: number, cell: MealCell): Promise<MealResult> {
+export function moveCook(
+  id: number,
+  cell: MealCell
+): Promise<MealResult & Edited> {
   return apiFetch(`/cook-sessions/${id}/move-cook`, {
     method: "POST",
     body: JSON.stringify(cell),
@@ -136,7 +139,7 @@ export interface AwayResult {
 export function setAway(
   input: AwayInput,
   dryRun?: boolean
-): Promise<AwayResult> {
+): Promise<AwayResult & Edited> {
   const qs = new URLSearchParams({ today: todayISO() })
   if (dryRun) qs.set("dry_run", "1")
   return apiFetch(`/availability/away?${qs}`, {
