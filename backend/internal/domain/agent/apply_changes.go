@@ -351,7 +351,7 @@ func runApply(ctx context.Context, svc Services, w window.Window, in applyInput,
 				return err
 			}
 		}
-		rep = reportOf(ctx, svc, w, beforeSt, beforeErr, before, afterEv, applied, in.Goal != nil || len(light) > 0)
+		rep = reportOf(ctx, svc, ws, beforeSt, beforeErr, before, afterEv, applied, in.Goal != nil || len(light) > 0)
 		if beforeErr == nil {
 			addAlsoChangedSaid(beforeSt, applied)
 		}

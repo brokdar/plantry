@@ -71,6 +71,15 @@ describe("a figure", () => {
     )
   })
 
+  it("says under the minimum for a day under it, kept or not", () => {
+    expect(stateWord(fig({ state: "low", hard: true }), i18n)).toBe(
+      "under the minimum"
+    )
+    expect(stateWord(fig({ state: "low", hard: true, kept: true }), i18n)).toBe(
+      "under the minimum, kept on purpose"
+    )
+  })
+
   it("shows a decimal only where an off value would read as its bound", () => {
     expect(figureNumbers(fig({ value: 1850.4 }), i18n).value).toBe("1,850")
     const near = fig({
@@ -108,12 +117,24 @@ describe("weekSentence", () => {
     )
   })
 
-  it("fits when the server says so, naming what was kept", () => {
+  it("fits when the server says so", () => {
     expect(weekSentence(week({ state: "fits" }), true, i18n)).toBe(
       "The week fits your targets."
     )
+  })
+
+  it("never says a week with a kept deviation fits", async () => {
+    // The server's state is "fits" once everything off is kept: kept is not
+    // fine, so the sentence names what is kept and that nothing else is off.
     expect(weekSentence(week({ state: "fits", kept: 1 }), true, i18n)).toBe(
-      "The week fits your targets. 1 deviation kept on purpose."
+      "1 deviation kept on purpose. Nothing else is off."
+    )
+    expect(weekSentence(week({ state: "fits", kept: 2 }), true, i18n)).toBe(
+      "2 deviations kept on purpose. Nothing else is off."
+    )
+    await i18n.changeLanguage("de")
+    expect(weekSentence(week({ state: "fits", kept: 1 }), true, i18n)).toBe(
+      "1 Abweichung bewusst behalten. Sonst weicht nichts ab."
     )
   })
 

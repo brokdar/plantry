@@ -96,8 +96,9 @@ type reportInput struct {
 	// light is the call's own light marks: saved with the write, so the plan after
 	// holds them (the state read inside the call has the stored ones only).
 	light []planning.LightIntent
-	// acc are the breaks the user keeps in the chat window: a kept figure is
-	// not told as worse and a kept break is no new warning.
+	// acc are the breaks the user keeps, each in the plan window of its day
+	// (acceptedBy.set): a kept figure is not told as worse and a kept break is
+	// no new warning.
 	acc planning.Accepted
 }
 
@@ -1029,15 +1030,16 @@ func issueDish(is planning.Issue, st planning.State) string {
 // reportOf reads the plan after the ops (inside the unit of work, so a check
 // still sees them) and builds the report. A state that cannot be read leaves
 // a report that says so, never a guess.
-func reportOf(ctx context.Context, svc Services, w window.Window, beforeSt planning.State, beforeErr error, before, after planning.Evaluation, applied []map[string]any, dayKcal bool) *changeReport {
+func reportOf(ctx context.Context, svc Services, ws []window.Window, beforeSt planning.State, beforeErr error, before, after planning.Evaluation, applied []map[string]any, dayKcal bool) *changeReport {
 	if beforeErr != nil {
 		return &changeReport{NotCovered: []string{"the plan before the change could not be read"}}
 	}
-	afterSt, err := svc.State(ctx, w, todayFrom(ctx))
+	afterSt, err := svc.State(ctx, ws[0], todayFrom(ctx))
 	if err != nil {
 		return &changeReport{NotCovered: []string{"the plan after the change could not be read"}}
 	}
-	r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: before, after: after, applied: applied, dayKcal: dayKcal, light: lightFrom(ctx), acc: keptIn(ctx, svc, w)})
+	acc := acceptedIn(ctx, svc, ws...).set(before, after)
+	r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: before, after: after, applied: applied, dayKcal: dayKcal, light: lightFrom(ctx), acc: acc})
 	return &r
 }
 

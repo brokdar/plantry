@@ -2674,6 +2674,7 @@
       "kcal_tip_ok": "Im Bereich: {{low}}–{{high}} kcal passen an diesem Tag.",
       "kcal_tip_low": "{{pct}} % unter dem Ziel. Im Bereich heißt {{low}}–{{high}} kcal.",
       "kcal_tip_high": "{{pct}} % über dem Ziel. Im Bereich heißt {{low}}–{{high}} kcal.",
+      "kcal_tip_floor": "Unter dem Minimum, das Plantry plant: nötig sind mindestens {{floor}} kcal.",
       "kcal_tip_unjudged": "Noch nicht bewertet: Eine Mahlzeit ist offen oder einem Lebensmittel fehlen Nährwerte.",
       "macros": "E {{protein}} · K {{carbs}} · F {{fat}}",
       "macro_tip_title": "Makros für {{day}}",
@@ -2685,6 +2686,7 @@
       "fit_ok": "passt",
       "fit_low": "zu wenig",
       "fit_high": "zu viel",
+      "fit_floor": "unter dem Minimum",
       "fit_near": "knapp unter deinem Ziel",
       "fit_kept": "{{fit}}, bewusst behalten"
     },
@@ -2695,6 +2697,7 @@
       "verdict_unjudged": "Noch ist kein Tag vollständig geplant, deshalb ist die Woche nicht bewertet.",
       "verdict_kept_one": "{{count}} Abweichung bewusst behalten.",
       "verdict_kept_other": "{{count}} Abweichungen bewusst behalten.",
+      "verdict_kept_only": "Sonst weicht nichts ab.",
       "verdict_week_kcal_low": "Über die Woche liegen die Kalorien unter deinem Ziel: {{value}} von {{target}} kcal pro Tag.",
       "verdict_week_kcal_high": "Über die Woche liegen die Kalorien über deinem Ziel: {{value}} von {{target}} kcal pro Tag.",
       "verdict_week_protein_low": "Eiweiß ist über die Woche zu niedrig: {{value}} von {{target}} g pro Tag.",

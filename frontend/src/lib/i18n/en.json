@@ -2674,6 +2674,7 @@
       "kcal_tip_ok": "In range: {{low}}–{{high}} kcal fit this day.",
       "kcal_tip_low": "{{pct}} % below target. In range means {{low}}–{{high}} kcal.",
       "kcal_tip_high": "{{pct}} % above target. In range means {{low}}–{{high}} kcal.",
+      "kcal_tip_floor": "Under the minimum Plantry plans: at least {{floor}} kcal are needed.",
       "kcal_tip_unjudged": "Not judged yet: a meal is still open or a food has no nutrition data.",
       "macros": "P {{protein}} · C {{carbs}} · F {{fat}}",
       "macro_tip_title": "Macros for {{day}}",
@@ -2685,6 +2686,7 @@
       "fit_ok": "fits",
       "fit_low": "too little",
       "fit_high": "too much",
+      "fit_floor": "under the minimum",
       "fit_near": "just under your goal",
       "fit_kept": "{{fit}}, kept on purpose"
     },
@@ -2695,6 +2697,7 @@
       "verdict_unjudged": "No day is fully planned yet, so the week is not judged.",
       "verdict_kept_one": "{{count}} deviation kept on purpose.",
       "verdict_kept_other": "{{count}} deviations kept on purpose.",
+      "verdict_kept_only": "Nothing else is off.",
       "verdict_week_kcal_low": "Over the week the calories are below your goal: {{value}} of {{target}} kcal a day.",
       "verdict_week_kcal_high": "Over the week the calories are above your goal: {{value}} of {{target}} kcal a day.",
       "verdict_week_protein_low": "Protein is too low over the week: {{value}} of {{target}} g a day.",
