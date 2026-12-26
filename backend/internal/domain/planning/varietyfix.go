@@ -115,6 +115,12 @@ func variantFor(in ChooseInput, merged State, prop Proposal, is Issue, skip map[
 			return cmp.Or(cmp.Compare(b2i(a.Groups.MeatG > 0), b2i(b.Groups.MeatG > 0)), cmp.Compare(math.Abs(a.Macros.Kcal-old.Macros.Kcal), math.Abs(b.Macros.Kcal-old.Macros.Kcal)), cmp.Compare(a.ID, b.ID))
 		})
 	}
+	// KIT-1: a replacement that keeps the cook's day within its kitchen minutes
+	// comes before one that does not.
+	x := newIndex(merged, in.Target)
+	kitchen := x.kitchenDays()
+	overMinutes := func(f FoodFacts) bool { return x.overDayWith(kitchen, f, cell, merged.KitchenMinutes(old)) }
+	slices.SortStableFunc(cands, func(a, b FoodFacts) int { return boolCmp(overMinutes(a), overMinutes(b)) })
 	repeats := h8Count(before)
 	for tries, f := range cands {
 		if tries >= maxGuardTries*3 {

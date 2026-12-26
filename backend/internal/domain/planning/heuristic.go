@@ -41,6 +41,7 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 	} else {
 		h, prop, err = planWithForcedCooks(in, h)
 		if err == nil {
+			h, prop = planWithinMinutes(in, h, prop)
 			// The week's meat budget and one fish meal, by verified swaps
 			// (the picks above only weigh them as tie-breaks).
 			var notes []string
@@ -160,6 +161,16 @@ type planner struct {
 	// late are the light cells that waited for their day's lunch and dinner:
 	// they take the cooking time those left (starves).
 	late map[cellID]bool
+	// kitchen caches kitchenUse: each day's kitchen minutes of the plan so
+	// far, for the proposal kitchenOf describes (kitchenNow is its scratch).
+	kitchen               map[int]*kitchenDay
+	kitchenOf, kitchenNow []kitchenPart
+	// sideInMinutes is set while sideFor picks the side a fresh main comes
+	// with: one that takes the day over its kitchen minutes is no choice.
+	sideInMinutes bool
+	// reserve holds, per cook cell, the cooks an earlier run of the walk put
+	// on the cell's day after its own (planWithinMinutes).
+	reserve map[cellID][]reserved
 }
 
 func newPlanner(in ChooseInput) *planner {
@@ -632,17 +643,7 @@ func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
 		return false
 	}
 	f := h.s.Foods[id]
-	var at *ProposedSession
-	for i := range h.prop.Sessions {
-		ps := h.prop.Sessions[i]
-		o := plate.CellKey{Date: ps.CookDate, SlotID: ps.CookSlotID}
-		if !plate.Before(o, c, h.order) || !reaches(f, o, c, h.s.Settings) || h.x.routine(o) {
-			continue
-		}
-		if at == nil || plate.Before(plate.CellKey{Date: at.CookDate, SlotID: at.CookSlotID}, o, h.order) {
-			at = &h.prop.Sessions[i]
-		}
-	}
+	at, _ := h.aheadAt(f, c)
 	if at == nil {
 		return false
 	}
@@ -658,6 +659,24 @@ func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
 		Components: []ProposedComponent{{FoodID: id, Portions: 1, SessionKey: ps.Key}},
 	}, "cook_ahead_light")
 	return true
+}
+
+// aheadAt is the cooking time of the plan where f is cooked ahead for the
+// light cell c: the latest one before c that reaches c within f's keep days
+// and whose day stays within its kitchen minutes (fits), else the latest.
+func (h *planner) aheadAt(f FoodFacts, c plate.CellKey) (at *ProposedSession, fits bool) {
+	for i := range h.prop.Sessions {
+		ps := h.prop.Sessions[i]
+		o := plate.CellKey{Date: ps.CookDate, SlotID: ps.CookSlotID}
+		if !plate.Before(o, c, h.order) || !reaches(f, o, c, h.s.Settings) || h.x.routine(o) {
+			continue
+		}
+		if ok := !h.overDay(f, o, 0); at == nil || (ok && !fits) ||
+			(ok == fits && plate.Before(plate.CellKey{Date: at.CookDate, SlotID: at.CookSlotID}, o, h.order)) {
+			at, fits = &h.prop.Sessions[i], ok
+		}
+	}
+	return at, fits
 }
 
 // lightCookFree reports whether a cook on the light cell c leaves the day a
@@ -1013,6 +1032,18 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	expo := h.exposureAt(c)
 	wantTheme := h.wantTheme()
 	reach := h.mainReach(c)
+	// KIT-1: a cook that takes its day over the kitchen minutes comes after
+	// every cook that does not. The day is c's, with what its later meals
+	// still need (reserveFor); a recipe cooked ahead counts on the day it is
+	// cooked.
+	reserve := h.reserveFor(c)
+	overDay := func(f FoodFacts) bool { return h.overDay(f, c, reserve) }
+	if h.aheadPick {
+		overDay = func(f FoodFacts) bool {
+			at, fits := h.aheadAt(f, c)
+			return at != nil && !fits
+		}
+	}
 	for _, f := range h.s.Foods {
 		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) {
 			continue
@@ -1058,7 +1089,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 			themeKey = b2f(f.Theme != wantTheme)
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
-			b2f(h.s.tooSlow(f, c)), b2f(h.overAllowance(f, c)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
+			b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain),
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), b2f(f.Macros.Kcal*MaxDishPortions < reach), last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
@@ -1123,17 +1154,12 @@ func (h *planner) batchPlates(f FoodFacts, c plate.CellKey) int {
 	return int((f.ReferencePortions + epsilon) / eaters)
 }
 
-// overAllowance reports whether cooking f on c takes longer than the kitchen's
-// time allowance (KIT-1): the weekday one, the weekend one on Saturday and
-// Sunday and on a batch cook day (a recipe for at least 3 plates). A soft
-// preference only: it ranks below the wish's hard limit and above the rest.
-// Unknown minutes never exceed it. The minutes are the ones the kitchen
-// counts (State.KitchenMinutes).
-func (h *planner) overAllowance(f FoodFacts, c plate.CellKey) bool {
-	return h.s.overAllowance(f, c, h.batchPlates(f, c))
-}
-
-// overAllowance is the planner-free form of the KIT-1 check: plates is the
+// overAllowance is the KIT-1 check of one cook alone: whether cooking f on c
+// takes longer than the kitchen's time allowance, the weekday one, the weekend
+// one on Saturday and Sunday and on a batch cook day (a recipe for at least 3
+// plates). Unknown minutes never exceed it. The minutes are the ones the
+// kitchen counts (State.KitchenMinutes). The planner's own preference counts
+// the whole day (overDay); this is GATE-2's test. plates is the
 // number of plates the cook would feed.
 func (s State) overAllowance(f FoodFacts, c plate.CellKey, plates int) bool {
 	m := s.KitchenMinutes(f)
@@ -1347,6 +1373,8 @@ const sideFloorFrac = 0.5
 // light meal keeps to its share exactly. Without a kcal
 // target the best side comes whole.
 func (h *planner) sideFor(c plate.CellKey, main FoodFacts) (id int64, sideFrac, mainFrac float64, ok bool) {
+	h.sideInMinutes = true
+	defer func() { h.sideInMinutes = false }()
 	share := h.kcalShare(c)
 	limit := share * sideOverShare
 	if h.s.lightMeal(c.Date, c.SlotID) {
@@ -1403,6 +1431,9 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 	// allowance is no choice.
 	plateMin := h.cellCookMinutes(c, main, exclude, FoodFacts.totalMinutes)
 	kitchenMin := h.cellCookMinutes(c, main, exclude, h.s.KitchenMinutes)
+	// What the day's minutes do not hold yet or no longer: a main that is not
+	// cooked so far, less the side that leaves.
+	pending := h.pendingKitchen(c, main, exclude) + h.reserveFor(c)
 	var cands []candidate
 	for _, f := range h.s.Foods {
 		if f.Composed() && f.Minutes > 0 && h.sideTooLong(plateMin+f.Minutes, kitchenMin+h.s.KitchenMinutes(f), main, f, c) {
@@ -1418,7 +1449,13 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 		if f.LastEaten != nil {
 			last = float64(f.LastEaten.Unix())
 		}
-		keys := []float64{b2f(role != "" && f.Role != role), b2f(h.overMeat(f, c)), b2f(h.avoid[f.ID])}
+		// A side that takes the day over its kitchen minutes comes after every
+		// other (KIT-1); beside a fresh main it does not come at all.
+		over := h.overDay(f, c, pending)
+		if over && h.sideInMinutes {
+			continue
+		}
+		keys := []float64{b2f(over), b2f(role != "" && f.Role != role), b2f(h.overMeat(f, c)), b2f(h.avoid[f.ID])}
 		if fit {
 			// With plate fit on, a side the day already serves on another
 			// plate comes after every other (no side twice a day).
@@ -1466,6 +1503,28 @@ func (h *planner) cellCookMinutes(c plate.CellKey, main, skip int64, of func(Foo
 		total += of(m)
 	}
 	return total
+}
+
+// pendingKitchen is what kitchenUse of c's day misses for a plate with the
+// given main: the main's minutes while it is being picked (sideFor: its
+// session comes after its side), less those of the side skip when it is
+// cooked on c's day (it leaves the plate).
+func (h *planner) pendingKitchen(c plate.CellKey, main, skip int64) int {
+	leaves := false
+	for _, ss := range h.s.Sessions {
+		leaves = leaves || (ss.FoodID == skip && dayOf(ss.CookDate) == dayOf(c.Date))
+	}
+	for _, ss := range h.prop.Sessions {
+		leaves = leaves || (ss.FoodID == skip && dayOf(ss.CookDate) == dayOf(c.Date))
+	}
+	n := 0
+	if h.sideInMinutes {
+		n += h.s.KitchenMinutes(h.s.Foods[main])
+	}
+	if leaves {
+		n -= h.s.KitchenMinutes(h.s.Foods[skip])
+	}
+	return n
 }
 
 // sideTooLong reports whether a plate cooking minutes in c breaks a wish's

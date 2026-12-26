@@ -191,6 +191,43 @@ func TestKitchenMinutesIssue_SameAllowanceAsThePlanner(t *testing.T) {
 	assert.Empty(t, kitchenIssues(ev))
 }
 
+// The heuristic counts the day, not the cook: a day with two cooking times
+// takes two dishes that together stay within its minutes, also where the
+// first pick alone would fit and leave the second no room (the favourite's 25
+// of 30 minutes). Where the library has nothing that fits, both meals are
+// still planned and the day carries the hint.
+func TestHeuristic_KeepsTheDayWithinItsKitchenMinutes(t *testing.T) {
+	build := func(foods ...planning.FoodFacts) (planning.State, planning.Target) {
+		s := baseState()
+		s.Settings.BatchCooking, s.Settings.MaxCookOccasionsPerDay = false, 2
+		s.Profile.MinutesWeekday, s.Profile.MinutesWeekend = 30, 60
+		s.Foods = map[int64]planning.FoodFacts{}
+		for _, f := range foods {
+			s.Foods[f.ID] = f
+		}
+		return s, targetCells(cell(tue, lunch), cell(tue, dinner))
+	}
+	slow := timed(101, "Gratin", 25, 40)
+	slow.Favorite = true
+
+	s, tgt := build(slow, timed(102, "Stir-fry", 10, 5), timed(103, "Omelette", 10, 5))
+	p := choose(t, planning.ChooseInput{State: s, Target: tgt})
+	require.Len(t, p.Plates, 2)
+	var cooked []int64
+	for _, ss := range p.Sessions {
+		cooked = append(cooked, ss.FoodID)
+	}
+	assert.ElementsMatch(t, []int64{102, 103}, cooked, "25 + 10 minutes are over 30, 10 + 10 are not")
+	assert.Empty(t, kitchenIssues(planning.Evaluate(planning.Merge(s, tgt, p), tgt)))
+
+	s, tgt = build(slow, timed(102, "Stir-fry", 20, 5))
+	p = choose(t, planning.ChooseInput{State: s, Target: tgt})
+	require.Len(t, p.Plates, 2, "nothing fits: the meals are planned all the same")
+	got := kitchenIssues(planning.Evaluate(planning.Merge(s, tgt, p), tgt))
+	require.Len(t, got, 1)
+	assert.EqualValues(t, 45, got[0].Params["minutes"])
+}
+
 // A plan whose only dish is over the kitchen minutes is still saved in full:
 // the rule is soft and a run never fails on it.
 func TestKitchenMinutesIssue_NeverStopsAPlan(t *testing.T) {

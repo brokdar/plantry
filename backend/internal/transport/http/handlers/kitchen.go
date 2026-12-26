@@ -28,7 +28,7 @@ type kitchenRequest struct {
 	MinutesWeekday int `json:"minutes_weekday"`
 	MinutesWeekend int `json:"minutes_weekend"`
 	// MinutesCount is what the minutes count: "preparation" or "total"; an
-	// absent one is the default (preparation).
+	// absent one keeps the stored value.
 	MinutesCount string   `json:"minutes_count"`
 	Skill        string   `json:"skill"`
 	Equipment    []string `json:"equipment"`

@@ -61,6 +61,12 @@ func TestKitchenHandler(t *testing.T) {
 	assert.Equal(t, "total", get()["minutes_count"])
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":20,"minutes_weekend":75,"minutes_count":"active"}`).Code)
 	assert.Equal(t, "total", get()["minutes_count"])
+	// A client that does not send it (a tab from before the setting) keeps the choice.
+	w = do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":25,"minutes_weekend":75,"equipment":["oven"]}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	m = get()
+	assert.EqualValues(t, 25, m["minutes_weekday"])
+	assert.Equal(t, "total", m["minutes_count"])
 
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/kitchen", `{"minutes_weekday":1,"minutes_weekend":60}`).Code)
 

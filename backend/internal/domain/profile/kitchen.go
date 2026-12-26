@@ -126,8 +126,17 @@ func (k Kitchen) normalised() Kitchen {
 	return k
 }
 
-// UpdateKitchen validates and persists the kitchen data.
+// UpdateKitchen validates and persists the kitchen data. A missing minutes
+// count keeps the stored one: a client that does not know the setting (a tab
+// opened before an update) must not reset the household's choice.
 func (s *Service) UpdateKitchen(ctx context.Context, k Kitchen) (*Profile, error) {
+	if k.MinutesCount == "" {
+		cur, err := s.Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		k.MinutesCount = cur.Kitchen.MinutesCount
+	}
 	k = k.normalised()
 	if err := k.validate(); err != nil {
 		return nil, err
