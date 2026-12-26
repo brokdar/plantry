@@ -59,6 +59,31 @@ func DiffIssues(before, after []Issue) IssueDiff {
 	return d
 }
 
+// WeekBreaks are the issues behind the week's verdict (its average energy,
+// protein, carbs and fat) that a change opens or makes worse by a real step:
+// what a suggestion must not do to a week unasked.
+func WeekBreaks(d IssueDiff) []Issue {
+	week := func(is Issue) bool {
+		switch is.Code {
+		case CodeWeekKcalBelowBand, CodeWeekKcalAboveBand, CodeWeekProteinLow, CodeWeekCarbsRange, CodeWeekFatRange:
+			return true
+		}
+		return false
+	}
+	var out []Issue
+	for _, is := range d.New {
+		if week(is) {
+			out = append(out, is)
+		}
+	}
+	for _, c := range d.Worsened {
+		if week(c.After) {
+			out = append(out, c.After)
+		}
+	}
+	return out
+}
+
 // Badness is how bad an open issue is, larger is worse, from the numbers in
 // its params; false for an issue without a measure (a rule that is either
 // broken or not).

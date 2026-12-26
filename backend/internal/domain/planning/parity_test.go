@@ -155,7 +155,8 @@ func TestEvaluateNoOptions_SameVerdicts(t *testing.T) {
 
 	blank := func(ev planning.Evaluation) planning.Evaluation {
 		for i := range ev.Issues {
-			ev.Issues[i].Options = nil
+			// The note that no option closes an issue is part of its options.
+			ev.Issues[i].Options, ev.Issues[i].NoFixFound, ev.Issues[i].NoFixReason = nil, false, ""
 		}
 		return ev
 	}

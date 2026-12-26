@@ -65,6 +65,7 @@ func offerOps(tool string, output json.RawMessage) (offers, requested []changeOp
 		Offer  []opsHolder `json:"offer"`
 		Ways   []opsHolder `json:"ways"`
 		Alts   []opsHolder `json:"alternatives"`
+		Yes    []opsHolder `json:"needs_a_yes"`
 	}
 	if json.Unmarshal(output, &r) != nil {
 		return nil, nil
@@ -90,6 +91,10 @@ func offerOps(tool string, output json.RawMessage) (offers, requested []changeOp
 			if h.Fix != nil {
 				offers = append(offers, h.Fix.Ops...)
 			}
+		}
+	case findWeekWaysName:
+		for _, h := range r.Yes {
+			offers = append(offers, h.Ops...)
 		}
 	case "find_alternatives":
 		for _, h := range r.Alts {

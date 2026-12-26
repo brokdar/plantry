@@ -163,17 +163,87 @@ func satDay(ev planning.Evaluation) planning.DayEval {
 	return planning.DayEval{}
 }
 
-// An S3 option must raise the day's protein grams, also for a share goal.
+const quarkLeaf int64 = 23
+
+// withQuark adds a no-cook protein food to the library.
+func withQuark(s planning.State) planning.State {
+	s.Foods[quarkLeaf] = planning.FoodFacts{
+		ID: quarkLeaf, Name: "Quark", Kind: food.KindLeaf, DietClass: "vegetarian", NoCook: true,
+		Macros: nutrition.Macros{Kcal: 60, Protein: 11}, NutritionComplete: true,
+	}
+	s.NoCook = append(s.NoCook, quarkLeaf)
+	return s
+}
+
+// An S3 option must raise the day's protein grams, also for a share goal, by
+// a real step (planning.RelMinProteinG): the option that closes the most of
+// the gap comes first and is the recommended one.
 func TestEvaluate_S3OptionsRaiseTheProteinGrams(t *testing.T) {
-	s := softState(1850)
+	s := withQuark(softState(1850))
 	s.Profile.ProteinPct = f64(30)
 	s.Profile.MeatDaysPerWeekMax = intp(7)
 	before := planning.Evaluate(s, windowTarget(s))
 	s3 := softOf(before, "S3")
 	require.Len(t, s3, 1)
 	require.NotEmpty(t, s3[0].Options)
-	for _, o := range s3[0].Options {
-		assert.Positive(t, o.ProteinDeltaG, "option %+v", o)
+	assert.False(t, s3[0].NoFixFound)
+	for i, o := range s3[0].Options {
+		assert.GreaterOrEqual(t, o.ProteinDeltaG, planning.RelMinProteinG, "option %+v", o)
+		assert.NotEqual(t, apple, o.FoodID, "an apple closes nothing of a protein gap")
+		assert.Equal(t, i == 0, o.Recommended, "option %d", i)
+		if i > 0 {
+			assert.LessOrEqual(t, math.Round(o.ProteinDeltaG), math.Round(s3[0].Options[i-1].ProteinDeltaG), "ranked by the gap closed")
+		}
+	}
+	assert.Equal(t, quarkLeaf, s3[0].Options[0].FoodID)
+}
+
+// A day's protein gap that only a negligible add-on or a quarter portion
+// touches has no option and says so: 200 g of lettuce for 3 g of protein was
+// the recommended fix of a 20 g gap (lab chats A2, D1, D5).
+func TestEvaluate_S3WithoutARealStepSaysSo(t *testing.T) {
+	s := softState(1850) // the library's only add-on is an apple
+	s.Profile.ProteinPct = f64(30)
+	s.Profile.MeatDaysPerWeekMax = intp(7)
+	s3 := softOf(planning.Evaluate(s, windowTarget(s)), "S3")
+	require.Len(t, s3, 1)
+	assert.Empty(t, s3[0].Options)
+	assert.True(t, s3[0].NoFixFound)
+	assert.Contains(t, s3[0].NoFixReason, "10 g of protein")
+}
+
+// The recommended protein option never takes the week out of its range: on a
+// week just under the top of its energy range the same add is still listed,
+// with no recommendation.
+func TestEvaluate_S3RecommendedKeepsTheWeek(t *testing.T) {
+	for name, tt := range map[string]struct {
+		atTop       bool
+		recommended bool
+	}{
+		"room in the week":            {false, true},
+		"the week at its range's top": {true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := withQuark(verdictState(week7(nil)...))
+			other := 1800.0
+			if tt.atTop {
+				// The other six days lift the week's average to 2 kcal under its top.
+				other = math.Floor((7*(1800*planning.PolicyOf(s.Profile).WeekHigh-2) - 1800) / 6)
+			}
+			s = withQuark(verdictState(week7(map[int]verdictDay{0: {1800, 45}, 1: {other, 75}, 2: {other, 75}, 3: {other, 75}, 4: {other, 75}, 5: {other, 75}, 6: {other, 75}})...))
+			ev := planning.Evaluate(s, windowTarget(s))
+			require.Empty(t, planning.WeekBreaks(planning.DiffIssues(nil, ev.Issues)), "the week fits before")
+			s3 := softOf(ev, "S3")
+			require.Len(t, s3, 1)
+			require.NotEmpty(t, s3[0].Options, "%s", s3[0].NoFixReason)
+			rec := 0
+			for _, o := range s3[0].Options {
+				if o.Recommended {
+					rec++
+				}
+			}
+			assert.Equal(t, tt.recommended, rec == 1, "options %+v", s3[0].Options)
+		})
 	}
 }
 

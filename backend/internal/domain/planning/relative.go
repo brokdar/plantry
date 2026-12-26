@@ -177,6 +177,12 @@ type Way struct {
 	// a meal's light mark moves it), read from the check of its exact ops.
 	RangeLow  float64 `json:"range_low,omitempty"`
 	RangeHigh float64 `json:"range_high,omitempty"`
+	// WeekBreak says what the way would do to the week's verdict when it takes
+	// a week figure out of its range or further out (set by the caller that
+	// checks the ways; WeekBreakDE is the same in German): such a way is never
+	// applied unasked.
+	WeekBreak   string `json:"takes_week_out_of_range,omitempty"`
+	WeekBreakDE string `json:"-"`
 	// NewIssues are the soft issues the way adds (without options).
 	NewIssues []Issue    `json:"new_issues,omitempty"`
 	Ops       []OptionOp `json:"ops"`

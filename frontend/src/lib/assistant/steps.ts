@@ -29,6 +29,7 @@ const TOOL_KEYS: Record<string, string> = {
   find_recipe: "find_recipe",
   find_alternatives: "find_alternatives",
   find_ways: "find_ways",
+  find_week_ways: "find_ways",
   get_profile: "read_settings",
   list_slots: "read_settings",
   list_presets: "read_settings",

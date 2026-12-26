@@ -35,8 +35,18 @@ func waysBlock(output json.RawMessage) *replyBlock {
 	meal, day := math.Round(num(before["meal_kcal"])), math.Round(num(before["day_kcal"]))
 	floor, top := math.Round(num(obj["minimum_kcal"])), math.Round(num(obj["range_high"]))
 	failed := strings.HasPrefix(why, "every way failed the check")
+	week, _ := obj["week_reason"].(map[string]any)
+	weekEN, _ := week["en"].(string)
+	weekDE, _ := week["de"].(string)
+	lower := kind == planning.GoalLighter || kind == planning.GoalLowerDay
 	var en, de string
 	switch {
+	case weekEN != "" && weekDE != "":
+		en = "No checked change does this without taking the week out of its range: " + weekEN + "."
+		de = "Keine geprüfte Änderung schafft das, ohne die Woche aus ihrem Bereich zu bringen: " + weekDE + "."
+	case lower && floor > 0 && day <= floor && strings.Contains(why, "nothing lighter is offered"):
+		en = fmt.Sprintf("Nothing gets lighter here: the day holds %.0f kcal, and its minimum is %.0f kcal.", day, floor)
+		de = fmt.Sprintf("Hier wird nichts leichter: der Tag hat %.0f kcal, und sein Mindestwert sind %.0f kcal.", day, floor)
 	case kind == planning.GoalLowerDay && num(goal["target_kcal"]) > 0 && num(goal["target_kcal"]) < floor:
 		asked := math.Round(num(goal["target_kcal"]))
 		label := dayLabelStr(date)

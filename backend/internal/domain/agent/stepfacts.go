@@ -69,6 +69,7 @@ var describers = map[string]describer{
 	"find_recipe":               descFindRecipe,
 	"find_alternatives":         countOf("find_alternatives", "alternatives"),
 	"find_ways":                 countOf("find_ways", "ways"),
+	findWeekWaysName:            countOf("find_ways", "levers"),
 	"list_presets":              fixed(llm.StepRead, "read_settings"),
 	"get_preset":                fixed(llm.StepRead, "read_settings"),
 	"apply_changes":             descApply,

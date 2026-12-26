@@ -409,6 +409,7 @@ func defaultTools(svc Services) []Tool {
 		toolApplyChanges(svc),
 		toolFindAlternatives(svc),
 		toolFindWays(svc),
+		toolFindWeekWays(svc),
 		toolConfirm(svc),
 		toolUnlock(svc),
 		toolRecordPreference(svc),

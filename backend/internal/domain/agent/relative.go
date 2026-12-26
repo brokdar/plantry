@@ -45,7 +45,7 @@ const findWaysSchema = `{
   "additionalProperties":false
 }`
 
-const findWaysDescription = `Find verified ways to meet a relative request ("make dinner lighter", "heartier", "more protein") in one call. Set to_limit true when the user asked for a LIGHT or FILLING meal itself ("a light dinner", "properly light", "leicht"; "really filling", "a filling dinner"), not just a lighter or heartier one: then only a way at the light limit meets the request and is applied; when none is, change nothing (the program tells why and offers offer[0], applied only on a yes). goal: lighter, heartier (one lunch or dinner plate), more_protein (a plate, or the day with date; at least 10 g more), lower_day or raise_day (the day with date: an explicit "eat less (more) on Monday"; the day is marked light (hearty) and the ways bring it into the adjusted range). The food must change in the asked direction by a meaningful amount (at least 10% of the meal): a meal that already meets its cap or minimum still has to change. Portions go from 0.5 to 1.5 per eater: half a portion only for a dish cooked fresh for this one meal, three quarters at least for a dish other meals eat from; a way never puts more than two dishes on one cooking time. ways change ONLY the named meal (a smaller or larger portion, leaving out or adding a side, a lighter or heartier main), the day stays above its floor (heartier: in its band); the first one goes as far as that allows, so reaches_cap false means lighter (heartier) but not yet a light (hearty) meal, why says by how much. offer holds at most two compound ways that also change another meal of the day (a bigger portion of its main and a matching side or bread, or a smaller one) so the named meal reaches its cap or minimum, and may end that meal's light mark: never apply an offer unasked. Every way was applied to a copy and checked like apply_changes before it is listed. RECOMMENDATION: exactly one way or offer is marked recommended with recommended_because. Nothing here adds a food the user removed, a cheese, or a protein that does not fit the dish. RULE: a request that names a meal or a day and a direction is carried out in the same turn with the first way (the result says what to do in next); a request that names neither ("make the plan healthier") gets one question first. A way or offer whose day still ends under its range has fix {what, ops, day_kcal_after}: one small addition of normal food (never cheese or nuts) that puts the day inside its range, checked on a copy of the plan with the way's ops plus the fix's; apply its ops only when the user says yes. Saves nothing.
+const findWaysDescription = `Find verified ways to meet a relative request ("make dinner lighter", "heartier", "more protein") in one call. Set to_limit true when the user asked for a LIGHT or FILLING meal itself ("a light dinner", "properly light", "leicht"; "really filling", "a filling dinner"), not just a lighter or heartier one: then only a way at the light limit meets the request and is applied; when none is, change nothing (the program tells why and offers offer[0], applied only on a yes). goal: lighter, heartier (one lunch or dinner plate), more_protein (a plate, or the day with date; at least 10 g more), lower_day or raise_day (the day with date: an explicit "eat less (more) on Monday"; the day is marked light (hearty) and the ways bring it into the adjusted range). The food must change in the asked direction by a meaningful amount (at least 10% of the meal): a meal that already meets its cap or minimum still has to change. Portions go from 0.5 to 1.5 per eater: half a portion only for a dish cooked fresh for this one meal, three quarters at least for a dish other meals eat from; a way never puts more than two dishes on one cooking time. ways change ONLY the named meal (a smaller or larger portion, leaving out or adding a side, a lighter or heartier main), the day stays above its floor (heartier: in its band); the first one goes as far as that allows, so reaches_cap false means lighter (heartier) but not yet a light (hearty) meal, why says by how much. offer holds at most two compound ways that also change another meal of the day (a bigger portion of its main and a matching side or bread, or a smaller one) so the named meal reaches its cap or minimum, and may end that meal's light mark: never apply an offer unasked. Every way was applied to a copy and checked like apply_changes before it is listed. RECOMMENDATION: exactly one way or offer is marked recommended with recommended_because. Nothing here adds a food the user removed, a cheese, or a protein that does not fit the dish. RULE: a request that names a meal or a day and a direction is carried out in the same turn: do what next says. A way with takes_week_out_of_range is never applied unasked. A way or offer whose day still ends under its range has fix {what, ops, day_kcal_after}: one small addition of normal food (never cheese or nuts) that puts the day inside its range, checked on a copy of the plan with the way's ops plus the fix's; apply its ops only when the user says yes. Saves nothing.
 Every way and offer also has meal_vs_limit and day_vs_range (ready phrases: use them, never subtract). Returns JSON {next (what to do now), impossible? (the number the user named cannot be met: ways is empty, offer[0] is the nearest safe option), goal:{kind, plate_id?, date?} (pass it as it is to apply_changes), max_kcal? (the most a light meal holds), min_kcal? (the least a filling meal holds), before:{meal_kcal, meal_protein_g, day_kcal, day_protein_g} (per eater), floor_kcal, band_low, band_high (the day), ways:[{kind portion|remove|add|swap, what (the change in words), reaches_cap (more_protein: always true; lower_day and raise_day: the day is in the adjusted range), why?, ops (apply_changes ops), light? (marks to pass with the ops), before and after:{meal_kcal, meal_protein_g, day_kcal, day_protein_g}, new_issues?}], offer?:[the same with changes_other_meal true, kind compound and moved (what changes on the other meal)], empty_reason? (no way changes only this meal, with the numbers)}. To take a way or an offer, call apply_changes with its ops, its light and the goal exactly as returned; the result's request says whether it is satisfied.`
 
 func toolFindWays(svc Services) Tool {
@@ -102,12 +102,22 @@ func toolFindWays(svc Services) Tool {
 			}
 			var ways, offers []planning.Way
 			var dropped []string
-			verify := func(in []planning.Way, max int) []planning.Way {
+			// A more-protein way that would take the week out of its range is never
+			// listed as one (hold): protein ranks under the week's energy (spec 2.5),
+			// so the first of them is offered, when nothing else is left, for the
+			// user to decide. A lighter or heartier meal the user asked for ranks
+			// above the week and is applied; an offer is only ever applied on a yes.
+			var held []planning.Way
+			verify := func(in []planning.Way, max int, hold bool) []planning.Way {
 				var out []planning.Way
 				for _, way := range in {
 					checked, why := checkWay(ctx, svc, w, goal, res.Date, way)
 					if why != "" {
 						dropped = append(dropped, why)
+						continue
+					}
+					if hold && checked.WeekBreak != "" {
+						held = append(held, checked)
 						continue
 					}
 					if out = append(out, checked); len(out) == max {
@@ -116,7 +126,14 @@ func toolFindWays(svc Services) Tool {
 				}
 				return out
 			}
-			ways, offers = planning.DemoteUnclean(verify(res.Ways, limit)), planning.DemoteUnclean(verify(res.Offers, 2))
+			// A day at or under its energy minimum takes no way that lowers it: only
+			// an offer that leaves the day's energy where it is stays (below).
+			atFloor := (in.Goal == planning.GoalLighter || in.Goal == planning.GoalLowerDay) && res.FloorKcal > 0 && res.Before.DayKcal <= res.FloorKcal+0.5
+			if atFloor {
+				res.Ways = nil
+			}
+			ways = planning.DemoteUnclean(verify(res.Ways, limit, in.Goal == planning.GoalMoreProtein))
+			offers = planning.DemoteUnclean(verify(res.Offers, 2, false))
 			if in.Goal == planning.GoalLighter && !in.ToLimit && res.Before.MealKcal > res.MaxKcal && (len(ways) == 0 || !ways[0].Reaches) {
 				// The step stops short of light, or the meal cannot lighten alone:
 				// the one thing offered is the compound way that makes the meal
@@ -124,7 +141,7 @@ func toolFindWays(svc Services) Tool {
 				closest := offers
 				offers = nil
 				if full, err := planning.Ways(st, planning.WindowTarget(st), planning.WayRequest{PlateID: in.PlateID, Date: in.Date, Goal: in.Goal, Limit: 8, ToLimit: true}); err == nil {
-					for _, o := range planning.DemoteUnclean(verify(full.Offers, 2)) {
+					for _, o := range planning.DemoteUnclean(verify(full.Offers, 2, false)) {
 						if o.Reaches {
 							offers = append(offers, o)
 						}
@@ -137,7 +154,7 @@ func toolFindWays(svc Services) Tool {
 				// take the day under its minimum: the best allowed step is then
 				// searched without changing a main.
 				if kept, err := planning.Ways(st, planning.WindowTarget(st), planning.WayRequest{Date: in.Date, Goal: in.Goal, Limit: 8, TargetKcal: in.TargetKcal, KeepMains: true}); err == nil && kept.Impossible {
-					offers = planning.DemoteUnclean(verify(kept.Offers, 2))
+					offers = planning.DemoteUnclean(verify(kept.Offers, 2, false))
 				}
 			}
 			if in.ToLimit {
@@ -150,9 +167,21 @@ func toolFindWays(svc Services) Tool {
 				ways, offers = keep(ways), keep(offers)
 				if len(ways) == 0 && len(offers) == 0 && in.PlateID != 0 {
 					if near, err := planning.Ways(st, planning.WindowTarget(st), planning.WayRequest{PlateID: in.PlateID, Goal: in.Goal, Limit: 8}); err == nil {
-						offers = planning.DemoteUnclean(verify(near.Ways, 1))
+						offers = planning.DemoteUnclean(verify(near.Ways, 1, false))
 					}
 				}
+			}
+			if atFloor {
+				lowers := func(o planning.Way) bool { return o.After.DayKcal < res.Before.DayKcal-0.5 }
+				ways, offers, held = nil, slices.DeleteFunc(offers, lowers), nil
+				if len(offers) == 0 {
+					res.Impossible = false
+					res.EmptyWhy = fmt.Sprintf("the day holds %.0f kcal, at or under its minimum of %.0f kcal: nothing lighter is offered", res.Before.DayKcal, res.FloorKcal)
+				}
+			}
+			weekHeld := len(ways) == 0 && len(offers) == 0 && len(held) > 0
+			if weekHeld {
+				offers = held[:1]
 			}
 			if len(offers) > 1 {
 				offers = offers[:1] // G3: one offer per reply
@@ -192,6 +221,9 @@ func toolFindWays(svc Services) Tool {
 			}
 			switch {
 			case len(ways) > 0:
+			case weekHeld:
+				out["empty_reason"] = "every checked way would take the week out of its range: " + offers[0].WeekBreak
+				out["week_reason"] = map[string]string{"en": offers[0].WeekBreak, "de": offers[0].WeekBreakDE}
 			case res.EmptyWhy != "":
 				out["empty_reason"] = res.EmptyWhy
 				if len(dropped) > 0 && len(offers) == 0 {
@@ -206,6 +238,35 @@ func toolFindWays(svc Services) Tool {
 		},
 	}
 }
+
+// weekWould says, in English and German, what a checked change would do to a
+// figure of the week's verdict (is: the week issue it opens or worsens, with
+// the numbers after the change): the reason such a change is held back.
+func weekWould(is planning.Issue) (en, de string) {
+	p := func(k string) float64 { return num(is.Params[k]) }
+	switch is.Code {
+	case planning.CodeWeekKcalAboveBand, planning.CodeWeekKcalBelowBand:
+		low, high := math.Round(p("target_kcal")*p("band_low_pct")/100), math.Round(p("target_kcal")*p("band_high_pct")/100)
+		side, sideDE := "above", "über"
+		if is.Code == planning.CodeWeekKcalBelowBand {
+			side, sideDE = "under", "unter"
+		}
+		return fmt.Sprintf("the week would average %.0f kcal a day, %s its range of %.0f to %.0f kcal", p("avg_kcal"), side, low, high),
+			fmt.Sprintf("die Woche läge im Schnitt bei %.0f kcal am Tag, %s ihrem Bereich von %.0f bis %.0f kcal", p("avg_kcal"), sideDE, low, high)
+	case planning.CodeWeekProteinLow:
+		return fmt.Sprintf("the week's protein would average %s g a day, under its goal of %s g", fmtNum(p("avg_protein_g")), fmtNum(p("target_protein_g"))),
+			fmt.Sprintf("das Eiweiß der Woche läge im Schnitt bei %s g am Tag, unter dem Ziel von %s g", deNum(p("avg_protein_g")), deNum(p("target_protein_g")))
+	}
+	what, whatDE := "fat", "Fettanteil"
+	if is.Code == planning.CodeWeekCarbsRange {
+		what, whatDE = "carbs", "Kohlenhydratanteil"
+	}
+	return fmt.Sprintf("the week's share of %s would be %s%%, outside its range of %.0f to %.0f%%", what, fmtNum(p("pct")), p("range_low_pct"), p("range_high_pct")),
+		fmt.Sprintf("der %s der Woche läge bei %s %%, außerhalb seines Bereichs von %.0f bis %.0f %%", whatDE, deNum(p("pct")), p("range_low_pct"), p("range_high_pct"))
+}
+
+// deNum is fmtNum with a decimal comma.
+func deNum(v float64) string { return strings.Replace(fmtNum(v), ".", ",", 1) }
 
 // inNamedBand reports whether a day at kcal has reached the number the user
 // named for it (P-3): it sits inside the normal policy day band around it.
@@ -397,6 +458,23 @@ func checkWay(ctx context.Context, svc Services, w window.Window, goal applyGoal
 		}
 		is.Options = nil
 		fresh = append(fresh, is)
+	}
+	// What the guard of a write refuses is no way: a problem that was open and
+	// gets worse (a day already under its minimum), a kept one included.
+	acc := acceptedIn(ctx, svc, w)
+	diff := acc.diff(run.before.Issues, run.after.Issues)
+	for _, c := range diff.Worsened {
+		if c.After.Severity == planning.SeverityViolation {
+			en, _ := hardWhyL(c.After)
+			if c.After.Code == planning.CodeKcalBelowFloor {
+				en, _ = floorWhy(c.After, run.before, acc)
+			}
+			return way, fmt.Sprintf("%s: it makes a problem worse (%s)", way.What, en)
+		}
+	}
+	way.WeekBreak, way.WeekBreakDE = "", ""
+	if breaks := planning.WeekBreaks(diff); len(breaks) > 0 {
+		way.WeekBreak, way.WeekBreakDE = weekWould(breaks[0])
 	}
 	// A weekly food limit (meat, fish, legumes), a dish repeat or an add-on rule
 	// the write makes worse is a warning too.
@@ -773,6 +851,8 @@ func nextStep(ways, offers []planning.Way, res planning.WayResult, toLimit bool)
 
 func nextStepText(ways, offers []planning.Way, res planning.WayResult, toLimit bool) string {
 	switch {
+	case len(ways) == 0 && len(offers) > 0 && offers[0].WeekBreak != "":
+		return fmt.Sprintf("change nothing: with every checked way %s. The program tells why and offers offer[0]: apply it only when the user says yes to exactly that", offers[0].WeekBreak)
 	case toLimit && len(offers) > 0 && offers[0].Reaches && (len(ways) == 0 || !ways[0].Reaches):
 		// A light meal was asked for: only the offer is one.
 		return fmt.Sprintf("the user asked for a light meal and only offer[0] is one (%.0f kcal, a light meal holds at most %.0f); ways[] only make it lighter. If the user asked for another meal to make up the difference (a bigger lunch) or has said yes to that, apply offer[0] now, with its light and goal as returned; otherwise the program offers it. Nothing else is applied", offers[0].After.MealKcal, res.MaxKcal)
