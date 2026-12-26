@@ -64,6 +64,7 @@ func newEditAPIWith(t *testing.T, view issueView) *editAPI {
 		Availability: handlers.NewAvailabilityHandler(avail).WithEditCheck(check),
 		PlanRead:     handlers.NewPlanReadHandler(testsvc.PlanView(db)),
 		PlanAccept:   handlers.NewPlanAcceptHandler(accepts, time.Now),
+		PlanGenerate: handlers.NewPlanGenerateHandler(planning.NewService(testsvc.PlanningDeps(db))),
 	})
 	a.breakfast = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.breakfast', 'egg', 0, 1)`)
 	a.lunch = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.lunch', 'sun', 1, 1)`)

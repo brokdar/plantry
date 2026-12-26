@@ -231,6 +231,9 @@ export interface Alternative {
   week_pct?: number
   cook_occasions_day: number
   new_issues?: Issue[]
+  /** Only on a `blocked` entry: the hard rules the change would break, as
+   *  the plan sends its issues. */
+  breaks?: Issue[]
   ops: AlternativeOp[]
 }
 
@@ -243,6 +246,10 @@ export interface EmptyReason {
 
 export interface AlternativesResult {
   alternatives: Alternative[]
+  /** The dishes a rule of the user keeps out of `alternatives` (at most
+   *  10), each with its `breaks`. Applying one is allowed: the replace then
+   *  reports the same rules. */
+  blocked?: Alternative[]
   empty_reason?: EmptyReason
 }
 

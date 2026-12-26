@@ -740,30 +740,55 @@ func compare(name string, before, after rows, plates func(plateRow) bool, sessio
 }
 
 // alternatives asks planning.Alternatives for the main of every draft lunch
-// or dinner plate from today on; each must offer a different dish.
+// or dinner plate from today on; each must offer a different dish that breaks
+// no rule. Only the cooking meal of a batch another plate eats from may have
+// none, when it lists dishes with the rule they would break (the user may
+// take one); the detail counts those plates.
 func (e *env) alternatives(ctx context.Context, today time.Time) (Expectation, error) {
 	ex := Expectation{Name: ExpectAlternatives, OK: true}
 	st, err := e.builder.Build(ctx, e.window, today, e.window.Start, e.window.End)
 	if err != nil {
 		return ex, err
 	}
-	asked := 0
+	asked, blockedOnly := 0, 0
 	for _, p := range st.Plates {
 		if p.Confirmed || p.Date.Before(today) || !e.mealSlot(p.SlotID) ||
 			!slices.ContainsFunc(p.Components, func(c planning.Component) bool { return c.Position == plate.PositionMain }) {
 			continue
 		}
 		asked++
-		res, err := e.svc.Alternatives(ctx, e.window.Start, today, planning.AltRequest{PlateID: p.ID, What: planning.AltMain})
+		res, err := e.svc.Alternatives(ctx, e.window.Start, today, planning.AltRequest{PlateID: p.ID, What: planning.AltMain, Blocked: true})
 		if err != nil {
 			return ex, err
 		}
-		if len(res.Alternatives) == 0 {
+		if len(res.Alternatives) > 0 {
+			continue
+		}
+		if len(res.Blocked) == 0 || !cooksForOthers(st, p) {
 			ex.OK = false
 			ex.Detail = fmt.Sprintf("%s slot %d: nothing fits %+v", p.Date.Format(time.DateOnly), p.SlotID, *res.EmptyReason)
 			return ex, nil
 		}
+		blockedOnly++
 	}
-	ex.Detail = fmt.Sprintf("%d plates", asked)
+	ex.Detail = fmt.Sprintf("%d plates, %d cook a shared batch and have only dishes that break a rule", asked, blockedOnly)
 	return ex, nil
+}
+
+// cooksForOthers reports whether p's main is the cooking meal of a batch
+// another plate eats from: replacing it moves that cook to the other meal's
+// day (R1), which may leave no dish without a broken rule.
+func cooksForOthers(st planning.State, p planning.Plate) bool {
+	for _, c := range p.Components {
+		if c.Position != plate.PositionMain || c.SessionID <= 0 {
+			continue
+		}
+		cooks := slices.ContainsFunc(st.Sessions, func(s planning.Session) bool {
+			return s.ID == c.SessionID && s.CookDate.Equal(p.Date) && s.CookSlotID == p.SlotID
+		})
+		return cooks && slices.ContainsFunc(st.Plates, func(o planning.Plate) bool {
+			return o.ID != p.ID && slices.ContainsFunc(o.Components, func(oc planning.Component) bool { return oc.SessionID == c.SessionID })
+		})
+	}
+	return false
 }

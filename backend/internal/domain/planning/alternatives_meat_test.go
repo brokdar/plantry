@@ -16,14 +16,16 @@ import (
 func TestAlternatives_OffersAMainOverTheMeatAmountWithANote(t *testing.T) {
 	s := altState()
 	s.Profile.KcalTarget = f64(1500)
-	// Fill every other plan cell so the week counts complete days (S7 needs them).
+	// Fill every other plan cell so the week counts complete days (S7 needs
+	// them), from a stew batch of its own: the chili batch keeps its two meals.
+	s.Sessions = append(s.Sessions, persistedSession(9, stew, "2026-11-06", dinner, 30, false))
 	next := int64(200)
 	for _, c := range s.Cells {
 		if c.Mode != availability.ModePlan || slices.ContainsFunc(s.Plates, func(p planning.Plate) bool { return p.Date.Equal(c.Date) && p.SlotID == c.SlotID }) {
 			continue
 		}
 		next++
-		s.Plates = append(s.Plates, persisted(next, c.Date.Format("2006-01-02"), c.SlotID, false, soup, 1))
+		s.Plates = append(s.Plates, persisted(next, c.Date.Format("2006-01-02"), c.SlotID, false, stew, 9))
 	}
 	withGroups(s, lasagne, planning.FoodGroups{MeatG: 2000})
 	withGroups(s, soup, planning.FoodGroups{MeatG: 0})

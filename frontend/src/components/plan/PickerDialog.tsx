@@ -37,6 +37,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query"
 import { cn } from "@/lib/utils"
 
+import { BlockedDishes } from "./BlockedDishes"
 import { PlanOverlay } from "./PlanOverlay"
 
 export type PickerTab = "recipe" | "rest" | "routine"
@@ -349,13 +350,35 @@ function PlateRecipes({
         },
       })
     )
+  // The dishes a rule blocks, cooked like the rows above (a batch one is
+  // under Leftover).
+  const blocked = (alts.data?.blocked ?? []).filter(
+    (a) => a.source !== "session" && a.source !== "leaf"
+  )
+  // Nothing clean to cook: the blocked group says so in place of the empty
+  // list.
+  const only = blocked.length > 0 && rows.length === 0
   return (
-    <RowList
-      rows={sortRows(rows, filter)}
-      loading={alts.isPending}
-      error={alts.isError}
-      empty="plan.picker2.none"
-    />
+    <>
+      {!only && (
+        <RowList
+          rows={sortRows(rows, filter)}
+          loading={alts.isPending}
+          error={alts.isError}
+          empty="plan.picker2.none"
+        />
+      )}
+      {alts.data && (
+        <BlockedDishes
+          blocked={blocked}
+          only={only}
+          onPick={(a) => {
+            apply.mutate({ plateId: plate.id, alt: a })
+            done()
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -513,33 +536,39 @@ function PlateRests({
     limit: 10,
   })
   const apply = useApplyAlternative(describe)
-  const rests = (alts.data?.alternatives ?? []).filter(
-    (a: Alternative) => a.source === "session"
-  )
+  const fromBatch = (a: Alternative) => a.source === "session"
+  const rests = (alts.data?.alternatives ?? []).filter(fromBatch)
+  const blocked = (alts.data?.blocked ?? []).filter(fromBatch)
+  const pick = (a: Alternative) => {
+    apply.mutate({ plateId: plate.id, alt: a })
+    done()
+  }
   if (alts.isPending) return <Loading />
   if (rests.length === 0)
-    return (
+    return blocked.length > 0 ? (
+      <BlockedDishes blocked={blocked} only onPick={pick} />
+    ) : (
       <p className="text-[14px] text-ink-muted">{t("plan.picker2.no_rest")}</p>
     )
   return (
-    <ul className="flex flex-col gap-2">
-      {rests.map((a) => (
-        <li key={`${a.food_id}:${a.session_id}`}>
-          <PickRow
-            testId="picker-rest"
-            name={a.name}
-            image={null}
-            meta={t("plan.picker2.rest_alt", {
-              kcal: formatNumber(Math.round(a.plate_kcal), i18n),
-            })}
-            onPick={() => {
-              apply.mutate({ plateId: plate.id, alt: a })
-              done()
-            }}
-          />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="flex flex-col gap-2">
+        {rests.map((a) => (
+          <li key={`${a.food_id}:${a.session_id}`}>
+            <PickRow
+              testId="picker-rest"
+              name={a.name}
+              image={null}
+              meta={t("plan.picker2.rest_alt", {
+                kcal: formatNumber(Math.round(a.plate_kcal), i18n),
+              })}
+              onPick={() => pick(a)}
+            />
+          </li>
+        ))}
+      </ul>
+      <BlockedDishes blocked={blocked} only={false} onPick={pick} />
+    </>
   )
 }
 
