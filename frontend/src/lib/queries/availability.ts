@@ -11,7 +11,7 @@ import {
   type AvailabilityDefault,
   type AvailabilityMode,
 } from "@/lib/api/availability"
-import { restorePlan, type PlanCell } from "@/lib/api/plan"
+import { restorePlan, type EditIssues, type PlanCell } from "@/lib/api/plan"
 import type { PlanSnapshot } from "@/lib/api/plates"
 import {
   defaultsToGridValue,
@@ -20,7 +20,13 @@ import {
 import { toast, toastError } from "@/lib/toast"
 
 import { availabilityKeys } from "./keys"
-import { invalidatePlanViews, toastUndoError, useUndoToast } from "./plan"
+import {
+  actionIssues,
+  invalidatePlanViews,
+  toastUndoError,
+  useEditNotice,
+  useUndoToast,
+} from "./plan"
 
 /** The full weekday × active-slot defaults grid. */
 export function useAvailabilityDefaults() {
@@ -109,6 +115,8 @@ interface ApplyWindowAvailabilityInput {
 
 interface ApplyWindowAvailabilityResult {
   removed: RemovedCell[]
+  /** The issues of each override write (`actionIssues`). */
+  calls: (EditIssues | undefined)[]
   /** The defaults before this pass wrote them; null for overrides. */
   previousDefaults: AvailabilityDefault[] | null
 }
@@ -128,16 +136,19 @@ export class PartialApplyError extends Error {
   readonly error: unknown
   readonly removed: RemovedCell[]
   readonly previousDefaults: AvailabilityDefault[] | null
+  readonly calls: (EditIssues | undefined)[]
 
   constructor(
     error: unknown,
     removed: RemovedCell[],
-    previousDefaults: AvailabilityDefault[] | null
+    previousDefaults: AvailabilityDefault[] | null,
+    calls: (EditIssues | undefined)[] = []
   ) {
     super("availability write failed part-way")
     this.error = error
     this.removed = removed
     this.previousDefaults = previousDefaults
+    this.calls = calls
   }
 }
 
@@ -209,13 +220,16 @@ function sharesBatch(removed: RemovedCell[]) {
  */
 async function writeOverrides(
   changes: WindowCellChange[]
-): Promise<RemovedCell[]> {
+): Promise<{ removed: RemovedCell[]; calls: (EditIssues | undefined)[] }> {
   const removes = (c: WindowCellChange) =>
     c.mode === "none" && c.cell.plate !== null
   const cleared = changes.filter(
     (c) => c.cell.source === "override" && !removes(c)
   )
-  for (const c of cleared) await clearAvailabilityOverride(c.date, c.slotId)
+  const calls: (EditIssues | undefined)[] = []
+  for (const c of cleared) {
+    calls.push((await clearAvailabilityOverride(c.date, c.slotId))?.issues)
+  }
   const resolved = new Map<string, AvailabilityCell>()
   if (cleared.length > 0) {
     const dates = cleared.map((c) => c.date).sort()
@@ -244,13 +258,14 @@ async function writeOverrides(
         preset_id: c.mode === "routine" ? c.presetId : null,
         remove_plate: removes(c),
       })
+      calls.push(res.issues)
       if (res.removed) removed.push({ cell: c.cell, snapshot: res.removed })
     }
   } catch (err) {
     // The plates removed so far keep their Undo.
-    throw new PartialApplyError(err, removed, null)
+    throw new PartialApplyError(err, removed, null, calls)
   }
-  return removed
+  return { removed, calls }
 }
 
 /**
@@ -264,6 +279,7 @@ export function useApplyWindowAvailability() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offer = useUndoToast()
+  const notice = useEditNotice()
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: availabilityKeys.all })
@@ -304,17 +320,32 @@ export function useApplyWindowAvailability() {
     }
   }
 
-  function offerRemoved(removed: RemovedCell[]) {
-    if (removed.length === 0) return
+  /** The toast for the plates removed; `calls` are the writes' issues, read
+   *  against the plan once it has refetched. */
+  async function offerRemoved(
+    removed: RemovedCell[],
+    calls: (EditIssues | undefined)[]
+  ) {
+    const refreshed = refresh()
+    const issues = await actionIssues(qc, calls, refreshed)
     const count = removed.length
-    // Separate snapshots of one batch can't be restored one by one; a
-    // batch Undo would need one multi-cell removal on the server. The
-    // toast says so rather than leave the user looking for Undo.
-    if (sharesBatch(removed)) {
+    if (count === 0) {
+      notice(issues)
+    } else if (sharesBatch(removed)) {
+      // Separate snapshots of one batch can't be restored one by one; a
+      // batch Undo would need one multi-cell removal on the server. The
+      // toast says so rather than leave the user looking for Undo.
       toast(t("plan.wizard.removed_no_undo", { count }))
+      notice(issues)
     } else {
-      offer(t("plan.wizard.removed", { count }), () => void undo(removed))
+      offer(
+        t("plan.wizard.removed", { count }),
+        () => void undo(removed),
+        undefined,
+        { issues }
+      )
     }
+    return refreshed
   }
 
   return useMutation({
@@ -326,25 +357,22 @@ export function useApplyWindowAvailability() {
     }: ApplyWindowAvailabilityInput): Promise<ApplyWindowAvailabilityResult> => {
       if (revertDefaults) await setAvailabilityDefaults(revertDefaults)
       if (!asDefault) {
-        return {
-          removed: await writeOverrides(changes),
-          previousDefaults: null,
-        }
+        return { ...(await writeOverrides(changes)), previousDefaults: null }
       }
       return {
         removed: [],
+        calls: [],
         previousDefaults: await writeDefaults(changes, slotIds),
       }
     },
-    onSuccess: ({ removed }) => offerRemoved(removed),
-    onSettled: refresh,
+    onSuccess: ({ removed, calls }) => offerRemoved(removed, calls),
     onError: (err) => {
       if (err instanceof PartialApplyError) {
         toastError(err.error, t)
-        offerRemoved(err.removed)
-        return
+        return offerRemoved(err.removed, err.calls)
       }
       toastError(err, t)
+      return refresh()
     },
   })
 }

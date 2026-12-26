@@ -166,7 +166,7 @@ describe("PlateCell", () => {
     expect(screen.getByTestId("cell-warning")).toBeInTheDocument()
   })
 
-  it("leaves a day's issue off the tile", () => {
+  it("marks the cooking meal of a day with too many cooking times", () => {
     const plan: Plan = {
       ...mockPlan,
       issues: [
@@ -179,11 +179,47 @@ describe("PlateCell", () => {
         },
       ],
     }
+    renderCell(cell("2026-11-01|3", plan))
+    expect(screen.getByTestId("cell-warning")).toBeInTheDocument()
+  })
+
+  it("leaves a day's issue without a cause off the tile", () => {
+    const plan: Plan = {
+      ...mockPlan,
+      issues: [
+        {
+          rule: "H9",
+          code: "kcal_below_floor",
+          severity: "violation",
+          date: "2026-11-01",
+          params: { kcal: 900, floor_kcal: 1500 },
+        },
+      ],
+    }
     const c = cell("2026-11-01|3", plan)
     // The board still knows it (the detail and the attention count).
-    expect(c.warnings.map((w) => w.code)).toContain("too_many_cook_occasions")
+    expect(c.warnings.map((w) => w.code)).toContain("kcal_below_floor")
     renderCell(c)
     expect(screen.queryByTestId("cell-warning")).not.toBeInTheDocument()
+  })
+
+  it("carries the edit notice's outline while the notice is about it", () => {
+    const Wrapper = createHookWrapper()
+    render(
+      <Wrapper>
+        <PlateCell
+          cell={cell("2026-11-01|3")}
+          slotName="Dinner"
+          readOnly={false}
+          dnd={false}
+          onOpen={vi.fn()}
+          noticed
+        />
+      </Wrapper>
+    )
+    expect(tileOf(screen.getByTestId("plan-cell"))).toHaveAttribute(
+      "data-edit-notice"
+    )
   })
 
   it("sets a favourite from the pill and takes it back with Undo", async () => {

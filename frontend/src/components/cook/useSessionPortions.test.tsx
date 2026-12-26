@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Session } from "@/lib/api/sessions"
-import { mockSession } from "@/test/fixtures"
+import { mockNoIssues, mockSession, noIssues } from "@/test/fixtures"
 import { createHookWrapper } from "@/test/render"
 
 vi.mock("@/lib/api/sessions", () => ({ updateSession: vi.fn() }))
@@ -14,7 +14,9 @@ import { PORTIONS_DEBOUNCE_MS, useSessionPortions } from "./useSessionPortions"
 
 function deferred() {
   let resolve!: (s: Session) => void
-  const promise = new Promise<Session>((r) => (resolve = r))
+  const promise = new Promise<ReturnType<typeof noIssues<Session>>>(
+    (r) => (resolve = (s) => r(noIssues(s)))
+  )
   return { promise, resolve }
 }
 
@@ -31,6 +33,7 @@ describe("useSessionPortions", () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     vi.mocked(updateSession).mockImplementation(async (_id, input) => ({
+      issues: mockNoIssues,
       ...session,
       ...input,
     }))

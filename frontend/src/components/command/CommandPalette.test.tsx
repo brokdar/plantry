@@ -1,3 +1,4 @@
+import { mockNoIssues } from "@/test/fixtures"
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, test, vi } from "vitest"
@@ -96,6 +97,7 @@ describe("CommandPalette", () => {
   // F10-AC2 (unit part; e2e covers undo against the backend)
   test("applies a routine to the picked day; Shift+Enter replaces", async () => {
     vi.mocked(applyPreset).mockResolvedValue({
+      issues: mockNoIssues,
       created_plate_ids: [7],
       skipped_occupied: [],
       skipped_unavailable: [],

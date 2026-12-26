@@ -413,7 +413,7 @@ function LibraryRecipes({
  *  after the Undo's delete (the cell's mode before the picker). */
 function usePlace(restore?: () => Promise<void>) {
   const { t } = useTranslation()
-  const create = useCreatePlate()
+  const create = useCreatePlate({ ownUndo: true })
   const offer = useUndoToast()
   const qc = useQueryClient()
   return (cell: BoardCell, foodId: number, name: string, session?: Session) =>
@@ -437,7 +437,10 @@ function usePlace(restore?: () => Promise<void>) {
               void deletePlate(plate.id)
                 .then(() => restore?.())
                 .then(() => afterCellChange(qc))
-                .catch((err: unknown) => toastUndoError(err, t))
+                .catch((err: unknown) => toastUndoError(err, t)),
+            undefined,
+            // A broken rule: the edit notice, with this Undo.
+            { issues: plate.issues }
           ),
         // The hook toasts the error.
         () => undefined

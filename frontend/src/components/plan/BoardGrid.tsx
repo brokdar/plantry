@@ -3,6 +3,7 @@ import { use, useState, type KeyboardEvent } from "react"
 import { HighlightedContext } from "@/components/batch/batch-highlight"
 import type { PlanTargets } from "@/lib/api/plan"
 import type { Board, BoardCell } from "@/lib/plan/board"
+import type { Emphasis } from "@/lib/plan/issues"
 import {
   cellShortcut,
   handleGridArrowKey,
@@ -35,6 +36,8 @@ export interface BoardLayoutProps {
   onDayAction?: (date: string, action: DayAction) => void
   /** Tiles a week hint marks (D10); the others step back. */
   marked?: ReadonlySet<string> | null
+  /** The meals and days the open edit notice is about. */
+  noticed?: Emphasis | null
 }
 
 /**
@@ -54,6 +57,7 @@ export function BoardGrid({
   onDifferentSide,
   onDayAction,
   marked,
+  noticed,
   phone = false,
 }: BoardLayoutProps & { phone?: boolean }) {
   const rows = board.rows
@@ -115,6 +119,7 @@ export function BoardGrid({
               targets={targets}
               slotNames={slotNames}
               onAction={onDayAction}
+              noticed={noticed?.days.has(day.date) ?? false}
             />
           ))}
         </div>
@@ -142,6 +147,7 @@ export function BoardGrid({
                 onFocusCell={setFocusKey}
                 dayTargetKcal={dayTarget.get(cell.date)}
                 marked={marked?.has(cell.key) ?? false}
+                noticed={noticed?.cells.has(cell.key) ?? false}
               />
             ))}
           </div>

@@ -12,6 +12,7 @@ import {
   mockPlate,
   mockRemovedBatch,
   mockSession,
+  noIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -95,9 +96,9 @@ beforeEach(async () => {
       { date: "2026-11-03", slot_id: 2 },
     ].slice(0, count),
   }))
-  vi.mocked(addLeftovers).mockResolvedValue(mockSession)
-  vi.mocked(updateSession).mockResolvedValue(mockSession)
-  vi.mocked(deleteSession).mockResolvedValue(mockRemovedBatch)
+  vi.mocked(addLeftovers).mockResolvedValue(noIssues(mockSession))
+  vi.mocked(updateSession).mockResolvedValue(noIssues(mockSession))
+  vi.mocked(deleteSession).mockResolvedValue(noIssues(mockRemovedBatch))
 })
 
 describe("BatchSection on a fresh single meal", () => {

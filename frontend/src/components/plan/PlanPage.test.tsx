@@ -11,6 +11,7 @@ import {
   mockRemovedBatch,
   mockSessionWithWarnings,
   mockUndo,
+  noIssues,
 } from "@/test/fixtures"
 import { assistantStream } from "@/lib/stores/assistant-stream"
 import { renderWithRouter } from "@/test/render"
@@ -191,7 +192,7 @@ describe("PlanPage", () => {
 
   it("F3-AC6: Clear this week removes the window and Undo restores it with its batches", async () => {
     const user = userEvent.setup()
-    vi.mocked(clearPlan).mockResolvedValue(mockRemovedBatch)
+    vi.mocked(clearPlan).mockResolvedValue(noIssues(mockRemovedBatch))
     renderWithRouter(<PlanPage />)
     await screen.findByRole("grid")
 

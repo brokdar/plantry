@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it } from "vitest"
 
 import i18n from "@/lib/i18n"
@@ -52,6 +53,56 @@ describe("DayHeader", () => {
       "too little"
     )
     expect(kcal.getAttribute("data-tip")).toMatch(/25 % below target/)
+  })
+
+  it("stays without a warning mark on a day that breaks no rule", () => {
+    renderHeader(dayWith(2000))
+    expect(screen.queryByTestId("day-warning")).not.toBeInTheDocument()
+  })
+
+  it("marks a day that breaks a rule as a whole and says which", () => {
+    const day = dayWith(2000)
+    renderHeader({
+      ...day,
+      issues: [
+        {
+          rule: "H2",
+          code: "too_many_cook_occasions",
+          severity: "violation",
+          date: day.date,
+          params: { count: 2, max: 1 },
+        },
+      ],
+    })
+    const mark = screen.getByTestId("day-warning")
+    expect(mark).toHaveAccessibleName(
+      `${day.weekday}: 2 cooking occasions on this day; your limit is 1.`
+    )
+    expect(mark).toHaveAttribute(
+      "data-tip",
+      "Please check|2 cooking occasions on this day; your limit is 1."
+    )
+  })
+
+  it("opens the explanation from the keyboard", async () => {
+    const day = dayWith(2000)
+    renderHeader({
+      ...day,
+      issues: [
+        {
+          rule: "H9",
+          code: "kcal_below_floor",
+          severity: "violation",
+          date: day.date,
+          params: { kcal: 900, floor_kcal: 1500 },
+        },
+      ],
+    })
+    screen.getByTestId("day-warning").focus()
+    await userEvent.keyboard("{Enter}")
+    expect(await screen.findByTestId("day-warning-popover")).toHaveTextContent(
+      "at least 1500 kcal are needed"
+    )
   })
 
   it("says Today in the accent colour for today", () => {

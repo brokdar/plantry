@@ -16,11 +16,13 @@ import {
   type MoveInput,
   type Undo,
 } from "@/lib/api/meal"
+import type { EditIssues } from "@/lib/api/plan"
 import { addPlateComponent, deletePlateComponent } from "@/lib/api/plates"
 import { toastError } from "@/lib/toast"
 
 import { mealKeys } from "./keys"
 import {
+  actionIssues,
   emptyUndo,
   invalidatePlanViews,
   mergeUndo,
@@ -49,7 +51,8 @@ export function useMovePlate(describe?: DescribeAlsoChanged) {
             ? "plan.meal.undo.swapped"
             : "plan.meal.undo.moved"
         ),
-        describe?.(res.also_changed)
+        describe?.(res.also_changed),
+        res.issues
       )
       return invalidatePlanViews(qc)
     },
@@ -73,7 +76,7 @@ export function useCopyPlate() {
       as: "fresh" | "leftover"
     }) => copyPlate(id, cells, as),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.copied"))
+      offerRevert(res.undo, t("plan.meal.undo.copied"), undefined, res.issues)
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -90,7 +93,12 @@ export function useMoveCook() {
     mutationFn: ({ id, cell }: { id: number; cell: MealCell }) =>
       moveCook(id, cell),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.cook_moved"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.cook_moved"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -108,7 +116,8 @@ export function useSetAway(describe?: DescribeAlsoChanged) {
       offerRevert(
         res.undo,
         t("date" in input ? "plan.meal.undo.day_away" : "plan.meal.undo.away"),
-        describe?.(res.also_changed)
+        describe?.(res.also_changed),
+        res.issues
       )
       void qc.invalidateQueries({ queryKey: ["availability"] })
       return invalidatePlanViews(qc)
@@ -152,12 +161,14 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
     }) => {
       const tokens: Undo[] = []
       const also: AlsoChanged[] = []
+      const issues: EditIssues[] = []
       let failure: unknown
       try {
         for (const call of alternativeCalls(plateId, alt)) {
           const res = await call()
           tokens.push(res.undo)
           also.push(...(res.also_changed ?? []))
+          issues.push(res.issues)
         }
       } catch (err) {
         // Calls before the failing one are committed: keep their tokens so
@@ -165,24 +176,30 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
         if (!tokens.some((u) => !emptyUndo(u))) throw err
         failure = err
       }
-      return { undo: mergeUndo(tokens), also_changed: also, failure }
+      return { undo: mergeUndo(tokens), also_changed: also, issues, failure }
     },
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
+      // A remove may close what the add before it opened: the notice names
+      // only what stands after the whole change.
+      const refreshed = invalidatePlanViews(qc)
+      const issues = await actionIssues(qc, res.issues, refreshed)
       if (res.failure !== undefined) {
         offerRevert(
           res.undo,
           t("plan.meal.undo.partial"),
-          describe?.(res.also_changed)
+          describe?.(res.also_changed),
+          issues
         )
         toastError(res.failure, t)
       } else {
         offerRevert(
           res.undo,
           t("plan.meal.undo.replaced"),
-          describe?.(res.also_changed)
+          describe?.(res.also_changed),
+          issues
         )
       }
-      return invalidatePlanViews(qc)
+      return refreshed
     },
     onError: (err) => {
       void invalidatePlanViews(qc)
@@ -191,7 +208,11 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
   })
 }
 
-type Step = () => Promise<{ undo: Undo; also_changed?: AlsoChanged[] }>
+type Step = () => Promise<{
+  undo: Undo
+  also_changed?: AlsoChanged[]
+  issues: EditIssues
+}>
 
 /** The calls that apply an alternative's ops (exported for its test). */
 export function alternativeCalls(plateId: number, alt: Alternative): Step[] {

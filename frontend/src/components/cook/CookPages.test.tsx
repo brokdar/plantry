@@ -12,6 +12,7 @@ import {
   mockSession,
   mockSettingsList,
   mockTimeSlots,
+  mockNoIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -78,6 +79,7 @@ describe("cook pages", () => {
     )
     vi.mocked(getPlate).mockImplementation(async (id) => mockPlate({ id }))
     vi.mocked(updateSession).mockImplementation(async (_id, input) => ({
+      issues: mockNoIssues,
       ...mockSession,
       ...input,
     }))

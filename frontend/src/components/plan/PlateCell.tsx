@@ -28,6 +28,7 @@ import { todayISO } from "@/lib/dates"
 import { imageURL } from "@/lib/image-url"
 import type { BoardCell, CellBadge, ChangedMark } from "@/lib/plan/board"
 import { formatAmount, weekdayShort } from "@/lib/plan/format"
+import { isCookLimit } from "@/lib/plan/issues"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
   assistantStream,
@@ -61,6 +62,8 @@ interface PlateCellProps {
   dayTargetKcal?: number | null
   /** A week hint marks this tile (D10). */
   marked?: boolean
+  /** The open edit notice is about this meal. */
+  noticed?: boolean
 }
 
 /** Every tile has this size in every state, so nothing moves when the plan
@@ -86,6 +89,7 @@ export function PlateCell({
   onFocusCell,
   dayTargetKcal,
   marked = false,
+  noticed = false,
 }: PlateCellProps) {
   const { i18n } = useTranslation()
   const batch = useBatchCell(cell.sessionIds, cell.cookOf)
@@ -153,6 +157,7 @@ export function PlateCell({
       data-over={isOver && !isDragging ? "" : undefined}
       data-pulse={pulse ? "" : undefined}
       data-marked={marked ? "" : undefined}
+      data-edit-notice={noticed ? "" : undefined}
       data-assistant-changed={cell.changed ? "" : undefined}
       onPointerEnter={pointAtBatch}
       onFocus={pointAtBatch}
@@ -178,6 +183,11 @@ export function PlateCell({
         "[[data-highlight-active]_&:not([data-highlighted])]:opacity-45",
         // A week hint marks its tiles and steps the others back (D10).
         "data-marked:ring-2 data-marked:ring-ink/50 data-marked:ring-offset-2 data-marked:ring-offset-ground [[data-marking]_&:not([data-marked])]:opacity-45",
+        // The meal an open edit notice is about: an amber ring for as long
+        // as the notice is open (it fades in with the tile's shadow
+        // transition, at once under reduced motion), never stepped back
+        // and over a batch highlight's colour.
+        "data-edit-notice:opacity-100! data-edit-notice:ring-2 data-edit-notice:ring-warning! data-edit-notice:ring-offset-2 data-edit-notice:ring-offset-ground",
         BATCH_HIGHLIGHT_CLASS,
         // A tile the assistant just changed: a calm outline, no colour of
         // its own (D18), until the next board interaction or turn.
@@ -363,13 +373,14 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
   const { t } = useTranslation()
   const actions = useTileActions()
   // Only what is wrong with this meal (D7: colour only with meaning): a
-  // warning on its plate or batch, or an issue of its own cell. A day's
-  // issue (too many cooks, kcal under the floor) is the day header's and
-  // the detail's, not a mark on every cook tile of the day.
+  // warning on its plate or batch, an issue of its own cell, or too many
+  // cooking times on its day, which this cooking meal causes. Any other
+  // issue of the day (kcal under the floor) is the day header's and the
+  // detail's.
   const warning = cell.warnings.find(
     (w) =>
       w.severity === "violation" &&
-      (w.issue === null || w.issue.slot_id != null)
+      (w.issue === null || w.issue.slot_id != null || isCookLimit(w.issue))
   )
   return (
     <span

@@ -5,6 +5,7 @@ import {
   mockRemovedBatch,
   mockSession,
   mockSessionWithWarnings,
+  noIssues,
 } from "@/test/fixtures"
 import { createHookWrapper, invalidatedBy } from "@/test/render"
 
@@ -80,7 +81,7 @@ describe("session queries", () => {
 // F1-AC2: session mutations invalidate the plan views and the session.
 describe("session mutations", () => {
   it("useUpdateSession", async () => {
-    vi.mocked(updateSession).mockResolvedValue(mockSession)
+    vi.mocked(updateSession).mockResolvedValue(noIssues(mockSession))
     const input = { portions: 8, frozen_portions: 2, note: null }
     expect(
       await invalidatedBy(() => useUpdateSession(), { id: 7, input })
@@ -89,7 +90,7 @@ describe("session mutations", () => {
   })
 
   it("useAddLeftovers", async () => {
-    vi.mocked(addLeftovers).mockResolvedValue(mockSession)
+    vi.mocked(addLeftovers).mockResolvedValue(noIssues(mockSession))
     const cells = [{ date: "2026-11-02", slot_id: 2 }]
     expect(
       await invalidatedBy(() => useAddLeftovers(), { id: 7, cells })
@@ -98,7 +99,7 @@ describe("session mutations", () => {
   })
 
   it("useDeleteSession offers Undo", async () => {
-    vi.mocked(deleteSession).mockResolvedValue(mockRemovedBatch)
+    vi.mocked(deleteSession).mockResolvedValue(noIssues(mockRemovedBatch))
     expect(await invalidatedBy(() => useDeleteSession(), 7)).toEqual(
       SESSION_VIEWS
     )

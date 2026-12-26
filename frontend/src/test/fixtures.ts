@@ -16,7 +16,7 @@ import type {
 import type { Insights } from "@/lib/api/insights"
 import type { Kitchen } from "@/lib/api/kitchen"
 import type { LookupCandidate, LookupResponse } from "@/lib/api/lookup"
-import type { Plan, PlanCell, ReplanPreview } from "@/lib/api/plan"
+import type { EditIssues, Plan, PlanCell, ReplanPreview } from "@/lib/api/plan"
 import type { PriceInfo } from "@/lib/api/prices"
 import type { RunDetail, RunsPage } from "@/lib/api/runs"
 import type { Plate, PlateComponent, RemovedResponse } from "@/lib/api/plates"
@@ -1389,10 +1389,20 @@ export function mockDiscoveryRun(
 
 export const mockUndo: Undo = { first_event_id: 1, last_event_id: 2, cells: [] }
 
-/** A hand edit's body: `x` plus no also_changed and a revert token. */
+/** The check of a hand edit that broke no rule. */
+export const mockNoIssues: EditIssues = { new: [], worsened: [], checked: true }
+
+/** The body of a hand edit that broke no rule. */
+export function noIssues<T>(x: T): T & { issues: EditIssues } {
+  return { ...x, issues: mockNoIssues }
+}
+
+/** A hand edit's body: `x` plus no also_changed, a revert token and the
+ *  rules it broke (none unless given). */
 export function edited<T>(
   x: T,
-  undo: Undo = mockUndo
-): T & { also_changed: AlsoChanged[]; undo: Undo } {
-  return { ...x, also_changed: [], undo }
+  undo: Undo = mockUndo,
+  issues: EditIssues = mockNoIssues
+): T & { also_changed: AlsoChanged[]; undo: Undo; issues: EditIssues } {
+  return { ...x, also_changed: [], undo, issues }
 }

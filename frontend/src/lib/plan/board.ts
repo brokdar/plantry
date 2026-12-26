@@ -21,6 +21,7 @@ import {
   type Formatter,
 } from "@/lib/plan/format"
 import { cellMark, type CellMark, type ReviewCell } from "@/lib/assistant/cells"
+import { isCookLimit, isDayWide } from "@/lib/plan/issues"
 import { lightLabel } from "@/lib/plan/ledger"
 import { slotLabel } from "@/lib/slot-label"
 
@@ -137,6 +138,9 @@ export interface BoardDay {
   light: string | null
   /** The light request asks for a hearty meal or day. */
   hearty: boolean
+  /** The broken rules of the day as a whole (too many cooking times, kcal
+   *  under the floor): the header's warning mark. */
+  issues: Issue[]
   /** The day's cells in slot order. */
   cells: BoardCell[]
 }
@@ -384,6 +388,12 @@ export function buildBoard(
         ? lightLabel(day, (short) => slotLabel(f.t, `slot.${short}`), f)
         : null,
       hearty: day?.light_level === "hearty",
+      issues: plan.issues.filter(
+        (issue) =>
+          issue.date === date &&
+          issue.severity === "violation" &&
+          isDayWide(issue)
+      ),
       cells: grid[i],
     }
   })
@@ -427,9 +437,13 @@ function boardSummary(plan: Plan, f: Formatter): string {
 }
 
 /**
- * Issues by cell key. An issue names its cell (`date` + `slot_id`); a
- * day-wide one (only `date`, e.g. too many cook occasions) sits on the
- * day's cook cells, else on its first plate, else on its first cell.
+ * Issues by cell key. An issue names its cell (`date` + `slot_id`). Too
+ * many cooking times is caused by the day's cooking meals and sits on each
+ * of them (a routine is no cooking occasion). Any other issue without a
+ * cell (the day's kcal, a week count) has no meal to blame: it sits on the
+ * day's first plate, else its first cell, so the attention count reaches it
+ * and the detail explains it; the day header carries its mark
+ * (`BoardDay.issues`).
  */
 function placeIssues(
   plan: Plan,
@@ -443,14 +457,17 @@ function placeIssues(
       continue
     }
     const day = plan.cells.filter((c) => c.date === issue.date)
-    const cooks = day.filter((c) =>
-      plan.sessions.some(
-        (s) =>
-          s.cook_date === c.date &&
-          s.cook_slot_id === c.slot_id &&
-          c.plate !== null
-      )
-    )
+    const cooks = isCookLimit(issue)
+      ? day.filter((c) =>
+          plan.sessions.some(
+            (s) =>
+              !s.routine &&
+              s.cook_date === c.date &&
+              s.cook_slot_id === c.slot_id &&
+              c.plate !== null
+          )
+        )
+      : []
     const targets =
       cooks.length > 0 ? cooks : [day.find((c) => c.plate) ?? day[0]]
     for (const c of targets) {

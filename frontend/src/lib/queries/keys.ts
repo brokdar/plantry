@@ -46,7 +46,9 @@ export const mealKeys = {
 export const planKeys = {
   all: ["plan"] as const,
   /** `start` undefined = the anchored window. */
-  window: (start?: string) => [...planKeys.all, "window", start ?? ""] as const,
+  window: (start?: string) => [...planKeys.windows(), start ?? ""] as const,
+  /** Every loaded window. */
+  windows: () => [...planKeys.all, "window"] as const,
   /** Under all: every plan mutation refreshes an open re-plan preview. */
   replanPreview: (from: string, to: string, noneCells: ReplanCell[] = []) =>
     [...planKeys.all, "replan-preview", from, to, noneCells] as const,

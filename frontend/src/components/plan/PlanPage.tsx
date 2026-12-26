@@ -14,11 +14,13 @@ import type { Plan, PlanCell, ReplanCell } from "@/lib/api/plan"
 import { chefPlanning } from "@/lib/chef-settings"
 import { inWindow, windowStartFor } from "@/lib/assistant/cells"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
+import { editEmphasis } from "@/lib/plan/issues"
 import {
   assistantStream,
   useFocusRequest,
   useReview,
 } from "@/lib/stores/assistant-stream"
+import { useEditHighlight } from "@/lib/stores/edit-notice"
 import { isAssistantShortcut, isCheatsheetShortcut } from "@/lib/plan/keynav"
 import { replanFrom } from "@/lib/plan/replan"
 import {
@@ -174,6 +176,12 @@ function PlanView({
   const [copyOpen, setCopyOpen] = useState(false)
   // Tiles a week hint marks (D10); null marks none.
   const [marked, setMarked] = useState<ReadonlySet<string> | null>(null)
+  // The meals the open edit notice is about, outlined while it is open.
+  const notice = useEditHighlight()
+  const noticed = useMemo(
+    () => (notice ? editEmphasis(board, notice.issues) : null),
+    [board, notice]
+  )
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [shoppingOpen, setShoppingOpen] = useState(false)
   // The tile menu's overlays (D13, D14): the picker, the move/copy target
@@ -248,7 +256,7 @@ function PlanView({
   const qc = useQueryClient()
   const pin = useConfirm()
   const unpin = useUnlock()
-  const deletePlate = useDeletePlate()
+  const deletePlate = useDeletePlate(describe)
   const movePlateMutation = useMovePlate(describe)
   const copyPlate = useCopyPlate()
   const offerRevert = useRevertUndo()
@@ -428,6 +436,16 @@ function PlanView({
     assistantStream.pulseCell(key)
     assistantStream.clearFocusRequest()
   }, [focusRequest, win, phone, assistantShown, navigate, board])
+
+  // A new edit notice brings its meal into view, once.
+  const noticeShown = useRef(0)
+  useEffect(() => {
+    if (!notice || noticeShown.current === notice.seq) return
+    const el = boardRef.current?.querySelector("[data-edit-notice]")
+    if (!el) return
+    noticeShown.current = notice.seq
+    el.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [notice, noticed])
 
   function focusCell(selector: string) {
     const el = boardRef.current?.querySelector<HTMLElement>(
@@ -834,6 +852,7 @@ function PlanView({
                   onReplace={running ? undefined : replace}
                   onDifferentSide={running ? undefined : differentSide}
                   marked={marked}
+                  noticed={noticed}
                 />
               </div>
             </BatchHighlightProvider>

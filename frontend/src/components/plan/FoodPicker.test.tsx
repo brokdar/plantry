@@ -10,6 +10,7 @@ import {
   mockChili,
   mockPlate,
   edited,
+  noIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -43,7 +44,7 @@ beforeEach(async () => {
     return { items: [mockChili, mockChickenCurry], total: 2 }
   })
   vi.mocked(getFood).mockResolvedValue(mockBrownRice)
-  vi.mocked(createPlate).mockResolvedValue(mockPlate())
+  vi.mocked(createPlate).mockResolvedValue(noIssues(mockPlate()))
   vi.mocked(addPlateComponent).mockResolvedValue(edited(mockPlate()))
   vi.mocked(updatePlateComponent).mockResolvedValue(edited(mockPlate()))
 })

@@ -1,3 +1,4 @@
+import { mockNoIssues } from "@/test/fixtures"
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -64,6 +65,7 @@ describe("tips", () => {
     await i18n.changeLanguage("en")
     vi.mocked(getTips).mockResolvedValue(view())
     vi.mocked(applyTip).mockResolvedValue({
+      issues: mockNoIssues,
       undo: { token: "t" } as never,
     })
     vi.mocked(dismissTip).mockResolvedValue(undefined)

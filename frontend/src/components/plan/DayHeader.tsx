@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowUp, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -11,6 +11,7 @@ import type { PlanTargets } from "@/lib/api/plan"
 import type { BoardDay } from "@/lib/plan/board"
 import { dayFit, type Fit } from "@/lib/plan/fit"
 import { formatDate, formatNumber } from "@/lib/plan/format"
+import { issueLine, issueText } from "@/lib/plan/issues"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
@@ -25,19 +26,23 @@ const BAR_SPAN = 1.4
  * in green for today) with the day menu; planned kcal against the day's
  * target, an amber arrow only when off by more than 10 %; a thin neutral bar
  * that turns amber when off; and the day's macros in grey. In-range days stay
- * quiet. The numbers carry tooltips; on touch a tap opens the same text.
+ * quiet. The numbers carry tooltips; on touch a tap opens the same text. A
+ * broken rule of the day as a whole shows a warning mark that explains it.
  */
 export function DayHeader({
   day,
   targets,
   slotNames,
   onAction,
+  noticed = false,
 }: {
   day: BoardDay
   targets: PlanTargets | null
   /** Names of the slots by id, for the skipped meals in the tooltip. */
   slotNames: Map<number, string>
   onAction?: (date: string, action: DayAction) => void
+  /** The open edit notice is about this day. */
+  noticed?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const n = (v: number) => formatNumber(v, i18n)
@@ -91,7 +96,9 @@ export function DayHeader({
       data-testid="day-header"
       data-date={day.date}
       data-today={day.isToday ? "" : undefined}
-      className="group/day relative flex snap-start flex-col gap-0.5 px-0.5 pb-1"
+      data-edit-notice={noticed ? "" : undefined}
+      // The ring: the open edit notice is about this day.
+      className="group/day relative flex snap-start flex-col gap-0.5 rounded-md px-0.5 pb-1 transition-shadow duration-200 ease-out data-edit-notice:ring-2 data-edit-notice:ring-warning data-edit-notice:ring-offset-2 data-edit-notice:ring-offset-ground motion-reduce:transition-none"
     >
       <div className="flex min-h-8 items-center gap-1.5">
         <span
@@ -107,6 +114,7 @@ export function DayHeader({
           </small>
         </span>
         {day.light && <LightMark label={day.light} hearty={day.hearty} />}
+        <DayIssues day={day} />
         {onAction && (
           <span className="ml-auto opacity-100 transition-opacity duration-150 group-focus-within/day:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/day:opacity-100">
             <DayMenu
@@ -166,6 +174,51 @@ export function DayHeader({
         </span>
       )}
     </div>
+  )
+}
+
+/**
+ * The warning mark of a day that breaks a rule as a whole (too many cooking
+ * times, kcal under the floor), with the rule in words: a tooltip under a
+ * fine pointer, a popover on touch and from the keyboard, and the mark's
+ * accessible name.
+ */
+function DayIssues({ day }: { day: BoardDay }) {
+  const { t, i18n } = useTranslation()
+  const [open, setOpen] = useState(false)
+  if (day.issues.length === 0) return null
+  const lines = day.issues.map((issue) => issueText(issue, i18n))
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={day.issues.map((i) => issueLine(i, i18n)).join(" ")}
+          data-tip={tip(t("plan.tile.attention"), ...lines)}
+          data-testid="day-warning"
+          onClick={(e) => {
+            if (e.detail > 0 && !matchMedia("(pointer: coarse)").matches) {
+              e.preventDefault()
+            }
+          }}
+          // 24 px to see; on touch an invisible 44 px hit area around it.
+          className="relative grid size-6 place-items-center rounded-md text-warning focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"
+        >
+          <TriangleAlert className="size-4" strokeWidth={2} aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-72 text-small"
+        data-testid="day-warning-popover"
+      >
+        <b className="block">{t("plan.tile.attention")}</b>
+        {lines.map((line) => (
+          <span key={line} className="block text-ink-muted">
+            {line}
+          </span>
+        ))}
+      </PopoverContent>
+    </Popover>
   )
 }
 

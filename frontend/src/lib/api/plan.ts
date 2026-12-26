@@ -139,10 +139,9 @@ export interface EditIssues {
 }
 
 /** Every hand edit of the plan answers with the rules it broke; a dry run
- *  (`?dry_run=1`) with those it would break. The server always sends it;
- *  it is optional here until the callers read it. */
+ *  (`?dry_run=1`) with those it would break. */
 export interface Edited {
-  issues?: EditIssues
+  issues: EditIssues
 }
 
 /** The soft rules the board shows as hints (S2 to S7, S9). */

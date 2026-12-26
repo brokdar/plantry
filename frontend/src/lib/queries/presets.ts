@@ -23,7 +23,7 @@ import {
 
 import { clearAvailabilityOverride } from "@/lib/api/availability"
 import { ApiError } from "@/lib/api/client"
-import { restorePlan } from "@/lib/api/plan"
+import { restorePlan, type EditIssues } from "@/lib/api/plan"
 import { deletePlate } from "@/lib/api/plates"
 import { toast, toastError } from "@/lib/toast"
 
@@ -32,6 +32,7 @@ import {
   afterCellChange,
   invalidatePlanViews,
   toastUndoError,
+  useEditNotice,
   useUndoToast,
 } from "./plan"
 
@@ -215,11 +216,16 @@ export function useUndoApply() {
 export function useApplyResultToasts() {
   const { t } = useTranslation()
   const offerUndo = useUndoToast()
+  const notice = useEditNotice()
   const undo = useUndoApply()
   const qc = useQueryClient()
 
   /** `restore` runs after the Undo (the cell's mode before the picker). */
-  return function show(result: ApplyResult, restore?: () => Promise<void>) {
+  return function show(
+    result: ApplyResult & { issues?: EditIssues },
+    restore?: () => Promise<void>
+  ) {
+    const { issues } = result
     const replaced = result.removed.plates.length
     const added = Math.max(0, result.created_plate_ids.length - replaced)
     if (result.created_plate_ids.length > 0) {
@@ -230,17 +236,24 @@ export function useApplyResultToasts() {
       ]
         .filter(Boolean)
         .join(" ")
-      offerUndo(message, () => {
-        if (!restore) return undo.mutate(result)
-        void undo.mutateAsync(result).then(
-          () =>
-            restore()
-              .then(() => afterCellChange(qc))
-              .catch((err: unknown) => toastUndoError(err, t)),
-          // The undo toasts its own failure.
-          () => undefined
-        )
-      })
+      offerUndo(
+        message,
+        () => {
+          if (!restore) return undo.mutate(result)
+          void undo.mutateAsync(result).then(
+            () =>
+              restore()
+                .then(() => afterCellChange(qc))
+                .catch((err: unknown) => toastUndoError(err, t)),
+            // The undo toasts its own failure.
+            () => undefined
+          )
+        },
+        undefined,
+        { issues }
+      )
+    } else {
+      notice(issues)
     }
     const skipped = [
       ["result_skipped_occupied", result.skipped_occupied.length],

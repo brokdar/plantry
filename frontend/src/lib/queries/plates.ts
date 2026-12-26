@@ -16,17 +16,47 @@ import {
 import { restorePlan } from "@/lib/api/plan"
 import { toastError } from "@/lib/toast"
 
-import { invalidatePlanViews, useRevertUndo } from "./plan"
+import {
+  actionIssues,
+  invalidatePlanViews,
+  toastUndoError,
+  useEditNotice,
+  useRevertUndo,
+} from "./plan"
+import type { DescribeAlsoChanged } from "./meal"
 
 // ── Plate mutations for the new screens (§3.1) ───────────────────────
-// Each invalidates exactly the plan views (planKeys, todayKeys, shoppingKeys).
+// Each invalidates exactly the plan views (planKeys, todayKeys, shoppingKeys)
+// and passes the response's `issues` to the edit notice.
 
-export function useCreatePlate() {
+/** A caller that offers the edit's Undo itself passes the response's
+ *  `issues` to that toast (`useUndoToast().offer(…, { issues })`). The hook
+ *  then raises no notice: not a second one for the edit, and none for the
+ *  caller's Undo when it runs through the same hook (an Undo never does). */
+interface OwnUndo {
+  ownUndo?: boolean
+}
+
+/** A new plate. It shows no toast of its own; when it breaks a rule, the
+ *  edit notice's Undo takes the plate out again. */
+export function useCreatePlate({ ownUndo = false }: OwnUndo = {}) {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: (input: CreatePlateInput) => createPlate(input),
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: (plate) => {
+      if (!ownUndo) {
+        notice(
+          plate.issues,
+          () =>
+            void deletePlate(plate.id)
+              .then(() => invalidatePlanViews(qc))
+              .catch((err: unknown) => toastUndoError(err, t))
+        )
+      }
+      return invalidatePlanViews(qc)
+    },
     onError: (err) => toastError(err, t),
   })
 }
@@ -37,6 +67,7 @@ export function useCreatePlate() {
 export function useReplaceDraftPlate() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: async ({
       draftId,
@@ -45,15 +76,32 @@ export function useReplaceDraftPlate() {
       draftId: number
       input: CreatePlateInput
     }) => {
-      const { removed } = await deletePlate(draftId)
+      const gone = await deletePlate(draftId)
       try {
-        return await createPlate(input)
+        const plate = await createPlate(input)
+        return {
+          plate,
+          removed: gone.removed,
+          calls: [gone.issues, plate.issues],
+        }
       } catch (err) {
-        await restorePlan(removed)
+        await restorePlan(gone.removed)
         throw err
       }
     },
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: async ({ plate, removed, calls }) => {
+      const refreshed = invalidatePlanViews(qc)
+      // Undo: the new plate out, the draft back.
+      notice(
+        await actionIssues(qc, calls, refreshed),
+        () =>
+          void deletePlate(plate.id)
+            .then(() => restorePlan(removed))
+            .then(() => invalidatePlanViews(qc))
+            .catch((err: unknown) => toastUndoError(err, t))
+      )
+      return refreshed
+    },
     onError: (err) => {
       void invalidatePlanViews(qc)
       toastError(err, t)
@@ -61,27 +109,39 @@ export function useReplaceDraftPlate() {
   })
 }
 
-/** Move (date, slot), eaters and note. */
-export function useUpdatePlate() {
+/** Move (date, slot), eaters and note. No Undo toast of its own; a broken
+ *  rule shows the edit notice, unless the caller has its own Undo (the
+ *  eaters stepper). */
+export function useUpdatePlate({ ownUndo = false }: OwnUndo = {}) {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const offerRevert = useRevertUndo()
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: UpdatePlateInput }) =>
       updatePlate(id, input),
-    onSuccess: () => invalidatePlanViews(qc),
+    onSuccess: (res) => {
+      if (!ownUndo) offerRevert(res.undo, null, undefined, res.issues)
+      return invalidatePlanViews(qc)
+    },
     onError: (err) => toastError(err, t),
   })
 }
 
-/** Deletes the plate and offers Undo through the revert token. */
-export function useDeletePlate() {
+/** Deletes the plate and offers Undo through the revert token; `describe`
+ *  turns the response's also_changed into the toast's second line. */
+export function useDeletePlate(describe?: DescribeAlsoChanged) {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offerRevert = useRevertUndo()
   return useMutation({
     mutationFn: (id: number) => deletePlate(id),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.undo.plate_removed"))
+      offerRevert(
+        res.undo,
+        t("plan.undo.plate_removed"),
+        describe?.(res.also_changed),
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -101,7 +161,12 @@ export function useAddComponent() {
       input: ComponentInput
     }) => addPlateComponent(plateId, input),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_added"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_added"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -124,7 +189,12 @@ export function useUpdateComponent() {
       input: UpdatePlateComponentInput
     }) => updatePlateComponent(plateId, componentId, input),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_changed"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_changed"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -144,7 +214,12 @@ export function useRemoveComponent() {
       componentId: number
     }) => deletePlateComponent(plateId, componentId),
     onSuccess: (res) => {
-      offerRevert(res.undo, t("plan.meal.undo.component_removed"))
+      offerRevert(
+        res.undo,
+        t("plan.meal.undo.component_removed"),
+        undefined,
+        res.issues
+      )
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),

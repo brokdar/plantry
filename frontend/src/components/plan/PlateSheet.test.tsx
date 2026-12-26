@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { LeafFood } from "@/lib/api/foods"
-import type { Plan } from "@/lib/api/plan"
+import type { EditIssues, Plan } from "@/lib/api/plan"
 import type { Plate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
@@ -16,6 +16,8 @@ import {
   mockRemovedBatch,
   mockSession,
   edited,
+  mockNoIssues,
+  noIssues,
 } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
@@ -50,7 +52,11 @@ vi.mock("@/lib/api/availability", () => ({
   clearAvailabilityOverride: vi.fn(),
   getAvailabilityRange: vi.fn(),
 }))
-vi.mock("@/lib/api/plan", () => ({ restorePlan: vi.fn() }))
+vi.mock("@/lib/api/plan", async (orig) => ({
+  // The issue codes the edit notice has copy for.
+  ...(await orig<typeof import("@/lib/api/plan")>()),
+  restorePlan: vi.fn(),
+}))
 vi.mock("@/lib/api/meal", () => ({
   movePlate: vi.fn(),
   copyPlate: vi.fn(),
@@ -64,6 +70,7 @@ const toastMock = vi.hoisted(() =>
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { setAvailabilityOverride } from "@/lib/api/availability"
+import { editHighlight } from "@/lib/stores/edit-notice"
 import { getAlternatives } from "@/lib/api/meal"
 import { deleteFeedback, putFeedback } from "@/lib/api/feedback"
 import { getFood, listFoodMacros } from "@/lib/api/foods"
@@ -162,11 +169,11 @@ beforeEach(async () => {
       },
     ],
   })
-  vi.mocked(updatePlate).mockResolvedValue(mockAc1Plates[0])
+  vi.mocked(updatePlate).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(updatePlateComponent).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(deletePlateComponent).mockResolvedValue(edited(mockAc1Plates[0]))
   vi.mocked(deletePlate).mockResolvedValue(edited(mockRemovedBatch))
-  vi.mocked(updateSession).mockResolvedValue(mockSession)
+  vi.mocked(updateSession).mockResolvedValue(noIssues(mockSession))
   vi.mocked(putFeedback).mockResolvedValue({
     plate_id: 1,
     status: "loved",
@@ -174,6 +181,7 @@ beforeEach(async () => {
   })
   vi.mocked(deleteFeedback).mockResolvedValue(undefined)
   vi.mocked(setAvailabilityOverride).mockResolvedValue({
+    issues: mockNoIssues,
     cell: { ...mockPlan.cells[0], mode: "none" },
     removed: mockRemovedBatch.removed,
   })
@@ -220,6 +228,45 @@ describe("PlateSheet", () => {
     await waitFor(() =>
       expect(updatePlate).toHaveBeenLastCalledWith(1, { eaters: 2 })
     )
+  })
+
+  it("a change of eaters that breaks a rule shows one notice; its Undo raises none", async () => {
+    editHighlight.clear()
+    const broke: EditIssues = {
+      new: [
+        {
+          rule: "H9",
+          code: "kcal_below_floor",
+          severity: "violation",
+          date: "2026-11-01",
+          params: { kcal: 900, floor_kcal: 1500 },
+        },
+      ],
+      worsened: [],
+      checked: true,
+    }
+    // The Undo's own response names a rule too (the edit had fixed it).
+    vi.mocked(updatePlate).mockResolvedValue(
+      edited(mockAc1Plates[0], undefined, broke)
+    )
+    await renderSheet()
+    await userEvent.click(
+      screen.getByRole("button", { name: "Increase Eaters" })
+    )
+    await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
+    const [title, opts] = toastMock.mock.calls[0] as [
+      string,
+      { duration: number; action: { onClick: () => void } },
+    ]
+    expect(title).toMatch(/This day is under the minimum/)
+    expect(opts.duration).toBe(Infinity)
+    opts.action.onClick()
+    await waitFor(() =>
+      expect(updatePlate).toHaveBeenLastCalledWith(1, { eaters: 2 })
+    )
+    await waitFor(() => expect(updatePlate).toHaveBeenCalledTimes(2))
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(editHighlight.get()).toBeNull()
   })
 
   it("edits a recipe's portions per eater in quarters", async () => {

@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import type { TFunction } from "i18next"
+import { TriangleAlert } from "lucide-react"
+import { createElement } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -22,6 +24,8 @@ import {
   getReplanPreview,
   replan,
   restorePlan,
+  type EditIssues,
+  type Plan,
   type PlanCell,
   type ReplanCell,
   type ReplanInput,
@@ -33,6 +37,14 @@ import {
   type RemovedResponse,
 } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
+import type { Formatter } from "@/lib/plan/format"
+import {
+  editNoticeText,
+  hardEditIssues,
+  mergeEditIssues,
+  standingEditIssues,
+} from "@/lib/plan/issues"
+import { editHighlight } from "@/lib/stores/edit-notice"
 import { toast, toastError } from "@/lib/toast"
 
 import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
@@ -81,44 +93,170 @@ const REMOVAL_MESSAGE_KEYS: Record<RemovalVerb, string> = {
   plan_cleared: "plan.undo.plan_cleared",
 }
 
+/** One notice at a time: the next edit's replaces it. */
+const EDIT_NOTICE_ID = "plan-edit-notice"
+
+/**
+ * The single place a hand edit's `issues` are read. When the edit broke a
+ * hard rule or made one worse, the notice names it in the user's words and
+ * stays until they choose: Keep (the edit stands) or Undo. The board
+ * emphasises the meals meanwhile (`editHighlight`). An edit that broke
+ * nothing ends a notice still open; `issues` undefined is no plan edit and
+ * changes nothing. Returns whether the notice is shown.
+ */
+function showEditNotice(
+  f: Formatter,
+  issues: EditIssues | undefined,
+  o: { undo?: () => void; description?: string; onClose?: () => void } = {}
+): boolean {
+  if (!issues) return false
+  const hard = hardEditIssues(issues)
+  if (hard.length === 0) {
+    if (editHighlight.get()) toast.dismiss(EDIT_NOTICE_ID)
+    return false
+  }
+  const { title, more } = editNoticeText(hard, f)
+  const shown = editHighlight.show(hard)
+  const close = () => {
+    editHighlight.clear(shown)
+    o.onClose?.()
+  }
+  const { undo } = o
+  toast(title, {
+    id: EDIT_NOTICE_ID,
+    testId: "edit-notice",
+    icon: createElement(TriangleAlert, {
+      className: "size-4 text-warning",
+      strokeWidth: 2,
+      "aria-hidden": true,
+    }),
+    description: [...more, o.description].filter(Boolean).join(" "),
+    duration: Infinity,
+    // An edit that cannot be taken back is only acknowledged.
+    cancel: {
+      label: f.t(undo ? "plan.notice.keep" : "common.close"),
+      onClick: close,
+    },
+    action: undo && {
+      label: f.t("common.undo"),
+      onClick: () => {
+        undo()
+        close()
+      },
+    },
+    onDismiss: close,
+  })
+  return true
+}
+
+/**
+ * The issues of an action made of several calls (`calls`: each call's own,
+ * in order), for the edit notice. One call's are the action's. With more, a
+ * later call may have closed what an earlier one opened (a dish added, then
+ * the old one removed), so the union is checked against the plan after the
+ * action: `refreshed` is the action's `invalidatePlanViews`, and the weeks
+ * that hold the issues' days are read from the board's cache once it has
+ * settled (a week not on screen is refetched; one that is not loaded or
+ * cannot be read leaves its issues as reported).
+ */
+export async function actionIssues(
+  qc: QueryClient,
+  calls: (EditIssues | undefined)[],
+  refreshed: Promise<unknown>
+): Promise<EditIssues | undefined> {
+  const sent = calls.filter((c) => c !== undefined)
+  if (sent.length <= 1) return sent[0]
+  const merged = mergeEditIssues(sent)
+  const dates = hardEditIssues(merged).flatMap((i) => i.date ?? [])
+  if (dates.length === 0) return merged
+  await refreshed
+  const plans: Plan[] = []
+  for (const query of qc
+    .getQueryCache()
+    .findAll({ queryKey: planKeys.windows() })) {
+    const holds = (plan: Plan | undefined) =>
+      plan && dates.some((d) => plan.window.start <= d && d <= plan.window.end)
+    if (!holds(query.state.data as Plan | undefined)) continue
+    if (query.state.isInvalidated) {
+      await qc
+        .refetchQueries({ queryKey: query.queryKey, exact: true })
+        .catch(() => undefined)
+    }
+    const plan = query.state.data as Plan | undefined
+    if (!query.state.isInvalidated && plan) plans.push(plan)
+  }
+  return standingEditIssues(merged, plans)
+}
+
+/** The edit notice for a plan edit that has no Undo toast of its own;
+ *  `undo`, when the edit can be taken back, is the notice's Undo. */
+export function useEditNotice() {
+  const { i18n } = useTranslation()
+  return (issues: EditIssues | undefined, undo?: () => void) =>
+    showEditNotice(i18n, issues, { undo: undo && once(undo) })
+}
+
+/** Runs `fn` on the first call only (a double click on Undo). */
+function once(fn: () => void): () => void {
+  let done = false
+  return () => {
+    blurActive()
+    if (done) return
+    done = true
+    fn()
+  }
+}
+
+/** Sonner gives focus back to where it was (the tile) only when focus
+ *  leaves the toast. Left on the fading button, the next click elsewhere (a
+ *  tile's ⋯) lost its focus to that return and the menu closed at once. */
+function blurActive() {
+  if (document.activeElement instanceof HTMLElement)
+    document.activeElement.blur()
+}
+
 /**
  * The undo toast every undoable plan action shares (UX §6): the returned
  * function shows `message` for UNDO_MS with an Undo action that runs `undo`
- * once, and not after the toast has closed.
+ * once, and not after the toast has closed. With the `issues` of a plan
+ * edit that broke a rule it is the edit notice instead (`showEditNotice`),
+ * with the same Undo.
  */
 export function useUndoToast() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   return function offer(
     message: string,
     undo: () => void,
     description?: string,
     /** `id` replaces an earlier toast of the same id (a run of stepper
-     *  clicks shows one); `onClose` runs when the toast goes. */
-    opts?: { id?: string; onClose?: () => void }
+     *  clicks shows one); `onClose` runs when the toast goes; `issues` is
+     *  the edit's own from its response. */
+    opts?: { id?: string; onClose?: () => void; issues?: EditIssues }
   ) {
     let closed = false
     const close = () => {
       closed = true
       opts?.onClose?.()
     }
+    const run = () => {
+      blurActive()
+      if (closed) return
+      closed = true
+      undo()
+    }
+    if (
+      showEditNotice(i18n, opts?.issues, {
+        undo: run,
+        description,
+        onClose: close,
+      })
+    )
+      return EDIT_NOTICE_ID
     return toast(message, {
       id: opts?.id,
       description,
       duration: UNDO_MS,
-      action: {
-        label: t("common.undo"),
-        onClick: () => {
-          // Sonner gives focus back to where it was (the tile) only when
-          // focus leaves the toast. Left on the fading button, the next
-          // click elsewhere (a tile's ⋯) lost its focus to that return and
-          // the menu closed at once.
-          if (document.activeElement instanceof HTMLElement)
-            document.activeElement.blur()
-          if (closed) return
-          closed = true
-          undo()
-        },
-      },
+      action: { label: t("common.undo"), onClick: run },
       onDismiss: close,
       onAutoClose: close,
     })
@@ -150,6 +288,7 @@ export function useUndoableRemoval() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offer = useUndoToast()
+  const notice = useEditNotice()
   const restore = useMutation({
     mutationFn: (snapshot: PlanSnapshot) => restorePlan(snapshot),
     onSuccess: () => {
@@ -159,9 +298,20 @@ export function useUndoableRemoval() {
     onError: (err) => toastUndoError(err, t),
   })
 
-  return function offerUndo({ removed }: RemovedResponse, verb: RemovalVerb) {
-    if (removed.plates.length === 0 && removed.sessions.length === 0) return
-    offer(t(REMOVAL_MESSAGE_KEYS[verb]), () => restore.mutate(removed))
+  return function offerUndo(
+    { removed, issues }: RemovedResponse & { issues?: EditIssues },
+    verb: RemovalVerb
+  ) {
+    if (removed.plates.length === 0 && removed.sessions.length === 0) {
+      notice(issues)
+      return
+    }
+    offer(
+      t(REMOVAL_MESSAGE_KEYS[verb]),
+      () => restore.mutate(removed),
+      undefined,
+      { issues }
+    )
   }
 }
 
@@ -186,12 +336,15 @@ export function mergeUndo(tokens: Undo[]): Undo {
  * editing 2b): `offerRevert(undo, message, description?)` shows the undo
  * toast and Undo calls `POST /api/plan/revert`. A stale token (409
  * `error.plan.change_stale`) shows its message. An empty token offers
- * nothing.
+ * nothing. `issues` is the edit's own: a broken rule turns the toast into
+ * the edit notice. A `message` of null is an edit that shows no Undo toast
+ * (a note, the eaters): only its notice, with the token as its Undo.
  */
 export function useRevertUndo() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offer = useUndoToast()
+  const notice = useEditNotice()
   const revert = useMutation({
     // Several tokens are taken back in order, newest first (a re-plan's
     // run, then the re-plan).
@@ -211,11 +364,19 @@ export function useRevertUndo() {
   })
   return function offerRevert(
     undo: Undo | Undo[] | undefined,
-    message: string,
-    description?: string
+    message: string | null,
+    description?: string,
+    issues?: EditIssues
   ) {
-    if (!undo || [undo].flat().every((u) => emptyUndo(u))) return
-    offer(message, () => revert.mutate(undo), description)
+    if (!undo || [undo].flat().every((u) => emptyUndo(u))) {
+      notice(issues)
+      return
+    }
+    if (message === null) {
+      notice(issues, () => revert.mutate(undo))
+      return
+    }
+    offer(message, () => revert.mutate(undo), description, { issues })
   }
 }
 
@@ -247,14 +408,19 @@ export function usePlanMeal() {
   const offer = useUndoToast()
   return useMutation({
     mutationFn: planCell,
-    onSuccess: (_, cell) => {
-      void invalidatePlanViews(qc)
+    onSuccess: async (calls, cell) => {
+      const refreshed = invalidatePlanViews(qc)
       void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+      const issues = await actionIssues(qc, calls, refreshed)
       // Undo brings the cell's mode and note back.
-      offer(t("plan.meal.undo.planned"), () =>
-        restoreCell(cell)
-          .then(() => afterCellChange(qc))
-          .catch((err: unknown) => toastUndoError(err, t))
+      offer(
+        t("plan.meal.undo.planned"),
+        () =>
+          restoreCell(cell)
+            .then(() => afterCellChange(qc))
+            .catch((err: unknown) => toastUndoError(err, t)),
+        undefined,
+        { issues }
       )
     },
     onError: (err) => toastError(err, t),
@@ -272,32 +438,36 @@ export function afterCellChange(qc: ReturnType<typeof useQueryClient>) {
 export function usePlanDay() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     // The calls are sequential and not rolled back: when one fails, the cells
     // before it stay set to Plan and the result says how many.
     mutationFn: async (cells: PlanCell[]) => {
       const todo = cells.filter((c) => c.mode === "none")
+      const calls: (EditIssues | undefined)[] = []
       let done = 0
       try {
         for (const c of todo) {
-          await planCell(c)
+          calls.push(...(await planCell(c)))
           done++
         }
       } catch (err) {
         if (done === 0) throw err
-        return { done, total: todo.length, failure: err }
+        return { done, calls, total: todo.length, failure: err }
       }
-      return { done, total: todo.length, failure: undefined }
+      return { done, calls, total: todo.length, failure: undefined }
     },
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
+      void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+      const refreshed = invalidatePlanViews(qc)
+      notice(await actionIssues(qc, res.calls, refreshed))
       if (res.failure !== undefined) {
         toastError(res.failure, t)
         toast.error(
           t("plan.meal.day_partial", { done: res.done, total: res.total })
         )
       }
-      void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
-      return invalidatePlanViews(qc)
+      return refreshed
     },
     onError: (err) => {
       void invalidatePlanViews(qc)
@@ -306,16 +476,25 @@ export function usePlanDay() {
   })
 }
 
-/** Sets a No plate cell back to Plan (see usePlanMeal). */
-export async function planCell(cell: PlanCell) {
+/** Sets a No plate cell back to Plan (see usePlanMeal); returns the issues
+ *  of each call it made (`actionIssues`). */
+export async function planCell(
+  cell: PlanCell
+): Promise<(EditIssues | undefined)[]> {
+  const calls: (EditIssues | undefined)[] = []
   if (cell.source === "override") {
-    await clearAvailabilityOverride(cell.date, cell.slot_id)
+    calls.push(
+      (await clearAvailabilityOverride(cell.date, cell.slot_id))?.issues
+    )
     const { items } = await getAvailabilityRange(cell.date, cell.date)
     const resolved = items.find((c) => c.slot_id === cell.slot_id)
     // A cell the range doesn't resolve gets the explicit override.
-    if (resolved && resolved.mode !== "none") return
+    if (resolved && resolved.mode !== "none") return calls
   }
-  await setAvailabilityOverride(cell.date, cell.slot_id, { mode: "plan" })
+  const set = await setAvailabilityOverride(cell.date, cell.slot_id, {
+    mode: "plan",
+  })
+  return [...calls, set.issues]
 }
 
 /** Undoes planCell: the cell gets back the mode, routine and note it had,
@@ -336,10 +515,12 @@ export async function restoreCell(prev: PlanCell) {
 export function useSetNoPlateNote() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: ({ cell, note }: { cell: PlanCell; note: string | null }) =>
       setAvailabilityOverride(cell.date, cell.slot_id, { mode: "none", note }),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      notice(res.issues)
       void invalidatePlanViews(qc)
       void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
     },
@@ -379,7 +560,9 @@ export function useConfirm() {
               : unlockSession(target.id)
           )
             .then(() => invalidatePlanViews(qc))
-            .catch((err: unknown) => toastUndoError(err, t))
+            .catch((err: unknown) => toastUndoError(err, t)),
+        undefined,
+        { issues: rows.issues }
       )
       return invalidatePlanViews(qc)
     },
@@ -406,7 +589,9 @@ export function useUnlock() {
               : confirmSession(target.id)
           )
             .then(() => invalidatePlanViews(qc))
-            .catch((err: unknown) => toastUndoError(err, t))
+            .catch((err: unknown) => toastUndoError(err, t)),
+        undefined,
+        { issues: rows.issues }
       )
       return invalidatePlanViews(qc)
     },

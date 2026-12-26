@@ -18,7 +18,7 @@ import {
 import { toastError } from "@/lib/toast"
 
 import { sessionKeys } from "./keys"
-import { invalidatePlanViews, useUndoableRemoval } from "./plan"
+import { invalidatePlanViews, useEditNotice, useUndoableRemoval } from "./plan"
 
 function invalidateSession(qc: QueryClient, id: number) {
   return Promise.all([
@@ -49,11 +49,15 @@ export function useLeftoverCells(id: number, count: number) {
 export function useUpdateSession() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     scope: { id: "session-update" },
     mutationFn: ({ id, input }: { id: number; input: UpdateSessionInput }) =>
       updateSession(id, input),
-    onSuccess: (_data, { id }) => invalidateSession(qc, id),
+    onSuccess: (res, { id }) => {
+      notice(res.issues)
+      return invalidateSession(qc, id)
+    },
     onError: (err) => toastError(err, t),
   })
 }
@@ -61,10 +65,14 @@ export function useUpdateSession() {
 export function useAddLeftovers() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const notice = useEditNotice()
   return useMutation({
     mutationFn: ({ id, cells }: { id: number; cells: Cell[] }) =>
       addLeftovers(id, cells),
-    onSuccess: (_data, { id }) => invalidateSession(qc, id),
+    onSuccess: (res, { id }) => {
+      notice(res.issues)
+      return invalidateSession(qc, id)
+    },
     onError: (err) => toastError(err, t),
   })
 }
