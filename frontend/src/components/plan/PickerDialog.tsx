@@ -18,7 +18,11 @@ import { imageURL } from "@/lib/image-url"
 import type { BoardCell } from "@/lib/plan/board"
 import { formatNumber, weekdayShort } from "@/lib/plan/format"
 import { eatableLeftovers } from "@/lib/plan/meal-actions"
-import { useAlternatives, useApplyAlternative } from "@/lib/queries/meal"
+import {
+  useAlternatives,
+  useApplyAlternative,
+  type DescribeAlsoChanged,
+} from "@/lib/queries/meal"
 import {
   afterCellChange,
   toastUndoError,
@@ -67,6 +71,7 @@ export function PickerDialog({
   onClose,
   onAsk,
   restore,
+  describe,
   onCloseAutoFocus,
 }: {
   plan: Plan
@@ -80,6 +85,9 @@ export function PickerDialog({
   /** The cell was switched back to Plan to open the picker: a placement's
    *  Undo runs this after it, so one Undo restores both steps. */
   restore?: () => Promise<void>
+  /** Words what a replacement changed beyond the meal (a batch now cooked
+   *  on another day), for the Undo toast's second line. */
+  describe?: DescribeAlsoChanged
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -115,6 +123,7 @@ export function PickerDialog({
           done={() => onClose(true)}
           onAsk={onAsk}
           restore={restore}
+          describe={describe}
         />
       )}
     </PlanOverlay>
@@ -142,6 +151,7 @@ function PickerBody({
   done,
   onAsk,
   restore,
+  describe,
 }: {
   plan: Plan
   cell: BoardCell
@@ -149,6 +159,7 @@ function PickerBody({
   done: () => void
   onAsk?: (cell: BoardCell) => void
   restore?: () => Promise<void>
+  describe?: DescribeAlsoChanged
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<PickerTab>(initialTab)
@@ -182,7 +193,13 @@ function PickerBody({
             ))}
           </div>
           {cell.plate ? (
-            <PlateRecipes plan={plan} cell={cell} filter={filter} done={done} />
+            <PlateRecipes
+              plan={plan}
+              cell={cell}
+              filter={filter}
+              done={done}
+              describe={describe}
+            />
           ) : (
             <LibraryRecipes
               plan={plan}
@@ -196,7 +213,7 @@ function PickerBody({
       )}
       {tab === "rest" &&
         (cell.plate ? (
-          <PlateRests plan={plan} cell={cell} done={done} />
+          <PlateRests plan={plan} cell={cell} done={done} describe={describe} />
         ) : (
           <EmptyRests plan={plan} cell={cell} done={done} restore={restore} />
         ))}
@@ -295,11 +312,13 @@ function PlateRecipes({
   cell,
   filter,
   done,
+  describe,
 }: {
   plan: Plan
   cell: BoardCell
   filter: Filter
   done: () => void
+  describe?: DescribeAlsoChanged
 }) {
   const plate = cell.plate!
   const alts = useAlternatives(plan.window.start, {
@@ -309,7 +328,7 @@ function PlateRecipes({
     constraints: filter === "veg" ? { diet: "vegetarian" } : undefined,
   })
   const library = useLibrary(false)
-  const apply = useApplyAlternative()
+  const apply = useApplyAlternative(describe)
   const images = new Map(
     (library.data?.items ?? []).map((f) => [f.id, f.image_path])
   )
@@ -476,10 +495,12 @@ function PlateRests({
   plan,
   cell,
   done,
+  describe,
 }: {
   plan: Plan
   cell: BoardCell
   done: () => void
+  describe?: DescribeAlsoChanged
 }) {
   const { t, i18n } = useTranslation()
   const plate = cell.plate!
@@ -488,7 +509,7 @@ function PlateRests({
     what: "meal",
     limit: 10,
   })
-  const apply = useApplyAlternative()
+  const apply = useApplyAlternative(describe)
   const rests = (alts.data?.alternatives ?? []).filter(
     (a: Alternative) => a.source === "session"
   )
