@@ -3,7 +3,10 @@ package agent
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
@@ -99,6 +102,56 @@ func verdictOf(p *planview.Plan) *verdictOut {
 		}
 	}
 	return v
+}
+
+// planNumbers are what the reply lint knows of the plan page's verdict when a
+// turn begins: goals are the numbers the household plans against (targets,
+// ranges, the day's minimum), figures the measured ones (the week's average,
+// a day's kcal), keptDays the weekdays ("Tue") of the breaks the user keeps.
+type planNumbers struct {
+	goals, figures, keptDays map[string]bool
+}
+
+// planNumbersOf reads them from the board; the zero value without one.
+func planNumbersOf(p *planview.Plan) planNumbers {
+	out := planNumbers{goals: map[string]bool{}, figures: map[string]bool{}, keptDays: map[string]bool{}}
+	if p == nil {
+		return out
+	}
+	num := func(set map[string]bool, v float64) {
+		if v != 0 {
+			set[normNumber(strconv.FormatFloat(v, 'f', -1, 64))] = true
+		}
+	}
+	read := func(figures []planning.Figure) (kept bool) {
+		for _, f := range figures {
+			num(out.figures, f.Value)
+			num(out.goals, f.Target)
+			num(out.goals, f.Low)
+			num(out.goals, f.High)
+			kept = kept || f.Kept
+		}
+		return kept
+	}
+	if t := p.Targets; t != nil {
+		for _, v := range []float64{t.Kcal, t.ProteinG, t.FatG, t.CarbsG} {
+			num(out.goals, math.Round(v))
+		}
+	}
+	if p.Verdict != nil {
+		read(p.Verdict.Figures)
+	}
+	for _, d := range p.Days {
+		if d.Verdict != nil && read(d.Verdict.Figures) {
+			out.keptDays[d.Date.Weekday().String()[:3]] = true
+		}
+	}
+	for _, is := range slices.Concat(p.Issues, p.Soft) {
+		if d, err := time.Parse(time.DateOnly, is.Date); err == nil && p.Accepted.Covers(is) {
+			out.keptDays[d.Weekday().String()[:3]] = true
+		}
+	}
+	return out
 }
 
 // planIssueOut is an issue with its kept mark: true while the user accepted

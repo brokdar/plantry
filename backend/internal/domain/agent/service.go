@@ -223,7 +223,7 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 	history = append(history, llm.Message{Role: llm.RoleUser, Content: userBlocks})
 
 	// Compose system prompt.
-	prompt, cut, st, err := s.buildSystemPrompt(ctx, req, w, earlierUserTexts(history))
+	prompt, cut, st, board, err := s.buildSystemPrompt(ctx, req, w, earlierUserTexts(history))
 	if err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -294,6 +294,7 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 		MaxTokens:      chatMaxTokens,
 		unmet:          unmet,
 		underFloor:     underFloorBlock(dayKcal, st),
+		plan:           planNumbersOf(board),
 	}
 	if chatProgrammatic {
 		runReq.CodeExecution = true
@@ -452,27 +453,27 @@ func (s *Service) CheckStart(ctx context.Context, start time.Time, focus *Focus)
 
 // buildSystemPrompt renders the system prompt and returns the bytes its
 // budget cut off (0: none) and the window's state it was built from.
-func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w window.Window, earlier []string) (string, int, planning.State, error) {
+func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w window.Window, earlier []string) (string, int, planning.State, *planview.Plan, error) {
 	p, err := s.profile.Get(ctx)
 	if err != nil {
-		return "", 0, planning.State{}, err
+		return "", 0, planning.State{}, nil, err
 	}
 	today := req.Today
 	st, err := s.plan.Build(ctx, w, today, w.Start, w.End)
 	if err != nil {
-		return "", 0, planning.State{}, err
+		return "", 0, planning.State{}, nil, err
 	}
 	tf, err := s.tasteFacts(ctx, w.Start)
 	if err != nil {
-		return "", 0, planning.State{}, err
+		return "", 0, planning.State{}, nil, err
 	}
 	// The summary counts what is open: a break the user keeps is not, and the
 	// week is judged as the plan page judges it.
 	issues, verdict := chatIssues(st), ""
+	var board *planview.Plan
 	if s.plan.Board != nil {
-		board, err := s.plan.Board(ctx, &w.Start, today)
-		if err != nil {
-			return "", 0, planning.State{}, err
+		if board, err = s.plan.Board(ctx, &w.Start, today); err != nil {
+			return "", 0, planning.State{}, nil, err
 		}
 		var kept int
 		issues, kept = openIssues(issues, board.Accepted)
@@ -482,7 +483,7 @@ func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w wind
 	if req.Focus != nil {
 		line, err := focusLine(st, *req.Focus)
 		if err != nil {
-			return "", 0, planning.State{}, err
+			return "", 0, planning.State{}, nil, err
 		}
 		prompt += line
 	}
@@ -490,7 +491,7 @@ func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w wind
 	if lg, ok := messageLang(append([]string{req.UserText}, earlier...), foodNamesOf(st), st.Profile.Locale); ok {
 		prompt += languageLine(lg)
 	}
-	return prompt, cut, st, nil
+	return prompt, cut, st, board, nil
 }
 
 type windowKey struct{}
@@ -531,7 +532,7 @@ func (s *Service) DebugSystemPrompt(ctx context.Context, req ChatRequest) (strin
 	if err != nil {
 		return "", err
 	}
-	prompt, _, _, err := s.buildSystemPrompt(ctx, req, w, nil)
+	prompt, _, _, _, err := s.buildSystemPrompt(ctx, req, w, nil)
 	return prompt, err
 }
 

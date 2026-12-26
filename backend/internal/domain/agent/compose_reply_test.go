@@ -57,11 +57,15 @@ func TestComposeReply_BlockAndOfferAreCodeRendered(t *testing.T) {
 	})
 }
 
-// RP2: a write turn never ends on a question, also when it only checked.
+// RP2: the reply of a saved change never ends on a question. A turn that
+// only checked saved nothing and may ask (spec v1.8).
 func TestComposeReply_WriteTurnLosesItsClosingQuestion(t *testing.T) {
 	t.Parallel()
-	got := composeReply("I moved the dinner to Friday. Do you want me to change anything else?", replyTurn{user: "move the dinner", write: true, numbers: map[string]bool{}})
-	assert.Equal(t, "I moved the dinner to Friday.", got)
+	moved := &replyBlock{facts: []fact{{Class: classChanged, Kind: kindMeal, Status: statusOK, EN: "Fri 27 Nov dinner: moved here.", DE: "x"}}}
+	got := composeReply("I moved the dinner to Friday. Do you want me to change anything else?", replyTurn{user: "move the dinner to Friday", write: true, block: moved, numbers: map[string]bool{}})
+	assert.Equal(t, "I moved the dinner to Friday.\n\n- Fri 27 Nov dinner: moved here.", got)
+	checked := composeReply("It would fit on Friday. Shall I save it?", replyTurn{user: "would the dinner fit on Friday?", write: true, checked: true, numbers: map[string]bool{}})
+	assert.Equal(t, "It would fit on Friday. Shall I save it?", checked)
 	// a turn without a write may ask (the one question of an ambiguous request)
 	ask := composeReply("Which dinner do you mean, Friday's?", replyTurn{user: "make it lighter", numbers: map[string]bool{}})
 	assert.Equal(t, "Which dinner do you mean, Friday's?", ask)

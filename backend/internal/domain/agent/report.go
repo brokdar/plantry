@@ -607,16 +607,20 @@ func addAlsoChangedSaid(st planning.State, applied []map[string]any) {
 // tells it: "did this change move the week noticeably". They judge nothing:
 // whether the figure is off is the verdict's (planning.Verdicts). The energy
 // step is wider than planning.WorseStep's one point, which measures an issue
-// against itself: the report tells a week figure only past a step (E041),
-// so that a single changed meal is not week news.
+// against itself: the report tells a week figure that stays on its side of
+// the range only past a step (E041), so that a single changed meal is not
+// week news. A figure the change takes out of its range, or back into it, is
+// news whatever the step (spec G4.4 "when it crossed its band"; lab D6: 105 %
+// to 107 % put the week over its range and the reply did not say so).
 const (
 	weekEnergyStep  = 3
 	weekProteinStep = 5
 )
 
-// weekFacts is what this change made worse for the week, with the numbers: a
-// figure that crossed its limit or moved further past it, or that fell short
-// (beans, fish, protein). A figure that moved without crossing is no news.
+// weekFacts is what this change did to the week, with the numbers: a figure
+// that crossed its limit, in either direction (always told), or moved further
+// past it, or that fell short (beans, fish, protein). A figure that moved
+// without crossing is no news.
 func weekFacts(in reportInput, bs, as planning.State) {
 	bw, aw := in.before.Week, in.after.Week
 	if in.undo {
@@ -645,24 +649,55 @@ func weekFacts(in reportInput, bs, as planning.State) {
 		lo, hi := pol.WeekLow*100, pol.WeekHigh*100
 		weekWas, _ := planning.Verdicts(in.before, pol, in.acc)
 		weekNow, _ := planning.Verdicts(in.after, pol, in.acc)
+		// crossed tells a figure that left its range or came back into it:
+		// always, outside the cap of the block.
+		crossed := func(key, status, en, de string) {
+			class := classWorse
+			if status == statusOK {
+				class = classChanged
+			}
+			in.facts.addMust("week:"+key, class, kindWeek, status, "For the week: "+en+".", "Für die Woche: "+de+".")
+		}
+		off := func(f planning.Figure) bool { return f.State == planning.FigureLow || f.State == planning.FigureHigh }
 		was, _ := figureOf(weekWas.Figures, planning.QuantityKcal)
-		if f, ok := figureOf(weekNow.Figures, planning.QuantityKcal); ok && f.Open() && absf(aw.Pct-bw.Pct) >= weekEnergyStep &&
-			(was.State != f.State || f.State == planning.FigureLow && aw.Pct < bw.Pct || f.State == planning.FigureHigh && aw.Pct > bw.Pct) {
+		if f, ok := figureOf(weekNow.Figures, planning.QuantityKcal); ok {
+			pct, pctWas := pctPair(aw.Pct, bw.Pct, lo, hi)
 			st := statusUnder
 			if f.State == planning.FigureHigh {
 				st = statusOver
 			}
-			add("energy", st, fmt.Sprintf("average energy is %.0f%% of the target (was %.0f%%); the week's range is %.0f–%.0f%%", aw.Pct, bw.Pct, lo, hi),
-				fmt.Sprintf("durchschnittliche Energie %.0f %% des Ziels (vorher %.0f %%); der Bereich der Woche liegt bei %.0f–%.0f %%", aw.Pct, bw.Pct, lo, hi))
+			en := fmt.Sprintf("average energy is %s%% of the target (was %s%%); the week's range is %.0f–%.0f%%", pct, pctWas, lo, hi)
+			de := fmt.Sprintf("durchschnittliche Energie %s %% des Ziels (vorher %s %%); der Bereich der Woche liegt bei %.0f–%.0f %%", pct, pctWas, lo, hi)
+			further := f.State == planning.FigureLow && aw.Pct < bw.Pct || f.State == planning.FigureHigh && aw.Pct > bw.Pct
+			switch {
+			case f.Open() && (was.State != f.State || was.Kept):
+				crossed("energy", st, en, de)
+			case f.Open() && further && absf(aw.Pct-bw.Pct) >= weekEnergyStep:
+				add("energy", st, en, de)
+			case f.State == planning.FigureOK && off(was):
+				crossed("energy", statusOK,
+					fmt.Sprintf("average energy is %s%% of the target (was %s%%), back inside the week's range of %.0f–%.0f%%", pct, pctWas, lo, hi),
+					fmt.Sprintf("durchschnittliche Energie %s %% des Ziels (vorher %s %%), wieder im Bereich der Woche von %.0f–%.0f %%", pct, pctWas, lo, hi))
+			}
 		}
-		if f, ok := figureOf(weekNow.Figures, planning.QuantityProtein); ok && f.Open() && aw.AvgProteinG <= bw.AvgProteinG-weekProteinStep {
+		wasP, _ := figureOf(weekWas.Figures, planning.QuantityProtein)
+		if f, ok := figureOf(weekNow.Figures, planning.QuantityProtein); ok {
 			en := fmt.Sprintf("protein averages %.0f g a day against %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
 			de := fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag, gewünscht sind %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
 			if f.Near {
 				en = fmt.Sprintf("protein averages %.0f g a day, just under the %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
 				de = fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag, knapp unter den gewünschten %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
 			}
-			add("protein", statusUnder, en, de)
+			switch {
+			case f.Open() && (wasP.State == planning.FigureOK || wasP.Kept):
+				crossed("protein", statusUnder, en, de)
+			case f.Open() && aw.AvgProteinG <= bw.AvgProteinG-weekProteinStep:
+				add("protein", statusUnder, en, de)
+			case f.State == planning.FigureOK && off(wasP):
+				crossed("protein", statusOK,
+					fmt.Sprintf("protein averages %.0f g a day and now meets the %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG),
+					fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag und erreicht jetzt die gewünschten %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG))
+			}
 		}
 		if aw.FishMeals == 0 && bw.FishMeals != 0 {
 			add("fish", statusUnder, fmt.Sprintf("fish is on the plan %s (was %s)", timesWord(aw.FishMeals), timesWord(bw.FishMeals)),
@@ -677,6 +712,21 @@ func weekFacts(in reportInput, bs, as planning.State) {
 		add("meatdays", statusOver, fmt.Sprintf("meat is on %d days (was %d, at most %d)", in.after.MeatDays, in.before.MeatDays, *in.after.MeatDaysMax),
 			fmt.Sprintf("Fleisch steht an %d Tagen auf dem Plan (vorher %d, höchstens %d)", in.after.MeatDays, in.before.MeatDays, *in.after.MeatDaysMax))
 	}
+}
+
+// pctPair writes two percentages as whole numbers, with one decimal when
+// they would read the same ("105.1" and "104.9") or when one outside the
+// range lo-hi would read as inside it ("105" for 105.4 over a limit of 105).
+func pctPair(now, was, lo, hi float64) (string, string) {
+	a, b := fmt.Sprintf("%.0f", now), fmt.Sprintf("%.0f", was)
+	same := a == b
+	one := func(v float64, whole string) string {
+		if r := math.Round(v); same || (v < lo || v > hi) && r >= lo && r <= hi {
+			return fmt.Sprintf("%.1f", v)
+		}
+		return whole
+	}
+	return one(now, a), one(was, b)
 }
 
 func timesWord(n int) string {

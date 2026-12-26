@@ -149,11 +149,11 @@ func TestUnmetTold_EveryNoSavePathWithoutAQuestion(t *testing.T) {
 	unlock.noteTool("unlock", nil, nil, errors.New("unlock needs the user"))
 	assert.Equal(t, "Say yes on the card.", composeReply("Say yes on the card.", unlock.final()))
 	// Only a check (dry run): told so. A question of the model ("Shall I save
-	// it?") adds no Left-out line (RP2 still cuts a write turn's trailing question).
+	// it?") adds no Left-out line, and stays: it is what says nothing is saved yet.
 	checked := mkPlain()
 	checked.noteTool("apply_changes", nil, json.RawMessage(`{"dry_run":true,"saved":false}`), nil)
 	checked.write = true
-	assert.Equal(t, "It would fit.", composeReply("It would fit. Shall I save it?", checked.final()))
+	assert.Equal(t, "It would fit. Shall I save it?", composeReply("It would fit. Shall I save it?", checked.final()))
 	got = composeReply("It would fit.", checked.final())
 	assert.Contains(t, got, nothingChangedEN)
 	assert.Contains(t, got, "(it was only checked, not saved)")

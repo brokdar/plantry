@@ -88,7 +88,7 @@ func TestHardWhyIn_OnlyCookingTimesGetTheCookList(t *testing.T) {
 		{Code: planning.CodeMeatDaysExceeded, Date: "2026-11-25", Params: map[string]any{"days": 4.0, "max": 3.0}},
 	} {
 		wantEN, wantDE := hardWhyL(is)
-		en, de := hardWhyIn(context.Background(), svc, window.Window{}, is)
+		en, de := hardWhyIn(context.Background(), svc, window.Window{}, is, planning.Evaluation{}, nil)
 		assert.Equal(t, wantEN, en, is.Code)
 		assert.Equal(t, wantDE, de, is.Code)
 	}

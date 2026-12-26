@@ -217,7 +217,8 @@ func cookDays(a, b planning.State) []string {
 
 // RP5 / G4 as changed by spec v1.5 (b, V63): what the household must know is
 // never cut. The SF1(c) day under its minimum and every G4.3 what-moved line are
-// told outside the cap, like class 1; the cap of 5 holds for the rest of classes
+// told outside the cap, like class 1, and since spec v1.8 so is a week figure
+// that crossed into or out of its range; the cap of 5 holds for the rest of classes
 // 2-5 (changed meals, worse figures, warnings, side figures), and at least one
 // changed-meal line stays when a meal changed.
 func TestRP5_FactsBlockCap(t *testing.T) {
@@ -230,7 +231,7 @@ func TestRP5_FactsBlockCap(t *testing.T) {
 		capped, meal := 0, false
 		for _, f := range o.Report.Facts {
 			if f.Must {
-				assert.Regexp(t, `(?i)minimum|mindest`, f.EN, "a must line is the day under its minimum")
+				assert.Regexp(t, `(?i)minimum|mindest|^For the week: `, f.EN, "a must line is the day under its minimum or a week figure that crossed its range")
 				continue
 			}
 			if f.Class < 2 || (f.Class == 3 && whatMoved[f.Kind]) {
