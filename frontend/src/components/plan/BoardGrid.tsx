@@ -119,6 +119,7 @@ export function BoardGrid({
               targets={targets}
               slotNames={slotNames}
               onAction={onDayAction}
+              keepStart={board.readOnly ? undefined : board.start}
               noticed={noticed?.days.has(day.date) ?? false}
             />
           ))}

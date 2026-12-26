@@ -7,7 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import type { PlanTargets } from "@/lib/api/plan"
+import type { Issue, PlanTargets } from "@/lib/api/plan"
 import type { BoardDay } from "@/lib/plan/board"
 import { dayFit, type Fit } from "@/lib/plan/fit"
 import { formatDate, formatNumber } from "@/lib/plan/format"
@@ -15,6 +15,7 @@ import { issueLine, issueText } from "@/lib/plan/issues"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
+import { KeepIssue } from "./KeepIssue"
 import { LightMark } from "./LightMark"
 import { DayMenu, type DayAction } from "./MealActions"
 
@@ -34,6 +35,7 @@ export function DayHeader({
   targets,
   slotNames,
   onAction,
+  keepStart,
   noticed = false,
 }: {
   day: BoardDay
@@ -41,6 +43,9 @@ export function DayHeader({
   /** Names of the slots by id, for the skipped meals in the tooltip. */
   slotNames: Map<number, string>
   onAction?: (date: string, action: DayAction) => void
+  /** The plan window's start: the day's broken rules can be kept and taken
+   *  back. Absent on a read-only board. */
+  keepStart?: string
   /** The open edit notice is about this day. */
   noticed?: boolean
 }) {
@@ -114,7 +119,7 @@ export function DayHeader({
           </small>
         </span>
         {day.light && <LightMark label={day.light} hearty={day.hearty} />}
-        <DayIssues day={day} />
+        <DayIssues day={day} keepStart={keepStart} />
         {onAction && (
           <span className="ml-auto opacity-100 transition-opacity duration-150 group-focus-within/day:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/day:opacity-100">
             <DayMenu
@@ -180,29 +185,49 @@ export function DayHeader({
 /**
  * The warning mark of a day that breaks a rule as a whole (too many cooking
  * times, kcal under the floor), with the rule in words: a tooltip under a
- * fine pointer, a popover on touch and from the keyboard, and the mark's
- * accessible name.
+ * fine pointer, a popover that also offers to keep it or take that back
+ * (`keepStart`), and the mark's accessible name. Once the user kept every
+ * rule of the day the mark is grey and says so.
  */
-function DayIssues({ day }: { day: BoardDay }) {
+function DayIssues({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   if (day.issues.length === 0) return null
-  const lines = day.issues.map((issue) => issueText(issue, i18n))
+  const kept = day.issues.every((issue) => issue.accepted)
+  const title = t(kept ? "plan.kept.state" : "plan.tile.attention")
+  const said = (issue: Issue, text: string) =>
+    issue.accepted ? t("plan.kept.line", { text }) : text
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={day.issues.map((i) => issueLine(i, i18n)).join(" ")}
-          data-tip={tip(t("plan.tile.attention"), ...lines)}
-          data-testid="day-warning"
+          aria-label={day.issues
+            .map((i) => said(i, issueLine(i, i18n)))
+            .join(" ")}
+          data-tip={tip(
+            title,
+            ...day.issues.map((i) =>
+              kept ? issueText(i, i18n) : said(i, issueText(i, i18n))
+            ),
+            kept && t("plan.kept.tip")
+          )}
+          data-testid={kept ? "day-kept" : "day-warning"}
+          // Nothing to do in the popover: a mouse has the tooltip.
           onClick={(e) => {
-            if (e.detail > 0 && !matchMedia("(pointer: coarse)").matches) {
+            if (
+              !keepStart &&
+              e.detail > 0 &&
+              !matchMedia("(pointer: coarse)").matches
+            ) {
               e.preventDefault()
             }
           }}
           // 24 px to see; on touch an invisible 44 px hit area around it.
-          className="relative grid size-6 place-items-center rounded-md text-warning focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"
+          className={cn(
+            "relative grid size-6 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']",
+            kept ? "text-ink-muted" : "text-warning"
+          )}
         >
           <TriangleAlert className="size-4" strokeWidth={2} aria-hidden />
         </button>
@@ -211,12 +236,23 @@ function DayIssues({ day }: { day: BoardDay }) {
         className="w-72 text-small"
         data-testid="day-warning-popover"
       >
-        <b className="block">{t("plan.tile.attention")}</b>
-        {lines.map((line) => (
-          <span key={line} className="block text-ink-muted">
-            {line}
-          </span>
-        ))}
+        {/* A kept rule says so on its own line, beside its way back. */}
+        {!(kept && keepStart) && <b className="mb-1 block">{title}</b>}
+        <ul className="flex flex-col gap-3">
+          {day.issues.map((issue, i) => {
+            const id = `day-issue-${day.date}-${i}`
+            return (
+              <li key={id} className="flex flex-col items-start gap-1.5">
+                <span id={id} className="text-ink-muted">
+                  {issueText(issue, i18n)}
+                </span>
+                {keepStart && (
+                  <KeepIssue start={keepStart} issue={issue} describedBy={id} />
+                )}
+              </li>
+            )
+          })}
+        </ul>
       </PopoverContent>
     </Popover>
   )

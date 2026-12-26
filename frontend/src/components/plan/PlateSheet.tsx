@@ -67,6 +67,7 @@ import { useAlsoChangedConfirm } from "./MealActions"
 import type { PickerTarget } from "./FoodPicker"
 import { PrepAheadNote } from "@/components/recipes/PrepAheadNote"
 import { ToTryBadge } from "@/components/recipes/ToTryBadge"
+import { KeepIssue } from "./KeepIssue"
 import { QuantityStepper } from "./QuantityStepper"
 
 const FEEDBACK: PlateFeedbackStatus[] = ["loved", "disliked"]
@@ -179,7 +180,10 @@ export function PlateSheet({
 
       <FitPhrase plateId={plate.id} />
       <SessionWarnings plate={plate} sessions={plan.sessions} />
-      <IssueList cell={cell} />
+      <IssueList
+        cell={cell}
+        keepStart={readOnly ? undefined : plan.window.start}
+      />
       {/* The reason is the head's line (D19). */}
 
       <Macros components={components} />
@@ -338,32 +342,50 @@ export function PlateSheet({
 }
 
 /** The checker's issues on this cell (D22): `plan.issue.<code>` with its
- *  params, a generic line for codes the UI has no copy for. */
-function IssueList({ cell }: { cell: BoardCell }) {
+ *  params, a generic line for codes the UI has no copy for. A broken rule
+ *  can be kept and taken back here (`keepStart`, the plan window's start);
+ *  a kept one is grey. */
+function IssueList({
+  cell,
+  keepStart,
+}: {
+  cell: BoardCell
+  keepStart?: string
+}) {
   const { i18n } = useTranslation()
   const issues = cell.warnings.flatMap((w) => (w.issue ? [w.issue] : []))
   if (issues.length === 0) return null
   return (
     <ul className="flex flex-col gap-2" data-testid="sheet-issues">
-      {issues.map((issue, i) => (
-        <li
-          key={`${issue.code}-${i}`}
-          className={cn(
-            "flex items-start gap-2 rounded-cell border p-3 text-small text-ink",
-            issue.severity === "violation" ? "border-warning/60" : "border-line"
-          )}
-        >
-          <TriangleAlert
+      {issues.map((issue, i) => {
+        const open = issue.severity === "violation" && !issue.accepted
+        const id = `sheet-issue-${cell.key}-${i}`
+        return (
+          <li
+            key={`${issue.code}-${i}`}
+            data-kept={issue.accepted ? "" : undefined}
             className={cn(
-              "mt-0.5 size-4 shrink-0",
-              issue.severity === "violation" ? "text-warning" : "text-ink-muted"
+              "flex flex-col items-start gap-2 rounded-cell border p-3 text-small text-ink",
+              open ? "border-warning/60" : "border-line"
             )}
-            strokeWidth={2}
-            aria-hidden
-          />
-          {issueText(issue, i18n)}
-        </li>
-      ))}
+          >
+            <span className="flex items-start gap-2">
+              <TriangleAlert
+                className={cn(
+                  "mt-0.5 size-4 shrink-0",
+                  open ? "text-warning" : "text-ink-muted"
+                )}
+                strokeWidth={2}
+                aria-hidden
+              />
+              <span id={id}>{issueText(issue, i18n)}</span>
+            </span>
+            {keepStart && (
+              <KeepIssue start={keepStart} issue={issue} describedBy={id} />
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }

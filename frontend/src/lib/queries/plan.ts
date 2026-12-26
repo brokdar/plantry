@@ -18,13 +18,17 @@ import {
 } from "@/lib/api/availability"
 import { ApiError } from "@/lib/api/client"
 import { revertPlan, type Undo } from "@/lib/api/meal"
+import { todayISO } from "@/lib/dates"
 import {
+  acceptIssue,
   clearPlan,
   getPlan,
   getReplanPreview,
   replan,
   restorePlan,
+  unacceptIssue,
   type EditIssues,
+  type Issue,
   type Plan,
   type PlanCell,
   type ReplanCell,
@@ -96,15 +100,86 @@ const REMOVAL_MESSAGE_KEYS: Record<RemovalVerb, string> = {
 /** One notice at a time: the next edit's replaces it. */
 const EDIT_NOTICE_ID = "plan-edit-notice"
 
+/** The start of the plan window that holds `date`: a loaded one, else the
+ *  anchored window (an edit made on Today). */
+async function windowStart(qc: QueryClient, date: string): Promise<string> {
+  const holds = (plan: Plan | undefined): plan is Plan =>
+    !!plan && plan.window.start <= date && date <= plan.window.end
+  for (const query of qc
+    .getQueryCache()
+    .findAll({ queryKey: planKeys.windows() })) {
+    const plan = query.state.data as Plan | undefined
+    if (holds(plan)) return plan.window.start
+  }
+  const plan = await qc.fetchQuery({
+    queryKey: planKeys.window(),
+    queryFn: () => getPlan(),
+  })
+  if (!holds(plan)) throw new Error("no plan window holds the issue")
+  return plan.window.start
+}
+
+/**
+ * The notice's Keep: the user accepts every rule it names, each as its own
+ * request, and the plan is read again so the marks turn calm. One that
+ * cannot be accepted stays open and the user is told; nothing is assumed.
+ */
+async function keepIssues(qc: QueryClient, f: Formatter, issues: Issue[]) {
+  const today = todayISO()
+  const results = await Promise.allSettled(
+    issues.map(async (issue) =>
+      acceptIssue(await windowStart(qc, issue.date ?? ""), issue, today)
+    )
+  )
+  await invalidatePlanViews(qc)
+  if (results.some((r) => r.status === "rejected")) {
+    toast.error(f.t("plan.kept.failed"))
+  }
+}
+
+/** "Keep it" on one open issue of the board (plate sheet, day header): the
+ *  break stays visible, marked as kept, and no longer needs attention. */
+export function useKeepIssue() {
+  const qc = useQueryClient()
+  const { t } = useTranslation()
+  return useMutation({
+    mutationFn: ({ start, issue }: { start: string; issue: Issue }) =>
+      acceptIssue(start, issue, todayISO()),
+    onSuccess: () => invalidatePlanViews(qc),
+    onError: () => {
+      // The issue may have closed meanwhile: show the plan as it is.
+      void invalidatePlanViews(qc)
+      toast.error(t("plan.kept.failed"))
+    },
+  })
+}
+
+/** "Don't keep": takes the accept back; the issue needs attention again. */
+export function useUnkeepIssue() {
+  const qc = useQueryClient()
+  const { t } = useTranslation()
+  return useMutation({
+    mutationFn: ({ start, issue }: { start: string; issue: Issue }) =>
+      unacceptIssue(start, issue),
+    onSuccess: () => invalidatePlanViews(qc),
+    onError: (err) => {
+      void invalidatePlanViews(qc)
+      toastError(err, t)
+    },
+  })
+}
+
 /**
  * The single place a hand edit's `issues` are read. When the edit broke a
  * hard rule or made one worse, the notice names it in the user's words and
- * stays until they choose: Keep (the edit stands) or Undo. The board
+ * stays until they choose: Keep (the edit stands and its rules are accepted,
+ * `keepIssues`) or Undo. The board
  * emphasises the meals meanwhile (`editHighlight`). An edit that broke
  * nothing ends a notice still open; `issues` undefined is no plan edit and
  * changes nothing. Returns whether the notice is shown.
  */
 function showEditNotice(
+  qc: QueryClient,
   f: Formatter,
   issues: EditIssues | undefined,
   o: { undo?: () => void; description?: string; onClose?: () => void } = {}
@@ -135,7 +210,10 @@ function showEditNotice(
     // An edit that cannot be taken back is only acknowledged.
     cancel: {
       label: f.t(undo ? "plan.notice.keep" : "common.close"),
-      onClick: close,
+      onClick: () => {
+        close()
+        if (undo) void keepIssues(qc, f, hard)
+      },
     },
     action: undo && {
       label: f.t("common.undo"),
@@ -191,9 +269,10 @@ export async function actionIssues(
 /** The edit notice for a plan edit that has no Undo toast of its own;
  *  `undo`, when the edit can be taken back, is the notice's Undo. */
 export function useEditNotice() {
+  const qc = useQueryClient()
   const { i18n } = useTranslation()
   return (issues: EditIssues | undefined, undo?: () => void) =>
-    showEditNotice(i18n, issues, { undo: undo && once(undo) })
+    showEditNotice(qc, i18n, issues, { undo: undo && once(undo) })
 }
 
 /** Runs `fn` on the first call only (a double click on Undo). */
@@ -223,6 +302,7 @@ function blurActive() {
  * with the same Undo.
  */
 export function useUndoToast() {
+  const qc = useQueryClient()
   const { t, i18n } = useTranslation()
   return function offer(
     message: string,
@@ -245,7 +325,7 @@ export function useUndoToast() {
       undo()
     }
     if (
-      showEditNotice(i18n, opts?.issues, {
+      showEditNotice(qc, i18n, opts?.issues, {
         undo: run,
         description,
         onClose: close,

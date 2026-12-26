@@ -2062,6 +2062,15 @@
       "more_one": "And {{count}} more rule.",
       "more_other": "And {{count}} more rules."
     },
+    "kept": {
+      "action": "Keep it",
+      "undo": "Don't keep",
+      "state": "Kept on purpose",
+      "cell": "kept on purpose",
+      "line": "{{text}} Kept on purpose.",
+      "tip": "It no longer counts as needing attention.",
+      "failed": "Couldn't keep it. The problem is still open."
+    },
     "board": {
       "label": "Meal plan, {{range}}",
       "loading": "Loading the plan",

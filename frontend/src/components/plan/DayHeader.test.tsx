@@ -1,12 +1,23 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { acceptIssue, unacceptIssue, type Issue } from "@/lib/api/plan"
 
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardDay } from "@/lib/plan/board"
 import { mockPlan } from "@/test/fixtures"
+import { createHookWrapper } from "@/test/render"
 
 import { DayHeader } from "./DayHeader"
+
+vi.mock("@/lib/api/plan", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api/plan")>()),
+  acceptIssue: vi.fn(),
+  unacceptIssue: vi.fn(),
+}))
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
+vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 const targets = mockPlan.targets
 
@@ -29,7 +40,21 @@ function renderHeader(day: BoardDay) {
   render(<DayHeader day={day} targets={targets} slotNames={new Map()} />)
 }
 
+/** The header of an editable board: its broken rules can be kept. */
+function renderEditable(day: BoardDay) {
+  render(
+    <DayHeader
+      day={day}
+      targets={targets}
+      slotNames={new Map()}
+      keepStart={mockPlan.window.start}
+    />,
+    { wrapper: createHookWrapper() }
+  )
+}
+
 beforeEach(async () => {
+  vi.clearAllMocks()
   await i18n.changeLanguage("en")
 })
 
@@ -109,5 +134,120 @@ describe("DayHeader", () => {
     renderHeader(dayWith(2000, true))
     expect(screen.getByText("Today")).toBeInTheDocument()
     expect(screen.getByTestId("day-header")).toHaveAttribute("data-today")
+  })
+
+  describe("a broken rule the user may keep", () => {
+    const cooks = (date: string, accepted: boolean): Issue => ({
+      rule: "H2",
+      code: "too_many_cook_occasions",
+      severity: "violation",
+      date,
+      params: { count: 2, max: 1 },
+      accepted,
+    })
+
+    it("a kept rule is a grey mark that says so and explains it", () => {
+      const day = dayWith(2000)
+      renderEditable({ ...day, issues: [cooks(day.date, true)] })
+      expect(screen.queryByTestId("day-warning")).not.toBeInTheDocument()
+      const mark = screen.getByTestId("day-kept")
+      expect(mark).toHaveClass("text-ink-muted")
+      expect(mark).not.toHaveClass("text-warning")
+      expect(mark).toHaveAccessibleName(
+        `${day.weekday}: 2 cooking occasions on this day; your limit is 1. Kept on purpose.`
+      )
+      expect(mark).toHaveAttribute(
+        "data-tip",
+        "Kept on purpose|2 cooking occasions on this day; your limit is 1.|It no longer counts as needing attention."
+      )
+    })
+
+    it("an open rule beside a kept one keeps the warning mark", () => {
+      const day = dayWith(2000)
+      renderEditable({
+        ...day,
+        issues: [
+          cooks(day.date, true),
+          {
+            rule: "H9",
+            code: "kcal_below_floor",
+            severity: "violation",
+            date: day.date,
+            params: { kcal: 900, floor_kcal: 1500 },
+            accepted: false,
+          },
+        ],
+      })
+      expect(screen.getByTestId("day-warning")).toHaveAttribute(
+        "data-tip",
+        expect.stringMatching(
+          /^Please check\|.*limit is 1\. Kept on purpose\.\|/
+        )
+      )
+    })
+
+    it("Keep it accepts an open rule from the keyboard", async () => {
+      vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+      const day = dayWith(2000)
+      const issue = cooks(day.date, false)
+      renderEditable({ ...day, issues: [issue] })
+      screen.getByTestId("day-warning").focus()
+      await userEvent.keyboard("{Enter}")
+      const keep = await screen.findByRole("button", { name: "Keep it" })
+      expect(keep).toHaveAccessibleDescription(
+        "2 cooking occasions on this day; your limit is 1."
+      )
+      keep.focus()
+      await userEvent.keyboard("{Enter}")
+      await waitFor(() =>
+        expect(acceptIssue).toHaveBeenCalledWith(
+          mockPlan.window.start,
+          issue,
+          expect.any(String)
+        )
+      )
+    })
+
+    it("Don't keep takes a kept rule back", async () => {
+      vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+      const day = dayWith(2000)
+      const issue = cooks(day.date, true)
+      renderEditable({ ...day, issues: [issue] })
+      // A mouse opens the popover too: it holds the action.
+      await userEvent.click(screen.getByTestId("day-kept"))
+      const popover = await screen.findByTestId("day-warning-popover")
+      expect(popover).toHaveTextContent("Kept on purpose")
+      await userEvent.click(screen.getByRole("button", { name: "Don't keep" }))
+      await waitFor(() =>
+        expect(unacceptIssue).toHaveBeenCalledWith(mockPlan.window.start, issue)
+      )
+      expect(acceptIssue).not.toHaveBeenCalled()
+    })
+
+    it("says so when keeping fails", async () => {
+      vi.mocked(acceptIssue).mockRejectedValue(new Error("offline"))
+      const day = dayWith(2000)
+      renderEditable({ ...day, issues: [cooks(day.date, false)] })
+      await userEvent.click(screen.getByTestId("day-warning"))
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Keep it" })
+      )
+      await waitFor(() =>
+        expect(toastMock.error).toHaveBeenCalledWith(
+          "Couldn't keep it. The problem is still open."
+        )
+      )
+    })
+
+    it("offers nothing on a read-only board", async () => {
+      const day = dayWith(2000)
+      renderHeader({ ...day, issues: [cooks(day.date, false)] })
+      screen.getByTestId("day-warning").focus()
+      await userEvent.keyboard("{Enter}")
+      await screen.findByTestId("day-warning-popover")
+      expect(
+        screen.queryByRole("button", { name: "Keep it" })
+      ).not.toBeInTheDocument()
+    })
   })
 })
