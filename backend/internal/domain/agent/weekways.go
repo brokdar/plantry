@@ -304,7 +304,7 @@ func weekFigures(week planning.WeekVerdict) string {
 	return strings.Join(parts, "; ")
 }
 
-// weekAlsoOpen are up to three open problems of the plan that are not about
+// weekAlsoOpen are up to three open problems and warnings of the plan that are not about
 // its calories and macros (a dish repeated, too many cooking times), each in
 // its own sentence: the week tool has no lever for them, the reply names them.
 func weekAlsoOpen(ev planning.Evaluation, by acceptedBy, st planning.State) []string {
@@ -314,12 +314,15 @@ func weekAlsoOpen(ev planning.Evaluation, by acceptedBy, st planning.State) []st
 	}
 	open, _ := openIssues(ev.Issues, by.set(ev))
 	var out []string
-	for _, is := range open {
-		if is.Severity != planning.SeverityViolation || slices.Contains(figures, is.Code) || len(out) == 3 {
-			continue
-		}
-		if en, _ := issueSentence(is, st); en != "" && !slices.Contains(out, en) {
-			out = append(out, en)
+	// Problems first, then warnings; a note about missing data is neither.
+	for _, sev := range []planning.Severity{planning.SeverityViolation, planning.SeverityWarning} {
+		for _, is := range open {
+			if is.Severity != sev || slices.Contains(figures, is.Code) || is.Code == planning.CodeDietUnknown || is.Code == planning.CodeVarietyRelaxed || len(out) == 3 {
+				continue
+			}
+			if en, _ := issueSentence(is, st); en != "" && !slices.Contains(out, en) {
+				out = append(out, en)
+			}
 		}
 	}
 	return out
