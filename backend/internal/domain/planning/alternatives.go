@@ -55,6 +55,8 @@ const altSessionKey = "alt"
 const (
 	defaultAltLimit = 5
 	maxAltLimit     = 10
+	// maxAltBlocked bounds AltResult.Blocked.
+	maxAltBlocked = 10
 )
 
 // AltRequest asks for alternatives on one plate.
@@ -80,6 +82,11 @@ type AltRequest struct {
 	// asked for them on that meal (plan redesign D13). The agent never sets
 	// it, so it leaves pinned meals alone.
 	Pinned bool
+	// Blocked also lists, in AltResult.Blocked, the candidates a new hard
+	// issue drops, each with the issues it would open. Only POST
+	// /api/plan/alternatives sets it: the user sees why a dish is missing and
+	// may take it anyway; an agent is never offered a rule-breaking option.
+	Blocked bool
 }
 
 // AltConstraints narrow the candidates. Zero values do not filter.
@@ -142,6 +149,9 @@ type Alternative struct {
 	Because     string `json:"recommended_because,omitempty"`
 	// NewIssues are the soft issues the change adds (without options).
 	NewIssues []Issue `json:"new_issues"`
+	// Breaks are the hard issues the change would open (without options), in
+	// the plan API's issue shape. Set only on AltResult.Blocked entries.
+	Breaks []Issue `json:"breaks,omitempty"`
 	// Ops are the apply_changes ops that make the change, in order.
 	Ops []OptionOp `json:"ops"`
 
@@ -150,6 +160,8 @@ type Alternative struct {
 	plateKcal float64
 	// next is the state with the change applied (Ways builds on it).
 	next State
+	// offDiet: the food does not fit the household's diet (blocked only).
+	offDiet bool
 }
 
 // altRank is the ranking key, compared field by field (lower first).
@@ -177,6 +189,11 @@ type AltResult struct {
 	// Current is the food the alternatives replace (nil for an add).
 	Current      *AltCurrent   `json:"current,omitempty"`
 	Alternatives []Alternative `json:"alternatives"`
+	// Blocked (AltRequest.Blocked) are the dishes a hard rule keeps out of
+	// Alternatives, at most maxAltBlocked: fewest broken rules first, then
+	// ranked as Alternatives; a dish outside the household's diet comes last.
+	// One entry per food, and none for a food Alternatives could list.
+	Blocked []Alternative `json:"blocked,omitempty"`
 	// Hint says what the request left out: a meal swap drops the plate's
 	// other components.
 	Hint        string       `json:"hint,omitempty"`
@@ -269,17 +286,28 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 			cookedInWindow[ev.foodID] = true
 		}
 	}
-	var out []Alternative
+	var out, broken []Alternative
+	opts := altOpts{x: x, blocked: req.Blocked}
 	cands := s.altCandidates(x, p, old, req)
+	var offDiet []altCand
+	cands = slices.DeleteFunc(cands, func(c altCand) bool {
+		if c.offDiet {
+			offDiet = append(offDiet, c)
+		}
+		return c.offDiet
+	})
 	dropped := map[string]int{}
 	blocked := map[string]Issue{} // per drop key the blocking issue that came closest
 	lightBest := math.NaN()       // the plate kcal closest to the light cap or minimum
 	for _, c := range cands {
-		a, why, by := s.tryAlt(t, pi, old, drop, c, base, hard, soft, len(baseCooks), cookedInWindow, req.TolerateFloor)
+		a, why, by := s.tryAltWith(t, pi, old, drop, c, base, hard, soft, len(baseCooks), cookedInWindow, req.TolerateFloor, opts)
 		if why != "" {
 			dropped[why]++
 			if by != nil && closer(why, *by, blocked[why]) {
 				blocked[why] = *by
+			}
+			if len(a.Breaks) > 0 {
+				broken = append(broken, a)
 			}
 			continue
 		}
@@ -292,23 +320,7 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 		}
 		out = append(out, a)
 	}
-	slices.SortStableFunc(out, func(a, b Alternative) int {
-		ra, rb := a.rank, b.rank
-		return cmp.Or(
-			boolCmp(ra.meatOver, rb.meatOver),
-			cmp.Compare(ra.newIssues, rb.newIssues),
-			boolCmp(ra.addsCook, rb.addsCook),
-			cmp.Compare(ra.sideFit, rb.sideFit),
-			cmp.Compare(ra.source, rb.source),
-			cmp.Compare(ra.dishMeals, rb.dishMeals),
-			boolCmp(ra.weekCook, rb.weekCook),
-			boolCmp(ra.sameRole, rb.sameRole),
-			cmp.Compare(ra.kcalFit, rb.kcalFit),
-			cmp.Compare(ra.lastEaten, rb.lastEaten),
-			cmp.Compare(a.FoodID, b.FoodID),
-			cmp.Compare(ptrVal(a.SessionID), ptrVal(b.SessionID)),
-		)
-	})
+	slices.SortStableFunc(out, altCmp)
 	// One way per food: the best-ranked of its sources (a batch, cook_at,
 	// fresh).
 	listed := map[int64]bool{}
@@ -330,6 +342,29 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 		}
 	}
 	res := AltResult{Alternatives: out}
+	if req.Blocked {
+		// A dish outside the household's diet is tried only while the list has
+		// room: it breaks the diet rule on every meal, so it says the least
+		// about this one.
+		foods := map[int64]bool{}
+		for _, a := range broken {
+			if !listed[a.FoodID] {
+				foods[a.FoodID] = true
+			}
+		}
+		for _, c := range offDiet {
+			if len(foods) >= maxAltBlocked {
+				break
+			}
+			a, _, _ := s.tryAltWith(t, pi, old, drop, c, base, hard, soft, len(baseCooks), cookedInWindow, req.TolerateFloor, opts)
+			if len(a.Breaks) > 0 {
+				a.offDiet = true
+				broken = append(broken, a)
+				foods[a.FoodID] = true
+			}
+		}
+		res.Blocked = blockedAlts(broken, listed)
+	}
 	if old >= 0 {
 		res.Current = altCurrent(s, base, p, old)
 	}
@@ -344,6 +379,44 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 		res.EmptyReason.Why = dropWords(len(cands), dropped, blocked, req.Light, lightMax, lightMin, lightBest)
 	}
 	return res, nil
+}
+
+// altCmp orders alternatives by their rank (see Alternatives).
+func altCmp(a, b Alternative) int {
+	ra, rb := a.rank, b.rank
+	return cmp.Or(
+		boolCmp(ra.meatOver, rb.meatOver),
+		cmp.Compare(ra.newIssues, rb.newIssues),
+		boolCmp(ra.addsCook, rb.addsCook),
+		cmp.Compare(ra.sideFit, rb.sideFit),
+		cmp.Compare(ra.source, rb.source),
+		cmp.Compare(ra.dishMeals, rb.dishMeals),
+		boolCmp(ra.weekCook, rb.weekCook),
+		boolCmp(ra.sameRole, rb.sameRole),
+		cmp.Compare(ra.kcalFit, rb.kcalFit),
+		cmp.Compare(ra.lastEaten, rb.lastEaten),
+		cmp.Compare(a.FoodID, b.FoodID),
+		cmp.Compare(ptrVal(a.SessionID), ptrVal(b.SessionID)),
+	)
+}
+
+// blockedAlts is AltResult.Blocked of the candidates a hard issue dropped:
+// one way per food that has no clean way (clean), the one breaking the fewest
+// rules, at most maxAltBlocked.
+func blockedAlts(broken []Alternative, clean map[int64]bool) []Alternative {
+	slices.SortStableFunc(broken, func(a, b Alternative) int {
+		return cmp.Or(boolCmp(a.offDiet, b.offDiet), cmp.Compare(len(a.Breaks), len(b.Breaks)), altCmp(a, b))
+	})
+	seen := map[int64]bool{}
+	out := []Alternative{}
+	for _, a := range broken {
+		if clean[a.FoodID] || seen[a.FoodID] || len(out) == maxAltBlocked {
+			continue
+		}
+		seen[a.FoodID] = true
+		out = append(out, a)
+	}
+	return out
 }
 
 // lightDropKey is the dropped key of a candidate that misses the light ask.
@@ -591,10 +664,14 @@ type altCand struct {
 	// cookAt is the cook cell of a cook_at candidate.
 	cookAt *plate.CellKey
 	comp   Component
+	// offDiet: only the household's diet keeps the food out (AltRequest.Blocked).
+	offDiet bool
 }
 
 // altCandidates lists the foods that fit req's position and constraints,
 // each fresh (or as a leaf) and once per batch of it that can feed the cell.
+// With req.Blocked the foods only the household's diet keeps out are listed
+// too, fresh (or as a leaf) and marked offDiet.
 func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCand {
 	onPlate := map[int64]bool{}
 	for _, c := range p.Components {
@@ -623,7 +700,9 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 	var out []altCand
 	for _, id := range ids {
 		f := s.Foods[id]
-		if onPlate[id] || f.Archived || f.Never || !fitsPosition(f, req.What, kind) || !fitsDiet(f.DietClass, household) ||
+		// An unknown class is no rule broken (H5 only warns): it stays out.
+		off := !fitsDiet(f.DietClass, household)
+		if onPlate[id] || f.Archived || f.Never || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || !diet.Valid(f.DietClass))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue
@@ -673,15 +752,15 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 				oldFood = oldComp.FoodID
 			}
 			if !s.slotBlocked(f, p.Cell(), s.householdPlates(f)) && !s.cookCellOver(p.Cell(), f, oldFood) {
-				out = append(out, altCand{food: f, comp: comp})
+				out = append(out, altCand{food: f, comp: comp, offDiet: off})
 			}
-			if f.Composed() {
+			if f.Composed() && !off {
 				if k, ok := s.cookAtCell(x, p, id); ok && !s.slotBlocked(f, k, s.householdPlates(f)) && !s.cookCellOver(k, f, oldFood) {
 					out = append(out, altCand{food: f, cookAt: &k, comp: comp})
 				}
 			}
 		}
-		if !f.Composed() {
+		if !f.Composed() || off {
 			continue
 		}
 		for i := range s.Sessions {
@@ -809,9 +888,25 @@ func (c AltConstraints) matches(f FoodFacts, words [][]diet.Alt) bool {
 	return true
 }
 
+// altOpts are what Alternatives asks of tryAltWith beyond tryAlt.
+type altOpts struct {
+	// x is the index of the state before the change: with it the batches
+	// the plate stops eating from re-anchor as they do when the change is
+	// saved (reanchored).
+	x *index
+	// blocked builds the result of a candidate that adds a hard issue too,
+	// with the issues in Breaks.
+	blocked bool
+}
+
 // tryAlt applies c to a copy of s, re-evaluates it and builds the result;
-// false when the change adds a hard issue.
+// a non-empty string (rule.code, with the issue) when the change adds a hard
+// issue.
 func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluation, hard, soft map[string]bool, baseCooks int, cookedInWindow map[int64]bool, tolerateFloor bool) (Alternative, string, *Issue) {
+	return s.tryAltWith(t, pi, old, drop, c, base, hard, soft, baseCooks, cookedInWindow, tolerateFloor, altOpts{})
+}
+
+func (s State) tryAltWith(t Target, pi, old int, drop []int, c altCand, base Evaluation, hard, soft map[string]bool, baseCooks int, cookedInWindow map[int64]bool, tolerateFloor bool, o altOpts) (Alternative, string, *Issue) {
 	p := s.Plates[pi]
 	next := s
 	next.Plates = slices.Clone(s.Plates)
@@ -845,6 +940,9 @@ func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluat
 		}
 	}
 	next.Plates[pi] = np
+	if o.x != nil {
+		next = s.reanchored(o.x, next, p, np)
+	}
 
 	// Only the open issues are read: no options (TestEvaluateNoOptions_SameVerdicts).
 	ev := evaluateWith(next, t, false, true)
@@ -854,10 +952,15 @@ func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluat
 	// A soft rule never drops a candidate: one that raises the week's meat over
 	// its limit is listed after the others, with the S7 issue named.
 	meatOver := MeatOverStep(base, ev)
-	var newIssues []Issue
+	var newIssues, breaks []Issue
 	for _, is := range ev.Issues {
 		if is.Severity == SeverityViolation && !hard[issueID(is)] && (!tolerateFloor || is.Code != CodeKcalBelowFloor) {
-			return Alternative{}, is.Rule + "." + is.Code, &is
+			if !o.blocked {
+				return Alternative{}, is.Rule + "." + is.Code, &is
+			}
+			is.Options = nil
+			breaks = append(breaks, is)
+			continue
 		}
 		if is.Severity == SeveritySoft && (!soft[softKey(is)] || (meatOver && is.Code == CodeWeekMeatAboveDGE)) {
 			is.Options = nil
@@ -923,7 +1026,50 @@ func (s State) tryAlt(t Target, pi, old int, drop []int, c altCand, base Evaluat
 			a.rank.sideFit = 1
 		}
 	}
+	if len(breaks) > 0 {
+		a.Breaks = breaks
+		return a, breaks[0].Rule + "." + breaks[0].Code, &breaks[0]
+	}
 	return a, "", nil
+}
+
+// reanchored returns next with the cook of every persisted batch that p ate
+// from and np no longer does moved where plate.Service moves it when the
+// change is saved (R1, plate.Reanchor): to the batch's earliest remaining
+// meal, unless it was cooked ahead. x indexes the state before the change. A
+// batch left without meals stays as it is (the save deletes it, which opens
+// no issue).
+func (s State) reanchored(x *index, next State, p, np Plate) State {
+	cloned := false
+	for _, c := range p.Components {
+		ref := sessionRef{id: c.SessionID}
+		i, ok := x.byRef[ref]
+		if c.SessionID <= 0 || !ok || slices.ContainsFunc(np.Components, func(n Component) bool { return n.SessionID == c.SessionID }) {
+			continue
+		}
+		ss := s.Sessions[i]
+		var before []plate.CellKey
+		var links []plate.Link
+		for _, l := range x.links[ref] {
+			before = append(before, l.Cell)
+			if l.PlateID != p.ID {
+				links = append(links, l)
+			}
+		}
+		cell, moved := plate.Reanchor(plate.Anchor{
+			Session: ss.CookSession, Before: before, Links: links,
+			CookNone: x.cells[idOf(ss.CookCell())].Mode == availability.ModeNone,
+			Today:    s.Today, KeepDays: x.keepDays(ss.FoodID), Set: s.Settings.BatchSettings, Order: s.SlotOrder,
+		})
+		if !moved {
+			continue
+		}
+		if !cloned {
+			next.Sessions, cloned = slices.Clone(next.Sessions), true
+		}
+		next.Sessions[i].CookDate, next.Sessions[i].CookSlotID = cell.Date, cell.SlotID
+	}
+	return next
 }
 
 // isMainComp reports whether component i of p is its main.

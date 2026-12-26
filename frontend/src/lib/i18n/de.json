@@ -2532,7 +2532,12 @@
       "change_side": "Beilage ändern",
       "change_side_of": "{{name}} ändern",
       "add": "Beilage, Snack oder Dessert hinzufügen",
-      "something_else": "Etwas anderes"
+      "something_else": "Etwas anderes",
+      "blocked": {
+        "title": "Verstößt gegen eine deiner Regeln ({{n}})",
+        "note": "Du kannst trotzdem eines wählen. Plantry sagt dir dann, gegen welche Regel es verstößt, und du kannst es behalten oder rückgängig machen.",
+        "only": "Hier passt nichts, ohne gegen eine deiner Regeln zu verstoßen."
+      }
     },
     "themes": {
       "title": "Thema",

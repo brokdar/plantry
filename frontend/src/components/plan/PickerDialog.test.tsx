@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { listFoods, type Food } from "@/lib/api/foods"
-import { getAlternatives, replaceComponent } from "@/lib/api/meal"
+import {
+  getAlternatives,
+  replaceComponent,
+  type Alternative,
+} from "@/lib/api/meal"
 import { createPlate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
@@ -229,5 +233,102 @@ describe("PickerDialog", () => {
       )
     )
     expect(describe).toHaveBeenCalledWith([moved])
+  })
+
+  // A dish a rule keeps out is listed below with the rule; with nothing
+  // clean the group replaces "No dish fits here."
+  describe("blocked dishes", () => {
+    const lasagne: Alternative = {
+      food_id: 9,
+      name: "Lasagne",
+      source: "fresh",
+      total_minutes: 40,
+      plate_kcal: 700,
+      plate_protein_g: 30,
+      day_kcal: 2000,
+      cook_occasions_day: 1,
+      breaks: [
+        {
+          rule: "H2",
+          code: "too_many_cook_occasions",
+          severity: "violation",
+          date: "2026-11-02",
+          params: { count: 2, max: 1 },
+        },
+      ],
+      ops: [{ op: "swap", plate_component_id: 1, food_id: 9, portions: 1 }],
+    }
+    const clean: Alternative = {
+      food_id: 2,
+      name: "Chicken pan",
+      source: "fresh",
+      total_minutes: 30,
+      plate_kcal: 440,
+      plate_protein_g: 31,
+      day_kcal: 1500,
+      cook_occasions_day: 1,
+      ops: [],
+    }
+
+    it("lists them below the clean dishes with the rule", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: [clean],
+        blocked: [lasagne],
+      })
+      renderPicker(cell("2026-11-01|3"))
+      expect(await names()).toEqual(["Chicken pan"])
+      const group = screen.getByTestId("alt-blocked")
+      expect(
+        within(group).getByRole("button", {
+          name: "Breaks one of your rules (1)",
+        })
+      ).toHaveAttribute("aria-expanded", "true")
+      expect(within(group).getByTestId("alt-blocked-row")).toHaveTextContent(
+        "Monday: 2 cooking occasions on this day; your limit is 1."
+      )
+    })
+
+    it("with no clean dish it explains the empty list and a pick replaces the meal", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: [],
+        blocked: [lasagne],
+      })
+      vi.mocked(replaceComponent).mockResolvedValue({
+        issues: mockNoIssues,
+        plates: [],
+        session_ids: [],
+        also_changed: [],
+        undo: mockUndo,
+      })
+      renderPicker(cell("2026-11-01|3"))
+      expect(await screen.findByTestId("alt-only-blocked")).toHaveTextContent(
+        "Nothing here fits without breaking one of your rules."
+      )
+      expect(screen.queryByText("No dish fits here.")).not.toBeInTheDocument()
+      await userEvent.click(screen.getByTestId("alt-blocked-row"))
+      await waitFor(() =>
+        expect(replaceComponent).toHaveBeenCalledWith(
+          expect.any(Number),
+          expect.objectContaining({ plate_component_id: 1, food_id: 9 })
+        )
+      )
+    })
+
+    it("shows a blocked batch under Leftover", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: [],
+        blocked: [{ ...lasagne, source: "session", session_id: 4 }],
+      })
+      renderPicker(cell("2026-11-01|3"))
+      await waitFor(() => expect(getAlternatives).toHaveBeenCalled())
+      expect(await screen.findByText("No dish fits here.")).toBeInTheDocument()
+      await userEvent.click(screen.getByTestId("picker-tab-rest"))
+      expect(await screen.findByTestId("alt-blocked-row")).toHaveTextContent(
+        "Lasagne"
+      )
+      expect(
+        screen.queryByText("No batch keeps until this day.")
+      ).not.toBeInTheDocument()
+    })
   })
 })

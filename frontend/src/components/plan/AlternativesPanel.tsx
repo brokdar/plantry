@@ -21,6 +21,8 @@ import {
 } from "@/lib/queries/meal"
 import { cn } from "@/lib/utils"
 
+import { BlockedDishes } from "./BlockedDishes"
+
 export interface AlternativesTarget {
   what: AlternativeWhat
   componentId?: number
@@ -149,9 +151,13 @@ export function AlternativesPanel({
       ) : list.isError ? (
         <p className="text-small text-danger">{t("plan.alt.error")}</p>
       ) : list.data.alternatives.length === 0 ? (
-        <p className="text-small text-ink-muted" data-testid="alt-empty">
-          {emptyReasonText(list.data.empty_reason, t)}
-        </p>
+        // With dishes a rule blocks, the group below says why nothing is
+        // listed here.
+        !list.data.blocked?.length && (
+          <p className="text-small text-ink-muted" data-testid="alt-empty">
+            {emptyReasonText(list.data.empty_reason, t)}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col gap-2">
           {list.data.alternatives.map((alt) => (
@@ -217,6 +223,16 @@ export function AlternativesPanel({
             </li>
           ))}
         </ul>
+      )}
+      {list.data && (
+        <BlockedDishes
+          blocked={list.data.blocked ?? []}
+          only={list.data.alternatives.length === 0}
+          disabled={apply.isPending}
+          onPick={(alt) =>
+            apply.mutate({ plateId, alt }, { onSuccess: onDone })
+          }
+        />
       )}
     </section>
   )

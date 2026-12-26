@@ -125,6 +125,32 @@ func reanchor(in anchorInput) (Link, bool) {
 	return first, true
 }
 
+// Anchor is a batch after a mutation that took meals off it, for a caller
+// that predicts the mutation instead of writing it (planning.Alternatives).
+type Anchor struct {
+	Session CookSession
+	// Before are the cells of the batch's meals before the mutation, Links
+	// its meals after it.
+	Before []CellKey
+	Links  []Link
+	// CookNone: the session's cook cell is a "none" cell.
+	CookNone bool
+	Today    time.Time
+	KeepDays int
+	Set      BatchSettings
+	Order    SlotOrder
+}
+
+// Reanchor returns the cell settle would move the batch's cook to (R1) and
+// true, or false when the cook stays.
+func Reanchor(a Anchor) (CellKey, bool) {
+	first, ok := reanchor(anchorInput{
+		Session: a.Session, Before: batchBefore{cook: a.Session.CookCell(), cells: a.Before}, Links: a.Links,
+		CookNone: a.CookNone, Today: a.Today, KeepDays: a.KeepDays, Set: a.Set, Order: a.Order,
+	})
+	return first.Cell, ok
+}
+
 func pastKeep(s CookSession, links []Link, in anchorInput) int {
 	n := 0
 	for _, w := range Warnings(s, OrderLinks(s, links, in.KeepDays, in.Order), in.KeepDays, in.Set, in.Order) {

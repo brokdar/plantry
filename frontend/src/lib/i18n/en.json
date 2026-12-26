@@ -2532,7 +2532,12 @@
       "change_side": "Change side",
       "change_side_of": "Change {{name}}",
       "add": "Add side, snack or dessert",
-      "something_else": "Something else"
+      "something_else": "Something else",
+      "blocked": {
+        "title": "Breaks one of your rules ({{n}})",
+        "note": "You can still choose one. Plantry then tells you which rule it breaks, and you can keep it or undo it.",
+        "only": "Nothing here fits without breaking one of your rules."
+      }
     },
     "themes": {
       "title": "Theme",

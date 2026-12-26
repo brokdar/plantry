@@ -244,4 +244,118 @@ describe("AlternativesPanel", () => {
       await screen.findByText("Couldn't load the alternatives.")
     ).toBeInTheDocument()
   })
+
+  // A dish a rule keeps out of the list is shown below it with the rule, and
+  // can still be chosen.
+  describe("blocked dishes", () => {
+    const blocked = (id: number, name: string): Alternative => ({
+      food_id: id,
+      name,
+      source: "fresh",
+      total_minutes: 40,
+      plate_kcal: 700,
+      plate_protein_g: 30,
+      day_kcal: 2000,
+      cook_occasions_day: 1,
+      breaks: [
+        {
+          rule: "H2",
+          code: "too_many_cook_occasions",
+          severity: "violation",
+          date: "2026-11-03",
+          params: { count: 2, max: 1 },
+        },
+      ],
+      ops: [{ op: "swap", plate_component_id: 3, food_id: id }],
+    })
+
+    it("lists them below the clean rows with the rule in the user's words", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: rows,
+        blocked: [blocked(21, "Lasagne")],
+      })
+      renderPanel()
+      expect(await screen.findAllByTestId("alt-row")).toHaveLength(2)
+      const group = screen.getByTestId("alt-blocked")
+      const toggle = within(group).getByRole("button", {
+        name: "Breaks one of your rules (1)",
+      })
+      expect(toggle).toHaveAttribute("aria-expanded", "true")
+      const row = within(group).getByTestId("alt-blocked-row")
+      expect(row).toHaveTextContent("Lasagne")
+      expect(row).toHaveTextContent(
+        "Tuesday: 2 cooking occasions on this day; your limit is 1."
+      )
+      expect(screen.queryByTestId("alt-only-blocked")).not.toBeInTheDocument()
+    })
+
+    it("folds a long group until it is opened", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: rows,
+        blocked: [21, 22, 23, 24].map((id) => blocked(id, `Dish ${id}`)),
+      })
+      renderPanel()
+      await screen.findAllByTestId("alt-row")
+      const toggle = screen.getByRole("button", {
+        name: "Breaks one of your rules (4)",
+      })
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryAllByRole("button", { name: /Dish 2/ })).toHaveLength(
+        0
+      )
+      await userEvent.click(toggle)
+      expect(toggle).toHaveAttribute("aria-expanded", "true")
+      expect(screen.getAllByTestId("alt-blocked-row")).toHaveLength(4)
+    })
+
+    it("with no clean dish the group is open and says why the list is empty", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: [],
+        blocked: [21, 22, 23, 24].map((id) => blocked(id, `Dish ${id}`)),
+        empty_reason: {
+          candidates: 4,
+          dropped: { "H2.too_many_cook_occasions": 4 },
+        },
+      })
+      renderPanel()
+      expect(await screen.findByTestId("alt-only-blocked")).toHaveTextContent(
+        "Nothing here fits without breaking one of your rules."
+      )
+      expect(screen.queryByTestId("alt-empty")).not.toBeInTheDocument()
+      expect(screen.getAllByTestId("alt-blocked-row")).toHaveLength(4)
+    })
+
+    it("choosing one replaces the meal like any other row", async () => {
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: rows,
+        blocked: [blocked(21, "Lasagne")],
+      })
+      vi.mocked(replaceComponent).mockResolvedValue(
+        edited({ plates: [mockPlate()], session_ids: [] })
+      )
+      const onDone = renderPanel()
+      await userEvent.click(await screen.findByTestId("alt-blocked-row"))
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(replaceComponent).toHaveBeenCalledWith(3, {
+        plate_component_id: 3,
+        food_id: 21,
+      })
+    })
+
+    it("words the group in German", async () => {
+      await i18n.changeLanguage("de")
+      vi.mocked(getAlternatives).mockResolvedValue({
+        alternatives: [],
+        blocked: [blocked(21, "Lasagne")],
+      })
+      renderPanel()
+      const group = await screen.findByTestId("alt-blocked")
+      expect(group).toHaveTextContent(
+        "Hier passt nichts, ohne gegen eine deiner Regeln zu verstoßen."
+      )
+      expect(group).toHaveTextContent(
+        "Dienstag: 2-mal kochen an diesem Tag, vorgesehen ist höchstens 1-mal."
+      )
+    })
+  })
 })
