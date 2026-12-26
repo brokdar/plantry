@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 )
@@ -230,7 +231,46 @@ func TestVerdictLine(t *testing.T) {
 	assert.Equal(t, 1, kept)
 
 	assert.Empty(t, verdictLine(nil, 0))
-	assert.Equal(t, "Week as the plan page judges it: off.\n", verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictOff}}, 0))
-	assert.Equal(t, "Week as the plan page judges it: fits. Kept by the user: 2 (their choice, not open: leave them).\n",
-		verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictFits}}, 2))
+	// The line names its scope: a week whose calories and macros fit can have
+	// an open problem of another rule beside it.
+	assert.Equal(t, "The week's calories and macros, as the plan page judges them: off.\n", verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictOff}}, 0))
+	assert.Equal(t, "The week's calories and macros, as the plan page judges them: fits.\n", verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictFits}}, 0))
+	// A week that only "fits" because the user keeps what is off is never
+	// called fitting.
+	keptLine := verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictFits}, Kept: 2}, 2)
+	assert.Equal(t, "The week's calories and macros, as the plan page judges them: kept. Kept by the user: 2 (a deviation they chose to keep: it is not fine, never say it fits; do not fix it unless asked, never make it worse).\n", keptLine)
+	// A kept break of another rule (two cooking times) leaves a fitting week fitting.
+	assert.Contains(t, verdictLine(&planning.WeekVerdict{Verdict: planning.Verdict{State: planning.VerdictFits}}, 1), "judges them: fits. Kept by the user: 1 (")
+}
+
+// The model never reads "fits" for a day or week that is only acceptable
+// because the user keeps what is off; a day under its minimum stays so.
+func TestVerdictOf_KeptIsNotFits(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+	fig := func(state string, hard, kept bool) planning.Figure {
+		return planning.Figure{Quantity: planning.QuantityKcal, State: state, Value: 1400, Unit: planning.UnitKcal, Hard: hard, Kept: kept}
+	}
+	plan := func(week string, weekKept int, dayState string, f planning.Figure) *planview.Plan {
+		return &planview.Plan{
+			Verdict: &planning.WeekVerdict{Verdict: planning.Verdict{State: week}, Kept: weekKept},
+			Days:    []planview.Day{{Date: day, Verdict: &planning.Verdict{State: dayState, Figures: []planning.Figure{f}}}},
+		}
+	}
+	v := verdictOf(plan(planning.VerdictFits, 1, planning.VerdictFits, fig(planning.FigureLow, true, true)))
+	assert.Equal(t, "kept", v.State)
+	require.Len(t, v.Days, 1)
+	assert.Equal(t, "kept", v.Days[0].State)
+	require.Len(t, v.Days[0].Figures, 1)
+	assert.True(t, v.Days[0].Figures[0].UnderMinimum, "kept or not, the day is under its minimum")
+	assert.True(t, v.Days[0].Figures[0].Kept)
+
+	v = verdictOf(plan(planning.VerdictFits, 0, planning.VerdictFits, fig(planning.FigureOK, false, false)))
+	assert.Equal(t, "fits", v.State)
+	assert.Equal(t, "fits", v.Days[0].State)
+
+	// Something else is open: off stays off, the kept day is still not "fits".
+	v = verdictOf(plan(planning.VerdictOff, 1, planning.VerdictFits, fig(planning.FigureLow, false, true)))
+	assert.Equal(t, "off", v.State)
+	assert.Equal(t, "kept", v.Days[0].State)
 }

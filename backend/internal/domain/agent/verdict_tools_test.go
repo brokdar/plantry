@@ -151,6 +151,7 @@ func TestToolGetPlan_KeptBreakIsMarked(t *testing.T) {
 	}
 	require.NotEmpty(t, date, "the fixture has a day outside its range")
 	// issues: how many of the day's energy issues the evaluation marks kept.
+	dayState := ""
 	keptOf := func(res map[string]any) (issues int, figure bool, week float64) {
 		for _, x := range res["evaluation"].(map[string]any)["issues"].([]any) {
 			is := x.(map[string]any)
@@ -165,6 +166,7 @@ func TestToolGetPlan_KeptBreakIsMarked(t *testing.T) {
 				f := d["figures"].([]any)[0].(map[string]any)
 				assert.Equal(t, "kcal", f["quantity"])
 				figure = f["kept"] == true
+				dayState, _ = d["state"].(string)
 			}
 		}
 		return issues, figure, num0(v["kept"])
@@ -179,6 +181,7 @@ func TestToolGetPlan_KeptBreakIsMarked(t *testing.T) {
 	issues, figure, week = keptOf(e.mustExec("get_plan", `{}`))
 	assert.Equal(t, n, issues, "the evaluation's issues are marked kept")
 	assert.True(t, figure, "the day's figure is marked kept")
+	assert.Equal(t, "kept", dayState, "the plan page shows the kept day calm; the model never reads that it fits")
 	assert.EqualValues(t, e.board().Verdict.Kept, week)
 	assert.NotZero(t, week)
 }
