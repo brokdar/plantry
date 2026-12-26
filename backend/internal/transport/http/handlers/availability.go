@@ -18,8 +18,15 @@ const maxAvailabilityRangeDays = 62
 
 // AvailabilityHandler exposes the availability defaults and per-cell overrides.
 type AvailabilityHandler struct {
-	svc *availability.Service
-	now func() time.Time
+	svc   *availability.Service
+	now   func() time.Time
+	check *EditCheck
+}
+
+// WithEditCheck makes every edit report the rules it broke.
+func (h *AvailabilityHandler) WithEditCheck(c *EditCheck) *AvailabilityHandler {
+	h.check = c
+	return h
 }
 
 // NewAvailabilityHandler creates an AvailabilityHandler.
@@ -200,9 +207,14 @@ func (h *AvailabilityHandler) PutOverride(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "error.invalid_body")
 		return
 	}
-	cell, res, err := h.svc.SetOverrideMeals(r.Context(), availability.OverrideInput{
-		Date: date, SlotID: slotID, Mode: availability.Mode(req.Mode),
-		PresetID: req.PresetID, Note: req.Note, RemovePlate: req.RemovePlate,
+	var cell availability.Cell
+	var res *plate.MealResult
+	issues, err := h.check.run(r, nil, []time.Time{date}, func(ctx context.Context) (err error) {
+		cell, res, err = h.svc.SetOverrideMeals(ctx, availability.OverrideInput{
+			Date: date, SlotID: slotID, Mode: availability.Mode(req.Mode),
+			PresetID: req.PresetID, Note: req.Note, RemovePlate: req.RemovePlate,
+		})
+		return err
 	})
 	if err != nil {
 		availabilityError(w, err)
@@ -215,7 +227,7 @@ func (h *AvailabilityHandler) PutOverride(w http.ResponseWriter, r *http.Request
 			out.Removed = &res.Removed
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeEdited(w, http.StatusOK, out, issues)
 }
 
 // PostAway handles POST /api/availability/away?today=: the cells (or, with
@@ -237,6 +249,7 @@ func (h *AvailabilityHandler) PostAway(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_body")
 		return
 	}
+	var dates []time.Time
 	for _, c := range req.Cells {
 		d, err := time.Parse(time.DateOnly, c.Date)
 		if err != nil {
@@ -244,6 +257,7 @@ func (h *AvailabilityHandler) PostAway(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Cells = append(in.Cells, plate.CellKey{Date: d, SlotID: c.SlotID})
+		dates = append(dates, d)
 	}
 	if req.Date != nil && len(in.Cells) == 0 {
 		d, err := time.Parse(time.DateOnly, *req.Date)
@@ -252,9 +266,10 @@ func (h *AvailabilityHandler) PostAway(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Date = &d
+		dates = append(dates, d)
 	}
 	var res availability.AwayResult
-	err := orDryRun(r, h.svc, func(ctx context.Context) (err error) {
+	issues, err := h.check.run(r, h.svc, dates, func(ctx context.Context) (err error) {
 		res, err = h.svc.SetAway(ctx, in)
 		return err
 	})
@@ -275,20 +290,28 @@ func (h *AvailabilityHandler) PostAway(w http.ResponseWriter, r *http.Request) {
 			out.Before[i].Override = &overrideJSON{Mode: string(o.Mode), PresetID: o.PresetID, Note: o.Note}
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeEdited(w, http.StatusOK, out, issues)
 }
 
-// DeleteOverride handles DELETE /api/availability/{date}/{slotId}. Idempotent.
+// DeleteOverride handles DELETE /api/availability/{date}/{slotId} and
+// returns {issues} (204 without the edit check). Idempotent.
 func (h *AvailabilityHandler) DeleteOverride(w http.ResponseWriter, r *http.Request) {
 	date, slotID, ok := parseCell(w, r)
 	if !ok {
 		return
 	}
-	if err := h.svc.ClearOverride(r.Context(), date, slotID); err != nil {
+	issues, err := h.check.run(r, nil, []time.Time{date}, func(ctx context.Context) error {
+		return h.svc.ClearOverride(ctx, date, slotID)
+	})
+	if err != nil {
 		availabilityError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	if issues == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeEdited(w, http.StatusOK, struct{}{}, issues)
 }
 
 // WithClock makes "today" read the given clock (the dev clock).

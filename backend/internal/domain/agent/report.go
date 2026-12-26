@@ -715,21 +715,21 @@ func warnings(in reportInput, as planning.State, away bool, days []reportDay) (u
 		if is.Date != "" && dayTold[dayLabelStr(is.Date)] && slices.Contains([]string{planning.CodeKcalBelowBand, planning.CodeKcalAboveBand, planning.CodeKcalBelowFloor}, is.Code) {
 			continue
 		}
-		b, ok := was[issueKey(is)]
+		b, ok := was[planning.IssueKey(is)]
 		switch {
 		case !ok:
 			en, de := issueSentence(is, as)
 			in.facts.addKey(issueFigure(is), classWarn, kindWarn, statusOfIssue(is.Code), "New warning: "+en, "Neue Warnung: "+de)
-		case worsened(b, is) && away && is.Date == "" && is.Code != planning.CodeWeekFatRange && is.Code != planning.CodeWeekCarbsRange:
+		case planning.Worsened(b, is) && away && is.Date == "" && is.Code != planning.CodeWeekFatRange && is.Code != planning.CodeWeekCarbsRange:
 			// Only the day count changed: the remaining days eat what they ate.
 			unaffected++
 			if is.Code == planning.CodeWeekMeatAboveDGE && paramNum(is, "meat_g") > paramNum(is, "max_g") {
 				en, de := awayNeutral(in, is)
 				in.facts.addKey("week:meat", classWorse, kindWeek, statusOver, en, de)
 			}
-		case worsened(b, is):
-			bb, _ := badness(b)
-			ab, _ := badness(is)
+		case planning.Worsened(b, is):
+			bb, _ := planning.Badness(b)
+			ab, _ := planning.Badness(is)
 			en, de := issueSentence(is, as)
 			in.facts.addKey(issueFigure(is), classWorse, kindWarn, statusOfIssue(is.Code),
 				fmt.Sprintf("Worse: %s It was already open and got worse: %s beyond its limit before, %s now.", en, badnessWords(is.Code, bb), badnessWords(is.Code, ab)),

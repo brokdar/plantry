@@ -133,13 +133,17 @@ type stateChange func(ctx context.Context, seed plate.RowSet) (plate.RowSet, err
 
 // writeStateChange runs change on the batch closure of seed (D3) and writes
 // the closure.
-func writeStateChange(w http.ResponseWriter, r *http.Request, seed plate.RowSet, change stateChange) {
-	rows, err := change(r.Context(), seed)
+func writeStateChange(w http.ResponseWriter, r *http.Request, check *EditCheck, dates []time.Time, seed plate.RowSet, change stateChange) {
+	var rows plate.RowSet
+	issues, err := check.run(r, nil, dates, func(ctx context.Context) (err error) {
+		rows, err = change(ctx, seed)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toRowSetResponse(rows))
+	writeEdited(w, http.StatusOK, toRowSetResponse(rows), issues)
 }
 
 // removedResponse is the body of every removing mutation: what restores it.

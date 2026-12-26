@@ -1,4 +1,5 @@
 import { apiFetch } from "./client"
+import type { Edited } from "./plan"
 import type { AlsoChanged, MealCell, Undo } from "./meal"
 import type { PlateFeedback } from "./feedback"
 import type { FoodKind, FoodRole } from "./foods"
@@ -180,28 +181,28 @@ export function getPlate(id: number): Promise<Plate> {
   return apiFetch(`/plates/${id}`)
 }
 
-export function createPlate(input: CreatePlateInput): Promise<Plate> {
+export function createPlate(input: CreatePlateInput): Promise<Plate & Edited> {
   return apiFetch("/plates", { method: "POST", body: JSON.stringify(input) })
 }
 
 export function updatePlate(
   id: number,
   input: UpdatePlateInput
-): Promise<Plate> {
+): Promise<Plate & Edited> {
   return apiFetch(`/plates/${id}`, {
     method: "PUT",
     body: JSON.stringify(input),
   })
 }
 
-export function deletePlate(id: number): Promise<PlateRemoval> {
+export function deletePlate(id: number): Promise<PlateRemoval & Edited> {
   return apiFetch(`/plates/${id}`, { method: "DELETE" })
 }
 
 export function addPlateComponent(
   plateId: number,
   input: ComponentInput
-): Promise<PlateEdit> {
+): Promise<PlateEdit & Edited> {
   return apiFetch(`/plates/${plateId}/components`, {
     method: "POST",
     body: JSON.stringify(input),
@@ -212,7 +213,7 @@ export function updatePlateComponent(
   plateId: number,
   pcId: number,
   input: UpdatePlateComponentInput
-): Promise<PlateEdit> {
+): Promise<PlateEdit & Edited> {
   return apiFetch(`/plates/${plateId}/components/${pcId}`, {
     method: "PUT",
     body: JSON.stringify(input),
@@ -222,16 +223,16 @@ export function updatePlateComponent(
 export function deletePlateComponent(
   plateId: number,
   pcId: number
-): Promise<PlateEdit> {
+): Promise<PlateEdit & Edited> {
   return apiFetch(`/plates/${plateId}/components/${pcId}`, { method: "DELETE" })
 }
 
 /** POST /api/plates/{id}/confirm: confirms the plate's batch closure. */
-export function confirmPlate(id: number): Promise<StateChange> {
+export function confirmPlate(id: number): Promise<StateChange & Edited> {
   return apiFetch(`/plates/${id}/confirm`, { method: "POST" })
 }
 
 /** POST /api/plates/{id}/unlock: returns the plate's closure to draft. */
-export function unlockPlate(id: number): Promise<StateChange> {
+export function unlockPlate(id: number): Promise<StateChange & Edited> {
   return apiFetch(`/plates/${id}/unlock`, { method: "POST" })
 }

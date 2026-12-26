@@ -1,4 +1,5 @@
 import { apiFetch } from "./client"
+import type { Edited } from "./plan"
 import type { PlanSnapshot } from "./plates"
 
 export type ApplyConflict = "skip" | "overwrite"
@@ -186,14 +187,14 @@ export function duplicatePreset(id: number): Promise<Preset> {
 export function applyPreset(
   id: number,
   input: ApplyPresetInput
-): Promise<ApplyResult> {
+): Promise<ApplyResult & Edited> {
   return apiFetch(`/presets/${id}/apply`, {
     method: "POST",
     body: JSON.stringify(input),
   })
 }
 
-export function copyWeek(input: CopyWeekInput): Promise<ApplyResult> {
+export function copyWeek(input: CopyWeekInput): Promise<ApplyResult & Edited> {
   return apiFetch(`/presets/copy-week`, {
     method: "POST",
     body: JSON.stringify(input),

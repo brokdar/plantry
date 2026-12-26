@@ -1,4 +1,5 @@
 import { apiFetch } from "./client"
+import type { Edited } from "./plan"
 import type { Undo } from "./meal"
 
 /** A tip's kind (TIP-2). */
@@ -47,7 +48,7 @@ export function getTips(date: string): Promise<TipsView> {
 }
 
 /** POST /api/tips/{id}/apply: the change on the plate and its revert token. */
-export function applyTip(id: number): Promise<{ undo: Undo }> {
+export function applyTip(id: number): Promise<{ undo: Undo } & Edited> {
   return apiFetch(`/tips/${id}/apply`, { method: "POST" })
 }
 

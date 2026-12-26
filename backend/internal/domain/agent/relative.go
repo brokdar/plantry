@@ -389,7 +389,7 @@ func checkWay(ctx context.Context, svc Services, w window.Window, goal applyGoal
 	was := issueMap(run.before.Issues)
 	var fresh []planning.Issue
 	for _, is := range run.after.Issues {
-		if _, old := was[issueKey(is)]; old {
+		if _, old := was[planning.IssueKey(is)]; old {
 			continue
 		}
 		if is.Severity == planning.SeverityViolation {
@@ -513,7 +513,7 @@ func findFix(ctx context.Context, svc Services, w window.Window, goal applyGoal,
 			was := issueMap(both.before.Issues)
 			clean := true
 			for _, x := range both.after.Issues {
-				if _, old := was[issueKey(x)]; !old && x.Severity == planning.SeverityViolation {
+				if _, old := was[planning.IssueKey(x)]; !old && x.Severity == planning.SeverityViolation {
 					clean = false
 				}
 			}

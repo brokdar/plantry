@@ -26,10 +26,9 @@ var exemptOps = map[string]bool{"away": true, "set_availability": true, "delete_
 // newHard are the hard issues the evaluation after holds and before did not.
 // An empty cell is a plan still being built, not a consequence of the edit.
 func newHard(before, after planning.Evaluation) []planning.Issue {
-	was := issueMap(before.Issues)
 	var out []planning.Issue
-	for _, is := range after.Issues {
-		if _, old := was[issueKey(is)]; !old && is.Severity == planning.SeverityViolation && is.Code != planning.CodeMissingPlate {
+	for _, is := range planning.DiffIssues(before.Issues, after.Issues).New {
+		if is.Severity == planning.SeverityViolation && is.Code != planning.CodeMissingPlate {
 			out = append(out, is)
 		}
 	}
@@ -602,13 +601,7 @@ func offerIsClean(ctx context.Context, svc Services, w window.Window, in []plann
 	if err != nil {
 		return false
 	}
-	was := issueMap(r.before.Issues)
-	for _, is := range r.after.Issues {
-		if _, old := was[issueKey(is)]; !old {
-			return false
-		}
-	}
-	return true
+	return len(planning.DiffIssues(r.before.Issues, r.after.Issues).New) == 0
 }
 
 // newWarnings are the issues a write of ops makes new, or worse by the same
@@ -617,8 +610,8 @@ func newWarnings(before, after planning.Evaluation) []planning.Issue {
 	was := issueMap(before.Issues)
 	var out []planning.Issue
 	for _, is := range after.Issues {
-		b, old := was[issueKey(is)]
-		if !old || worsened(b, is) {
+		b, old := was[planning.IssueKey(is)]
+		if !old || planning.Worsened(b, is) {
 			is.Options = nil
 			out = append(out, is)
 		}
@@ -711,7 +704,7 @@ func withBackToRange(ctx context.Context, svc Services, w window.Window, res app
 	}
 	was := issueMap(res.before.Issues)
 	for _, is := range res.after.Issues {
-		if _, old := was[issueKey(is)]; old || is.Code != planning.CodeKcalBelowBand || len(is.Options) == 0 {
+		if _, old := was[planning.IssueKey(is)]; old || is.Code != planning.CodeKcalBelowBand || len(is.Options) == 0 {
 			continue
 		}
 		o := is.Options[0]

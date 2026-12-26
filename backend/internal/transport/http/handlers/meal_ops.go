@@ -132,8 +132,12 @@ func (h *PlateHandler) Move(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_body")
 		return
 	}
+	dates := []time.Time{to.Date}
+	if occ.Kind == plate.OccupantTo {
+		dates = append(dates, occ.To.Date)
+	}
 	var res plate.MealResult
-	err := orDryRun(r, h.svc, func(ctx context.Context) (err error) {
+	issues, err := h.check.run(r, h.svc, h.plateDates(r.Context(), id, dates...), func(ctx context.Context) (err error) {
 		res, err = h.svc.MoveMeal(ctx, id, to, occ)
 		return err
 	})
@@ -141,7 +145,7 @@ func (h *PlateHandler) Move(w http.ResponseWriter, r *http.Request) {
 		writeMealError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMealResultResponse(res))
+	writeEdited(w, http.StatusOK, toMealResultResponse(res), issues)
 }
 
 type replaceRequest struct {
@@ -173,6 +177,7 @@ func (h *PlateHandler) Replace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := plate.Source{SessionID: req.SessionID}
+	var cookDate []time.Time
 	if req.CookAt != nil {
 		c, ok := req.CookAt.key()
 		if !ok {
@@ -180,6 +185,7 @@ func (h *PlateHandler) Replace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		src.CookAt = &c
+		cookDate = append(cookDate, c.Date)
 	}
 	var qty *plate.PlateComponent
 	if req.Portions != nil || req.Amount != nil || req.Unit != nil {
@@ -187,7 +193,7 @@ func (h *PlateHandler) Replace(w http.ResponseWriter, r *http.Request) {
 	}
 	sel := plate.Selector{Position: plate.Position(req.Position), ComponentID: req.PlateComponentID}
 	var res plate.MealResult
-	err := orDryRun(r, h.svc, func(ctx context.Context) (err error) {
+	issues, err := h.check.run(r, h.svc, h.plateDates(r.Context(), id, cookDate...), func(ctx context.Context) (err error) {
 		res, err = h.svc.ReplaceComponent(ctx, id, sel, req.FoodID, src, qty)
 		return err
 	})
@@ -195,7 +201,7 @@ func (h *PlateHandler) Replace(w http.ResponseWriter, r *http.Request) {
 		writeMealError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMealResultResponse(res))
+	writeEdited(w, http.StatusOK, toMealResultResponse(res), issues)
 }
 
 type copyRequest struct {
@@ -215,20 +221,25 @@ func (h *PlateHandler) Copy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cells := make([]plate.CellKey, len(req.Cells))
+	dates := make([]time.Time, len(req.Cells))
 	for i, c := range req.Cells {
 		k, ok := c.key()
 		if !ok {
 			writeError(w, http.StatusBadRequest, "error.invalid_body")
 			return
 		}
-		cells[i] = k
+		cells[i], dates[i] = k, k.Date
 	}
-	res, err := h.svc.CopyMeal(r.Context(), id, cells, plate.CopyAs(req.As))
+	var res plate.MealResult
+	issues, err := h.check.run(r, nil, h.plateDates(r.Context(), id, dates...), func(ctx context.Context) (err error) {
+		res, err = h.svc.CopyMeal(ctx, id, cells, plate.CopyAs(req.As))
+		return err
+	})
 	if err != nil {
 		writeMealError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toMealResultResponse(res))
+	writeEdited(w, http.StatusCreated, toMealResultResponse(res), issues)
 }
 
 // MoveCook handles POST /api/cook-sessions/{id}/move-cook with {date,
@@ -248,12 +259,16 @@ func (h *CookSessionHandler) MoveCook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_body")
 		return
 	}
-	res, err := h.svc.MoveCook(r.Context(), id, to)
+	var res plate.MealResult
+	issues, err := h.check.run(r, nil, h.sessionDates(r.Context(), id, to.Date), func(ctx context.Context) (err error) {
+		res, err = h.svc.MoveCook(ctx, id, to)
+		return err
+	})
 	if err != nil {
 		writeMealError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMealResultResponse(res))
+	writeEdited(w, http.StatusOK, toMealResultResponse(res), issues)
 }
 
 // Revert handles POST /api/plan/revert with a hand edit's undo token

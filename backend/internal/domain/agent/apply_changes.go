@@ -452,7 +452,7 @@ func settleCooks(ctx context.Context, svc Services, ws []window.Window, ops []ch
 	}
 	was := issueMap(before.Issues)
 	isNew := func(is planning.Issue) bool {
-		_, ok := was[issueKey(is)]
+		_, ok := was[planning.IssueKey(is)]
 		return !ok && is.Rule == "H2" && is.Code == planning.CodeTooManyCookOccasions
 	}
 	var out []map[string]any
@@ -994,14 +994,14 @@ func batchAfter(ctx context.Context, svc Services, ws []window.Window, b batch, 
 	// Options only for the issues this call made new or worse.
 	was := issueMap(before.Issues)
 	changed := func(is planning.Issue) bool {
-		b, ok := was[issueKey(is)]
+		b, ok := was[planning.IssueKey(is)]
 		if d, _ := ctx.Value(fixDateKey{}).(string); d != "" && is.Date == d && is.Code == planning.CodeKcalBelowBand {
 			return true // find_ways looks for the one fix of this day, new or not
 		}
 		if is.Code == planning.CodeKcalBelowBand && slices.Contains(bAff.Dates, is.Date) {
 			return true // a touched day left under its range gets its one fix, new or not
 		}
-		return !ok || worsened(b, is)
+		return !ok || planning.Worsened(b, is)
 	}
 	now, err := evalWindows(ctx, svc, ws, true, changed)
 	if err != nil {
@@ -1164,9 +1164,9 @@ func evalWindows(ctx context.Context, svc Services, ws []window.Window, withOpti
 		ev.Days = append(ev.Days, more.Days...)
 		ev.Plates = append(ev.Plates, more.Plates...)
 		for _, is := range more.Issues {
-			if _, dup := seen[issueKey(is)]; !dup {
+			if _, dup := seen[planning.IssueKey(is)]; !dup {
 				ev.Issues = append(ev.Issues, is)
-				seen[issueKey(is)] = is
+				seen[planning.IssueKey(is)] = is
 			}
 		}
 	}
@@ -1176,7 +1176,7 @@ func evalWindows(ctx context.Context, svc Services, ws []window.Window, withOpti
 func issueMap(issues []planning.Issue) map[string]planning.Issue {
 	m := make(map[string]planning.Issue, len(issues))
 	for _, is := range issues {
-		m[issueKey(is)] = is
+		m[planning.IssueKey(is)] = is
 	}
 	return m
 }

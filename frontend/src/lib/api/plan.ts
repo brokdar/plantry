@@ -127,6 +127,24 @@ export interface Issue {
   params: Record<string, string | number>
 }
 
+/** What a hand edit did to the plan's rules: the issues the board shows
+ *  (hard and soft, as `Plan.issues` and `Plan.soft`) that the edit opened
+ *  (`new`) or made worse (`worsened`). The edit is saved either way.
+ *  `checked` false: the plan could not be read around the edit, the lists
+ *  are empty and say nothing. */
+export interface EditIssues {
+  new: (Issue | SoftIssue)[]
+  worsened: (Issue | SoftIssue)[]
+  checked: boolean
+}
+
+/** Every hand edit of the plan answers with the rules it broke; a dry run
+ *  (`?dry_run=1`) with those it would break. The server always sends it;
+ *  it is optional here until the callers read it. */
+export interface Edited {
+  issues?: EditIssues
+}
+
 /** The soft rules the board shows as hints (S2 to S7, S9). */
 export type SoftRule = "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9"
 
@@ -193,7 +211,10 @@ export function getPlan(start?: string): Promise<Plan> {
 }
 
 /** DELETE /api/plan?from&to: clears the range. */
-export function clearPlan(from: string, to: string): Promise<RemovedResponse> {
+export function clearPlan(
+  from: string,
+  to: string
+): Promise<RemovedResponse & Edited> {
   const qs = new URLSearchParams({ from, to })
   return apiFetch(`/plan?${qs}`, { method: "DELETE" })
 }

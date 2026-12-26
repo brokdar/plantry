@@ -26,7 +26,30 @@ type cookSessionsService interface {
 
 // CookSessionHandler exposes /api/cook-sessions.
 type CookSessionHandler struct {
-	svc cookSessionsService
+	svc   cookSessionsService
+	check *EditCheck
+}
+
+// WithEditCheck makes every edit report the rules it broke.
+func (h *CookSessionHandler) WithEditCheck(c *EditCheck) *CookSessionHandler {
+	h.check = c
+	return h
+}
+
+// sessionDates are the batch's cook date, its meals' dates and more: the
+// days an edit of the batch changes, for the check. A batch that does not
+// exist adds none (the edit reports it).
+func (h *CookSessionHandler) sessionDates(ctx context.Context, id int64, more ...time.Time) []time.Time {
+	if h.check == nil {
+		return nil
+	}
+	if v, err := h.svc.Session(ctx, id); err == nil {
+		more = append(more, v.CookDate)
+		for _, l := range v.Links {
+			more = append(more, l.Cell.Date)
+		}
+	}
+	return more
 }
 
 // NewCookSessionHandler creates a CookSessionHandler.
@@ -146,19 +169,23 @@ func (h *CookSessionHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if req.FrozenPortions != nil {
 		in.FrozenPortions = *req.FrozenPortions
 	}
-	v, err := h.svc.SetSessionPortions(r.Context(), id, in)
+	var v *plate.SessionView
+	issues, err := h.check.run(r, nil, h.sessionDates(r.Context(), id), func(ctx context.Context) (err error) {
+		v, err = h.svc.SetSessionPortions(ctx, id, in)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toSessionResponse(v))
+	writeEdited(w, http.StatusOK, toSessionResponse(v), issues)
 }
 
 // Confirm handles POST /api/cook-sessions/{id}/confirm: it confirms the
 // session's batch closure and returns {plate_ids, session_ids}.
 func (h *CookSessionHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 	if id, ok := parseIDParam(w, r, "id"); ok {
-		writeStateChange(w, r, plate.RowSet{SessionIDs: []int64{id}}, h.svc.Confirm)
+		writeStateChange(w, r, h.check, h.sessionDates(r.Context(), id), plate.RowSet{SessionIDs: []int64{id}}, h.svc.Confirm)
 	}
 }
 
@@ -166,7 +193,7 @@ func (h *CookSessionHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 // session's batch closure to draft and returns {plate_ids, session_ids}.
 func (h *CookSessionHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	if id, ok := parseIDParam(w, r, "id"); ok {
-		writeStateChange(w, r, plate.RowSet{SessionIDs: []int64{id}}, h.svc.Unlock)
+		writeStateChange(w, r, h.check, h.sessionDates(r.Context(), id), plate.RowSet{SessionIDs: []int64{id}}, h.svc.Unlock)
 	}
 }
 
@@ -207,20 +234,25 @@ func (h *CookSessionHandler) Leftovers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cells := make([]plate.CellKey, len(req.Cells))
+	dates := make([]time.Time, len(req.Cells))
 	for i, c := range req.Cells {
 		d, err := time.Parse(time.DateOnly, c.Date)
 		if err != nil || c.SlotID <= 0 {
 			writeError(w, http.StatusBadRequest, "error.invalid_body")
 			return
 		}
-		cells[i] = plate.CellKey{Date: d, SlotID: c.SlotID}
+		cells[i], dates[i] = plate.CellKey{Date: d, SlotID: c.SlotID}, d
 	}
-	v, err := h.svc.AddLeftovers(r.Context(), id, cells)
+	var v *plate.SessionView
+	issues, err := h.check.run(r, nil, h.sessionDates(r.Context(), id, dates...), func(ctx context.Context) (err error) {
+		v, err = h.svc.AddLeftovers(ctx, id, cells)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toSessionResponse(v))
+	writeEdited(w, http.StatusOK, toSessionResponse(v), issues)
 }
 
 // Delete handles DELETE /api/cook-sessions/{id} ("Remove batch") and returns
@@ -230,10 +262,14 @@ func (h *CookSessionHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	snap, err := h.svc.DeleteSession(r.Context(), id)
+	var snap plate.PlanSnapshot
+	issues, err := h.check.run(r, nil, h.sessionDates(r.Context(), id), func(ctx context.Context) (err error) {
+		snap, err = h.svc.DeleteSession(ctx, id)
+		return err
+	})
 	if err != nil {
 		writePlateError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, removedResponse{Removed: snap})
+	writeEdited(w, http.StatusOK, removedResponse{Removed: snap}, issues)
 }

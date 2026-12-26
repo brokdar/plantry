@@ -108,7 +108,7 @@ func adviceFor(ctx context.Context, svc Services, w window.Window, before, after
 	var fresh []planning.Issue
 	options, hard, other := false, false, false
 	for _, is := range after.Issues {
-		if _, old := was[issueKey(is)]; !old {
+		if _, old := was[planning.IssueKey(is)]; !old {
 			hard = hard || (is.Severity == planning.SeverityViolation && is.Code == planning.CodeKcalBelowFloor)
 			other = other || (is.Severity == planning.SeverityViolation && is.Code != planning.CodeKcalBelowFloor)
 			fresh = append(fresh, is)
@@ -402,7 +402,7 @@ func replaceAndFixOffer(ctx context.Context, svc Services, w window.Window, st p
 				was := issueMap(rb.before.Issues)
 				clean := true
 				for _, x := range rb.after.Issues {
-					if _, old := was[issueKey(x)]; !old {
+					if _, old := was[planning.IssueKey(x)]; !old {
 						clean = false
 					}
 				}

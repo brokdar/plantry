@@ -714,6 +714,8 @@ func run() error {
 		BuildCommit: commit,
 	}, aiRateLimiter)
 
+	// Every hand edit of the plan runs the board check before and after it.
+	editCheck := handlers.NewEditCheck(planViewSvc, clock.Now)
 	restart := make(chan struct{}, 1) // an import was staged: start again
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
@@ -722,9 +724,9 @@ func run() error {
 		ImageProxy:   handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
 		ImageStore:   imgStore,
 		Slots:        handlers.NewSlotHandler(slotSvc),
-		Plates:       handlers.NewPlateHandler(plateSvc),
-		CookSessions: handlers.NewCookSessionHandler(plateSvc),
-		PlanWrite:    handlers.NewPlanWriteHandler(plateSvc),
+		Plates:       handlers.NewPlateHandler(plateSvc).WithEditCheck(editCheck),
+		CookSessions: handlers.NewCookSessionHandler(plateSvc).WithEditCheck(editCheck),
+		PlanWrite:    handlers.NewPlanWriteHandler(plateSvc).WithEditCheck(editCheck),
 		PlanRead:     handlers.NewPlanReadHandler(planViewSvc).WithClock(clock.Now),
 		PlanGenerate: handlers.NewPlanGenerateHandler(planningSvc).WithClock(clock.Now),
 		Today:        handlers.NewTodayHandler(planViewSvc).WithClock(clock.Now),
@@ -759,7 +761,7 @@ func run() error {
 			},
 		}),
 		NotForMe:      handlers.NewNotForMeHandler(foodSvc, tasteSvc),
-		Presets:       handlers.NewPresetHandler(presetSvc),
+		Presets:       handlers.NewPresetHandler(presetSvc).WithEditCheck(editCheck),
 		AI:            aiHandler,
 		AIRuns:        aiRunsHandler,
 		AIRateLimiter: aiRateLimiter,
@@ -767,10 +769,10 @@ func run() error {
 		Import:        importHandler,
 		Discovery:     handlers.NewDiscoveryHandler(discoverySvc).WithClock(clock.Now),
 		Chef:          handlers.NewChefHandler(chefGuard.Spent, labelling),
-		Tips:          handlers.NewTipHandler(tipSvc, plateSvc, spendByKind).WithClock(clock.Now),
+		Tips:          handlers.NewTipHandler(tipSvc, plateSvc, spendByKind).WithClock(clock.Now).WithEditCheck(editCheck),
 		Settings:      settingsHandler,
 		Shopping:      handlers.NewShoppingHandler(shoppingSvc).WithClock(clock.Now),
-		Availability:  handlers.NewAvailabilityHandler(availabilitySvc).WithClock(clock.Now),
+		Availability:  handlers.NewAvailabilityHandler(availabilitySvc).WithClock(clock.Now).WithEditCheck(editCheck),
 		FoodEvents:    handlers.NewFoodEventHandler(foodEventSvc),
 		Substitutions: handlers.NewSubstitutionHandler(substitutionSvc),
 		Help:          handlers.NewHelpHandler(helpSvc).WithVerdicts(outcomeRepo),

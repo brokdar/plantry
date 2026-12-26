@@ -33,7 +33,8 @@ type presetService interface {
 // PresetHandler exposes preset CRUD endpoints. Apply + copy-week routes are
 // registered separately because they depend on a different service surface.
 type PresetHandler struct {
-	svc presetService
+	svc   presetService
+	check *EditCheck
 }
 
 // NewPresetHandler creates a PresetHandler.
@@ -460,6 +461,18 @@ func toApplyResponse(r *preset.ApplyResult) applyResponse {
 	}
 }
 
+// weekFrom are the first and last of the seven days from d: the days a
+// preset applied at d or a week copied to d writes, for the check.
+func weekFrom(d time.Time) []time.Time {
+	return []time.Time{d, d.AddDate(0, 0, 6)}
+}
+
+// WithEditCheck makes apply and copy week report the rules they broke.
+func (h *PresetHandler) WithEditCheck(c *EditCheck) *PresetHandler {
+	h.check = c
+	return h
+}
+
 type applyPresetRequest struct {
 	TargetDate    string  `json:"target_date"`
 	OnConflict    string  `json:"on_conflict,omitempty"`
@@ -482,17 +495,21 @@ func (h *PresetHandler) Apply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_date")
 		return
 	}
-	result, err := h.svc.Apply(r.Context(), id, preset.ApplyRequest{
-		TargetDate:    target,
-		OnConflict:    preset.ConflictMode(req.OnConflict),
-		SlotIDsFilter: req.SlotIDsFilter,
+	var result *preset.ApplyResult
+	issues, err := h.check.run(r, nil, weekFrom(target), func(ctx context.Context) (err error) {
+		result, err = h.svc.Apply(ctx, id, preset.ApplyRequest{
+			TargetDate:    target,
+			OnConflict:    preset.ConflictMode(req.OnConflict),
+			SlotIDsFilter: req.SlotIDsFilter,
+		})
+		return err
 	})
 	if err != nil {
 		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
-	writeJSON(w, http.StatusOK, toApplyResponse(result))
+	writeEdited(w, http.StatusOK, toApplyResponse(result), issues)
 }
 
 type copyWeekRequest struct {
@@ -518,15 +535,19 @@ func (h *PresetHandler) CopyWeek(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "error.invalid_date")
 		return
 	}
-	result, err := h.svc.CopyWeek(r.Context(), preset.CopyWeekRequest{
-		SourceStart: src,
-		TargetStart: tgt,
-		OnConflict:  preset.ConflictMode(req.OnConflict),
+	var result *preset.ApplyResult
+	issues, err := h.check.run(r, nil, weekFrom(tgt), func(ctx context.Context) (err error) {
+		result, err = h.svc.CopyWeek(ctx, preset.CopyWeekRequest{
+			SourceStart: src,
+			TargetStart: tgt,
+			OnConflict:  preset.ConflictMode(req.OnConflict),
+		})
+		return err
 	})
 	if err != nil {
 		status, key := presetError(w, err)
 		writeError(w, status, key)
 		return
 	}
-	writeJSON(w, http.StatusOK, toApplyResponse(result))
+	writeEdited(w, http.StatusOK, toApplyResponse(result), issues)
 }

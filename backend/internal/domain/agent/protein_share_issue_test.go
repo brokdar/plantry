@@ -24,9 +24,9 @@ func TestProteinShareDayIssue_RendersAndWorsens(t *testing.T) {
 	assert.Contains(t, en, "has 100 g protein; the minimum is 135 g.")
 	assert.Contains(t, de, "hat 100 g Eiweiß; das Minimum sind 135 g.")
 
-	b, ok := badness(issue(100))
+	b, ok := planning.Badness(issue(100))
 	require.True(t, ok)
 	assert.InDelta(t, 35, b, 1e-9)
-	assert.True(t, worsened(issue(120), issue(90)), "30 g under is worse than 15 g under")
-	assert.False(t, worsened(issue(90), issue(120)))
+	assert.True(t, planning.Worsened(issue(120), issue(90)), "30 g under is worse than 15 g under")
+	assert.False(t, planning.Worsened(issue(90), issue(120)))
 }

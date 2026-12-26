@@ -129,31 +129,11 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 		w = window.Anchored(today, anchor.Raw, e.shoppingDay)
 	}
 
-	plates, err := s.d.Plates.ListByDateRange(ctx, w.Start, w.End)
-	if err != nil {
-		return nil, fmt.Errorf("list plates: %w", err)
-	}
-	avail, err := s.d.Availability.Resolve(ctx, w.Start, w.End)
-	if err != nil {
-		return nil, fmt.Errorf("resolve availability: %w", err)
-	}
-	sessions, foods, err := s.sessionViews(ctx, w.Start, w.End, e)
+	in, days, led, err := s.checked(ctx, e, w, today)
 	if err != nil {
 		return nil, err
 	}
-	markRoutine(sessions, avail)
-	days, resolved, err := s.days(ctx, w.Days(), plates)
-	if err != nil {
-		return nil, err
-	}
-	prof, err := s.d.Profile.Get(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get profile: %w", err)
-	}
-	led, err := s.evaluate(ctx, checkInput{w: w, today: today, env: e, cells: avail, plates: plates, sessions: sessions, foods: foods, profile: prof, resolved: resolved})
-	if err != nil {
-		return nil, err
-	}
+	plates, avail, sessions, resolved, prof := in.plates, in.cells, in.sessions, in.resolved, in.profile
 	issues := led.issues
 	markLight(days, led)
 
@@ -192,6 +172,62 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 		return nil, err
 	}
 	return p, nil
+}
+
+// checked loads the window's rows and evaluates them: what the board and the
+// check of a hand edit (WindowIssues) both read.
+func (s *Service) checked(ctx context.Context, e env, w window.Window, today time.Time) (checkInput, []Day, ledger, error) {
+	plates, err := s.d.Plates.ListByDateRange(ctx, w.Start, w.End)
+	if err != nil {
+		return checkInput{}, nil, ledger{}, fmt.Errorf("list plates: %w", err)
+	}
+	avail, err := s.d.Availability.Resolve(ctx, w.Start, w.End)
+	if err != nil {
+		return checkInput{}, nil, ledger{}, fmt.Errorf("resolve availability: %w", err)
+	}
+	sessions, foods, err := s.sessionViews(ctx, w.Start, w.End, e)
+	if err != nil {
+		return checkInput{}, nil, ledger{}, err
+	}
+	markRoutine(sessions, avail)
+	days, resolved, err := s.days(ctx, w.Days(), plates)
+	if err != nil {
+		return checkInput{}, nil, ledger{}, err
+	}
+	prof, err := s.d.Profile.Get(ctx)
+	if err != nil {
+		return checkInput{}, nil, ledger{}, fmt.Errorf("get profile: %w", err)
+	}
+	in := checkInput{w: w, today: today, env: e, cells: avail, plates: plates, sessions: sessions, foods: foods, profile: prof, resolved: resolved}
+	led, err := s.evaluate(ctx, in)
+	return in, days, led, err
+}
+
+// WindowIssues returns the issues the board shows, hard then soft, for each
+// plan window that holds one of dates, by window start: the check a hand
+// edit runs before and after its write. It reads in one transaction and
+// joins the caller's unit of work, so a dry run sees its own changes.
+func (s *Service) WindowIssues(ctx context.Context, dates []time.Time, today time.Time) (map[time.Time][]planning.Issue, error) {
+	out := map[time.Time][]planning.Issue{}
+	err := s.d.Tx.InTx(ctx, func(ctx context.Context) error {
+		e, err := s.loadEnv(ctx)
+		if err != nil {
+			return err
+		}
+		for _, d := range dates {
+			w := window.Containing(dateOnly(d), e.shoppingDay)
+			if _, done := out[w.Start]; done {
+				continue
+			}
+			_, _, led, err := s.checked(ctx, e, w, dateOnly(today))
+			if err != nil {
+				return err
+			}
+			out[w.Start] = slices.Concat(led.issues, led.soft)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // prepAhead marks the sessions whose recipe needs a step before the cook day
