@@ -3,6 +3,7 @@ package agent_test
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -75,6 +76,8 @@ func TestFindWeekWays_LeversAreCheckedAndApplyAsPromised(t *testing.T) {
 
 	again := e.weekWays()
 	assert.Equal(t, res["verdict_after"], again["verdict"], "the promised verdict is the plan's")
+	assert.Equal(t, res["week_after"], again["week"], "and so are the promised week figures")
+	assert.NotEqual(t, res["week"], again["week"])
 	assert.Less(t, len(strs(again["now"])), len(strs(res["now"])), "fewer days are off: %v", again["now"])
 }
 
@@ -90,25 +93,34 @@ func TestFindWeekWays_SaysWhatStaysOutOfReach(t *testing.T) {
 	require.Equal(t, "off", res["verdict"])
 	assert.Contains(t, strs(res["now"]), "the week's protein averages 150 g a day; the goal is 309.4 g")
 	reach := strs(res["reach"])
-	assert.Regexp(t, `the week's protein gets from 150 to about [\d.]+ g a day; the goal is 309\.4 g: not reached with the dishes in the library|no checked change that keeps your rules moves this: the week's protein averages 150 g a day`, reach)
+	assert.Regexp(t, `the week's protein gets from 150 to about [\d.]+ g a day; the goal is 309\.4 g: not reached with the dishes in the library`, reach)
 	assert.Contains(t, strs(res["user_options"]), "set a lower protein goal in Settings")
 	assert.Contains(t, strs(res["user_options"]), "add recipes with more protein")
+	// A bigger portion raises the protein on some days, until the week's energy
+	// has no room left: at most four days are tried.
+	levers := relMaps(res["levers"])
+	require.NotEmpty(t, levers)
+	assert.LessOrEqual(t, len(levers), 4)
+	assert.Regexp(t, `protein goes from 150 to 1\d\d g that day \(at least 278\.4 g is the goal\), energy from 2250 to \d+ kcal`, levers[0]["effect"])
+	assert.Equal(t, "off", res["verdict_after"])
 	next := fmt.Sprint(res["next"])
-	if len(relMaps(res["levers"])) > 0 {
-		assert.Contains(t, next, "Say what stays out of reach with its numbers")
-		assert.NotEqual(t, "fits", res["verdict_after"])
-	} else {
-		assert.Contains(t, next, "change nothing")
-	}
-	// Bounded: at most four days are tried per figure.
-	assert.LessOrEqual(t, len(relMaps(res["levers"])), 8)
-	// No lever takes a week figure out of its range: what would is only offered.
-	if res["needs_a_yes"] != nil {
-		for _, h := range relMaps(res["needs_a_yes"]) {
-			assert.NotEmpty(t, h["would"])
-		}
-		assert.Contains(t, next, "only when the user says yes")
-	}
+	assert.Contains(t, next, "Say what stays out of reach with its numbers")
+	// What would take the week's energy out of its range is only offered, with
+	// the week as it would be after the levers and that change.
+	held := relMaps(res["needs_a_yes"])
+	require.NotEmpty(t, held)
+	assert.Regexp(t, `the week would average \d+ kcal a day, above its range of 2138 to 2363 kcal`, held[0]["would"])
+	assert.Contains(t, next, "only when the user says yes")
+
+	// The held change on top of the levers gives the week it promised.
+	ops, err := json.Marshal(map[string]any{"dry_run": true, "ops": append(res["apply"].(map[string]any)["ops"].([]any), held[0]["ops"].([]any)...)})
+	require.NoError(t, err)
+	ctx, _ := e.chat()
+	out, _, _, err := e.ts.Execute(ctx, "apply_changes", ops)
+	require.NoError(t, err)
+	said := regexp.MustCompile(`average (\d+) kcal`).FindStringSubmatch(fmt.Sprint(held[0]["would"]))
+	require.Len(t, said, 2)
+	assert.Contains(t, string(out), `"avg_kcal":`+said[1], "the week the held change was told with")
 }
 
 // A week whose calories and macros are inside their ranges has no lever and

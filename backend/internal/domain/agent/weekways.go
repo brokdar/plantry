@@ -18,7 +18,7 @@ const findWeekWaysName = "find_week_ways"
 
 const findWeekWaysSchema = `{"type":"object","properties":{},"additionalProperties":false}`
 
-const findWeekWaysDescription = `For a wish about the whole week that names no meal or day ("improve my week", "fix what is off", "match my calories and macros", "too little protein"): reads the week against its calorie and macro goals and searches day by day for changes that bring it closer. Each lever was checked on a copy of the plan together with the levers before it and keeps every rule (no new problem or warning, no week figure out of its range). Returns JSON {next (what to do now), verdict, now (what is off), levers:[{what, day, effect, ops}], apply:{ops} (all levers, for one apply_changes call), verdict_after, reach (how far the levers get and what stays out of reach), needs_a_yes:[{what, effect, would, ops}] (goes further but breaks what would says), user_options (what the user can change)}. Saves nothing.`
+const findWeekWaysDescription = `For a wish about the whole week. Reads the week against its goals and returns next (what to do now), levers (changes checked on a copy of the plan, each with the ones before it: none opens a problem or a warning), apply.ops (all levers, for one apply_changes call), reach (how far they get, what stays out of reach), needs_a_yes (goes further but breaks what its would says) and user_options. Saves nothing.`
 
 // Bounds of one find_week_ways call: each check is a dry run of the write.
 const (
@@ -81,12 +81,37 @@ func toolFindWeekWays(svc Services) Tool {
 			cur, checks := base, 0
 			var ops []planning.OptionOp
 			levers, held := []weekLever{}, []weekLever{}
+			// try checks a way on a copy of the plan together with the levers taken
+			// so far: ok when it moves its day by a real step and breaks no hard
+			// rule; the lever's Would says what else it would open or worsen.
+			try := func(tg weekTarget, way planning.Way) (weekLever, planning.Evaluation, bool) {
+				all, err := changeOpsOf(slices.Concat(ops, way.Ops))
+				if err != nil {
+					return weekLever{}, cur, false
+				}
+				run, err := runApply(ctx, svc, w, applyInput{Ops: all, DryRun: true, quiet: true}, nil)
+				if err != nil {
+					return weekLever{}, cur, false
+				}
+				_, nowDays := verdict(cur)
+				effect, real := tg.effect(cur, run.after, nowDays)
+				if !real || len(brokenHard(cur, run.after, by)) > 0 {
+					return weekLever{}, cur, false
+				}
+				return weekLever{What: way.What, Day: dayLabelStr(tg.date), Effect: effect, Ops: way.Ops, Would: weekLeverBreaks(by.diff(cur.Issues, run.after.Issues), st)}, run.after, true
+			}
+			// heldWay is what a held lever was checked from, and after how many levers.
+			type heldWay struct {
+				tg     weekTarget
+				way    planning.Way
+				levers int
+			}
+			var heldFrom []heldWay
 			for _, tg := range weekTargets(week, days) {
 				if checks >= weekWaysChecks {
 					break
 				}
-				nowWeek, nowDays := verdict(cur)
-				if !tg.open(nowWeek, nowDays) {
+				if !tg.open(verdict(cur)) {
 					continue
 				}
 				res, err := planning.Ways(st, planning.WindowTarget(st), planning.WayRequest{Date: tg.date, Goal: tg.goal, Limit: 8})
@@ -104,29 +129,34 @@ func toolFindWeekWays(svc Services) Tool {
 					}
 					tried++
 					checks++
-					all, err := changeOpsOf(slices.Concat(ops, way.Ops))
-					if err != nil {
+					lever, after, ok := try(tg, way)
+					if !ok {
 						continue
 					}
-					run, err := runApply(ctx, svc, w, applyInput{Ops: all, DryRun: true, quiet: true}, nil)
-					if err != nil {
-						continue
-					}
-					effect, real := tg.effect(cur, run.after, nowDays)
-					if !real || len(brokenHard(cur, run.after, by)) > 0 {
-						continue
-					}
-					lever := weekLever{What: way.What, Day: dayLabelStr(tg.date), Effect: effect, Ops: way.Ops}
-					if would := weekLeverBreaks(by.diff(cur.Issues, run.after.Issues), st); would != "" {
+					if lever.Would != "" {
 						if !heldHere && len(held) < 2 {
-							lever.Would = would
-							held, heldHere = append(held, lever), true
+							held, heldFrom, heldHere = append(held, lever), append(heldFrom, heldWay{tg, way, len(levers)}), true
 						}
 						continue
 					}
-					ops, cur, levers = append(ops, way.Ops...), run.after, append(levers, lever)
+					ops, cur, levers = append(ops, way.Ops...), after, append(levers, lever)
 					break
 				}
+			}
+			// A lever held back before a later one was taken is checked again on the
+			// plan the levers leave: its numbers are the ones a yes would give.
+			for i := 0; i < len(held); {
+				if heldFrom[i].levers == len(levers) {
+					i++
+					continue
+				}
+				lever, _, ok := try(heldFrom[i].tg, heldFrom[i].way)
+				if !ok || lever.Would == "" {
+					held, heldFrom = slices.Delete(held, i, i+1), slices.Delete(heldFrom, i, i+1)
+					continue
+				}
+				held[i] = lever
+				i++
 			}
 
 			afterWeek, afterDays := verdict(cur)
@@ -139,7 +169,7 @@ func toolFindWeekWays(svc Services) Tool {
 			}
 			if len(levers) > 0 {
 				out["apply"] = map[string]any{"ops": ops}
-				out["verdict_after"] = modelState(afterWeek.State, afterWeek.Kept > 0)
+				out["verdict_after"], out["week_after"] = modelState(afterWeek.State, afterWeek.Kept > 0), weekFigures(afterWeek)
 			}
 			if len(held) > 0 {
 				out["needs_a_yes"] = held
@@ -390,12 +420,12 @@ func weekNext(before, after planning.WeekVerdict, levers, held int, also bool) s
 	case before.State == planning.VerdictFits:
 		return "the week's calories and macros are inside their ranges: say so (never that a kept deviation fits), change nothing"
 	case levers > 0:
-		text := "the user asked to improve, fix or match the week: call apply_changes once with apply.ops (no goal, no light), then say in one sentence how far that gets (reach). The user only asked what could be done: name the levers with their effect and reach, change nothing"
+		text := "the user asked to improve, fix or match the week: call apply_changes once with apply.ops (no goal, no light), then say in one sentence how far that gets (reach). If the user only asked what could be done, apply nothing: name the levers with their effect and reach"
 		if after.State != planning.VerdictFits {
 			text += ". Say what stays out of reach with its numbers and name one or two of user_options"
 		}
 		if held > 0 {
-			text += ". Offer needs_a_yes as a choice with what it would break; apply it only when the user says yes"
+			text += ". needs_a_yes goes further at a price: name it, with what it would break, only on a turn that changes nothing, and apply it only when the user says yes"
 		}
 		return text
 	case held > 0:
