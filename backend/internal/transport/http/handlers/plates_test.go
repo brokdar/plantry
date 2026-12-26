@@ -47,6 +47,10 @@ func (s *stubPlateService) Get(ctx context.Context, id int64) (*plate.Plate, err
 	return &plate.Plate{ID: id, SlotID: 1, Date: d}, nil
 }
 
+func (s *stubPlateService) Session(context.Context, int64) (*plate.SessionView, error) {
+	return &plate.SessionView{}, nil
+}
+
 func (s *stubPlateService) UpdateMeal(ctx context.Context, id int64, patch plate.PlatePatch) (plate.MealResult, error) {
 	get := s.Get
 	if s.updateFn != nil {

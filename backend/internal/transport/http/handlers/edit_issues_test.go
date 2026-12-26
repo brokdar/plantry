@@ -1,6 +1,8 @@
 package handlers_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 	transport "github.com/jaltszeimer/plantry/backend/internal/transport/http"
@@ -31,11 +36,25 @@ type editAPI struct {
 	breakfast, soup int64
 }
 
+// issueView is the reader handlers.NewEditCheck takes.
+type issueView interface {
+	WindowIssues(ctx context.Context, dates []time.Time, today time.Time) (map[time.Time][]planning.Issue, error)
+}
+
 func newEditAPI(t *testing.T) *editAPI {
+	t.Helper()
+	return newEditAPIWith(t, nil)
+}
+
+// newEditAPIWith checks through view; nil is the board's own read model.
+func newEditAPIWith(t *testing.T, view issueView) *editAPI {
 	t.Helper()
 	db := testhelper.NewTestDB(t)
 	plates, avail := testsvc.Plan(db)
-	check := handlers.NewEditCheck(testsvc.PlanView(db), time.Now)
+	if view == nil {
+		view = testsvc.PlanView(db)
+	}
+	check := handlers.NewEditCheck(view, time.Now)
 	a := &editAPI{planAPI: &planAPI{t: t, db: db}}
 	a.router = transport.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), http.NotFoundHandler(), transport.Handlers{
 		Plates:       handlers.NewPlateHandler(plates).WithEditCheck(check),
@@ -259,4 +278,118 @@ func TestEditIssues_WithoutCheckHasNoIssues(t *testing.T) {
 		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":1}]}`, mon, a.dinner, a.chili))
 	require.Equal(t, http.StatusCreated, code, body)
 	assert.NotContains(t, body, "issues")
+}
+
+// A batch cooked on the last day of a plan week with its leftovers in the
+// next one: taking the cooking meal away moves the cook into the next week,
+// and the check reads that week too.
+func TestEditIssues_DeleteThatMovesACookIntoTheNextWeekOpensH2(t *testing.T) {
+	a := newEditAPI(t)
+	const fri, sat = "2030-01-11", "2030-01-12" // Sat starts the next plan week
+	id, _ := a.plateOn(fri, a.dinner, a.chili)
+	code, body := a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/copy", id),
+		fmt.Sprintf(`{"cells":[{"date":%q,"slot_id":%d}],"as":"leftover"}`, sat, a.dinner))
+	require.Equal(t, http.StatusCreated, code, body)
+	a.plateOn(sat, a.lunch, a.curry)
+
+	code, body = a.do(http.MethodDelete, fmt.Sprintf("/api/plates/%d", id), "")
+	require.Equal(t, http.StatusOK, code, body)
+	fresh, worse := issuesOf(t, body)
+	requireH2(t, fresh, sat, 2)
+	assert.Empty(t, worse)
+}
+
+// brokenIssues is a plan that cannot be read.
+type brokenIssues struct{}
+
+func (brokenIssues) WindowIssues(context.Context, []time.Time, time.Time) (map[time.Time][]planning.Issue, error) {
+	return nil, errors.New("plan read failed")
+}
+
+// The check never stands in the way of the edit: when the plan cannot be
+// read the edit is saved (a dry run still answers) and the response says the
+// plan was not checked instead of looking clean.
+func TestEditIssues_UnreadablePlanSavesAndSaysUnchecked(t *testing.T) {
+	a := newEditAPIWith(t, brokenIssues{})
+	unchecked := map[string]any{"new": []any{}, "worsened": []any{}, "checked": false}
+
+	code, body := a.do(http.MethodPost, "/api/plates",
+		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":1}]}`, mon, a.dinner, a.chili))
+	require.Equal(t, http.StatusCreated, code, body)
+	assert.Equal(t, unchecked, body["issues"])
+	id := int64(body["id"].(float64))
+	code, saved := a.do(http.MethodGet, fmt.Sprintf("/api/plates/%d", id), "")
+	require.Equal(t, http.StatusOK, code, "the plate is saved: %v", saved)
+
+	code, body = a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/move?dry_run=1", id),
+		fmt.Sprintf(`{"date":%q,"slot_id":%d}`, tue, a.lunch))
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, unchecked, body["issues"])
+	assert.Equal(t, tue, body["plates"].([]any)[0].(map[string]any)["date"], "the dry run still answers what it would do")
+	_, saved = a.do(http.MethodGet, fmt.Sprintf("/api/plates/%d", id), "")
+	assert.Equal(t, mon, saved["date"], "and moves nothing")
+}
+
+// scriptedIssues is a plan that is clean on each odd read (before an edit)
+// and holds one H2 on each even read (after it).
+type scriptedIssues struct{ reads int }
+
+func (s *scriptedIssues) WindowIssues(_ context.Context, dates []time.Time, _ time.Time) (map[time.Time][]planning.Issue, error) {
+	s.reads++
+	if s.reads%2 == 1 {
+		return map[time.Time][]planning.Issue{}, nil
+	}
+	return map[time.Time][]planning.Issue{dates[0]: {{
+		Rule: "H2", Code: planning.CodeTooManyCookOccasions, Severity: planning.SeverityViolation, Date: mon,
+		Params: map[string]any{"count": 2, "max": 1},
+	}}}, nil
+}
+
+// stubTips applies every tip.
+type stubTips struct{ handlers.TipService }
+
+func (stubTips) WindowStart(context.Context, int64) (time.Time, error) {
+	return time.Date(2030, 1, 5, 0, 0, 0, 0, time.UTC), nil
+}
+
+func (stubTips) Apply(context.Context, int64) (plate.Undo, error) {
+	return plate.Undo{FirstEventID: 1, LastEventID: 1}, nil
+}
+
+// The plan-wide writes report like the single-meal ones: clear week, preset
+// apply, copy week and tip apply carry the issues their write opened.
+func TestEditIssues_PlanWideWritesCarryIssues(t *testing.T) {
+	view := &scriptedIssues{}
+	a := newEditAPIWith(t, view)
+	check := handlers.NewEditCheck(view, time.Now)
+	a.router = transport.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), http.NotFoundHandler(), transport.Handlers{
+		PlanWrite: handlers.NewPlanWriteHandler(testsvc.Plates(a.db)).WithEditCheck(check),
+		Presets: handlers.NewPresetHandlerFromInterfaces(&stubPresetService{
+			applyFn: func(context.Context, int64, preset.ApplyRequest) (*preset.ApplyResult, error) {
+				return &preset.ApplyResult{}, nil
+			},
+		}).WithEditCheck(check),
+		Tips: handlers.NewTipHandler(stubTips{}, nil, nil).WithEditCheck(check),
+	})
+
+	for name, call := range map[string]func() (int, map[string]any){
+		"clear week": func() (int, map[string]any) {
+			return a.do(http.MethodDelete, "/api/plan?from=2030-01-05&to=2030-01-11", "")
+		},
+		"preset apply": func() (int, map[string]any) {
+			return a.do(http.MethodPost, "/api/presets/1/apply", fmt.Sprintf(`{"target_date":%q}`, mon))
+		},
+		"copy week": func() (int, map[string]any) {
+			return a.do(http.MethodPost, "/api/presets/copy-week", `{"source_start":"2029-12-29","target_start":"2030-01-05"}`)
+		},
+		"tip apply": func() (int, map[string]any) {
+			return a.do(http.MethodPost, "/api/tips/1/apply", "")
+		},
+	} {
+		code, body := call()
+		require.Equal(t, http.StatusOK, code, "%s: %v", name, body)
+		fresh, worse := issuesOf(t, body)
+		requireH2(t, fresh, mon, 2)
+		assert.Empty(t, worse, name)
+	}
 }

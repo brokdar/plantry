@@ -16,6 +16,7 @@ import (
 // Defined as an interface so tests can inject a stub without a real DB.
 type platesService interface {
 	Get(ctx context.Context, id int64) (*plate.Plate, error)
+	Session(ctx context.Context, id int64) (*plate.SessionView, error)
 	Create(ctx context.Context, in plate.PlateInput) (*plate.Plate, error)
 	UpdateMeal(ctx context.Context, id int64, patch plate.PlatePatch) (plate.MealResult, error)
 	MoveMeal(ctx context.Context, plateID int64, to plate.CellKey, occ plate.Occupant) (plate.MealResult, error)
@@ -44,15 +45,29 @@ func (h *PlateHandler) WithEditCheck(c *EditCheck) *PlateHandler {
 	return h
 }
 
-// plateDates are the plate's date and more: the days an edit of the plate
-// changes, for the check. A plate that does not exist adds none (the edit
-// reports it).
+// plateDates are the plate's date, the cook and meal dates of the batches
+// it eats from (an edit can move their cook, also into another plan week)
+// and more: the days an edit of the plate changes, for the check. A plate
+// that does not exist adds none (the edit reports it).
 func (h *PlateHandler) plateDates(ctx context.Context, id int64, more ...time.Time) []time.Time {
 	if h.check == nil {
 		return nil
 	}
-	if p, err := h.svc.Get(ctx, id); err == nil {
-		more = append(more, p.Date)
+	p, err := h.svc.Get(ctx, id)
+	if err != nil {
+		return more
+	}
+	more = append(more, p.Date)
+	for _, c := range p.Components {
+		if c.CookSessionID == nil {
+			continue
+		}
+		if v, err := h.svc.Session(ctx, *c.CookSessionID); err == nil {
+			more = append(more, v.CookDate)
+			for _, l := range v.Links {
+				more = append(more, l.Cell.Date)
+			}
+		}
 	}
 	return more
 }
