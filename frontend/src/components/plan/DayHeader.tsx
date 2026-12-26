@@ -97,7 +97,8 @@ export function DayHeader({
       data-date={day.date}
       data-today={day.isToday ? "" : undefined}
       data-edit-notice={noticed ? "" : undefined}
-      className="group/day relative flex snap-start flex-col gap-0.5 rounded-md px-0.5 pb-1"
+      // The ring: the open edit notice is about this day.
+      className="group/day relative flex snap-start flex-col gap-0.5 rounded-md px-0.5 pb-1 transition-shadow duration-200 ease-out data-edit-notice:ring-2 data-edit-notice:ring-warning data-edit-notice:ring-offset-2 data-edit-notice:ring-offset-ground motion-reduce:transition-none"
     >
       <div className="flex min-h-8 items-center gap-1.5">
         <span

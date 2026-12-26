@@ -183,6 +183,11 @@ export function PlateCell({
         "[[data-highlight-active]_&:not([data-highlighted])]:opacity-45",
         // A week hint marks its tiles and steps the others back (D10).
         "data-marked:ring-2 data-marked:ring-ink/50 data-marked:ring-offset-2 data-marked:ring-offset-ground [[data-marking]_&:not([data-marked])]:opacity-45",
+        // The meal an open edit notice is about: an amber ring for as long
+        // as the notice is open (it fades in with the tile's shadow
+        // transition, at once under reduced motion), never stepped back
+        // and over a batch highlight's colour.
+        "data-edit-notice:opacity-100! data-edit-notice:ring-2 data-edit-notice:ring-warning! data-edit-notice:ring-offset-2 data-edit-notice:ring-offset-ground",
         BATCH_HIGHLIGHT_CLASS,
         // A tile the assistant just changed: a calm outline, no colour of
         // its own (D18), until the next board interaction or turn.
