@@ -79,6 +79,18 @@ describe("KitchenSection", () => {
     expect(screen.getByText("No basics yet.")).toBeInTheDocument()
   })
 
+  // The server sends an unset skill or heat as "", not null.
+  it("reads an empty skill and heat as not set", async () => {
+    serve({ skill: "" as never, heat: "" as never })
+    renderSection()
+    expect(
+      await screen.findByText("Not set. Plantry treats you as a home cook.")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("Not set. Plantry plans without a heat preference.")
+    ).toBeInTheDocument()
+  })
+
   it("saves skill, heat and a ticked tool as a full replace", async () => {
     serve()
     const u = userEvent.setup()
