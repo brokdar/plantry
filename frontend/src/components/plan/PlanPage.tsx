@@ -853,6 +853,7 @@ function PlanView({
               restore={
                 picker?.restore ? () => restoreCell(picker.restore!) : undefined
               }
+              describe={describe}
               onCloseAutoFocus={focusMenuTile}
             />
             <TargetDialog

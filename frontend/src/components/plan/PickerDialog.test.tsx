@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { listFoods, type Food } from "@/lib/api/foods"
-import { getAlternatives } from "@/lib/api/meal"
+import { getAlternatives, replaceComponent } from "@/lib/api/meal"
 import { createPlate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
-import { mockPlan } from "@/test/fixtures"
+import type { DescribeAlsoChanged } from "@/lib/queries/meal"
+import { toast } from "@/lib/toast"
+import { mockPlan, mockUndo } from "@/test/fixtures"
 import { createHookWrapper } from "@/test/render"
 
 import { PickerDialog } from "./PickerDialog"
@@ -20,6 +22,7 @@ vi.mock("@/lib/api/foods", async (orig) => ({
 vi.mock("@/lib/api/meal", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/meal")>()),
   getAlternatives: vi.fn(),
+  replaceComponent: vi.fn(),
 }))
 vi.mock("@/lib/api/plates", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/plates")>()),
@@ -63,7 +66,7 @@ function cell(key: string): BoardCell {
   return found
 }
 
-function renderPicker(c: BoardCell) {
+function renderPicker(c: BoardCell, describe?: DescribeAlsoChanged) {
   const Wrapper = createHookWrapper()
   render(
     <Wrapper>
@@ -73,6 +76,7 @@ function renderPicker(c: BoardCell) {
         where={() => "Sat Breakfast"}
         tab="recipe"
         onClose={vi.fn()}
+        describe={describe}
       />
     </Wrapper>
   )
@@ -176,5 +180,53 @@ describe("PickerDialog", () => {
       "2026-10-31",
       expect.objectContaining({ what: "meal", limit: 10 })
     )
+  })
+
+  // Replacing the cooking meal of a batch moves the batch's cooking to its
+  // next meal; the picker's toast said only "Meal changed".
+  it("says in the Undo toast what a replacement changed beyond the meal", async () => {
+    vi.mocked(getAlternatives).mockResolvedValue({
+      alternatives: [
+        {
+          food_id: 2,
+          name: "Chicken pan",
+          source: "fresh",
+          total_minutes: 30,
+          plate_kcal: 440,
+          plate_protein_g: 31,
+          day_kcal: 1500,
+          day_pct: 68,
+          cook_occasions_day: 1,
+          ops: [{ op: "swap", plate_component_id: 1, food_id: 2, portions: 1 }],
+        },
+      ],
+    })
+    const moved = {
+      session_id: 7,
+      plate_id: 2,
+      date: "2026-11-02",
+      slot_id: 2,
+      what: "cook_moved" as const,
+      from_date: "2026-11-01",
+      from_slot_id: 3,
+    }
+    vi.mocked(replaceComponent).mockResolvedValue({
+      plates: [],
+      session_ids: [],
+      also_changed: [moved],
+      undo: mockUndo,
+    })
+    const describe = vi.fn(() => "Chili will now be cooked Mon lunch")
+    renderPicker(cell("2026-11-01|3"), describe)
+    await userEvent.click(await screen.findByTestId("picker-row"))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        "Meal changed",
+        expect.objectContaining({
+          description: "Chili will now be cooked Mon lunch",
+        })
+      )
+    )
+    expect(describe).toHaveBeenCalledWith([moved])
   })
 })
