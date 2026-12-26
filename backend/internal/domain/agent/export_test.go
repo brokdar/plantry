@@ -177,3 +177,6 @@ func LanguageLine(code string) string {
 func WithWindowForTest(ctx context.Context, start time.Time) context.Context {
 	return withWindow(ctx, window.Window{Start: start, End: start.AddDate(0, 0, 6)})
 }
+
+// PlainWords says a planner text in the words the model reads.
+func PlainWords(s string) string { return plainWords(s) }

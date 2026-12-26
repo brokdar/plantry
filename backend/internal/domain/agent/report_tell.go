@@ -417,6 +417,14 @@ func dayFacts(in reportInput, r changeReport) {
 				de += fmt.Sprintf(" und unter dem Mindestwert von %d kcal", d.MinimumKcal)
 			}
 		}
+		// A day the user keeps outside its range (and the change left within
+		// what they kept) is not worse: it is told only with the day's kcal, as
+		// their choice.
+		if d.Kept && d.MinimumKcal == 0 && class == classWorse {
+			class = classChanged
+			en += "; you chose to keep it so"
+			de += "; das wolltest du so behalten"
+		}
 		// A day told as worse must be worse: further from its range than before;
 		// a day the change left under its minimum is always told (G4.4, SF1(c)).
 		if class == classWorse && !dayWorse(d) && !in.dayKcal && d.MinimumKcal == 0 {

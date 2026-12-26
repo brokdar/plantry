@@ -64,6 +64,8 @@ type reportDay struct {
 	Range       string `json:"healthy_range,omitempty"`
 	Status      string `json:"status,omitempty"`
 	MinimumKcal int    `json:"minimum_kcal,omitempty"`
+	// Kept: the day is outside its range and the user chose to keep it so.
+	Kept bool `json:"kept,omitempty"`
 }
 
 type reportCook struct {
@@ -94,6 +96,9 @@ type reportInput struct {
 	// light is the call's own light marks: saved with the write, so the plan after
 	// holds them (the state read inside the call has the stored ones only).
 	light []planning.LightIntent
+	// acc are the breaks the user keeps in the chat window: a kept figure is
+	// not told as worse and a kept break is no new warning.
+	acc planning.Accepted
 }
 
 func dayLabel(d time.Time) string { return d.Format("Mon 2 Jan") }
@@ -235,26 +240,32 @@ func buildReport(in reportInput) changeReport {
 	for _, d := range in.after.Days {
 		ad[d.Date] = d
 	}
+	// A day's status is the verdict's, the one the plan page shows: under or
+	// over its range exactly when the checker has an issue for the day's
+	// energy. A day the checker does not judge (a meal still open, nutrition
+	// data missing) has no status.
+	_, judged := planning.Verdicts(in.after, planning.PolicyOf(as.Profile), in.acc)
 	for _, date := range sortedKeys(dates) {
 		a, ok := ad[date]
 		if !ok {
 			continue
 		}
 		day := reportDay{Day: dayLabelStr(date), KcalBefore: int(math.Round(bd[date].Kcal)), KcalAfter: int(math.Round(a.Kcal))}
-		if a.BandHigh > 0 {
+		if f, ok := figureOf(judged[date].Figures, planning.QuantityKcal); ok && a.BandHigh > 0 {
 			day.Range = fmt.Sprintf("%.0f-%.0f kcal", a.BandLow, a.BandHigh)
-			switch {
-			case a.Kcal < a.BandLow-0.5:
+			switch f.State {
+			case planning.FigureLow:
 				day.Status = "under its range"
-			case a.Kcal > a.BandHigh+0.5:
+			case planning.FigureHigh:
 				day.Status = "over its range"
 			default:
 				day.Status = "inside its range"
 			}
-			if a.Kcal < a.FloorKcal {
+			if f.Hard {
 				day.MinimumKcal = int(math.Round(a.FloorKcal))
 				day.Status += ", under the day's minimum"
 			}
+			day.Kept = f.Kept
 		}
 		r.Days = append(r.Days, day)
 	}
@@ -590,6 +601,18 @@ func addAlsoChangedSaid(st planning.State, applied []map[string]any) {
 	}
 }
 
+// weekEnergyStep (points of the target) and weekProteinStep (grams a day) are
+// how far a change must move a week figure that is off before the report
+// tells it: "did this change move the week noticeably". They judge nothing:
+// whether the figure is off is the verdict's (planning.Verdicts). The energy
+// step is wider than planning.WorseStep's one point, which measures an issue
+// against itself: the report tells a week figure only past a step (E041),
+// so that a single changed meal is not week news.
+const (
+	weekEnergyStep  = 3
+	weekProteinStep = 5
+)
+
 // weekFacts is what this change made worse for the week, with the numbers: a
 // figure that crossed its limit or moved further past it, or that fell short
 // (beans, fish, protein). A figure that moved without crossing is no news.
@@ -613,20 +636,32 @@ func weekFacts(in reportInput, bs, as planning.State) {
 			}
 			add("meat", statusOver, en, de)
 		}
+		// Whether the week's energy or protein is off is the verdict's answer,
+		// the one the plan page shows: a figure the checker has no issue for, or
+		// one the user keeps, is no news. The steps only say whether this change
+		// moved the figure enough to tell.
 		pol := planning.PolicyOf(as.Profile)
 		lo, hi := pol.WeekLow*100, pol.WeekHigh*100
-		inWeek := func(p float64) bool { return p >= lo-0.5 && p <= hi+0.5 }
-		if !inWeek(aw.Pct) && (inWeek(bw.Pct) || absf(aw.Pct-lo) > absf(bw.Pct-lo) && aw.Pct < lo || aw.Pct > hi && aw.Pct > bw.Pct) && absf(aw.Pct-bw.Pct) >= 3 {
+		weekWas, _ := planning.Verdicts(in.before, pol, in.acc)
+		weekNow, _ := planning.Verdicts(in.after, pol, in.acc)
+		was, _ := figureOf(weekWas.Figures, planning.QuantityKcal)
+		if f, ok := figureOf(weekNow.Figures, planning.QuantityKcal); ok && f.Open() && absf(aw.Pct-bw.Pct) >= weekEnergyStep &&
+			(was.State != f.State || f.State == planning.FigureLow && aw.Pct < bw.Pct || f.State == planning.FigureHigh && aw.Pct > bw.Pct) {
 			st := statusUnder
-			if aw.Pct > hi {
+			if f.State == planning.FigureHigh {
 				st = statusOver
 			}
 			add("energy", st, fmt.Sprintf("average energy is %.0f%% of the target (was %.0f%%); the week's range is %.0f–%.0f%%", aw.Pct, bw.Pct, lo, hi),
 				fmt.Sprintf("durchschnittliche Energie %.0f %% des Ziels (vorher %.0f %%); der Bereich der Woche liegt bei %.0f–%.0f %%", aw.Pct, bw.Pct, lo, hi))
 		}
-		if aw.TargetProteinG > 0 && aw.AvgProteinG < aw.TargetProteinG && aw.AvgProteinG <= bw.AvgProteinG-5 {
-			add("protein", statusUnder, fmt.Sprintf("protein averages %.0f g a day against %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG),
-				fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag, gewünscht sind %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG))
+		if f, ok := figureOf(weekNow.Figures, planning.QuantityProtein); ok && f.Open() && aw.AvgProteinG <= bw.AvgProteinG-weekProteinStep {
+			en := fmt.Sprintf("protein averages %.0f g a day against %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
+			de := fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag, gewünscht sind %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
+			if f.Near {
+				en = fmt.Sprintf("protein averages %.0f g a day, just under the %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
+				de = fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag, knapp unter den gewünschten %.0f g (vorher %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG)
+			}
+			add("protein", statusUnder, en, de)
 		}
 		if aw.FishMeals == 0 && bw.FishMeals != 0 {
 			add("fish", statusUnder, fmt.Sprintf("fish is on the plan %s (was %s)", timesWord(aw.FishMeals), timesWord(bw.FishMeals)),
@@ -711,23 +746,34 @@ func warnings(in reportInput, as planning.State, away bool, days []reportDay) (u
 	was := issueMap(in.before.Issues)
 	issues := slices.Clone(in.after.Issues)
 	slices.SortFunc(issues, func(a, b planning.Issue) int { return strings.Compare(a.Date+a.Code, b.Date+b.Code) })
+	// New and worse as the guard and the issue delta judge them: a break the
+	// user keeps that the change left as it was is neither (its plate may have
+	// a new id), it is an earlier warning.
+	diff := in.acc.Diff(in.before.Issues, in.after.Issues)
+	fresh, worse := map[string]bool{}, map[string]bool{}
+	for _, is := range diff.New {
+		fresh[planning.IssueKey(is)] = true
+	}
+	for _, c := range diff.Worsened {
+		worse[planning.IssueKey(c.After)] = true
+	}
 	for _, is := range issues {
 		if is.Date != "" && dayTold[dayLabelStr(is.Date)] && slices.Contains([]string{planning.CodeKcalBelowBand, planning.CodeKcalAboveBand, planning.CodeKcalBelowFloor}, is.Code) {
 			continue
 		}
-		b, ok := was[planning.IssueKey(is)]
+		b := was[planning.IssueKey(is)]
 		switch {
-		case !ok:
+		case fresh[planning.IssueKey(is)]:
 			en, de := issueSentence(is, as)
 			in.facts.addKey(issueFigure(is), classWarn, kindWarn, statusOfIssue(is.Code), "New warning: "+en, "Neue Warnung: "+de)
-		case planning.Worsened(b, is) && away && is.Date == "" && is.Code != planning.CodeWeekFatRange && is.Code != planning.CodeWeekCarbsRange:
+		case worse[planning.IssueKey(is)] && away && is.Date == "" && is.Code != planning.CodeWeekFatRange && is.Code != planning.CodeWeekCarbsRange:
 			// Only the day count changed: the remaining days eat what they ate.
 			unaffected++
 			if is.Code == planning.CodeWeekMeatAboveDGE && paramNum(is, "meat_g") > paramNum(is, "max_g") {
 				en, de := awayNeutral(in, is)
 				in.facts.addKey("week:meat", classWorse, kindWeek, statusOver, en, de)
 			}
-		case planning.Worsened(b, is):
+		case worse[planning.IssueKey(is)]:
 			bb, _ := planning.Badness(b)
 			ab, _ := planning.Badness(is)
 			en, de := issueSentence(is, as)
@@ -991,7 +1037,7 @@ func reportOf(ctx context.Context, svc Services, w window.Window, beforeSt plann
 	if err != nil {
 		return &changeReport{NotCovered: []string{"the plan after the change could not be read"}}
 	}
-	r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: before, after: after, applied: applied, dayKcal: dayKcal, light: lightFrom(ctx)})
+	r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: before, after: after, applied: applied, dayKcal: dayKcal, light: lightFrom(ctx), acc: keptIn(ctx, svc, w)})
 	return &r
 }
 
@@ -1017,7 +1063,7 @@ func withReport(svc Services, h ToolHandler, undo bool) ToolHandler {
 		if e3 != nil || e4 != nil || json.Unmarshal(out, &obj) != nil || obj == nil {
 			return out, eff, err
 		}
-		r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: beforeEv, after: afterEv, undo: undo})
+		r := buildReport(reportInput{beforeSt: beforeSt, afterSt: afterSt, before: beforeEv, after: afterEv, undo: undo, acc: keptIn(ctx, svc, w)})
 		if undo {
 			// An undo restores the plan exactly as it was before the undone
 			// change: every warning open now existed then, so none is new or

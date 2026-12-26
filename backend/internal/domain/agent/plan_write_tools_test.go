@@ -24,6 +24,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
@@ -143,6 +144,8 @@ func (e *planToolEnv) wire() {
 		PlanView: testsvc.PlanView(db), Planner: e.planner, Cells: e.avail, Availability: e.avail,
 		Changes: sqlite.NewAIChangeRepo(db),
 		State:   testsvc.PlanState(db), Tx: sqlite.NewTxRunner(db), Light: sqlite.NewPlanLightRepo(db), Undo: e.changes,
+		Presets:  preset.NewService(sqlite.NewPresetRepo(db), foods, e.plates, sqlite.NewTxRunner(db), foods, foods),
+		Accepted: sqlite.NewPlanAcceptRepo(db).List,
 	})
 	require.NoError(t, err)
 	e.ctx = agent.WithWindow(agent.WithToday(context.Background(), planToday), window.Window{Start: planStart, End: planStart.AddDate(0, 0, 6)})

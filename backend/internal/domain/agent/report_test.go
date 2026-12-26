@@ -62,9 +62,11 @@ func TestBuildReport_Items(t *testing.T) {
 			name:  "changed meal and its day: kcal before and after, range and status",
 			after: reportState(1.5, 0.5, 1),
 			aev: planning.Evaluation{
-				Plates: []planning.PlateEval{{PlateID: 10, Kcal: 400}, {PlateID: 11, Kcal: 800}},
-				Days:   []planning.DayEval{{Date: "2026-11-21", Kcal: 1600, BandLow: 1800, BandHigh: 2200, FloorKcal: 1500, CookOccasions: 1}},
+				// a day the checker judges, with its issue: the status is the verdict's
+				Plates: []planning.PlateEval{{PlateID: 10, Date: "2026-11-21", Kcal: 400}, {PlateID: 11, Kcal: 800}},
+				Days:   []planning.DayEval{{Date: "2026-11-21", Complete: true, TargetKcal: f64(2000), Kcal: 1600, BandLow: 1800, BandHigh: 2200, FloorKcal: 1500, CookOccasions: 1}},
 				Week:   bev.Week,
+				Issues: []planning.Issue{{Rule: "S2", Code: planning.CodeKcalBelowBand, Severity: planning.SeveritySoft, Date: "2026-11-21", Params: map[string]any{"kcal": 1600.0, "band_low_kcal": 1800.0, "band_high_kcal": 2200.0}}},
 			},
 			check: func(t *testing.T, r changeReport) {
 				require.Len(t, r.Changed, 1)

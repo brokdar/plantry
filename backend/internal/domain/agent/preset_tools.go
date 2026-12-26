@@ -3,11 +3,13 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
 )
@@ -242,7 +244,7 @@ func toolApplyPreset(svc Services) Tool {
     }`)
 	return Tool{
 		Name:        "apply_preset",
-		Description: "Apply a preset's plates onto target_date. Default on_conflict is 'skip' — leaves existing plates untouched. Use 'overwrite' only when the user explicitly asks to replace / rebuild / wipe. If the user's request targets a specific slot, set slot_ids_filter so multi-plate presets only land the relevant plate. The result enumerates created_plate_ids, replaced, skipped_occupied, skipped_unavailable (No-plate cells), and skipped_no_slot. Each list is [{date, slot_id}] except replaced; the result also has the `after` block (plates, sessions, issues).",
+		Description: "Apply a preset's plates onto target_date. Default on_conflict is 'skip' — leaves existing plates untouched. Use 'overwrite' only when the user explicitly asks to replace / rebuild / wipe. If the user's request targets a specific slot, set slot_ids_filter so multi-plate presets only land the relevant plate. The result enumerates created_plate_ids, replaced, skipped_occupied, skipped_unavailable (No-plate cells), and skipped_no_slot. Each list is [{date, slot_id}] except replaced; the result also has the `after` block (plates, sessions, issues). A routine that would break a must is not applied: the result is then {saved:false, refused, skipped:[{what, why}], next}, like a refused apply_changes.",
 		Schema:      schema,
 		Handler: func(ctx context.Context, input json.RawMessage) (json.RawMessage, ToolEffect, error) {
 			var in struct {
@@ -265,7 +267,7 @@ func toolApplyPreset(svc Services) Tool {
 			if err != nil {
 				return nil, ToolEffectNone, err
 			}
-			result, err := svc.Presets.Apply(ctx, in.PresetID, preset.ApplyRequest{
+			result, refused, err := applyPresetGuarded(ctx, svc, p, preset.ApplyRequest{
 				TargetDate:    date,
 				OnConflict:    preset.ConflictMode(in.OnConflict),
 				SlotIDsFilter: in.SlotIDsFilter,
@@ -273,10 +275,71 @@ func toolApplyPreset(svc Services) Tool {
 			if err != nil {
 				return nil, ToolEffectNone, err
 			}
+			if refused != nil {
+				return mustJSON(refused), ToolEffectNone, nil
+			}
 			noteChange(ctx, "apply_preset", map[string]any{"name": p.Name, "date": in.TargetDate})
 			return withEffect(ctx, svc, applyResultSummary(result), affected{Plates: result.CreatedPlateIDs, Dates: []string{in.TargetDate}}), ToolEffectNone, nil
 		},
 	}
+}
+
+// applyPresetGuarded applies a preset under the guard of apply_changes
+// (runGuarded; brokenHard): a routine whose plates would open a hard issue,
+// or make one worse (than the user keeps it), is not saved. The preset is applied
+// and judged inside one unit of work that is rolled back on a refusal;
+// refused is then the result, in the shape of a refused apply_changes call
+// (saved false, refused, skipped with the reason in English and German,
+// next). A break the user keeps that the routine leaves as it is refuses
+// nothing. There is no part to save instead and no offer: a routine is one
+// change, and no checked alternative to it exists.
+func applyPresetGuarded(ctx context.Context, svc Services, p *preset.Preset, req preset.ApplyRequest) (result *preset.ApplyResult, refused map[string]any, err error) {
+	w, ok := windowFrom(ctx)
+	if !ok || svc.Tx == nil || svc.State == nil {
+		return nil, nil, fmt.Errorf("%w: apply_preset is not available (no plan window, unit of work or plan reader)", domain.ErrInvalidInput)
+	}
+	ws := windowsFor(w, []string{req.TargetDate.Format(time.DateOnly)})
+	before, err := evalWindows(ctx, svc, ws, false, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the plan before the change: %w", err)
+	}
+	acc := acceptedIn(ctx, svc, ws...)
+	var hard []planning.Issue
+	err = svc.Tx.InTx(ctx, func(ctx context.Context) error {
+		var err error
+		if result, err = svc.Presets.Apply(ctx, p.ID, req); err != nil {
+			return err
+		}
+		after, err := evalWindows(ctx, svc, ws, false, nil)
+		if err != nil {
+			return fmt.Errorf("read the plan after the change: %w", err)
+		}
+		if hard = brokenHard(before, after, acc); len(hard) > 0 {
+			return errDryRun // roll the routine back
+		}
+		return nil
+	})
+	if len(hard) == 0 {
+		return result, nil, err
+	}
+	if !errors.Is(err, errDryRun) {
+		return nil, nil, err
+	}
+	day := dayLabel(req.TargetDate)
+	whatEN := "applying the routine " + food.Quote(p.Name) + " on " + day
+	whatDE := "die Routine " + deQuote(p.Name) + " am " + deDay(day) + " anwenden"
+	why, whyDE := hardWhyIn(ctx, svc, w, hard[0])
+	entry := map[string]any{"op": 1, "what": whatEN, "why": why, "why_de": whyDE}
+	for k, v := range refusedFact(whatEN, whatDE, why, whyDE) {
+		entry[k] = v
+	}
+	refused = map[string]any{
+		"dry_run": false, "saved": false, "applied": []any{}, "refused": why,
+		"skipped": []map[string]any{entry},
+		"next":    "nothing was saved (left out: " + whatEN + " (" + why + ")); the program tells what was left out and why, and that no checked alternative exists: name none, promise none; apply nothing more unasked",
+	}
+	refused["saved"], refused["status"] = saveStatus(refused)
+	return nil, refused, nil
 }
 
 func presetSummary(p *preset.Preset) map[string]any {

@@ -11,8 +11,10 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 )
 
 // stubPresetSvc is a no-op PresetService used to register preset tools so we
@@ -76,8 +78,27 @@ func (s *stubPresetSvc) KnownTags(ctx context.Context, limit int) ([]preset.TagU
 	return nil, nil
 }
 
-// presetCtx is a chat turn on 2026-05-01, before the preset tests' dates.
-var presetCtx = withToday(context.Background(), time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC))
+// presetCtx is a chat turn on 2026-05-01, before the preset tests' dates, on
+// the plan week that starts that day.
+var presetCtx = withWindow(withToday(context.Background(), time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)),
+	window.Window{Start: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 5, 7, 0, 0, 0, 0, time.UTC)})
+
+// passTx runs a unit of work without a database.
+type passTx struct{}
+
+func (passTx) InTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+// presetServices are the services of a tool set over p with an empty plan to
+// judge a routine against: apply_preset needs the plan reader and the unit of
+// work of its guard.
+func presetServices(p PresetService) Services {
+	return Services{
+		Presets: p, Tx: passTx{},
+		State: func(_ context.Context, w window.Window, today time.Time) (planning.State, error) {
+			return planning.State{Window: w, Today: today}, nil
+		},
+	}
+}
 
 // B2-AC5: the week-copy tool is not the agent's (D4).
 func TestPresetTools_NoCopyWeek(t *testing.T) {
@@ -96,10 +117,10 @@ func TestPresetTools_NoCopyWeek(t *testing.T) {
 func TestApplyPreset_PastDate(t *testing.T) {
 	t.Parallel()
 	called := false
-	ts, err := NewToolSet(Services{Presets: &stubPresetSvc{applyFn: func(context.Context, int64, preset.ApplyRequest) (*preset.ApplyResult, error) {
+	ts, err := NewToolSet(presetServices(&stubPresetSvc{applyFn: func(context.Context, int64, preset.ApplyRequest) (*preset.ApplyResult, error) {
 		called = true
 		return &preset.ApplyResult{}, nil
-	}}})
+	}}))
 	require.NoError(t, err)
 	_, _, _, err = ts.Execute(presetCtx, "apply_preset", json.RawMessage(`{"preset_id":1,"target_date":"2026-04-30"}`))
 	require.ErrorIs(t, err, domain.ErrAIPastDate)
@@ -141,7 +162,7 @@ func TestPresetTools_NotRegisteredWithoutService(t *testing.T) {
 
 func TestApplyPreset_SchemaValidatesTargetDate(t *testing.T) {
 	t.Parallel()
-	ts, err := NewToolSet(Services{Presets: &stubPresetSvc{}})
+	ts, err := NewToolSet(presetServices(&stubPresetSvc{}))
 	require.NoError(t, err)
 
 	// Bad date pattern should fail schema validation.
@@ -169,7 +190,7 @@ func TestApplyPreset_OverwriteFlag(t *testing.T) {
 			return &preset.ApplyResult{}, nil
 		},
 	}
-	ts, err := NewToolSet(Services{Presets: svc})
+	ts, err := NewToolSet(presetServices(svc))
 	require.NoError(t, err)
 
 	_, _, _, err = ts.Execute(presetCtx, "apply_preset",
@@ -190,7 +211,7 @@ func TestPresetTools_RunAsAgent(t *testing.T) {
 			return &preset.ApplyResult{}, nil
 		},
 	}
-	ts, err := NewToolSet(Services{Presets: svc})
+	ts, err := NewToolSet(presetServices(svc))
 	require.NoError(t, err)
 	ctx := actor.With(presetCtx, actor.User, 0)
 
@@ -216,6 +237,21 @@ func TestApplyResultSummary_ReplacedAndSkippedOverrides(t *testing.T) {
 		map[string]any{"date": "bogus", "slot_id": float64(2)},
 	}, got["replaced"])
 	assert.Equal(t, []any{map[string]any{"date": "2026-05-19", "slot_id": float64(1)}}, got["skipped_overrides"])
+}
+
+// The guard needs a plan to judge the routine against: without the plan
+// reader or the unit of work nothing is applied.
+func TestApplyPreset_NotAppliedWithoutThePlanToJudge(t *testing.T) {
+	t.Parallel()
+	called := false
+	ts, err := NewToolSet(Services{Presets: &stubPresetSvc{applyFn: func(context.Context, int64, preset.ApplyRequest) (*preset.ApplyResult, error) {
+		called = true
+		return &preset.ApplyResult{}, nil
+	}}})
+	require.NoError(t, err)
+	_, _, _, err = ts.Execute(presetCtx, "apply_preset", json.RawMessage(`{"preset_id":1,"target_date":"2026-05-20"}`))
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.False(t, called)
 }
 
 // E026: preset names and tags are text a model reads like recipe text: one

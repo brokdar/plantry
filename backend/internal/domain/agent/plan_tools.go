@@ -40,7 +40,7 @@ var getPlanSchema = `{
   "additionalProperties":false
 }`
 
-const getPlanDescription = `Read the plan window (optionally only from..to, both inclusive, inside the window): every cell, the cook sessions, the checker's issues and the evaluation. Returns JSON {window:{start,end,today,shopping_day}, cells:[{date,slot_id,mode,preset_name?,note?,plate:{id,state draft|confirmed,eaters,reason?,kind? (cold_plate: a meal of foods eaten as they are, nothing to cook),components:[{id,food_id,name,portions?|amount+unit?,session_id?,position main|side|extra,batch? cook|leftover|frozen (cook: this meal is the batch's cooking meal)}]}|null}], sessions:[{id,food_id,name,cook_date,cook_slot_id,portions,frozen_portions,state,cooked,consumed,frozen_consumed,use_by,links:[{plate_id,component_id,portions,kind}],warnings:[{code,plate_id?}]}], issues:[issue], draft:{plates,sessions,run_id,notes}|null, evaluation (compact: only the requested range, kcal whole and other numbers one decimal, a field that is 0, false or empty left out so absent means 0 / false / none; complete and nutrition_complete show only when false):{days:[{date,kcal,target_kcal,band_low,band_high,floor_kcal,room_kcal (kcal left to the band top),light_meals?,protein_g,protein_pct,fat_pct,carbs_pct,meat,meat_foods,cook_occasions,complete?,nutrition_missing?}], plates:[{date,slot_id,plate_id,eaters,kcal,protein_g,intent? (light|hearty),max_kcal?|min_kcal?,components:[{plate_component_id,name,portions?|grams?,kcal,protein_g,nutrition_complete? (only false)}]}] (food, role and session are in the cells), meat_days, meat_days_max, week:{days,avg_kcal,target_kcal,pct,avg_protein_g,target_protein_g?,protein_pct?,carbs_pct,fat_pct,fiber_g? (average per day, DGE target 30 g, display only),meat_g? (per week, extrapolated to 7 days),fish_meals?,legume_meals?,produce_g_per_day? (DGE food groups per eater, display only)} (weekly kcal ledger over the whole window, complete days only; with light requests target_kcal is the target after them and normal_target_kcal the normal one, and a light day shows light (meal|day) and normal_target_kcal), issues:[issue], totals:{violations,warnings,soft}}}. Pass light to evaluate the plan under the user's light requests. kcal and protein are per eater, also per plate and per component. An issue is {label (the rule in plain words), message (one plain sentence), severity violation|soft, date, slot_id?, plate_id?, session_id?, params, options?:[...]}: violations are hard rules, soft issues (label "day energy": day kcal outside the day band; "day protein" and "weekly protein": protein under 90% of the day target (g/kg) or the share under target or the weekly average under target; "weekly energy": weekly average outside the week band; "weekly carbs" and "weekly fat": the share outside its range; "light meal": a light meal over its cap (max_kcal); "hearty meal": a hearty meal under its minimum (min_kcal); "weekly meat" (over 300 g), "weekly fish" and "weekly legumes": a DGE food rule missed; "dish as main too often": a dish as main of too many meals) never block saving. Options (computed, verified, each with a ready op; ops when it needs several): "day energy" below band and "day protein" add or raise food (action add|raise); "light meal" and "hearty meal" portions (a smaller or larger portion, three quarters to 1.5), remove (a side, light meal only) or swap (a lighter or heartier main or side); "cooking occasions per day" move_cook (cook the batch on another cell) or swap (a leftover or no-cook food). A light meal or hearty meal option may leave the day under its band (a light or hearty request ranks above the day and week bands) but never under the day energy minimum. an option's op is a ready apply_changes op. evaluation.issues is what the user sees; the top-level issues are the board's.`
+const getPlanDescription = `Read the plan window (optionally only from..to, both inclusive, inside the window): every cell, the cook sessions, the checker's issues and the evaluation. Returns JSON {window:{start,end,today,shopping_day}, cells:[{date,slot_id,mode,preset_name?,note?,plate:{id,state draft|confirmed,eaters,reason?,kind? (cold_plate: a meal of foods eaten as they are, nothing to cook),components:[{id,food_id,name,portions?|amount+unit?,session_id?,position main|side|extra,batch? cook|leftover|frozen (cook: this meal is the batch's cooking meal)}]}|null}], sessions:[{id,food_id,name,cook_date,cook_slot_id,portions,frozen_portions,state,cooked,consumed,frozen_consumed,use_by,links:[{plate_id,component_id,portions,kind}],warnings:[{code,plate_id?}]}], issues:[issue], verdict?:{state fits|near|off (near: only just under), kcal_days_off?, protein_days_low?, kept?, figures?:[{quantity,state low|high,value,target?,low?,high?,unit,under_minimum?,near?,kept?}] (only those not ok), days:[{date,state,figures?}]} (the plan page's verdict of the week and each judged day: say that one fits or is off only from it), draft:{plates,sessions,run_id,notes}|null, evaluation (compact: only the requested range, a field that is 0, false or empty left out so absent means 0 / false / none; complete and nutrition_complete show only when false):{days:[{date,kcal,target_kcal,band_low,band_high,floor_kcal,room_kcal (kcal left to the band top),light_meals?,protein_g,protein_pct,fat_pct,carbs_pct,meat,meat_foods,cook_occasions,complete?,nutrition_missing?}], plates:[{date,slot_id,plate_id,eaters,kcal,protein_g,intent? (light|hearty),max_kcal?|min_kcal?,components:[{plate_component_id,name,portions?|grams?,kcal,protein_g,nutrition_complete? (only false)}]}] (food, role and session are in the cells), meat_days, meat_days_max, week:{days,avg_kcal,target_kcal,pct,avg_protein_g,target_protein_g?,protein_pct?,carbs_pct,fat_pct,fiber_g? (average per day, DGE target 30 g, display only),meat_g? (per week, extrapolated to 7 days),fish_meals?,legume_meals?,produce_g_per_day? (DGE food groups per eater, display only)} (weekly kcal ledger over the whole window, complete days only; with light requests target_kcal is the target after them and normal_target_kcal the normal one, and a light day shows light (meal|day) and normal_target_kcal), issues:[issue], totals:{violations,warnings,soft}}}. Pass light to evaluate the plan under the user's light requests. kcal and protein are per eater, also per plate and per component. An issue is {label (the rule in plain words), message (one plain sentence), severity violation|soft, date, slot_id?, plate_id?, session_id?, params, options?:[...], kept? (true, on an issue or a figure: the user chose to keep this break, so it is not open: propose no fix for it unless asked and never make it worse)}: violations are hard rules, soft issues ("day energy", "day protein", "weekly protein", "weekly energy", "weekly carbs", "weekly fat": the figure verdict gives as low or high, with its range; "light meal": a light meal over its cap (max_kcal); "hearty meal": a hearty meal under its minimum (min_kcal); "weekly meat" (over 300 g), "weekly fish" and "weekly legumes": a DGE food rule missed; "dish as main too often": a dish as main of too many meals) never block saving. Options (computed, verified, each with a ready apply_changes op; ops when it needs several): "day energy" below band and "day protein" add or raise food (action add|raise); "light meal" and "hearty meal" portions (a smaller or larger portion, three quarters to 1.5), remove (a side, light meal only) or swap (a lighter or heartier main or side); "cooking occasions per day" move_cook (cook the batch on another cell) or swap (a leftover or no-cook food). A light meal or hearty meal option may leave the day under its band (a light or hearty request ranks above the day and week bands) but never under the day energy minimum. evaluation.issues is what the user sees; the top-level issues are the board's.`
 
 // toolGetPlan returns the chat window's plan: the same cells, sessions and
 // issues as GET /api/plan for that window, in a compact shape (D10), plus
@@ -108,6 +108,7 @@ func toolGetPlan(svc Services) Tool {
 			if ev != nil {
 				ev.Totals = planning.Evaluation{Issues: ev.Issues}.ViewedAs(ev.Issues).Totals
 				out.Evaluation = ev.Compact(planning.View{Slim: true})
+				markKept(out.Evaluation, ev.Issues, p.Accepted)
 			}
 			return mustJSON(out), ToolEffectNone, nil
 		},
@@ -133,14 +134,20 @@ func (o *planOut) narrow(from, to string) {
 		}
 		return !slices.ContainsFunc(s.Links, func(l planLinkOut) bool { return inCell[l.PlateID] })
 	})
-	o.Issues = slices.DeleteFunc(o.Issues, func(is planning.Issue) bool { return is.Date != "" && !inRange(is.Date, from, to) })
+	o.Issues = slices.DeleteFunc(o.Issues, func(is planIssueOut) bool { return is.Date != "" && !inRange(is.Date, from, to) })
+	if o.Verdict != nil {
+		o.Verdict.Days = slices.DeleteFunc(o.Verdict.Days, func(d dayVerdictOut) bool { return !inRange(d.Date, from, to) })
+	}
 }
 
 type planOut struct {
 	Window   planWindowOut    `json:"window"`
 	Cells    []planCellOut    `json:"cells"`
 	Sessions []planSessionOut `json:"sessions"`
-	Issues   []planning.Issue `json:"issues"`
+	Issues   []planIssueOut   `json:"issues"`
+	// Verdict is the plan page's verdict of the week and its days (nil
+	// without a kcal target).
+	Verdict *verdictOut `json:"verdict,omitempty"`
 	// Evaluation is the window evaluated as the user sees it (nil when the
 	// state could not be read).
 	Evaluation map[string]any `json:"evaluation,omitempty"`
@@ -224,10 +231,8 @@ func planOutput(p *planview.Plan) planOut {
 		},
 		Cells:    make([]planCellOut, len(p.Cells)),
 		Sessions: make([]planSessionOut, len(p.Sessions)),
-		Issues:   p.Issues,
-	}
-	if out.Issues == nil {
-		out.Issues = []planning.Issue{}
+		Issues:   keptIssues(p.Issues, p.Accepted),
+		Verdict:  verdictOf(p),
 	}
 	batch := map[int64]string{} // component id -> batch role
 	for _, v := range p.Sessions {
