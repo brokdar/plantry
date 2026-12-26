@@ -245,6 +245,26 @@ func (h *planner) plan() (Proposal, error) {
 			}
 			continue
 		}
+		// A breakfast or snack never takes a cooking time the day's lunch and
+		// dinner need (h57): it cooks a main whose batch feeds them too, else
+		// it waits until they are served and takes what is left.
+		waits := func() bool {
+			if h.x.mealOf(c.SlotID) != mealLight || !h.starves(c) {
+				return false
+			}
+			if h.s.Settings.BatchCooking {
+				if _, shared := h.pickMain(c); shared {
+					return false
+				}
+			}
+			last := i
+			for last+1 < len(queue) && dayOf(queue[last+1].Date) == dayOf(c.Date) {
+				last++
+			}
+			queue = slices.Insert(queue, last+1, c)
+			h.late[idOf(c)] = true
+			return true
+		}
 		h.relaxLight = false
 		sup := h.supplyFor(c, eaters)
 		if sup == nil && h.lightAhead(c, eaters) {
@@ -274,7 +294,11 @@ func (h *planner) plan() (Proposal, error) {
 			}
 			if daysUsed && (limit <= 0 || len(h.occasions[dayOf(c.Date)]) < limit) {
 				// Only the cooking-day limit stops this cell: an empty meal breaks
-				// a hard rule, a third cooking day does not. Cook, and say so.
+				// a hard rule, a third cooking day does not. Cook, and say so:
+				// the day's lunch or dinner before its breakfast (waits).
+				if waits() {
+					continue
+				}
 				h.notes = append(h.notes, fmt.Sprintf(h.text(textCookDays), h.weekday(c.Date), h.in.MaxCookDays))
 				if err := h.cook(c); err != nil {
 					return Proposal{}, err
@@ -297,31 +321,29 @@ func (h *planner) plan() (Proposal, error) {
 				continue
 			}
 		}
-		// A breakfast or snack never takes a cooking time the day's lunch and
-		// dinner need (h57): it cooks a main whose batch feeds them too, else
-		// it waits until they are served and takes what is left.
-		if h.x.mealOf(c.SlotID) == mealLight && h.starves(c) {
-			shared := h.s.Settings.BatchCooking
-			if shared {
-				_, shared = h.pickMain(c)
-			}
-			if !shared {
-				last := i
-				for last+1 < len(queue) && dayOf(queue[last+1].Date) == dayOf(c.Date) {
-					last++
-				}
-				queue = slices.Insert(queue, last+1, c)
-				h.late[idOf(c)] = true
-				continue
-			}
+		if waits() {
+			continue
 		}
 		if err := h.cook(c); err != nil {
 			return Proposal{}, err
 		}
 	}
 	// Without leftovers every meal needs a cooking time of its own: say why
-	// meals stay empty (a short run names each, emptyMealLines).
-	if n := len(h.stranded); n > 0 && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
+	// meals stay empty (a short run names each, emptyMealLines). Not where a
+	// breakfast or snack cooks beside an empty lunch or dinner (one that was
+	// planned before the run): there lunch and dinner did not come first.
+	lightFirst := slices.ContainsFunc(h.stranded, func(c plate.CellKey) bool {
+		if h.x.mealOf(c.SlotID) != mealFull {
+			return false
+		}
+		for o := range h.occasions[dayOf(c.Date)] {
+			if h.x.mealOf(o.slot) == mealLight {
+				return true
+			}
+		}
+		return false
+	})
+	if n := len(h.stranded); n > 0 && !lightFirst && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
 		once, times, _ := strings.Cut(noteTexts[h.lang()].sameWhy[4], "|")
 		if limit := h.s.Settings.MaxCookOccasionsPerDay; limit != 1 {
 			once = fmt.Sprintf(times, limit)
@@ -664,7 +686,10 @@ func (h *planner) starves(c plate.CellKey) bool {
 	if limit <= 0 || h.late[idOf(c)] {
 		return false
 	}
-	left := limit - len(h.occasions[dayOf(c.Date)]) - 1
+	left := limit - len(h.occasions[dayOf(c.Date)])
+	if !h.occasions[dayOf(c.Date)][idOf(c)] {
+		left-- // the cooking time c would take
+	}
 	was := h.allowMeat
 	h.allowMeat = true
 	defer func() { h.allowMeat = was }()

@@ -844,8 +844,8 @@ func (x *index) eligible(days int, only func(eligCand) bool) int {
 // day it was eaten (LastEaten) or its dish cooked before the window (the
 // state's cooks and EarlierMeals), zero when never.
 type eligCand struct {
-	dish                      int64
-	last                      time.Time
+	dish                            int64
+	last                            time.Time
 	standalone, main, blocked, meat bool
 }
 

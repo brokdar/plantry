@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -120,4 +121,31 @@ func TestHeuristic_WithoutLeftoversLunchAndDinnerCookFirst(t *testing.T) {
 			assert.Contains(t, prop.Own, "Meals left empty: ")
 		})
 	}
+}
+
+// A day the cooking-day limit has closed still cooks (an empty meal is worse
+// than one more cooking day), and that cook is the lunch's too: before, the
+// day's breakfast took it and the lunches of those days stayed empty.
+func TestHeuristic_ClosedCookingDayCooksLunchNotBreakfast(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Settings.BatchCooking = false
+	in.MaxCookDays = 3
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, map[int64]int{pwBreakfast: 7, pwDinner: 7}, pwEmpty(in, prop), "meals left empty, per slot")
+	assert.LessOrEqual(t, pwCooks(prop), 1, "cooking times a day")
+	assert.Contains(t, prop.Own, "Mittag- und Abendessen gehen vor")
+}
+
+// The note says lunch and dinner come first only when they did: not on a week
+// where a breakfast the user planned holds a day's cooking time.
+func TestHeuristic_NoteDoesNotClaimLunchFirstBesideACookedBreakfast(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Settings.BatchCooking = false
+	one := 1.0
+	first := pwCell(0, pwBreakfast)
+	in.State.Plates = append(in.State.Plates, Plate{ID: 5, Date: first.Date, SlotID: first.SlotID, Eaters: 1, Components: []Component{{FoodID: pwOats, Portions: &one}}})
+	in.Target.Cells = slices.DeleteFunc(in.Target.Cells, first.Equal)
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, map[int64]int{pwBreakfast: 6, pwLunch: 1, pwDinner: 7}, pwEmpty(in, prop), "meals left empty, per slot")
+	assert.NotContains(t, prop.Own, "gehen vor")
 }
