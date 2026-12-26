@@ -362,6 +362,7 @@ This is a deterministic greedy planner, so the core flow works without an AI key
 3. Size portions to cover the following cells up to keep days and `max_cook_occasions_per_day`.
 4. Add a side if the main's role is `main`. Pick sides by the same score, and cook them fresh at the same occasion.
 5. Fill lunch cells from the most recent session with remaining portions.
+6. A breakfast or snack (a light slot) never takes a cooking occasion the day's lunch and dinner need: those are served first, and the light meal cooks only with an occasion left over.
 
 It aims for simple and correct, not optimal.
 

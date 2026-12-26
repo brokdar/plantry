@@ -525,7 +525,7 @@ func (x *index) h8() []Issue {
 	}
 	span := 7 * weeks
 	var subject []int
-	needed, neededLight := 0, 0
+	needed, neededLight, neededMain := 0, 0, 0
 	for i, ev := range x.cooks {
 		f, ok := x.food(ev.foodID)
 		if ev.confirmed || !ok || !f.Composed() || !varietyRole(f.Role) || x.routine(ev.cell) {
@@ -535,6 +535,9 @@ func (x *index) h8() []Issue {
 			needed++
 			if x.lightCook(ev) {
 				neededLight++
+			}
+			if x.mainCook(ev) {
+				neededMain++
 			}
 		}
 		if x.inTarget(ev.cell) && (ev.proposed || !x.merged) {
@@ -552,8 +555,12 @@ func (x *index) h8() []Issue {
 	// never stops the plan (savedIssues). Saved, it is the warning like the
 	// others.
 	relaxed := x.eligibleRecipes(weeks) < needed
+	// The other way round: a lunch or dinner takes a main, never a standalone
+	// recipe. When the window cooks more mains for them than the library has,
+	// their repeats are relaxed, whatever standalone recipes are left.
+	mainRelaxed := neededMain > x.eligibleMains(weeks)
 	kept := 0
-	if relaxed && x.merged && x.s.keepApart {
+	if (relaxed || mainRelaxed) && x.merged && x.s.keepApart {
 		kept = x.keptDays(span, needed-neededLight)
 	}
 	// A standalone recipe eaten at light slots only is a choice of those slots:
@@ -570,7 +577,7 @@ func (x *index) h8() []Issue {
 		}
 		code, sev := CodeVarietyRepeat, SeverityViolation
 		near := false
-		if relaxed {
+		if relaxed || (mainRelaxed && x.mainCook(ev)) {
 			if kept > 0 && !x.lightCook(ev) {
 				_, near = x.repeatOf(i, ev.cell.Date.AddDate(0, 0, -kept))
 			}
@@ -687,7 +694,7 @@ func savedIssues(issues []Issue) []Issue {
 // mains apart for: the most days before the window for which the mains
 // neither eaten nor cooked within them are as many as its main cooks.
 func (x *index) keptDays(span, mains int) int {
-	enough := func(days int) bool { return x.eligible(days, false)-x.eligible(days, true) >= mains }
+	enough := func(days int) bool { return x.eligible(days, nil)-x.eligible(days, standaloneCand) >= mains }
 	if !enough(0) {
 		return 0
 	}
@@ -797,18 +804,22 @@ func VarietyNeedsDiet(p Profile) bool {
 // window cook (meatCookCap). With the Chef on, a recipe GATE-2 blocks on
 // weekdays (over the weekday time allowance) is a choice only for the
 // window's weekend cooks (weekendCookCap).
-func (x *index) eligibleRecipes(weeks int) int { return x.eligible(7*weeks, false) }
+func (x *index) eligibleRecipes(weeks int) int { return x.eligible(7*weeks, nil) }
 
 // eligibleStandalone is eligibleRecipes for the standalone recipes alone.
-func (x *index) eligibleStandalone(weeks int) int { return x.eligible(7*weeks, true) }
+func (x *index) eligibleStandalone(weeks int) int { return x.eligible(7*weeks, standaloneCand) }
 
-// eligible counts them for the days before the window's start.
-func (x *index) eligible(days int, standaloneOnly bool) int {
+// eligibleMains is eligibleRecipes for the recipes a lunch or dinner takes.
+func (x *index) eligibleMains(weeks int) int { return x.eligible(7*weeks, mainCand) }
+
+// eligible counts them for the days before the window's start: all of them,
+// or those only keeps.
+func (x *index) eligible(days int, only func(eligCand) bool) int {
 	since := x.s.Window.Start.AddDate(0, 0, -days)
 	n, meat, slow, slowMeat := 0, 0, 0, 0
 	counted := map[int64]bool{} // a variant group counts once
 	for _, c := range x.eligibleCands() {
-		if (standaloneOnly && !c.standalone) || (!c.last.IsZero() && !c.last.Before(since)) || counted[c.dish] {
+		if (only != nil && !only(c)) || (!c.last.IsZero() && !c.last.Before(since)) || counted[c.dish] {
 			continue
 		}
 		counted[c.dish] = true
@@ -833,10 +844,13 @@ func (x *index) eligible(days int, standaloneOnly bool) int {
 // day it was eaten (LastEaten) or its dish cooked before the window (the
 // state's cooks and EarlierMeals), zero when never.
 type eligCand struct {
-	dish                      int64
-	last                      time.Time
-	standalone, blocked, meat bool
+	dish                            int64
+	last                            time.Time
+	standalone, main, blocked, meat bool
 }
+
+func standaloneCand(c eligCand) bool { return c.standalone }
+func mainCand(c eligCand) bool       { return c.main }
 
 // eligibleCands lists them by food id, once per index: keptDays asks for the
 // count of several spans.
@@ -883,7 +897,7 @@ func (x *index) eligibleCands() []eligCand {
 		if blocked && (weekend == nil || x.s.slotBlocked(f, *weekend, x.s.householdPlates(f))) {
 			continue // GATE-2 blocks it in every cell
 		}
-		c := eligCand{dish: x.s.dish(f.ID), last: cooked[x.s.dish(f.ID)], standalone: f.Role == food.RoleStandalone, blocked: blocked, meat: f.DietClass == diet.Omnivore}
+		c := eligCand{dish: x.s.dish(f.ID), last: cooked[x.s.dish(f.ID)], standalone: f.Role == food.RoleStandalone, main: isMain(f.Role, mealFull), blocked: blocked, meat: f.DietClass == diet.Omnivore}
 		if f.LastEaten != nil && f.LastEaten.After(c.last) {
 			c.last = *f.LastEaten
 		}
@@ -941,6 +955,20 @@ func (x *index) meatCookCap() int {
 		perDay = len(x.s.SlotOrder)
 	}
 	return max(*limit, 0) * perDay
+}
+
+// mainCook reports whether the cook is a main a lunch or dinner eats: one of
+// its plates sits in such a slot. Without plates yet it goes by the cook cell.
+func (x *index) mainCook(ev cookEvent) bool {
+	if f, ok := x.food(ev.foodID); !ok || !isMain(f.Role, mealFull) {
+		return false
+	}
+	if ev.session >= 0 {
+		if links := x.links[x.s.Sessions[ev.session].ref()]; len(links) > 0 {
+			return slices.ContainsFunc(links, func(l plate.Link) bool { return x.mealOf(l.Cell.SlotID) == mealFull })
+		}
+	}
+	return x.mealOf(ev.cell.SlotID) == mealFull
 }
 
 // lightCook reports whether the cook is a standalone recipe whose plates all
