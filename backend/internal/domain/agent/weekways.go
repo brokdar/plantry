@@ -132,6 +132,7 @@ func toolFindWeekWays(svc Services) Tool {
 			afterWeek, afterDays := verdict(cur)
 			out := map[string]any{
 				"verdict": modelState(week.State, week.Kept > 0),
+				"week":    weekFigures(week),
 				"now":     weekNow(week, days),
 				"levers":  levers,
 				"reach":   weekReach(week, afterWeek, afterDays, len(levers), len(held)),
@@ -143,10 +144,14 @@ func toolFindWeekWays(svc Services) Tool {
 			if len(held) > 0 {
 				out["needs_a_yes"] = held
 			}
+			also := weekAlsoOpen(base, by, st)
+			if len(also) > 0 {
+				out["also_open"] = also
+			}
 			if opts := weekUserOptions(afterWeek); len(opts) > 0 {
 				out["user_options"] = opts
 			}
-			out["next"] = weekNext(week, afterWeek, len(levers), len(held))
+			out["next"] = weekNext(week, afterWeek, len(levers), len(held), len(also) > 0)
 			return mustJSON(out), ToolEffectNone, nil
 		},
 	}
@@ -260,6 +265,36 @@ func weekFigureNow(f planning.Figure) string {
 	return fmt.Sprintf("the week's share of %s is %s%%; its range is %.0f to %.0f%%", f.Quantity, fmtNum(f.Value), f.Low, f.High)
 }
 
+// weekFigures are the week's judged figures in one sentence, in range or not.
+func weekFigures(week planning.WeekVerdict) string {
+	parts := make([]string, len(week.Figures))
+	for i, f := range week.Figures {
+		parts[i] = weekFigureNow(f)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// weekAlsoOpen are up to three open problems of the plan that are not about
+// its calories and macros (a dish repeated, too many cooking times), each in
+// its own sentence: the week tool has no lever for them, the reply names them.
+func weekAlsoOpen(ev planning.Evaluation, by acceptedBy, st planning.State) []string {
+	figures := []string{
+		planning.CodeKcalBelowFloor, planning.CodeKcalBelowBand, planning.CodeKcalAboveBand, planning.CodeProteinLow,
+		planning.CodeWeekKcalBelowBand, planning.CodeWeekKcalAboveBand, planning.CodeWeekProteinLow, planning.CodeWeekCarbsRange, planning.CodeWeekFatRange,
+	}
+	open, _ := openIssues(ev.Issues, by.set(ev))
+	var out []string
+	for _, is := range open {
+		if is.Severity != planning.SeverityViolation || slices.Contains(figures, is.Code) || len(out) == 3 {
+			continue
+		}
+		if en, _ := issueSentence(is, st); en != "" && !slices.Contains(out, en) {
+			out = append(out, en)
+		}
+	}
+	return out
+}
+
 // weekNow lists what is off now: the open week figures and the open days.
 func weekNow(week planning.WeekVerdict, days map[string]planning.Verdict) []string {
 	out := []string{}
@@ -348,8 +383,10 @@ func weekUserOptions(after planning.WeekVerdict) []string {
 
 // weekNext tells the model what to do with the result, computed here so it
 // reads it at the moment of choice.
-func weekNext(before, after planning.WeekVerdict, levers, held int) string {
+func weekNext(before, after planning.WeekVerdict, levers, held int, also bool) string {
 	switch {
+	case before.State == planning.VerdictFits && also:
+		return "the week's calories and macros are inside their ranges: say so (never that a kept deviation fits) and change nothing. also_open is what else is open in the plan: name it, and say you fix one when the user names it"
 	case before.State == planning.VerdictFits:
 		return "the week's calories and macros are inside their ranges: say so (never that a kept deviation fits), change nothing"
 	case levers > 0:

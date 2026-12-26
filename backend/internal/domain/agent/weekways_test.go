@@ -125,4 +125,16 @@ func TestFindWeekWays_AWeekThatFitsChangesNothing(t *testing.T) {
 	assert.Nil(t, res["apply"])
 	assert.Nil(t, res["user_options"])
 	assert.Contains(t, res["next"], "inside their ranges")
+	assert.Contains(t, res["week"], "the week averages 2250 kcal a day; its range is 2138 to 2363 kcal; the week's protein averages 112.5 g a day; the goal is 112.5 g")
+
+	// Lab chat B2: a week that fits with a rule of another kind open says that
+	// too, so "improve my week" is not answered with "all fine".
+	assert.Nil(t, res["also_open"])
+	// A batch that is eaten more than it is cooked.
+	e.sql(`UPDATE cook_sessions SET portions = portions - 0.5 WHERE id = (SELECT MIN(id) FROM cook_sessions)`)
+	res = e.weekWays()
+	require.Equal(t, "fits", res["verdict"])
+	require.NotEmpty(t, res["also_open"], "%v", res)
+	assert.LessOrEqual(t, len(res["also_open"].([]any)), 3)
+	assert.Contains(t, res["next"], "also_open is what else is open in the plan: name it")
 }
