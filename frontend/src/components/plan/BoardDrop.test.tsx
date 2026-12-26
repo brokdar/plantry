@@ -76,7 +76,6 @@ function renderBoard() {
       plan={mockPlan}
       slotName={slotName}
       board={board}
-      targets={mockPlan.targets}
       label="Meal plan"
       onOpenCell={vi.fn()}
       onMarkNoPlate={vi.fn()}
@@ -166,7 +165,6 @@ describe("Board drop", () => {
           plan={mockPlan}
           slotName={slotName}
           board={board}
-          targets={mockPlan.targets}
           label="Meal plan"
           onOpenCell={vi.fn()}
           onMarkNoPlate={vi.fn()}

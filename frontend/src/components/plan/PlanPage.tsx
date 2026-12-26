@@ -844,7 +844,6 @@ function PlanView({
                     board.readOnly || running ? undefined : dayAction
                   }
                   board={board}
-                  targets={plan.targets}
                   label={t("plan.board.label", { range: rangeLabel })}
                   onOpenCell={openCell}
                   onMarkNoPlate={markCell}

@@ -1,7 +1,6 @@
 import { use, useState, type KeyboardEvent } from "react"
 
 import { HighlightedContext } from "@/components/batch/batch-highlight"
-import type { PlanTargets } from "@/lib/api/plan"
 import type { Board, BoardCell } from "@/lib/plan/board"
 import type { Emphasis } from "@/lib/plan/issues"
 import {
@@ -22,7 +21,6 @@ const COLUMNS =
 
 export interface BoardLayoutProps {
   board: Board
-  targets: PlanTargets | null
   /** Accessible name of the board ("Meal plan, 31 Oct – 6 Nov"). */
   label: string
   onOpenCell: (cell: BoardCell) => void
@@ -49,7 +47,6 @@ export interface BoardLayoutProps {
  */
 export function BoardGrid({
   board,
-  targets,
   label,
   onOpenCell,
   onMarkNoPlate,
@@ -116,7 +113,6 @@ export function BoardGrid({
             <DayHeader
               key={day.date}
               day={day}
-              targets={targets}
               slotNames={slotNames}
               onAction={onDayAction}
               keepStart={board.readOnly ? undefined : board.start}

@@ -7,12 +7,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import type { Issue, PlanTargets } from "@/lib/api/plan"
+import type { Issue, VerdictFigure } from "@/lib/api/plan"
 import type { BoardDay } from "@/lib/plan/board"
-import { dayFit, type Fit } from "@/lib/plan/fit"
 import { formatDate, formatNumber } from "@/lib/plan/format"
 import { hintLine, hintText, isOpenHint } from "@/lib/plan/hints"
 import { issueLine, issueText } from "@/lib/plan/issues"
+import { calmOf, figureNumbers, figureOf, stateWord } from "@/lib/plan/verdict"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
@@ -27,22 +27,24 @@ const BAR_SPAN = 1.4
 /**
  * A day's header above its column (plan redesign D9): day and date ("Heute"
  * in green for today) with the day menu; planned kcal against the day's
- * target, an amber arrow only when off by more than 10 %; a thin neutral bar
- * that turns amber when off; and the day's macros in grey. In-range days stay
- * quiet. The numbers carry tooltips; on touch a tap opens the same text. A
+ * target, an amber arrow only when the server's verdict of the day
+ * (`PlanDay.verdict`, the planner's own check) says its energy is off; a thin
+ * neutral bar that turns amber with it; and the day's macros in grey. In-range
+ * days stay quiet, and so does a day whose energy hint the user kept (a grey
+ * arrow). A day the check does not judge (a meal still open, nutrition data
+ * missing) shows its numbers without a verdict. The header compares no number
+ * itself. The numbers carry tooltips; on touch a tap opens the same text. A
  * broken rule of the day as a whole shows a warning mark that explains it,
  * a preference the day does not meet a smaller grey hint mark.
  */
 export function DayHeader({
   day,
-  targets,
   slotNames,
   onAction,
   keepStart,
   noticed = false,
 }: {
   day: BoardDay
-  targets: PlanTargets | null
   /** Names of the slots by id, for the skipped meals in the tooltip. */
   slotNames: Map<number, string>
   onAction?: (date: string, action: DayAction) => void
@@ -55,7 +57,14 @@ export function DayHeader({
   const { t, i18n } = useTranslation()
   const n = (v: number) => formatNumber(v, i18n)
   const planned = day.cells.some((c) => c.plate)
-  const fit = day.nutrition && planned ? dayFit(day.nutrition, targets) : null
+  const nutrition = day.nutrition
+  const target = planned ? (nutrition?.target_kcal ?? null) : null
+  // The day's energy and protein as the check judged them; undefined on a
+  // day it does not judge.
+  const kcal = figureOf(nutrition?.verdict, "kcal")
+  const protein = figureOf(nutrition?.verdict, "protein")
+  const off = kcal && kcal.state !== "ok" ? kcal : undefined
+  const calm = calmOf(kcal)
   const label = formatDate(day.date, i18n, {
     weekday: "long",
     day: "numeric",
@@ -65,35 +74,40 @@ export function DayHeader({
   const skipped = day.cells
     .filter((c) => c.mode === "none")
     .map((c) => slotNames.get(c.slotId) ?? "")
-  const word = (f: Fit) => t(`plan.day.fit_${f}`)
 
   let kcalTip = ""
   let macroTip = ""
-  if (fit) {
-    const pct = Math.round((fit.value.kcal / fit.target.kcal - 1) * 100)
+  if (nutrition && target) {
+    const macros = nutrition.macros
     kcalTip = tip(
-      t("plan.day.kcal_tip_title", { day: label, kcal: n(fit.value.kcal) }),
+      t("plan.day.kcal_tip_title", { day: label, kcal: n(macros.kcal) }),
       skipped.length > 0
         ? t("plan.day.kcal_tip_target_skipped", {
-            target: n(fit.target.kcal),
+            target: n(target),
             skipped: skipped.join(", "),
           })
-        : t("plan.day.kcal_tip_target", { target: n(fit.target.kcal) }),
-      fit.fit.kcal === "ok"
-        ? t("plan.day.kcal_tip_ok")
-        : t(`plan.day.kcal_tip_${fit.fit.kcal}`, { pct: Math.abs(pct) })
+        : t("plan.day.kcal_tip_target", { target: n(target) }),
+      kcal
+        ? t(`plan.day.kcal_tip_${kcal.state}`, {
+            ...figureNumbers(kcal, i18n),
+            pct: n(Math.abs((macros.kcal / target - 1) * 100)),
+          })
+        : t("plan.day.kcal_tip_unjudged"),
+      calm === "kept" && t("plan.kept.state")
     )
     macroTip = tip(
       t("plan.day.macro_tip_title", {
         day: formatDate(day.date, i18n, { weekday: "long" }),
       }),
-      ...(["protein", "carbs", "fat"] as const).map((k) =>
-        t(`plan.day.macro_tip_${k}`, {
-          value: n(fit.value[k]),
-          target: n(fit.target[k]),
-          fit: word(fit.fit[k]),
-        })
-      )
+      protein
+        ? t("plan.day.macro_tip_protein", {
+            ...figureNumbers(protein, i18n),
+            fit: stateWord(protein, i18n),
+          })
+        : t("plan.day.macro_tip_protein_plain", { value: n(macros.protein) }),
+      t("plan.day.macro_tip_carbs", { value: n(macros.carbs) }),
+      t("plan.day.macro_tip_fat", { value: n(macros.fat) }),
+      t("plan.day.macro_tip_week")
     )
   }
 
@@ -134,17 +148,18 @@ export function DayHeader({
           </span>
         )}
       </div>
-      {fit ? (
+      {nutrition && target ? (
         <DayFigures kcalTip={kcalTip} macroTip={macroTip}>
           <span
             data-tip={kcalTip}
             data-testid="day-kcal"
-            data-fit={fit.fit.kcal}
+            data-fit={kcal?.state ?? "unjudged"}
+            data-calm={calm}
             className="flex items-center gap-0.5 text-[13px] text-ink-muted tabular-nums"
           >
-            <b className="font-semibold text-ink">{n(fit.value.kcal)}</b>
-            &nbsp;/ {n(fit.target.kcal)} kcal
-            <OffArrow fit={fit.fit.kcal} label={word(fit.fit.kcal)} />
+            <b className="font-semibold text-ink">{n(nutrition.macros.kcal)}</b>
+            &nbsp;/ {n(target)} kcal
+            {off && <OffArrow figure={off} />}
           </span>
           <span
             aria-hidden="true"
@@ -153,10 +168,10 @@ export function DayHeader({
             <i
               className={cn(
                 "absolute inset-y-0 left-0 rounded-full transition-[width] duration-200 ease-out",
-                fit.fit.kcal === "ok" ? "bg-ink/28" : "bg-warning"
+                off && !calm ? "bg-warning" : "bg-ink/28"
               )}
               style={{
-                width: `${Math.min((fit.value.kcal / fit.target.kcal / BAR_SPAN) * 100, 100)}%`,
+                width: `${Math.min((nutrition.macros.kcal / target / BAR_SPAN) * 100, 100)}%`,
               }}
             />
             <b
@@ -169,16 +184,16 @@ export function DayHeader({
             className="text-[12px] text-ink-muted tabular-nums"
           >
             {t("plan.day.macros", {
-              protein: n(fit.value.protein),
-              carbs: n(fit.value.carbs),
-              fat: n(fit.value.fat),
+              protein: n(nutrition.macros.protein),
+              carbs: n(nutrition.macros.carbs),
+              fat: n(nutrition.macros.fat),
             })}
           </span>
         </DayFigures>
       ) : (
         <span className="text-[13px] text-ink-muted">
-          {planned && day.nutrition
-            ? t("plan.day.kcal_only", { kcal: n(day.nutrition.macros.kcal) })
+          {planned && nutrition
+            ? t("plan.day.kcal_only", { kcal: n(nutrition.macros.kcal) })
             : " "}
         </span>
       )}
@@ -315,11 +330,21 @@ function DayHints({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
   )
 }
 
-function OffArrow({ fit, label }: { fit: Fit; label: string }) {
-  if (fit === "ok") return null
-  const Icon = fit === "low" ? ArrowDown : ArrowUp
+/** The arrow of a figure that is off: amber while it needs a look, grey
+ *  once the user kept it. Its name says which ("too little, kept on
+ *  purpose"). */
+function OffArrow({ figure }: { figure: VerdictFigure }) {
+  const { i18n } = useTranslation()
+  const Icon = figure.state === "low" ? ArrowDown : ArrowUp
   return (
-    <span className="inline-flex text-warning" role="img" aria-label={label}>
+    <span
+      className={cn(
+        "inline-flex",
+        calmOf(figure) ? "text-ink-muted" : "text-warning"
+      )}
+      role="img"
+      aria-label={stateWord(figure, i18n)}
+    >
       <Icon className="size-3.5" strokeWidth={2} aria-hidden="true" />
     </span>
   )

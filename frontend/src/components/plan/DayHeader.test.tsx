@@ -7,6 +7,7 @@ import {
   unacceptIssue,
   type Issue,
   type SoftIssue,
+  type VerdictFigure,
 } from "@/lib/api/plan"
 
 import i18n from "@/lib/i18n"
@@ -24,12 +25,37 @@ vi.mock("@/lib/api/plan", async (orig) => ({
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
-const targets = mockPlan.targets
-
-function dayWith(kcal: number, isToday = false): BoardDay {
+/** A day of 2,000 kcal target as the server judged it: its energy `state`
+ *  (in range unless said), protein in range. `kcalFig: null`: not judged. */
+function dayWith(
+  kcal: number,
+  isToday = false,
+  kcalFig: Partial<VerdictFigure> | null = {}
+): BoardDay {
   const day = buildBoard(mockPlan, i18n).days.find((d) =>
     d.cells.some((c) => c.plate)
   )!
+  const figures: VerdictFigure[] = [
+    {
+      quantity: "kcal",
+      state: "ok",
+      value: kcal,
+      target: 2000,
+      low: 1800,
+      high: 2200,
+      unit: "kcal",
+      ...kcalFig,
+    },
+    {
+      quantity: "protein",
+      state: "ok",
+      value: 120,
+      target: 110,
+      low: 99,
+      unit: "g",
+    },
+  ]
+  const open = figures.some((f) => f.state !== "ok" && !f.kept)
   return {
     ...day,
     isToday,
@@ -37,12 +63,13 @@ function dayWith(kcal: number, isToday = false): BoardDay {
       ...day.nutrition!,
       target_kcal: 2000,
       macros: { kcal, protein: 120, carbs: 230, fat: 70 },
+      verdict: kcalFig ? { state: open ? "off" : "fits", figures } : null,
     },
   }
 }
 
 function renderHeader(day: BoardDay) {
-  render(<DayHeader day={day} targets={targets} slotNames={new Map()} />)
+  render(<DayHeader day={day} slotNames={new Map()} />)
 }
 
 /** The header of an editable board: its broken rules can be kept. */
@@ -50,7 +77,6 @@ function renderEditable(day: BoardDay) {
   render(
     <DayHeader
       day={day}
-      targets={targets}
       slotNames={new Map()}
       keepStart={mockPlan.window.start}
     />,
@@ -71,18 +97,78 @@ describe("DayHeader", () => {
     expect(kcal).toHaveTextContent("2,100 / 2,000 kcal")
     expect(kcal.querySelector('[role="img"]')).toBeNull()
     expect(kcal.getAttribute("data-tip")).toMatch(
-      /\|On target: at most 10 % above or below\.$/
+      /\|In range: 1,800–2,200 kcal fit this day\.$/
     )
   })
 
-  it("marks a day more than 10 % off with an amber arrow and says how far", () => {
-    renderHeader(dayWith(1500))
+  it("marks a day the server found off with an amber arrow and says how far", () => {
+    renderHeader(dayWith(1500, false, { state: "low" }))
     const kcal = screen.getByTestId("day-kcal")
     expect(kcal).toHaveAttribute("data-fit", "low")
-    expect(kcal.querySelector('[role="img"]')).toHaveAccessibleName(
-      "too little"
+    const arrow = kcal.querySelector('[role="img"]')
+    expect(arrow).toHaveAccessibleName("too little")
+    expect(arrow).toHaveClass("text-warning")
+    expect(kcal.getAttribute("data-tip")).toMatch(
+      /\|25 % below target\. In range means 1,800–2,200 kcal\.$/
     )
-    expect(kcal.getAttribute("data-tip")).toMatch(/25 % below target/)
+  })
+
+  it("shows the server's verdict, never its own reading of the numbers", () => {
+    // 1,500 of 2,000 kcal looks low: the server says the day is in range
+    // (its range, not the header's, decides).
+    const { unmount } = render(
+      <DayHeader
+        day={dayWith(1500, false, { low: 1400 })}
+        slotNames={new Map()}
+      />
+    )
+    expect(screen.getByTestId("day-kcal")).toHaveAttribute("data-fit", "ok")
+    expect(
+      screen.getByTestId("day-kcal").querySelector('[role="img"]')
+    ).toBeNull()
+    unmount()
+    // And 2,000 of 2,000 looks fine where the server says it is too much.
+    renderHeader(dayWith(2000, false, { state: "high", high: 1900 }))
+    expect(
+      screen.getByTestId("day-kcal").querySelector('[role="img"]')
+    ).toHaveAccessibleName("too much")
+  })
+
+  it("calms the arrow of a day whose energy hint is kept", () => {
+    renderHeader(dayWith(1500, false, { state: "low", kept: true }))
+    const kcal = screen.getByTestId("day-kcal")
+    expect(kcal).toHaveAttribute("data-fit", "low")
+    expect(kcal).toHaveAttribute("data-calm", "kept")
+    const arrow = kcal.querySelector('[role="img"]')
+    expect(arrow).toHaveAccessibleName("too little, kept on purpose")
+    expect(arrow).toHaveClass("text-ink-muted")
+    expect(arrow).not.toHaveClass("text-warning")
+    expect(kcal.getAttribute("data-tip")).toMatch(/\|Kept on purpose$/)
+    // The bar is neutral again.
+    expect(screen.getByTestId("day-header").querySelector("i")).not.toHaveClass(
+      "bg-warning"
+    )
+  })
+
+  it("passes no verdict on a day the server did not judge", () => {
+    renderHeader(dayWith(900, false, null))
+    const kcal = screen.getByTestId("day-kcal")
+    expect(kcal).toHaveAttribute("data-fit", "unjudged")
+    expect(kcal).toHaveTextContent("900 / 2,000 kcal")
+    expect(kcal.querySelector('[role="img"]')).toBeNull()
+    expect(kcal.getAttribute("data-tip")).toMatch(
+      /\|Not judged yet: a meal is still open or a food has no nutrition data\.$/
+    )
+  })
+
+  it("says protein as judged and leaves carbs and fat to the week", () => {
+    renderHeader(dayWith(2000))
+    expect(screen.getByText("P 120 · C 230 · F 70")).toHaveAttribute(
+      "data-tip",
+      expect.stringMatching(
+        /\|P = protein 120 of 110 g, fits\|C = carbs 230 g\|F = fat 70 g\|Carbs and fat are judged over the week, not per day\.$/
+      )
+    )
   })
 
   it("stays without a warning mark on a day that breaks no rule", () => {

@@ -65,11 +65,56 @@ export interface PlanDay {
   light_slot?: string
   /** "hearty" when the request asks for more instead of less. */
   light_level?: "hearty"
+  /** Whether the day fits its targets; null for a day the checker does not
+   *  judge (a meal still open, nutrition data missing, no kcal target). */
+  verdict: Verdict | null
+}
+
+export type Quantity = "kcal" | "protein" | "carbs" | "fat"
+
+/** One judged quantity of a day or of the week, per eater. `state` is the
+ *  checker's: low or high exactly when it has an issue for the quantity. The
+ *  screen renders it and never compares the numbers itself. */
+export interface VerdictFigure {
+  quantity: Quantity
+  state: "ok" | "low" | "high"
+  /** `value` against `target` in `unit`; `low` and `high` are the accepted
+   *  range (absent: no bound on that side). A week figure is the average per
+   *  day; "pct" is a share of the energy. */
+  value: number
+  target?: number
+  low?: number
+  high?: number
+  unit: "kcal" | "g" | "pct"
+  /** The gravest issue behind an off state. */
+  code?: string
+  /** A hard rule (the day's energy minimum). */
+  hard?: boolean
+  /** Off by so little that it reads as a near miss. */
+  near?: boolean
+  /** The user kept every issue behind it: it no longer counts. */
+  kept?: boolean
+}
+
+/** fits: no open figure; near: only near misses are open; else off. */
+export interface Verdict {
+  state: "fits" | "near" | "off"
+  figures: VerdictFigure[]
+}
+
+/** The week's verdict: its averages as figures, and what its days add. */
+export interface WeekVerdict extends Verdict {
+  /** The days that were judged. */
+  days: number
+  kcal_days_off: number
+  protein_days_low: number
+  /** Kept figures of the week and its days. */
+  kept: number
 }
 
 export type LightScope = "meal" | "day"
 
-export interface PlanTargets {
+interface PlanTargets {
   kcal: number
   protein_g: number
   fat_g: number
@@ -244,6 +289,9 @@ export interface Plan {
   /** The weekly ledger; null without a kcal target or under 3 complete
    *  days. */
   week: WeekLedger | null
+  /** Whether the week fits the targets, from the same issues as `issues`
+   *  and `soft`; null without a kcal target. */
+  verdict: WeekVerdict | null
   /** The generation running for this window, if any (D9). */
   running_run_id: number | null
 }

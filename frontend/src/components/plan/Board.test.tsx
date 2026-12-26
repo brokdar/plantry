@@ -21,7 +21,6 @@ function renderGrid(p: BoardLayoutProps) {
 function props(overrides: Partial<BoardLayoutProps> = {}): BoardLayoutProps {
   return {
     board: buildBoard(mockPlan, i18n),
-    targets: mockPlan.targets,
     label: "Meal plan",
     onOpenCell: vi.fn(),
     onMarkNoPlate: vi.fn(),
