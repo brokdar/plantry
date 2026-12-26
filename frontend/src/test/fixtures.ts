@@ -580,6 +580,7 @@ function chiliPlate(id: number, date: string, slotId: number): Plate {
         food_id: 42,
         food_name: "Chili",
         cook_session_id: 7,
+        position: "main",
       }),
     ],
     created_at: "2026-10-30T10:00:00Z",

@@ -81,6 +81,7 @@ import { editHighlight } from "@/lib/stores/edit-notice"
 
 import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 import {
+  actionIssues,
   UNDO_MS,
   useEditNotice,
   useClearWindow,
@@ -1065,6 +1066,25 @@ describe("an edit that opens a hint", () => {
     expect(opts.duration).toBe(Infinity)
     // Only the broken rule is emphasised.
     expect(editHighlight.get()?.issues).toEqual([cooks])
+  })
+
+  it("an action of several calls names no hint a later call closed", async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    // The plan after the action: the dish hint stands, the day's is gone.
+    qc.setQueryData(planKeys.window(mockPlan.window.start), {
+      ...mockPlan,
+      soft: [dish],
+    })
+    // Call 1 took the old side off, call 2 put the new one on.
+    expect(
+      await actionIssues(
+        qc,
+        [opened(protein, dish), mockNoIssues],
+        Promise.resolve()
+      )
+    ).toEqual(opened(dish))
   })
 
   it("the notice's Keep accepts the broken rule, not the hints", async () => {

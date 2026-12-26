@@ -51,6 +51,18 @@ const soft: SoftIssue = {
   date: "2026-11-02",
   params: {},
 }
+const weekHint: SoftIssue = {
+  rule: "S4",
+  code: "week_kcal_below_band",
+  severity: "soft",
+  params: { avg_kcal: 1700, target_kcal: 2000 },
+}
+const dishHint: SoftIssue = {
+  rule: "S8",
+  code: "dish_repeats_exceeded",
+  severity: "soft",
+  params: { food_id: 7, name: "Chili", meals: 4, max: 3 },
+}
 const unknownDiet: Issue = {
   rule: "H5",
   code: "diet_unknown",
@@ -102,9 +114,13 @@ describe("mergeEditIssues", () => {
 
 describe("standingEditIssues", () => {
   // The plan after the action, for the week of 2026-11-02.
-  const after = (issues: Issue[]): Pick<Plan, "window" | "issues"> => ({
+  const after = (
+    issues: Issue[],
+    hints: SoftIssue[] = []
+  ): Pick<Plan, "window" | "issues" | "soft"> => ({
     window: { ...mockPlan.window, start: "2026-10-31", end: "2026-11-06" },
     issues,
+    soft: hints,
   })
 
   it("drops a break a later call of the action closed", () => {
@@ -134,12 +150,38 @@ describe("standingEditIssues", () => {
     ).toEqual(edit({ worsened: [worse] }))
   })
 
-  it("keeps what it cannot look up: another week, a soft hint", () => {
-    const merged = edit({ new: [cooks, soft] })
+  it("keeps what it cannot look up: another week", () => {
+    const merged = edit({ new: [cooks, soft, weekHint] })
     expect(standingEditIssues(merged, [])).toEqual(merged)
-    expect(standingEditIssues(merged, [after([])])).toEqual(
-      edit({ new: [soft] })
+  })
+
+  it("drops a hint a later call of the action closed", () => {
+    // Call 1 takes the old side off (the day falls under its range, the dish
+    // count is unchanged), call 2 puts the new one on.
+    const merged = edit({ new: [soft, weekHint, dishHint] })
+    expect(standingEditIssues(merged, [after([], [dishHint])])).toEqual(
+      edit({ new: [dishHint] })
     )
+  })
+
+  it("keeps a hint that stays, as the plan has it now", () => {
+    const now = { ...soft, params: { protein_g: 120, target_g: 165 } }
+    const other = { ...dishHint, params: { ...dishHint.params, food_id: 8 } }
+    expect(
+      standingEditIssues(edit({ new: [soft, dishHint] }), [
+        after([], [now, other]),
+      ])
+    ).toEqual(edit({ new: [now] }))
+  })
+
+  it("keeps a worsened hint only while it is as bad as the call left it", () => {
+    const before = { ...soft, params: { protein_g: 150, target_g: 165 } }
+    expect(
+      standingEditIssues(edit({ worsened: [soft] }), [after([], [before])])
+    ).toEqual(edit({}))
+    expect(
+      standingEditIssues(edit({ worsened: [soft] }), [after([], [soft])])
+    ).toEqual(edit({ worsened: [soft] }))
   })
 })
 

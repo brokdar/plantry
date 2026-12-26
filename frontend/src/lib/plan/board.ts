@@ -590,7 +590,9 @@ function placeHints(
         (c) =>
           c.plate &&
           counted.has(c.slot_id) &&
-          mainComponent(sortedComponents(c.plate))?.food_id ===
+          // The dish in the main position, as the rule counts it. A hidden
+          // variant has its own food id and stays unmarked.
+          c.plate.components.find((p) => p.position === "main")?.food_id ===
             hint.params.food_id
       )
       for (const c of meals) push(out.cells, cellKey(c.date, c.slot_id), hint)

@@ -254,9 +254,10 @@ function showEditNotice(
  * later call may have closed what an earlier one opened (a dish added, then
  * the old one removed), so the union is checked against the plan after the
  * action: `refreshed` is the action's `invalidatePlanViews`, and the weeks
- * that hold the issues' days are read from the board's cache once it has
- * settled (a week not on screen is refetched; one that is not loaded or
- * cannot be read leaves its issues as reported).
+ * that hold the days of its issues, hard and soft, are read from the board's
+ * cache once it has settled (a week not on screen is refetched; one that is
+ * not loaded or cannot be read leaves its issues as reported). An action
+ * whose issues name no day cannot be placed in a week and stays as reported.
  */
 export async function actionIssues(
   qc: QueryClient,
@@ -266,7 +267,9 @@ export async function actionIssues(
   const sent = calls.filter((c) => c !== undefined)
   if (sent.length <= 1) return sent[0]
   const merged = mergeEditIssues(sent)
-  const dates = hardEditIssues(merged).flatMap((i) => i.date ?? [])
+  const dates = [...hardEditIssues(merged), ...softEditIssues(merged)].flatMap(
+    (i) => i.date ?? []
+  )
   if (dates.length === 0) return merged
   await refreshed
   const plans: Plan[] = []

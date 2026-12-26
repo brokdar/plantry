@@ -112,6 +112,13 @@ function isSoft(issue: Issue | SoftIssue): issue is SoftIssue {
   return issue.severity === "soft"
 }
 
+/** What makes two reports the same hint: its code, day and meal, and for a
+ *  hint about one food that food and what is odd about it. */
+export function hintKey(issue: Issue | SoftIssue): string {
+  const p = issue.params
+  return `${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}|${p.food_id ?? ""}|${p.reason ?? ""}`
+}
+
 /**
  * The hints a hand edit opened or made worse, each once, most important
  * first. An edit the server could not check says nothing. (The server
@@ -123,8 +130,7 @@ export function softEditIssues(issues: EditIssues | undefined): SoftIssue[] {
   const out: SoftIssue[] = []
   for (const issue of [...issues.new, ...issues.worsened]) {
     if (!isSoft(issue)) continue
-    const p = issue.params
-    const key = `${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}|${p.food_id ?? ""}|${p.reason ?? ""}`
+    const key = hintKey(issue)
     if (seen.has(key)) continue
     seen.add(key)
     out.push(issue)

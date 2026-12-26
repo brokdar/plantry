@@ -722,6 +722,40 @@ describe("buildBoard: soft hints", () => {
     expect(board.weekHints).toEqual([])
   })
 
+  it("the counted dish is the one in the main position, whatever its role", () => {
+    // A main-role dish eaten as the side of another main: not a meal of it.
+    const [first] = mockAc1Plates
+    const asSide = {
+      ...first,
+      components: [
+        { ...first.components[0], position: "side" as const },
+        {
+          ...first.components[0],
+          id: 901,
+          food_id: 4711,
+          role: "side_veg" as const,
+          position: "main" as const,
+        },
+      ],
+    }
+    const hintsWith = (hint: SoftIssue) => {
+      const base = plan([hint])
+      const board = buildBoard(
+        {
+          ...base,
+          cells: base.cells.map((c) =>
+            c.plate?.id === first.id ? { ...c, plate: asSide } : c
+          ),
+        },
+        i18n
+      )
+      return cellAt(board, first.date, first.slot_id).hints
+    }
+    expect(hintsWith(dish)).toEqual([])
+    const other = { ...dish, params: { ...dish.params, food_id: 4711 } }
+    expect(hintsWith(other)).toEqual([other])
+  })
+
   it("the dish as a breakfast is not one of the counted meals", () => {
     const breakfast = { ...mockAc1Plates[0], id: 77, slot_id: 1 }
     const base = plan([dish])
