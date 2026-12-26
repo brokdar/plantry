@@ -17,6 +17,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/settings"
@@ -36,7 +37,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v56"
+const PromptVersion = "v57"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {
@@ -51,10 +52,13 @@ type AvailabilityResolver interface {
 
 // PlanContext reads the plan window the system prompt shows (D2): Build
 // loads the planning state of a window (planning.Builder.Build) and Summary
-// renders it with the window's issues (planning.RenderPlanSummary).
+// renders it with the window's issues (planning.RenderPlanSummary). Board is
+// the plan page's read of the window (planview.Service.Plan): its verdict and
+// the breaks the user keeps go into the prompt; nil: neither is stated.
 type PlanContext struct {
 	Build   func(ctx context.Context, w window.Window, today, from, to time.Time) (planning.State, error)
 	Summary func(planning.State, []planning.Issue) string
+	Board   func(ctx context.Context, start *time.Time, today time.Time) (*planview.Plan, error)
 }
 
 // Service is the facade over conversation persistence + the agent loop. The
@@ -462,7 +466,19 @@ func (s *Service) buildSystemPrompt(ctx context.Context, req ChatRequest, w wind
 	if err != nil {
 		return "", 0, planning.State{}, err
 	}
-	prompt, cut := ComposePrompt(p, chatFacts(st)+tf, s.plan.Summary(st, chatIssues(st)), today)
+	// The summary counts what is open: a break the user keeps is not, and the
+	// week is judged as the plan page judges it.
+	issues, verdict := chatIssues(st), ""
+	if s.plan.Board != nil {
+		board, err := s.plan.Board(ctx, &w.Start, today)
+		if err != nil {
+			return "", 0, planning.State{}, err
+		}
+		var kept int
+		issues, kept = openIssues(issues, board.Accepted)
+		verdict = verdictLine(board.Verdict, kept)
+	}
+	prompt, cut := ComposePrompt(p, chatFacts(st)+tf, s.plan.Summary(st, issues)+verdict, today)
 	if req.Focus != nil {
 		line, err := focusLine(st, *req.Focus)
 		if err != nil {

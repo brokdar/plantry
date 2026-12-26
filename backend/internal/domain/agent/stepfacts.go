@@ -82,7 +82,7 @@ var describers = map[string]describer{
 	"create_preset_from_plates": fixed(llm.StepWrite, "preset"),
 	"update_preset":             fixed(llm.StepWrite, "preset"),
 	"delete_preset":             fixed(llm.StepWrite, "preset"),
-	"apply_preset":              fixed(llm.StepWrite, "preset"),
+	"apply_preset":              descPreset,
 	"set_week_theme":            fixed(llm.StepWrite, "set_week_theme"),
 	"undo_last_change":          fixed(llm.StepWrite, "undo_last_change"),
 }
@@ -119,6 +119,16 @@ func object(raw json.RawMessage) map[string]any {
 
 func fixed(kind llm.StepKind, key string) describer {
 	return func(_, _ map[string]any) stepDesc { return stepDesc{kind: kind, key: key, status: llm.StepOK} }
+}
+
+// descPreset: the guard can refuse a routine without an error, the result
+// then says saved:false.
+func descPreset(_, out map[string]any) stepDesc {
+	d := stepDesc{kind: llm.StepWrite, key: "preset", status: llm.StepOK}
+	if out["saved"] == false {
+		d.status, d.failKey = llm.StepError, "error.ai.refused"
+	}
+	return d
 }
 
 // descRecipeWrite: a recipe check can block the save without an error, the

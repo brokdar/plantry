@@ -508,7 +508,7 @@ func run() error {
 		return fmt.Errorf("build tool set: %w", err)
 	}
 	agentSvc := agent.NewService(aiRepo, llmResolver, tools, profileSvc, settingsSvc,
-		agent.PlanContext{Build: planBuilder.Build, Summary: planning.RenderPlanSummary}, clock.Now).WithRecorder(runRecorder).
+		agent.PlanContext{Build: planBuilder.Build, Summary: planning.RenderPlanSummary, Board: planViewSvc.Plan}, clock.Now).WithRecorder(runRecorder).
 		WithTaste(chatTaste(tasteSvc.View, kitchenSvc.NeverItems))
 	aiHandler := handlers.NewAIHandler(agentSvc, changes, llmResolver)
 

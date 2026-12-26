@@ -1149,7 +1149,10 @@ func inWindows(ws []window.Window, date string) bool {
 }
 
 // evalWindows evaluates the chat window and every extra window: days and
-// issues are the union, the meat figures are the chat window's.
+// issues are the union, the meat figures are the chat window's. The checker's
+// full list (AllIssues, what planning.Verdicts judges a day by) is the union
+// too for the issues of a day; the week's own issues stay the chat window's,
+// like the week figures they belong to.
 func evalWindows(ctx context.Context, svc Services, ws []window.Window, withOptions bool, keep func(planning.Issue) bool) (planning.Evaluation, error) {
 	ev, err := evalWindow(ctx, svc, ws[0], withOptions, keep)
 	if err != nil {
@@ -1163,6 +1166,12 @@ func evalWindows(ctx context.Context, svc Services, ws []window.Window, withOpti
 		}
 		ev.Days = append(ev.Days, more.Days...)
 		ev.Plates = append(ev.Plates, more.Plates...)
+		ev.AllIssues = slices.Clip(ev.AllIssues)
+		for _, is := range more.AllIssues {
+			if is.Date != "" {
+				ev.AllIssues = append(ev.AllIssues, is)
+			}
+		}
 		for _, is := range more.Issues {
 			if _, dup := seen[planning.IssueKey(is)]; !dup {
 				ev.Issues = append(ev.Issues, is)

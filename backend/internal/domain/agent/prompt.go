@@ -135,9 +135,7 @@ Playbook, away:
 Presets:
 - Presets are named bundles of plates, each bound to a slot. Apply one with apply_preset onto a target date.
 - For "my X" or "the X preset" call list_presets with search=X first; never invent preset ids.
-- on_conflict defaults to "skip"; use "overwrite" only when the user explicitly asks to replace, rebuild, overwrite, or wipe.
 - Prefer existing tags from known_tags over near-duplicates ("quick" vs "quickly").
-- For a slot-specific request ("just lunch") pass slot_ids_filter.
 `
 
 const truncationNote = "\n[prompt truncated]\n"

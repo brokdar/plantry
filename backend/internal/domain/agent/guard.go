@@ -39,6 +39,20 @@ func newHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue
 	return out
 }
 
+// brokenHard is newHard plus the hard issues open before and after that got
+// worse by a real step (planning.Worsened), or worse than the user keeps
+// them: what a write of one piece (a routine) must not do. A kept break the
+// write leaves as it is is in neither list.
+func brokenHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue {
+	out := newHard(before, after, acc)
+	for _, c := range acc.diff(before.Issues, after.Issues).Worsened {
+		if c.After.Severity == planning.SeverityViolation {
+			out = append(out, c.After)
+		}
+	}
+	return out
+}
+
 // acceptedBy returns the acceptances of the plan window an issue belongs
 // to; nil accepts nothing.
 type acceptedBy func(planning.Issue) planning.Accepted

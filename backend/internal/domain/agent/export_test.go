@@ -177,3 +177,18 @@ func LanguageLine(code string) string {
 func WithWindowForTest(ctx context.Context, start time.Time) context.Context {
 	return withWindow(ctx, window.Window{Start: start, End: start.AddDate(0, 0, 6)})
 }
+
+// DayVerdictsOver are the day verdicts read from the evaluation a write over
+// the windows ws is judged by (evalWindows), nothing kept.
+func DayVerdictsOver(ctx context.Context, svc Services, ws ...window.Window) (map[string]planning.Verdict, error) {
+	ev, err := evalWindows(ctx, svc, ws, false, nil)
+	if err != nil {
+		return nil, err
+	}
+	st, err := svc.State(ctx, ws[0], todayFrom(ctx))
+	_, days := planning.Verdicts(ev, planning.PolicyOf(st.Profile), nil)
+	return days, err
+}
+
+// PlainWords says a planner text in the words the model reads.
+func PlainWords(s string) string { return plainWords(s) }
