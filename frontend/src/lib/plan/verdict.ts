@@ -109,8 +109,13 @@ export function weekSentence(
       t("plan.week.verdict_kcal_off", { count: verdict.kcal_days_off })
     )
   }
-  if (!isOpenFigure(kcal) && verdict.kcal_days_off === 0) {
-    if (verdict.state === "off") parts.push(t("plan.week.verdict_kcal_ok"))
+  // Not for a kept week figure: it is off, only not counted.
+  if (
+    verdict.state === "off" &&
+    verdict.kcal_days_off === 0 &&
+    (!kcal || kcal.state === "ok")
+  ) {
+    parts.push(t("plan.week.verdict_kcal_ok"))
   }
 
   // "Too low over the week" covers its days; a near miss does not.

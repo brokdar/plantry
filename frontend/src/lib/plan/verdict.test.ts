@@ -142,10 +142,12 @@ describe("weekSentence", () => {
   it("leaves a kept figure out", () => {
     const v = week({
       protein_days_low: 1,
+      kept: 1,
       figures: [fig({ state: "high", value: 2300, kept: true })],
     })
+    // Kept calories are not counted, and not called fitting either.
     expect(weekSentence(v, true, i18n)).toBe(
-      "Calories fit. Protein is too low on 1 of 7 days."
+      "Protein is too low on 1 of 7 days. 1 deviation kept on purpose."
     )
   })
 
