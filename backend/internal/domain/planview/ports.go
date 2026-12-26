@@ -77,6 +77,11 @@ type Diets interface {
 	DeriveDiet(ctx context.Context, foods ...*food.Food) error
 }
 
+// Accepted reads the accepted breaks of the window starting on start.
+type Accepted interface {
+	List(ctx context.Context, start time.Time) (planning.Accepted, error)
+}
+
 // Progress reports the generation running for a window (D9). The planning
 // runner implements it; it never touches the database.
 type Progress interface {
@@ -99,6 +104,9 @@ type Deps struct {
 	Diets        Diets
 	// Light holds the user's light requests (see planning.LightIntent).
 	Light planning.LightStore
+	// Accepted reads the breaks the user accepted in a window
+	// (planning.AcceptStore); nil: none is accepted.
+	Accepted Accepted
 	// Progress is nil while no generation runner is wired: running_run_id
 	// is then always null.
 	Progress Progress

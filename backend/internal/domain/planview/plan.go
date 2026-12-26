@@ -44,6 +44,9 @@ type Plan struct {
 	Issues []planning.Issue
 	// Soft are the soft hints the board shows (S2 to S7, planning.BoardSoftIssues).
 	Soft []planning.Issue
+	// Accepted are the breaks the user accepted in the window: an issue of
+	// Issues or Soft it Covers is shown as accepted and needs no attention.
+	Accepted planning.Accepted
 	// Week is the weekly ledger, nil without a kcal target or under
 	// planning.MinWeekDays complete days.
 	Week *planning.WeekEval
@@ -162,6 +165,11 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 		Window: w, Today: today, IsCurrent: w.Contains(today), ShoppingDay: e.shoppingDay,
 		Slots: e.active, Cells: cells, Sessions: sessions, Days: days, Targets: targets(prof), Stats: stats,
 		Issues: issues, Soft: led.soft, Week: led.week,
+	}
+	if s.d.Accepted != nil {
+		if p.Accepted, err = s.d.Accepted.List(ctx, w.Start); err != nil {
+			return nil, err
+		}
 	}
 	if s.d.Progress != nil {
 		if id, ok := s.d.Progress.Running(w.Start); ok {

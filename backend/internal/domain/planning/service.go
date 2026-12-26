@@ -112,7 +112,13 @@ type Deps struct {
 	Overrides Overrides
 	// Light stores the light requests a successful run was given.
 	Light LightStore
-	Tx    domain.Transactor
+	// Accepted reads the breaks of a rule the user accepted in the window
+	// starting on start (AcceptStore.List); nil: none is accepted.
+	Accepted func(ctx context.Context, start time.Time) (Accepted, error)
+	// Settle runs after a run saved its plan and drops the acceptances whose
+	// break the run closed (planaccept.Service.Prune); nil: nothing.
+	Settle func(ctx context.Context, today time.Time) error
+	Tx     domain.Transactor
 	// Finds places ready finds on a window generation; nil places none.
 	Finds ReadyFinds
 	// ThemeDishes is how many new dishes the window's themes add (THEME-3);
@@ -1306,6 +1312,8 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	still := slices.DeleteFunc(openHard(Merge(base, j.target, prop), j.target), func(is Issue) bool {
 		return is.Code == CodeMissingPlate || (is.Code == CodeKcalBelowFloor && isHeuristic(j.chooser))
 	})
+	// A break the user accepted, on rows the run keeps, never stops it.
+	still = s.withoutAccepted(ctx, j.w.Start, startOpen, still)
 	if j.side == nil && varietyOnlyKept(still, startH8) {
 		prop.Notes = joinNotes(prop.Notes, varietyKeptNote(Merge(base, j.target, prop), still))
 		still = nil
@@ -1366,6 +1374,11 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		return fail("saving", changedDuringRun(err))
 	}
 
+	if s.d.Settle != nil {
+		if err := s.d.Settle(saveCtx, j.today); err != nil {
+			s.d.Logger.WarnContext(ctx, "plan.run.settle failed", "error", err)
+		}
+	}
 	// The closing evaluation reads the saved plan back, as the board will.
 	closed = true
 	s.recordAfter(ctx, j, runLog)

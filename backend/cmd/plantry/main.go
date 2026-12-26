@@ -52,6 +52,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/live"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/photosearch"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planaccept"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
@@ -321,6 +322,7 @@ func run() error {
 	// chooser in the request it uses the LLM when a provider is configured,
 	// else the heuristic (D11).
 	planLight := sqlite.NewPlanLightRepo(conn)
+	planAccepts := sqlite.NewPlanAcceptRepo(conn)
 	foodAttributeRepo := sqlite.NewFoodAttributeRepo(conn)
 	// Food change log (VAR-5): each producer registers its Restorer here.
 	foodRestorers := map[foodevent.Kind]foodevent.Restorer{}
@@ -383,12 +385,19 @@ func run() error {
 		Loves:    lovedCuisines(tasteSvc.View),
 		Now:      clock.Now,
 	})
+	// Set once the plan read model exists: a run that saved its plan drops
+	// the acceptances whose break it closed.
+	var settleAccepted func(ctx context.Context, today time.Time) error
 	planningSvc := planning.NewService(planning.Deps{
 		Builder:     planBuilder,
 		Finds:       readyFinds,
 		ThemeDishes: themeSvc.NewDishes,
 		Light:       planLight,
-		Plates:      plateSvc, PlateRows: plateRepo, Sessions: sessionRepo, Cells: availabilitySvc, Overrides: availabilitySvc, FoodRows: foodRepo, Settings: settingsSvc,
+		Accepted:    planAccepts.List,
+		Settle: func(ctx context.Context, today time.Time) error {
+			return settleAccepted(ctx, today)
+		},
+		Plates: plateSvc, PlateRows: plateRepo, Sessions: sessionRepo, Cells: availabilitySvc, Overrides: availabilitySvc, FoodRows: foodRepo, Settings: settingsSvc,
 		RunLog: planning.RecorderLog{Recorder: runRecorder}, Runs: aiRunRepo, Tx: txRunner,
 		Progress: planning.NewProgress(),
 		Choosers: map[airun.Chooser]planning.Chooser{
@@ -425,6 +434,7 @@ func run() error {
 		Recipes:      foodRepo,
 		Diets:        foodSvc,
 		Light:        planLight,
+		Accepted:     planAccepts,
 		Progress:     planningSvc,
 		Prep: func(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {
 			if on, err := settingsSvc.ChefEnabled(ctx); err != nil || !on {
@@ -437,6 +447,8 @@ func run() error {
 		},
 		Tx: txRunner,
 	})
+	planAcceptSvc := planaccept.NewService(planAccepts, planViewSvc, txRunner)
+	settleAccepted = planAcceptSvc.Prune
 
 	// Food resolver depends on llmResolver for optional AI translation
 	// and pick-best ranking; nil llmResolver disables those features.
@@ -483,13 +495,14 @@ func run() error {
 		State: func(ctx context.Context, w window.Window, today time.Time) (planning.State, error) {
 			return planBuilder.Build(ctx, w, today, w.Start, w.End)
 		},
-		Light:   planLight,
-		Tx:      txRunner,
-		Undo:    changes,
-		Recipes: agent.RecipeTools{Changes: recipeChangeSvc, Attributes: flavorSvc},
-		Taste:   tasteSvc,
-		Finds:   agent.FindTools{Requester: findRequester, ChefOn: settingsSvc.ChefEnabled},
-		Themes:  agent.ThemeTools{Setter: themeSvc, ChefOn: settingsSvc.ChefEnabled},
+		Light:    planLight,
+		Accepted: planAccepts.List,
+		Tx:       txRunner,
+		Undo:     changes,
+		Recipes:  agent.RecipeTools{Changes: recipeChangeSvc, Attributes: flavorSvc},
+		Taste:    tasteSvc,
+		Finds:    agent.FindTools{Requester: findRequester, ChefOn: settingsSvc.ChefEnabled},
+		Themes:   agent.ThemeTools{Setter: themeSvc, ChefOn: settingsSvc.ChefEnabled},
 	})
 	if err != nil {
 		return fmt.Errorf("build tool set: %w", err)
@@ -715,7 +728,8 @@ func run() error {
 	}, aiRateLimiter)
 
 	// Every hand edit of the plan runs the board check before and after it.
-	editCheck := handlers.NewEditCheck(planViewSvc, clock.Now)
+	// A break the user accepted is not reported again.
+	editCheck := handlers.NewEditCheck(planViewSvc, clock.Now).WithAccepted(planAcceptSvc)
 	restart := make(chan struct{}, 1) // an import was staged: start again
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
@@ -728,6 +742,7 @@ func run() error {
 		CookSessions: handlers.NewCookSessionHandler(plateSvc).WithEditCheck(editCheck),
 		PlanWrite:    handlers.NewPlanWriteHandler(plateSvc).WithEditCheck(editCheck),
 		PlanRead:     handlers.NewPlanReadHandler(planViewSvc).WithClock(clock.Now),
+		PlanAccept:   handlers.NewPlanAcceptHandler(planAcceptSvc, clock.Now),
 		PlanGenerate: handlers.NewPlanGenerateHandler(planningSvc).WithClock(clock.Now),
 		Today:        handlers.NewTodayHandler(planViewSvc).WithClock(clock.Now),
 		Profile:      handlers.NewProfileHandler(profileSvc),

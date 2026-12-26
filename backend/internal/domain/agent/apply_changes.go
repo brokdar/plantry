@@ -1056,7 +1056,7 @@ func batchAfter(ctx context.Context, svc Services, ws []window.Window, b batch, 
 		out["issues_checked"] = false
 		out["issues_unchecked_reason"] = "dates outside the evaluated windows: " + strings.Join(outside, ", ")
 	}
-	delta := deltaOf(issueMap(before.Issues), issueMap(now.Issues))
+	delta := deltaOf(issueMap(before.Issues), issueMap(now.Issues), acceptedIn(ctx, svc, ws...))
 	for _, k := range []string{"new", "resolved", "worsened"} {
 		if _, ok := delta[k]; ok {
 			delta[k] = planning.Compact(delta[k])

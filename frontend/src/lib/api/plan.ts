@@ -125,6 +125,10 @@ export interface Issue {
   plate_id?: number
   session_id?: number
   params: Record<string, string | number>
+  /** The user accepted this break and it did not get worse since: it stays
+   *  visible and needs no attention. `GET /api/plan` always sends it; an
+   *  edit's `issues` never do. */
+  accepted?: boolean
 }
 
 /** What a hand edit did to the plan's rules: the issues the board shows
@@ -147,6 +151,35 @@ export interface Edited {
 /** The soft rules the board shows as hints (S2 to S7, S9). */
 export type SoftRule = "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9"
 
+/** POST /api/plan/issues/accept: the user keeps a break of a rule. `issue`
+ *  is one of `Plan.issues`, `Plan.soft` or an edit's `issues`, as sent, and
+ *  `start` its plan window. The break stays on the plan with `accepted` true
+ *  until it gets worse or closes. 404 when it is not open (any more).
+ *  @public the board's Keep calls it */
+export function acceptIssue(
+  start: string,
+  issue: Issue | SoftIssue,
+  today?: string
+): Promise<{ accepted: boolean }> {
+  const qs = today ? `?${new URLSearchParams({ today })}` : ""
+  return apiFetch(`/plan/issues/accept${qs}`, {
+    method: "POST",
+    body: JSON.stringify({ start, issue }),
+  })
+}
+
+/** POST /api/plan/issues/unaccept: takes an accept back (its Undo).
+ *  @public the board's Keep calls it */
+export function unacceptIssue(
+  start: string,
+  issue: Issue | SoftIssue
+): Promise<{ accepted: boolean }> {
+  return apiFetch("/plan/issues/unaccept", {
+    method: "POST",
+    body: JSON.stringify({ start, issue }),
+  })
+}
+
 /** A soft finding: never blocks saving. Message key `plan.soft.<code>` with
  *  `params`. */
 export interface SoftIssue {
@@ -156,6 +189,8 @@ export interface SoftIssue {
   date?: string
   slot_id?: number
   params: Record<string, string | number>
+  /** As `Issue.accepted`. */
+  accepted?: boolean
 }
 
 /** The weekly nutrition ledger per eater over the complete days of the

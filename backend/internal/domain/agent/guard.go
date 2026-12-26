@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -25,14 +26,59 @@ var exemptOps = map[string]bool{"away": true, "set_availability": true, "delete_
 
 // newHard are the hard issues the evaluation after holds and before did not.
 // An empty cell is a plan still being built, not a consequence of the edit.
-func newHard(before, after planning.Evaluation) []planning.Issue {
+// A break the user accepted (acc) that was open before is not new, also when
+// the change gave its plate or batch a new id: the agent neither opened it
+// nor has to close it.
+func newHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue {
 	var out []planning.Issue
-	for _, is := range planning.DiffIssues(before.Issues, after.Issues).New {
+	for _, is := range acc.diff(before.Issues, after.Issues).New {
 		if is.Severity == planning.SeverityViolation && is.Code != planning.CodeMissingPlate {
 			out = append(out, is)
 		}
 	}
 	return out
+}
+
+// acceptedBy returns the acceptances of the plan window an issue belongs
+// to; nil accepts nothing.
+type acceptedBy func(planning.Issue) planning.Accepted
+
+func (a acceptedBy) diff(before, after []planning.Issue) planning.IssueDiff {
+	if a == nil {
+		return planning.DiffIssues(before, after)
+	}
+	return planning.DiffAccepted(before, after, a)
+}
+
+// acceptedIn are the breaks the user accepted in the plan windows ws, each
+// kept to its own window: an issue is judged by the acceptances of the window
+// holding its date, and one without a date (a rule of the whole week) by the
+// first window's, whose week rules an evaluation of several windows lists
+// (evalWindows). Without a reader, or when it fails, nothing counts as
+// accepted.
+func acceptedIn(ctx context.Context, svc Services, ws ...window.Window) acceptedBy {
+	if svc.Accepted == nil || len(ws) == 0 {
+		return nil
+	}
+	sets := make([]planning.Accepted, len(ws))
+	for i, w := range ws {
+		var err error
+		if sets[i], err = svc.Accepted(ctx, w.Start); err != nil {
+			slog.WarnContext(ctx, "agent.accepted read failed", "error", err)
+			return nil
+		}
+	}
+	return func(is planning.Issue) planning.Accepted {
+		if d, err := time.Parse(time.DateOnly, is.Date); err == nil {
+			for i, w := range ws {
+				if w.Contains(d) {
+					return sets[i]
+				}
+			}
+			return nil
+		}
+		return sets[0]
+	}
 }
 
 // hardWhyL is hardWhy in English and German.
@@ -318,7 +364,8 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 	if res, ok := underFloorRequest(ctx, pr, in.DryRun); ok {
 		return res, nil
 	}
-	if len(newHard(pr.before, pr.after)) == 0 {
+	acc := acceptedIn(ctx, svc, windowsFor(w, opDates(in.Ops))...)
+	if len(newHard(pr.before, pr.after, acc)) == 0 {
 		if in.DryRun {
 			return pr, nil
 		}
@@ -346,7 +393,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 			safe = append(safe, i)
 			continue
 		}
-		if hs := newHard(r.before, r.after); len(hs) > 0 {
+		if hs := newHard(r.before, r.after, acc); len(hs) > 0 {
 			en, de := hardWhyIn(ctx, svc, w, hs[0])
 			wEN, wDE := refusedPart(ctx, svc, w, op, r)
 			skipped = append(skipped, skip{i, wEN, wDE, en, de})
@@ -365,13 +412,13 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 	}
 	for len(safe) > 0 {
 		r, err := trial(subset(safe))
-		if err == nil && len(newHard(r.before, r.after)) == 0 {
+		if err == nil && len(newHard(r.before, r.after, acc)) == 0 {
 			break
 		}
 		last := safe[len(safe)-1]
 		why, whyDE := "together with the other changes it would leave a day under its minimum", "zusammen mit den anderen Änderungen würde ein Tag unter seinen Mindestwert fallen"
 		if err == nil {
-			en, de := hardWhyIn(ctx, svc, w, newHard(r.before, r.after)[0])
+			en, de := hardWhyIn(ctx, svc, w, newHard(r.before, r.after, acc)[0])
 			why, whyDE = en+" together with the other changes", de+" zusammen mit den anderen Änderungen"
 		}
 		wEN, wDE := refusedPart(ctx, svc, w, in.Ops[last], applyRun{})
@@ -627,6 +674,7 @@ func newWarnings(before, after planning.Evaluation) []planning.Issue {
 // that warning, up to n, and is never recommended: only the first clean one is.
 func verifiedAlternatives(ctx context.Context, svc Services, w window.Window, pool []planning.Alternative, n int) ([]planning.Alternative, []string) {
 	var clean, warned []planning.Alternative
+	acc := acceptedIn(ctx, svc, w)
 	// why holds, per blocking rule, what the real check refused (one line each),
 	// for the empty_reason of a list the check emptied.
 	var why []string
@@ -649,7 +697,7 @@ func verifiedAlternatives(ctx context.Context, svc Services, w window.Window, po
 			}
 			continue
 		}
-		if hard := newHard(r.before, r.after); len(hard) > 0 {
+		if hard := newHard(r.before, r.after, acc); len(hard) > 0 {
 			en, _ := hardWhyL(hard[0])
 			note(fmt.Sprintf("%q: %s", a.Name, en))
 			continue

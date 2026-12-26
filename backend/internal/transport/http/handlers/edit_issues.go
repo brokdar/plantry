@@ -26,6 +26,16 @@ type issueReader interface {
 type EditCheck struct {
 	view issueReader
 	now  func() time.Time
+	// accepts knows the breaks the user accepted; nil: none.
+	accepts issueAccepter
+}
+
+// WithAccepted makes the check leave out what the user accepted: a break
+// that is accepted and did not get worse is not reported again, and an
+// acceptance whose break the edit closed is deleted.
+func (c *EditCheck) WithAccepted(a issueAccepter) *EditCheck {
+	c.accepts = a
+	return c
 }
 
 // NewEditCheck creates the check over the board's read model; now is the
@@ -47,7 +57,8 @@ type editIssues struct {
 // run runs op and returns the issues it opened or made worse in the plan
 // windows holding dates. With a dryRunner and ?dry_run=1 op and the check
 // after it run in a unit of work that is rolled back, so the answer is what
-// the edit would do. An empty cell is not reported: emptying it is the edit.
+// the edit would do. An empty cell is not reported: emptying it is the edit,
+// nor is a break the user accepted that the edit left as it was.
 func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func(ctx context.Context) error) (*editIssues, error) {
 	out := &editIssues{New: []planning.Issue{}, Worsened: []planning.Issue{}}
 	exec := func(fn func(ctx context.Context) error) error {
@@ -69,12 +80,20 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 	}
 	before, readErr := c.view.WindowIssues(r.Context(), dates, today)
 	var after map[time.Time][]planning.Issue
+	accepted := map[time.Time]planning.Accepted{}
 	err := exec(func(ctx context.Context) error {
 		if err := op(ctx); err != nil {
 			return err
 		}
 		if readErr == nil {
 			after, readErr = c.view.WindowIssues(ctx, dates, today)
+		}
+		// Inside the unit of work, so a dry run deletes no acceptance.
+		for start := range after {
+			if c.accepts == nil || readErr != nil {
+				break
+			}
+			accepted[start], readErr = c.accepts.Settle(ctx, start, before[start], after[start])
 		}
 		return nil
 	})
@@ -87,7 +106,7 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 	}
 	out.Checked = true
 	for _, start := range slices.SortedFunc(maps.Keys(after), time.Time.Compare) {
-		diff := planning.DiffIssues(before[start], after[start])
+		diff := accepted[start].Diff(before[start], after[start])
 		for _, is := range diff.New {
 			if is.Code != planning.CodeMissingPlate {
 				out.New = append(out.New, is)

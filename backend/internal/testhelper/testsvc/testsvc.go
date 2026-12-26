@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/feedback"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planaccept"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
@@ -91,8 +92,15 @@ func PlanView(db *sql.DB) *planview.Service {
 		Recipes:      foods,
 		Diets:        food.NewService(foods),
 		Light:        sqlite.NewPlanLightRepo(db),
+		Accepted:     sqlite.NewPlanAcceptRepo(db),
 		Tx:           sqlite.NewTxRunner(db),
 	})
+}
+
+// PlanAccept returns the service that accepts breaks of a rule over db,
+// wired like main.go.
+func PlanAccept(db *sql.DB) *planaccept.Service {
+	return planaccept.NewService(sqlite.NewPlanAcceptRepo(db), PlanView(db), sqlite.NewTxRunner(db))
 }
 
 // Feedback returns the plate-feedback service over db, wired like main.go.
@@ -115,8 +123,8 @@ func PlanningDeps(db *sql.DB) planning.Deps {
 	set := Settings(db)
 	return planning.Deps{
 		Builder: planning.NewBuilder(BuilderDeps(db, avail)),
-		Light:   sqlite.NewPlanLightRepo(db),
-		Plates:  plates, PlateRows: sqlite.NewPlateRepo(db), Sessions: sqlite.NewCookSessionRepo(db), Cells: avail, Overrides: avail, FoodRows: foods, Settings: set,
+		Light:   sqlite.NewPlanLightRepo(db), Accepted: sqlite.NewPlanAcceptRepo(db).List, Settle: PlanAccept(db).Prune,
+		Plates: plates, PlateRows: sqlite.NewPlateRepo(db), Sessions: sqlite.NewCookSessionRepo(db), Cells: avail, Overrides: avail, FoodRows: foods, Settings: set,
 		Tx: sqlite.NewTxRunner(db), Progress: planning.NewProgress(),
 		Choosers: map[airun.Chooser]planning.Chooser{airun.ChooserHeuristic: planning.Heuristic{}},
 	}

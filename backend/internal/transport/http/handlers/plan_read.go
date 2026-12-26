@@ -100,13 +100,29 @@ type planResponse struct {
 	Days     []planDayResponse    `json:"days"`
 	Targets  *planTargetsResponse `json:"targets"`
 	Stats    planStatsResponse    `json:"stats"`
-	Issues   []planning.Issue     `json:"issues"`
+	Issues   []boardIssue         `json:"issues"`
 	// Soft are the soft hints (S2 to S7), kept apart from the hard issues.
-	Soft []planning.Issue `json:"soft"`
+	Soft []boardIssue `json:"soft"`
 	// Week is the weekly nutrition ledger, null without a kcal target or
 	// under 3 complete days.
 	Week         *planning.WeekEval `json:"week"`
 	RunningRunID *int64             `json:"running_run_id"`
+}
+
+// boardIssue is an issue of the board with its accepted mark: true while the
+// user accepted this break and it did not get worse (planning.Accepted). An
+// accepted issue stays visible and needs no attention.
+type boardIssue struct {
+	planning.Issue
+	Accepted bool `json:"accepted"`
+}
+
+func boardIssues(issues []planning.Issue, acc planning.Accepted) []boardIssue {
+	out := make([]boardIssue, len(issues))
+	for i, is := range issues {
+		out[i] = boardIssue{Issue: is, Accepted: acc.Covers(is)}
+	}
+	return out
 }
 
 // Get handles GET /api/plan?start&today. Without start it opens the anchored
@@ -146,8 +162,8 @@ func toPlanResponse(p *planview.Plan) planResponse {
 		Sessions:     make([]sessionResponse, len(p.Sessions)),
 		Days:         make([]planDayResponse, len(p.Days)),
 		Stats:        planStatsResponse{Plates: p.Stats.Plates, CookDays: p.Stats.CookDays, Warnings: p.Stats.Warnings},
-		Issues:       p.Issues,
-		Soft:         p.Soft,
+		Issues:       boardIssues(p.Issues, p.Accepted),
+		Soft:         boardIssues(p.Soft, p.Accepted),
 		Week:         p.Week,
 		RunningRunID: p.RunningRunID,
 	}

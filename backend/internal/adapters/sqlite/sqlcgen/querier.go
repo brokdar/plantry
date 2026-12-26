@@ -106,6 +106,7 @@ type Querier interface {
 	// D12: pending suggestions (not finds, which have a state) created before
 	// the cutoff go; their ids let the caller delete the images.
 	DeletePendingSuggestionsBefore(ctx context.Context, before string) ([]int64, error)
+	DeletePlanIssueAccept(ctx context.Context, arg DeletePlanIssueAcceptParams) error
 	DeletePlanLightBefore(ctx context.Context, date string) error
 	DeletePlanLightDate(ctx context.Context, date string) error
 	DeletePlate(ctx context.Context, id int64) (sql.Result, error)
@@ -257,6 +258,8 @@ type Querier interface {
 	ListNeverItems(ctx context.Context) ([]ListNeverItemsRow, error)
 	// The finds the planner placed in the window starting on placed_on.
 	ListPlacedFinds(ctx context.Context, placedOn sql.NullString) ([]RecipeSuggestion, error)
+	ListPlanIssueAcceptWindows(ctx context.Context) ([]string, error)
+	ListPlanIssueAccepts(ctx context.Context, windowStart string) ([]ListPlanIssueAcceptsRow, error)
 	ListPlanLight(ctx context.Context, arg ListPlanLightParams) ([]PlanLight, error)
 	ListPlateComponentsByDateRange(ctx context.Context, arg ListPlateComponentsByDateRangeParams) ([]ListPlateComponentsByDateRangeRow, error)
 	ListPlateComponentsByPlate(ctx context.Context, plateID int64) ([]ListPlateComponentsByPlateRow, error)
@@ -343,6 +346,7 @@ type Querier interface {
 	PruneLiveEvents(ctx context.Context, at string) error
 	PruneLiveRequestStats(ctx context.Context, hour string) error
 	PutFoodChanges(ctx context.Context, arg PutFoodChangesParams) error
+	PutPlanIssueAccept(ctx context.Context, arg PutPlanIssueAcceptParams) error
 	PutTasteItem(ctx context.Context, arg PutTasteItemParams) error
 	RecentThemeDecisions(ctx context.Context) ([]RecentThemeDecisionsRow, error)
 	RecentThemeValues(ctx context.Context, since string) ([]string, error)
