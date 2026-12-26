@@ -336,6 +336,7 @@ export const mockProfile: Profile = {
 export const mockKitchen: Kitchen = {
   minutes_weekday: 30,
   minutes_weekend: 60,
+  minutes_count: "preparation",
   skill: null,
   equipment: ["oven", "stovetop"],
   heat: null,

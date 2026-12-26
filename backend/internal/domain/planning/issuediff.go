@@ -101,6 +101,8 @@ func Badness(is Issue) (float64, bool) {
 		return p("count") - p("max"), true
 	case CodeDishRepeats:
 		return p("meals") - p("max"), true
+	case CodeKitchenMinutes:
+		return p("minutes") - p("max"), true
 	}
 	return 0, false
 }
@@ -109,8 +111,8 @@ func Badness(is Issue) (float64, bool) {
 // worse" for an issue that was already open: a share moving 0.2 points or the
 // week's meat 4 g further out is the same warning, not a new one. Day and meal
 // kcal: 50 kcal; protein grams: 5 g; week meat: 25 g; shares (weekly energy,
-// carbs, fat): 1 percentage point; counts (meat days, cooking times, dish
-// repeats): 1.
+// carbs, fat): 1 percentage point; kitchen minutes: 10; counts (meat days,
+// cooking times, dish repeats): 1.
 func WorseStep(code string) float64 {
 	switch code {
 	case CodeKcalBelowBand, CodeKcalAboveBand, CodeKcalBelowFloor, CodeMealNotLight, CodeMealNotHearty:
@@ -119,6 +121,8 @@ func WorseStep(code string) float64 {
 		return 5
 	case CodeWeekMeatAboveDGE:
 		return 25
+	case CodeKitchenMinutes:
+		return 10
 	}
 	return 1
 }

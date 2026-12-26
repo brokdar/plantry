@@ -475,15 +475,6 @@ func WithNutrition(ff FoodFacts, d food.Detailed) FoodFacts {
 func facts(f *food.Food, d food.Detailed, timesEaten int) FoodFacts {
 	ff := WithNutrition(BaseFacts(f), d)
 	ff.TimesEaten8Weeks = timesEaten
-	if f.ReferencePortions != nil && *f.ReferencePortions > 0 {
-		ff.ReferencePortions = *f.ReferencePortions
-	}
-	if f.PrepMinutes != nil {
-		ff.Minutes += *f.PrepMinutes
-	}
-	if f.CookMinutes != nil {
-		ff.Minutes += *f.CookMinutes
-	}
 	for _, t := range f.Tags {
 		if t == ExploreTag {
 			ff.ExploreTag = true
@@ -497,9 +488,9 @@ func facts(f *food.Food, d food.Detailed, timesEaten int) FoodFacts {
 // board's issues and the generator's check see the same state.
 
 // BaseFacts are a food's facts from its header row and derived fields: id,
-// name, kind, role, diet class, keep days, freezable, favorite and
-// f.History.LastEaten. Macros, the 8-week count and the like score need
-// further reads (the context builder's facts).
+// name, kind, role, diet class, keep days, freezable, favorite, its times
+// and reference portions and f.History.LastEaten. Macros, the 8-week count
+// and the like score need further reads (the context builder's facts).
 func BaseFacts(f *food.Food) FoodFacts {
 	ff := FoodFacts{
 		ID: f.ID, Name: food.Data(f.Name), Kind: f.Kind, KeepDays: f.KeepDays, Freezable: f.Freezable != nil && *f.Freezable,
@@ -508,6 +499,16 @@ func BaseFacts(f *food.Food) FoodFacts {
 	}
 	if f.ServingG != nil {
 		ff.ServingG = *f.ServingG
+	}
+	if f.ReferencePortions != nil && *f.ReferencePortions > 0 {
+		ff.ReferencePortions = *f.ReferencePortions
+	}
+	if f.PrepMinutes != nil {
+		ff.PrepMinutes, ff.PrepKnown = *f.PrepMinutes, true
+		ff.Minutes += *f.PrepMinutes
+	}
+	if f.CookMinutes != nil {
+		ff.Minutes += *f.CookMinutes
 	}
 	if f.Kind == food.KindLeaf {
 		if r, _ := shopping.EffectiveRole(f); r != nil {
@@ -529,7 +530,7 @@ func StateProfile(p *profile.Profile) Profile {
 		DietType: p.DietType, MeatDaysPerWeekMax: p.MeatDaysPerWeekMax, HouseholdPortions: p.HouseholdPortions,
 		Locale: p.Locale, Restrictions: p.DietaryRestrictions,
 		Goal: p.Goal, Sex: p.Sex, WeightKg: p.WeightKg, BirthYear: p.BirthYear, ProteinGPerKg: p.ProteinGPerKg,
-		MinutesWeekday: p.Kitchen.MinutesWeekday, MinutesWeekend: p.Kitchen.MinutesWeekend,
+		MinutesWeekday: p.Kitchen.MinutesWeekday, MinutesWeekend: p.Kitchen.MinutesWeekend, MinutesCount: p.Kitchen.MinutesCount,
 	}
 	if p.SystemPrompt != nil {
 		out.Notes = *p.SystemPrompt

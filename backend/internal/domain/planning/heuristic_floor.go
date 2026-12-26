@@ -537,8 +537,16 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 	// (State.RatherNot) is no filler; only the floor lift may use it, after
 	// every other food.
 	ratherNot := func(c optCand) bool { return h.s.RatherNot[c.opt.FoodID] }
+	// KIT-1: a recipe whose cooking takes the day over its kitchen minutes is
+	// no add either; the floor lift (a hard rule) takes it after every food
+	// that does not.
+	kitchen := y.kitchenDays()
+	overMinutes := func(c optCand) bool {
+		p := merged.Plates[c.plate]
+		return y.overDayWith(kitchen, merged.Foods[c.opt.FoodID], p.Cell(), 0)
+	}
 	if !h.floorLift {
-		cands = slices.DeleteFunc(cands, func(c optCand) bool { return misfit(c) || ratherNot(c) })
+		cands = slices.DeleteFunc(cands, func(c optCand) bool { return misfit(c) || ratherNot(c) || overMinutes(c) })
 	}
 	if protein {
 		// Week band: the add must not push the running average above it.
@@ -695,6 +703,9 @@ func (h *planner) addNoCook(date time.Time, protein bool, limit float64) bool {
 		slices.SortStableFunc(cands, func(a, b optCand) int {
 			return cmp.Or(cmp.Compare(b2f(refused(a)), b2f(refused(b))), cmp.Compare(b2f(second(a)), b2f(second(b))))
 		})
+	}
+	if h.floorLift {
+		slices.SortStableFunc(cands, func(a, b optCand) int { return boolCmp(overMinutes(a), overMinutes(b)) })
 	}
 	for _, c := range cands {
 		if !h.spend() {

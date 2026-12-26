@@ -28,6 +28,7 @@ RETURNING *;
 UPDATE user_profile
 SET minutes_weekday = ?,
     minutes_weekend = ?,
+    minutes_count   = ?,
     skill           = ?,
     equipment       = ?,
     heat            = ?,

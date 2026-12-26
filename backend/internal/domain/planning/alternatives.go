@@ -1253,5 +1253,6 @@ func (s State) cookCellOver(c plate.CellKey, f FoodFacts, skip int64) bool {
 		return false
 	}
 	total := s.cellMinutes(c, skip) + f.Minutes
-	return s.wishOver(c, total) || (s.Settings.ChefOn && s.overAllowanceMin(total, c, s.householdPlates(f)))
+	kitchen := s.cellSum(c, skip, s.KitchenMinutes) + s.KitchenMinutes(f)
+	return s.wishOver(c, total) || (s.Settings.ChefOn && s.overAllowanceMin(kitchen, c, s.householdPlates(f)))
 }

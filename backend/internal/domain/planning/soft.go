@@ -278,6 +278,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 	out = append(out, x.dishIssues()...)
 	out = append(out, x.addOnIssues()...)
 	out = append(out, x.slotBandIssues(ev)...)
+	out = append(out, x.kitchenIssues()...)
 	// S4: the weekly average outside the policy's week band. No date and no
 	// options: the model decides which days to move.
 	if w := ev.Week; w != nil && w.Days >= MinWeekDays {

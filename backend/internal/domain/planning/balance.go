@@ -272,6 +272,7 @@ func (h *planner) addSide(date time.Time, limit float64) {
 		over   bool // takes its meal past its slot band
 	}
 	var opts []opt
+	kitchen := y.kitchenDays()
 	for _, pi := range y.editablePlates(date) {
 		p := merged.Plates[pi]
 		if !p.Proposed() || y.mealOf(p.SlotID) != mealFull {
@@ -281,6 +282,14 @@ func (h *planner) addSide(date time.Time, limit float64) {
 			f := c.food
 			if !f.Composed() || !sideRole(f.Role) || f.Macros.Kcal <= 0 || held[f.ID] || h.exclude[f.ID] || (h.s.RatherNot[f.ID] && !h.floorLift) || (c.session != nil && c.grow > 0) || c.cookAt != nil ||
 				f.Macros.Kcal*c.comp.Multiplier() > dk.Adjusted*maxSideKcalShare {
+				continue
+			}
+			// KIT-1: a side cooked for this plate (no batch to eat from) that takes
+			// the day over its kitchen minutes, or further over them, is none. The
+			// floor lift may put one on a day that is over already; a day newly
+			// over is a new soft issue, which the check below refuses for every
+			// lift.
+			if !h.floorLift && c.session == nil && y.overDayWith(kitchen, f, p.Cell(), 0) {
 				continue
 			}
 			if h.s.Settings.PlateFit && !h.floorLift && merged.sidesBeside(p, f) >= maxPlateSides {

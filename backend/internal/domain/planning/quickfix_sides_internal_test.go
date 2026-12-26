@@ -52,7 +52,7 @@ func TestPickSide_WishCountsTheWholePlate(t *testing.T) {
 	require.True(t, ok)
 	cands := 0
 	for id, f := range in.State.Foods {
-		if id != 7 && !h.sideTooLong(25+f.Minutes, 7, f, cell) {
+		if id != 7 && !h.sideTooLong(25+f.Minutes, 25+f.Minutes, 7, f, cell) {
 			cands++
 		}
 	}
@@ -66,8 +66,8 @@ func TestPickSide_ChefAllowanceCountsTheWholePlate(t *testing.T) {
 	s.Settings.ChefOn = true
 	s.Profile.MinutesWeekday, s.Profile.MinutesWeekend = 30, 90
 	h := newPlanner(ChooseInput{State: s, Target: Target{Cells: []plate.CellKey{cell}}})
-	assert.True(t, h.sideTooLong(25+30, 7, s.Foods[8], cell), "main + roasted vegetables is 55 min on a 30 min weekday")
-	assert.False(t, h.sideTooLong(25+5, 7, s.Foods[9], cell))
+	assert.True(t, h.sideTooLong(25+30, 25+30, 7, s.Foods[8], cell), "main + roasted vegetables is 55 min on a 30 min weekday")
+	assert.False(t, h.sideTooLong(25+5, 25+5, 7, s.Foods[9], cell))
 }
 
 func TestFixQuickSides_ReplacesOrDropsASideOverTheLimit(t *testing.T) {
@@ -121,7 +121,7 @@ func TestPickSide_LeftoverMainCostsNoMinutes(t *testing.T) {
 	sun := plate.CookSession{FoodID: 7, CookDate: cell.Date.AddDate(0, 0, -1), CookSlotID: cell.SlotID}
 	s.Sessions = []Session{{CookSession: sun}}
 	h := newPlanner(ChooseInput{State: s, Target: Target{Cells: []plate.CellKey{cell}}})
-	assert.Zero(t, h.cellCookMinutes(cell, 7, 0))
+	assert.Zero(t, h.cellCookMinutes(cell, 7, 0, FoodFacts.totalMinutes))
 	got, ok := h.pickSide(cell, 7, nil, 0, "")
 	require.True(t, ok, "the 30 min side fits: the 60 min main was cooked on Sunday")
 	assert.Equal(t, int64(8), got)
@@ -129,7 +129,7 @@ func TestPickSide_LeftoverMainCostsNoMinutes(t *testing.T) {
 	// Cooked in the cell itself, the main counts and shuts the side out.
 	s.Sessions = []Session{{CookSession: plate.CookSession{FoodID: 7, CookDate: cell.Date, CookSlotID: cell.SlotID}}}
 	h = newPlanner(ChooseInput{State: s, Target: Target{Cells: []plate.CellKey{cell}}})
-	assert.Equal(t, 60, h.cellCookMinutes(cell, 7, 0))
+	assert.Equal(t, 60, h.cellCookMinutes(cell, 7, 0, FoodFacts.totalMinutes))
 	_, ok = h.pickSide(cell, 7, nil, 0, "")
 	assert.False(t, ok)
 }

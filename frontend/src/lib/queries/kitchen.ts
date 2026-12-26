@@ -40,6 +40,7 @@ export function usePatchKitchen() {
       return updateKitchen({
         minutes_weekday: c?.minutes_weekday ?? 30,
         minutes_weekend: c?.minutes_weekend ?? 60,
+        minutes_count: c?.minutes_count ?? "preparation",
         skill: c?.skill ?? null,
         equipment: c?.equipment ?? [],
         heat: c?.heat ?? null,

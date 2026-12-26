@@ -52,6 +52,7 @@ var issueTexts = map[string]IssueText{
 	CodeWeekFishBelowDGE:      {"weekly fish", "The week holds no fish meal."},
 	CodeWeekFishAboveDGE:      {"weekly fish", "The week holds more than two fish meals."},
 	CodeWeekLegumesBelow:      {"weekly legumes", "The week holds no legume meal."},
+	CodeKitchenMinutes:        {"kitchen minutes", "The day's cooking takes more minutes than the user has in the kitchen that day."},
 	// H3/H4 reuse the session warning codes of plate.
 	"leftover_before_cook": {"leftover before cooking", "A leftover is eaten before its batch is cooked."},
 	"past_keep_days":       {"leftover too old", "A leftover is eaten after its batch stopped keeping."},

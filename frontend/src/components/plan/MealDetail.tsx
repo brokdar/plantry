@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next"
 
 import { Skeleton } from "@/components/ui/skeleton"
 import { DialogTitle } from "@/components/ui/dialog"
-import type { ComposedFood, ScaledIngredient } from "@/lib/api/foods"
+import type { ScaledIngredient } from "@/lib/api/foods"
 import type { Plate } from "@/lib/api/plates"
 import { imageURL } from "@/lib/image-url"
 import type { BoardCell } from "@/lib/plan/board"
 import { formatQuantity, type Formatter } from "@/lib/plan/format"
 import { sourceLink } from "@/lib/recipes/source-link"
+import { recipeTime } from "@/lib/recipes/time"
 import { useFood, useScaled } from "@/lib/queries/foods"
 import { cn } from "@/lib/utils"
 
@@ -137,7 +138,7 @@ function Recipe({ foodId, portions }: { foodId: number; portions: number }) {
   const steps = [...(recipe?.instructions ?? [])].sort(
     (a, b) => a.step_number - b.step_number
   )
-  const minutes = recipe ? totalMinutes(recipe) : 0
+  const time = recipe ? recipeTime(recipe, t) : null
   const source = sourceLink(recipe?.source_url)
   const heading = "text-[15px] font-semibold text-ink"
   return (
@@ -172,8 +173,8 @@ function Recipe({ foodId, portions }: { foodId: number; portions: number }) {
       {steps.length > 0 && (
         <section aria-labelledby="detail-steps" className="flex flex-col gap-3">
           <h3 id="detail-steps" className={heading}>
-            {minutes > 0
-              ? t("plan.detail.steps_time", { minutes })
+            {time
+              ? t("plan.detail.steps_time", { time })
               : t("recipe_detail.steps")}
           </h3>
           <ol className="flex flex-col gap-3">
@@ -213,10 +214,6 @@ function Recipe({ foodId, portions }: { foodId: number; portions: number }) {
       </div>
     </div>
   )
-}
-
-function totalMinutes(recipe: ComposedFood) {
-  return (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0)
 }
 
 function Ingredient({ ing, f }: { ing: ScaledIngredient; f: Formatter }) {

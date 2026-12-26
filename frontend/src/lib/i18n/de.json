@@ -1,4 +1,8 @@
 {
+  "recipe_time": {
+    "prep": "{{n}} Min. Vorbereitung",
+    "cook": "{{n}} Min. Kochen"
+  },
   "nav": {
     "brand": "Plantry",
     "generate_plan": "Plan generieren",
@@ -680,6 +684,15 @@
       "weekday_effect": "Plantry bevorzugt unter der Woche Rezepte mit bis zu {{count}} Minuten aktiver Kochzeit.",
       "weekend_label": "Kochzeit am Wochenende",
       "weekend_effect": "Bis zu {{count}} Minuten am Wochenende und an Tagen, an denen du für 3 oder mehr Mahlzeiten vorkochst.",
+      "count_label": "Was die Minuten zählen",
+      "count": {
+        "preparation": "Nur Vorbereitung",
+        "total": "Vorbereitung und Kochen"
+      },
+      "count_effect": {
+        "preparation": "Es zählt nur die Zeit, in der du etwas tun musst: Ein Gericht, das danach eine Stunde im Ofen steht, passt trotzdem an einen kurzen Tag.",
+        "total": "Vorbereitungs- und Kochzeit eines Rezepts zählen zusammen."
+      },
       "minutes": "{{count}} Min.",
       "skill_label": "Kochkönnen",
       "skill_effect": {
@@ -2431,6 +2444,8 @@
       "week_fish_above_dge": "{{fish_meals}} Fischmahlzeiten diese Woche; die DGE empfiehlt ein bis zwei pro Woche.",
       "week_fish_below_dge": "Diese Woche keine Fischmahlzeit; die DGE empfiehlt ein bis zwei pro Woche.",
       "week_legumes_below_dge": "Diese Woche keine Hülsenfrüchte; die DGE empfiehlt mindestens eine Mahlzeit.",
+      "kitchen_minutes_exceeded_preparation": "{{minutes}} Minuten Vorbereitung, dein Limit sind {{max}}.",
+      "kitchen_minutes_exceeded_total": "{{minutes}} Minuten Vorbereitung und Kochen, dein Limit sind {{max}}.",
       "meal_outside_slot_band_below": "Diese Mahlzeit hat {{kcal}} kcal, weniger als ihr üblicher Anteil am Tag ({{min_kcal}}–{{max_kcal}} kcal).",
       "meal_outside_slot_band_above": "Diese Mahlzeit hat {{kcal}} kcal, mehr als ihr üblicher Anteil am Tag ({{min_kcal}}–{{max_kcal}} kcal).",
       "add_on_excess_light_meal": "{{name}} ({{grams}} g) kommt zu einer leichten Mahlzeit.",
@@ -2518,6 +2533,7 @@
         "S8": "Gericht zu oft als Hauptgericht",
         "S9": "Beilage über der üblichen Menge",
         "S10": "Mahlzeit über ihrem Anteil am Tag",
+        "S11": "Tag über deinen Küchenminuten",
         "other": "passt nicht zum Plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2618,6 +2634,7 @@
       "week_fish_below_dge": "Die Woche hätte keine Fischmahlzeit.",
       "week_fish_above_dge": "Die Woche hätte mehr Fischmahlzeiten als empfohlen.",
       "week_legumes_below_dge": "Die Woche hätte keine Hülsenfrucht-Mahlzeit.",
+      "kitchen_minutes_exceeded": "Der Tag bräuchte mehr Zeit in der Küche, als du hast.",
       "leftover_before_cook": "Wird gegessen, bevor vorgekocht ist.",
       "past_keep_days": "Wird gegessen, wenn das Vorgekochte nicht mehr haltbar ist.",
       "deficit": "Es sind zu wenige Portionen vorgekocht.",
@@ -2814,7 +2831,7 @@
       "pinned": "Festgehalten",
       "ingredients_one": "Zutaten für {{portions}} Portion",
       "ingredients_other": "Zutaten für {{portions}} Portionen",
-      "steps_time": "Zubereitung · {{minutes}} Min. insgesamt",
+      "steps_time": "Zubereitung · {{time}}",
       "open_recipe": "Rezept öffnen",
       "original": "Originalrezept",
       "rate_later": "Bewerten kannst du ab dem Tag, an dem es geplant ist.",
