@@ -89,8 +89,9 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
       <SettingsGroup title={t("settings_page.kitchen.kitchen_group")}>
         <SettingRow
           label={t("settings_page.kitchen.skill_label")}
+          // The server sends an unset skill or heat as "".
           description={t(
-            `settings_page.kitchen.skill_effect.${kitchen.skill ?? "unknown"}`
+            `settings_page.kitchen.skill_effect.${kitchen.skill || "unknown"}`
           )}
           saved={skill.saved}
         >
@@ -119,7 +120,7 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
         <SettingRow
           label={t("settings_page.kitchen.heat_label")}
           description={t(
-            `settings_page.kitchen.heat_effect.${kitchen.heat ?? "unknown"}`
+            `settings_page.kitchen.heat_effect.${kitchen.heat || "unknown"}`
           )}
           saved={heat.saved}
         >
