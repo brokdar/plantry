@@ -18,11 +18,11 @@ import {
 } from "@/lib/api/meal"
 import type { EditIssues } from "@/lib/api/plan"
 import { addPlateComponent, deletePlateComponent } from "@/lib/api/plates"
-import { mergeEditIssues } from "@/lib/plan/issues"
 import { toastError } from "@/lib/toast"
 
 import { mealKeys } from "./keys"
 import {
+  actionIssues,
   emptyUndo,
   invalidatePlanViews,
   mergeUndo,
@@ -176,20 +176,19 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
         if (!tokens.some((u) => !emptyUndo(u))) throw err
         failure = err
       }
-      return {
-        undo: mergeUndo(tokens),
-        also_changed: also,
-        issues: mergeEditIssues(issues),
-        failure,
-      }
+      return { undo: mergeUndo(tokens), also_changed: also, issues, failure }
     },
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
+      // A remove may close what the add before it opened: the notice names
+      // only what stands after the whole change.
+      const refreshed = invalidatePlanViews(qc)
+      const issues = await actionIssues(qc, res.issues, refreshed)
       if (res.failure !== undefined) {
         offerRevert(
           res.undo,
           t("plan.meal.undo.partial"),
           describe?.(res.also_changed),
-          res.issues
+          issues
         )
         toastError(res.failure, t)
       } else {
@@ -197,10 +196,10 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
           res.undo,
           t("plan.meal.undo.replaced"),
           describe?.(res.also_changed),
-          res.issues
+          issues
         )
       }
-      return invalidatePlanViews(qc)
+      return refreshed
     },
     onError: (err) => {
       void invalidatePlanViews(qc)

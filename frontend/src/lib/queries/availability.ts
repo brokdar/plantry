@@ -17,11 +17,11 @@ import {
   defaultsToGridValue,
   gridValueToDefaults,
 } from "@/lib/availability-grid"
-import { mergeEditIssues } from "@/lib/plan/issues"
 import { toast, toastError } from "@/lib/toast"
 
 import { availabilityKeys } from "./keys"
 import {
+  actionIssues,
   invalidatePlanViews,
   toastUndoError,
   useEditNotice,
@@ -115,8 +115,8 @@ interface ApplyWindowAvailabilityInput {
 
 interface ApplyWindowAvailabilityResult {
   removed: RemovedCell[]
-  /** The rules the override writes broke. */
-  issues?: EditIssues
+  /** The issues of each override write (`actionIssues`). */
+  calls: (EditIssues | undefined)[]
   /** The defaults before this pass wrote them; null for overrides. */
   previousDefaults: AvailabilityDefault[] | null
 }
@@ -136,19 +136,19 @@ export class PartialApplyError extends Error {
   readonly error: unknown
   readonly removed: RemovedCell[]
   readonly previousDefaults: AvailabilityDefault[] | null
-  readonly issues: EditIssues | undefined
+  readonly calls: (EditIssues | undefined)[]
 
   constructor(
     error: unknown,
     removed: RemovedCell[],
     previousDefaults: AvailabilityDefault[] | null,
-    issues?: EditIssues
+    calls: (EditIssues | undefined)[] = []
   ) {
     super("availability write failed part-way")
     this.error = error
     this.removed = removed
     this.previousDefaults = previousDefaults
-    this.issues = issues
+    this.calls = calls
   }
 }
 
@@ -220,15 +220,15 @@ function sharesBatch(removed: RemovedCell[]) {
  */
 async function writeOverrides(
   changes: WindowCellChange[]
-): Promise<{ removed: RemovedCell[]; issues: EditIssues | undefined }> {
+): Promise<{ removed: RemovedCell[]; calls: (EditIssues | undefined)[] }> {
   const removes = (c: WindowCellChange) =>
     c.mode === "none" && c.cell.plate !== null
   const cleared = changes.filter(
     (c) => c.cell.source === "override" && !removes(c)
   )
-  const issues: (EditIssues | undefined)[] = []
+  const calls: (EditIssues | undefined)[] = []
   for (const c of cleared) {
-    issues.push((await clearAvailabilityOverride(c.date, c.slotId))?.issues)
+    calls.push((await clearAvailabilityOverride(c.date, c.slotId))?.issues)
   }
   const resolved = new Map<string, AvailabilityCell>()
   if (cleared.length > 0) {
@@ -258,14 +258,14 @@ async function writeOverrides(
         preset_id: c.mode === "routine" ? c.presetId : null,
         remove_plate: removes(c),
       })
-      issues.push(res.issues)
+      calls.push(res.issues)
       if (res.removed) removed.push({ cell: c.cell, snapshot: res.removed })
     }
   } catch (err) {
     // The plates removed so far keep their Undo.
-    throw new PartialApplyError(err, removed, null, mergeEditIssues(issues))
+    throw new PartialApplyError(err, removed, null, calls)
   }
-  return { removed, issues: mergeEditIssues(issues) }
+  return { removed, calls }
 }
 
 /**
@@ -320,16 +320,21 @@ export function useApplyWindowAvailability() {
     }
   }
 
-  function offerRemoved(removed: RemovedCell[], issues?: EditIssues) {
-    if (removed.length === 0) {
-      notice(issues)
-      return
-    }
+  /** The toast for the plates removed; `calls` are the writes' issues, read
+   *  against the plan once it has refetched. */
+  async function offerRemoved(
+    removed: RemovedCell[],
+    calls: (EditIssues | undefined)[]
+  ) {
+    const refreshed = refresh()
+    const issues = await actionIssues(qc, calls, refreshed)
     const count = removed.length
-    // Separate snapshots of one batch can't be restored one by one; a
-    // batch Undo would need one multi-cell removal on the server. The
-    // toast says so rather than leave the user looking for Undo.
-    if (sharesBatch(removed)) {
+    if (count === 0) {
+      notice(issues)
+    } else if (sharesBatch(removed)) {
+      // Separate snapshots of one batch can't be restored one by one; a
+      // batch Undo would need one multi-cell removal on the server. The
+      // toast says so rather than leave the user looking for Undo.
       toast(t("plan.wizard.removed_no_undo", { count }))
       notice(issues)
     } else {
@@ -340,6 +345,7 @@ export function useApplyWindowAvailability() {
         { issues }
       )
     }
+    return refreshed
   }
 
   return useMutation({
@@ -355,18 +361,18 @@ export function useApplyWindowAvailability() {
       }
       return {
         removed: [],
+        calls: [],
         previousDefaults: await writeDefaults(changes, slotIds),
       }
     },
-    onSuccess: ({ removed, issues }) => offerRemoved(removed, issues),
-    onSettled: refresh,
+    onSuccess: ({ removed, calls }) => offerRemoved(removed, calls),
     onError: (err) => {
       if (err instanceof PartialApplyError) {
         toastError(err.error, t)
-        offerRemoved(err.removed, err.issues)
-        return
+        return offerRemoved(err.removed, err.calls)
       }
       toastError(err, t)
+      return refresh()
     },
   })
 }

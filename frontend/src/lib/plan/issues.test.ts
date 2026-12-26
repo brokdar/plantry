@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import type { EditIssues, Issue, SoftIssue } from "@/lib/api/plan"
+import type { EditIssues, Issue, Plan, SoftIssue } from "@/lib/api/plan"
 import i18n from "@/lib/i18n"
 import { buildBoard } from "@/lib/plan/board"
 import { mockDraftPlan, mockPlan } from "@/test/fixtures"
@@ -11,6 +11,7 @@ import {
   hardEditIssues,
   issueLine,
   mergeEditIssues,
+  standingEditIssues,
 } from "./issues"
 
 // 2026-11-02 is a Monday.
@@ -89,15 +90,56 @@ describe("hardEditIssues", () => {
 })
 
 describe("mergeEditIssues", () => {
-  it("joins the calls of one action and skips those without a check", () => {
+  it("joins the calls of one action", () => {
     expect(
       mergeEditIssues([
-        undefined,
         edit({ new: [cooks] }),
         edit({ worsened: [floor], checked: false }),
       ])
     ).toEqual({ new: [cooks], worsened: [floor], checked: true })
-    expect(mergeEditIssues([undefined])).toBeUndefined()
+  })
+})
+
+describe("standingEditIssues", () => {
+  // The plan after the action, for the week of 2026-11-02.
+  const after = (issues: Issue[]): Pick<Plan, "window" | "issues"> => ({
+    window: { ...mockPlan.window, start: "2026-10-31", end: "2026-11-06" },
+    issues,
+  })
+
+  it("drops a break a later call of the action closed", () => {
+    // Call 1 adds the new dish (two cooking times), call 2 takes the old
+    // one out: the day is fine again.
+    const merged = edit({ new: [cooks, diet] })
+    expect(standingEditIssues(merged, [after([diet])])).toEqual(
+      edit({ new: [diet] })
+    )
+  })
+
+  it("keeps a break that stays, as the plan has it now", () => {
+    const now = { ...cooks, params: { count: 3, max: 1 } }
+    expect(standingEditIssues(edit({ new: [cooks] }), [after([now])])).toEqual(
+      edit({ new: [now] })
+    )
+  })
+
+  it("keeps a worsened rule only while it is as bad as the call left it", () => {
+    const worse = { ...cooks, params: { count: 3, max: 1 } }
+    // A later call brought the day back to where it was before the action.
+    expect(
+      standingEditIssues(edit({ worsened: [worse] }), [after([cooks])])
+    ).toEqual(edit({}))
+    expect(
+      standingEditIssues(edit({ worsened: [worse] }), [after([worse])])
+    ).toEqual(edit({ worsened: [worse] }))
+  })
+
+  it("keeps what it cannot look up: another week, a soft hint", () => {
+    const merged = edit({ new: [cooks, soft] })
+    expect(standingEditIssues(merged, [])).toEqual(merged)
+    expect(standingEditIssues(merged, [after([])])).toEqual(
+      edit({ new: [soft] })
+    )
   })
 })
 

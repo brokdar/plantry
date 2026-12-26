@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api/client"
 import type { Alternative, Undo } from "@/lib/api/meal"
 import { createHookWrapper, invalidatedBy } from "@/test/render"
-import { edited, mockPlate, mockUndo, mockNoIssues } from "@/test/fixtures"
+import {
+  edited,
+  mockPlan,
+  mockPlate,
+  mockUndo,
+  mockNoIssues,
+} from "@/test/fixtures"
 
 vi.mock("@/lib/api/meal", () => ({
   copyPlate: vi.fn(),
@@ -19,8 +25,16 @@ vi.mock("@/lib/api/plates", () => ({
   addPlateComponent: vi.fn(),
   deletePlateComponent: vi.fn(),
 }))
+vi.mock("@/lib/api/plan", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api/plan")>()),
+  getPlan: vi.fn(),
+}))
 const toastMock = vi.hoisted(() =>
-  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() })
+  Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn(),
+  })
 )
 const toastErrorMock = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: toastErrorMock }))
@@ -34,8 +48,11 @@ import {
   revertPlan,
   setAway,
 } from "@/lib/api/meal"
+import { getPlan, type Issue } from "@/lib/api/plan"
 import { addPlateComponent, deletePlateComponent } from "@/lib/api/plates"
+import { editHighlight } from "@/lib/stores/edit-notice"
 
+import { usePlan } from "./plan"
 import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
 import {
   alternativeCalls,
@@ -59,7 +76,10 @@ function lastToast() {
   }
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  editHighlight.clear()
+})
 
 describe("meal mutations", () => {
   it("useMovePlate invalidates the plan views and offers Undo; a swap says so", async () => {
@@ -360,6 +380,62 @@ describe("useApplyAlternative", () => {
     })
     expect(keys).toEqual(PLAN_VIEWS)
     expect(lastToast().message).toBe("Meal changed")
+  })
+
+  describe("an add and a remove in one action", () => {
+    // 2026-11-02 is a Monday of mockPlan's week.
+    const cooks: Issue = {
+      rule: "H2",
+      code: "too_many_cook_occasions",
+      severity: "violation",
+      date: "2026-11-02",
+      params: { count: 2, max: 1 },
+    }
+    const swapAndRemove = {
+      plateId: 5,
+      alt: alt([
+        { op: "swap", plate_component_id: 11, food_id: 9 },
+        { op: "remove", plate_component_id: 12 },
+      ]),
+    }
+
+    /** The first call opens the break, the second reports nothing; the
+     *  board then loads `after`. */
+    async function apply(after: Issue[]) {
+      vi.mocked(getPlan).mockResolvedValue({ ...mockPlan, issues: after })
+      vi.mocked(replaceComponent).mockResolvedValue(
+        edited({ plates: [mockPlate()], session_ids: [] }, mockUndo, {
+          new: [cooks],
+          worsened: [],
+          checked: true,
+        })
+      )
+      vi.mocked(deletePlateComponent).mockResolvedValue(result() as never)
+      const { result: r } = renderHook(
+        () => {
+          usePlan()
+          return useApplyAlternative()
+        },
+        { wrapper: createHookWrapper() }
+      )
+      await waitFor(() => expect(getPlan).toHaveBeenCalled())
+      await r.current.mutateAsync(swapAndRemove)
+      return lastToast()
+    }
+
+    it("raises no notice for a break the remove closed", async () => {
+      const { message } = await apply([])
+      expect(message).toBe("Meal changed")
+      expect(editHighlight.get()).toBeNull()
+    })
+
+    it("raises the notice for a break that stays", async () => {
+      const { message } = await apply([cooks])
+      expect(message).toBe(
+        "Monday: 2 cooking occasions on this day; your limit is 1."
+      )
+      expect(editHighlight.get()?.issues).toEqual([cooks])
+    })
   })
 
   it("a failure on the first call shows the error and offers no Undo", async () => {

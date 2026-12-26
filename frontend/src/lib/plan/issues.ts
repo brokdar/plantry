@@ -1,4 +1,10 @@
-import { KNOWN_ISSUE_CODES, type EditIssues, type Issue } from "@/lib/api/plan"
+import {
+  KNOWN_ISSUE_CODES,
+  type EditIssues,
+  type Issue,
+  type Plan,
+  type SoftIssue,
+} from "@/lib/api/plan"
 
 import type { Board } from "./board"
 import { formatDate, type Formatter } from "./format"
@@ -71,17 +77,57 @@ export function hardEditIssues(issues: EditIssues | undefined): Issue[] {
   return out
 }
 
-/** The issues of an action made of several calls. */
-export function mergeEditIssues(
-  list: (EditIssues | undefined)[]
-): EditIssues | undefined {
-  const sent = list.filter((i) => i !== undefined)
-  if (sent.length === 0) return undefined
+/** Everything the calls of one action reported. A later call may have
+ *  closed what an earlier one opened: see `standingEditIssues`. */
+export function mergeEditIssues(calls: EditIssues[]): EditIssues {
   return {
-    new: sent.flatMap((i) => i.new),
-    worsened: sent.flatMap((i) => i.worsened),
-    checked: sent.some((i) => i.checked),
+    new: calls.flatMap((i) => i.new),
+    worsened: calls.flatMap((i) => i.worsened),
+    checked: calls.some((i) => i.checked),
   }
+}
+
+/**
+ * Of the merged issues of an action made of several calls, those that stand
+ * once the whole action is done: what is broken in the plan after it and
+ * was not before. `plans` are the board's read models loaded after the
+ * action. A hard issue stays only when its week's plan still has it (same
+ * rule, code, day and meal), and it is then the plan's own, with the numbers
+ * as they are now; a worsened one only while it is as bad as its call left
+ * it (a later call that undid the worsening changed its numbers back). What
+ * cannot be looked up stays as reported: a soft hint, an issue without a
+ * day, a week that is not loaded.
+ */
+export function standingEditIssues(
+  merged: EditIssues,
+  plans: Pick<Plan, "window" | "issues">[]
+): EditIssues {
+  const standing = (worsened: boolean) => (issue: Issue | SoftIssue) => {
+    if (issue.severity === "soft" || !issue.date) return [issue]
+    const date = issue.date
+    const plan = plans.find(
+      (p) => p.window.start <= date && date <= p.window.end
+    )
+    if (!plan) return [issue]
+    const key = issueKey(issue)
+    const now = plan.issues.find(
+      (i) =>
+        issueKey(i) === key && (!worsened || sameParams(i.params, issue.params))
+    )
+    return now ? [now] : []
+  }
+  return {
+    new: merged.new.flatMap(standing(false)),
+    worsened: merged.worsened.flatMap(standing(true)),
+    checked: merged.checked,
+  }
+}
+
+function sameParams(a: Issue["params"], b: Issue["params"]): boolean {
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
+  )
 }
 
 /** How many rules the notice spells out; the rest is a count. */

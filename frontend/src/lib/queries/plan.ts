@@ -25,6 +25,7 @@ import {
   replan,
   restorePlan,
   type EditIssues,
+  type Plan,
   type PlanCell,
   type ReplanCell,
   type ReplanInput,
@@ -41,6 +42,7 @@ import {
   editNoticeText,
   hardEditIssues,
   mergeEditIssues,
+  standingEditIssues,
 } from "@/lib/plan/issues"
 import { editHighlight } from "@/lib/stores/edit-notice"
 import { toast, toastError } from "@/lib/toast"
@@ -145,6 +147,45 @@ function showEditNotice(
     onDismiss: close,
   })
   return true
+}
+
+/**
+ * The issues of an action made of several calls (`calls`: each call's own,
+ * in order), for the edit notice. One call's are the action's. With more, a
+ * later call may have closed what an earlier one opened (a dish added, then
+ * the old one removed), so the union is checked against the plan after the
+ * action: `refreshed` is the action's `invalidatePlanViews`, and the weeks
+ * that hold the issues' days are read from the board's cache once it has
+ * settled (a week not on screen is refetched; one that is not loaded or
+ * cannot be read leaves its issues as reported).
+ */
+export async function actionIssues(
+  qc: QueryClient,
+  calls: (EditIssues | undefined)[],
+  refreshed: Promise<unknown>
+): Promise<EditIssues | undefined> {
+  const sent = calls.filter((c) => c !== undefined)
+  if (sent.length <= 1) return sent[0]
+  const merged = mergeEditIssues(sent)
+  const dates = hardEditIssues(merged).flatMap((i) => i.date ?? [])
+  if (dates.length === 0) return merged
+  await refreshed
+  const plans: Plan[] = []
+  for (const query of qc
+    .getQueryCache()
+    .findAll({ queryKey: planKeys.windows() })) {
+    const holds = (plan: Plan | undefined) =>
+      plan && dates.some((d) => plan.window.start <= d && d <= plan.window.end)
+    if (!holds(query.state.data as Plan | undefined)) continue
+    if (query.state.isInvalidated) {
+      await qc
+        .refetchQueries({ queryKey: query.queryKey, exact: true })
+        .catch(() => undefined)
+    }
+    const plan = query.state.data as Plan | undefined
+    if (!query.state.isInvalidated && plan) plans.push(plan)
+  }
+  return standingEditIssues(merged, plans)
 }
 
 /** The edit notice for a plan edit that has no Undo toast of its own;
@@ -367,9 +408,10 @@ export function usePlanMeal() {
   const offer = useUndoToast()
   return useMutation({
     mutationFn: planCell,
-    onSuccess: (issues, cell) => {
-      void invalidatePlanViews(qc)
+    onSuccess: async (calls, cell) => {
+      const refreshed = invalidatePlanViews(qc)
       void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+      const issues = await actionIssues(qc, calls, refreshed)
       // Undo brings the cell's mode and note back.
       offer(
         t("plan.meal.undo.planned"),
@@ -402,28 +444,30 @@ export function usePlanDay() {
     // before it stay set to Plan and the result says how many.
     mutationFn: async (cells: PlanCell[]) => {
       const todo = cells.filter((c) => c.mode === "none")
-      const issues: (EditIssues | undefined)[] = []
+      const calls: (EditIssues | undefined)[] = []
+      let done = 0
       try {
-        for (const c of todo) issues.push(await planCell(c))
+        for (const c of todo) {
+          calls.push(...(await planCell(c)))
+          done++
+        }
       } catch (err) {
-        if (issues.length === 0) throw err
-        return { issues, total: todo.length, failure: err }
+        if (done === 0) throw err
+        return { done, calls, total: todo.length, failure: err }
       }
-      return { issues, total: todo.length, failure: undefined }
+      return { done, calls, total: todo.length, failure: undefined }
     },
-    onSuccess: (res) => {
-      notice(mergeEditIssues(res.issues))
+    onSuccess: async (res) => {
+      void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
+      const refreshed = invalidatePlanViews(qc)
+      notice(await actionIssues(qc, res.calls, refreshed))
       if (res.failure !== undefined) {
         toastError(res.failure, t)
         toast.error(
-          t("plan.meal.day_partial", {
-            done: res.issues.length,
-            total: res.total,
-          })
+          t("plan.meal.day_partial", { done: res.done, total: res.total })
         )
       }
-      void qc.invalidateQueries({ queryKey: availabilityKeys.ranges() })
-      return invalidatePlanViews(qc)
+      return refreshed
     },
     onError: (err) => {
       void invalidatePlanViews(qc)
@@ -432,23 +476,25 @@ export function usePlanDay() {
   })
 }
 
-/** Sets a No plate cell back to Plan (see usePlanMeal); returns the rules
- *  its calls broke. */
+/** Sets a No plate cell back to Plan (see usePlanMeal); returns the issues
+ *  of each call it made (`actionIssues`). */
 export async function planCell(
   cell: PlanCell
-): Promise<EditIssues | undefined> {
-  let cleared: EditIssues | undefined
+): Promise<(EditIssues | undefined)[]> {
+  const calls: (EditIssues | undefined)[] = []
   if (cell.source === "override") {
-    cleared = (await clearAvailabilityOverride(cell.date, cell.slot_id))?.issues
+    calls.push(
+      (await clearAvailabilityOverride(cell.date, cell.slot_id))?.issues
+    )
     const { items } = await getAvailabilityRange(cell.date, cell.date)
     const resolved = items.find((c) => c.slot_id === cell.slot_id)
     // A cell the range doesn't resolve gets the explicit override.
-    if (resolved && resolved.mode !== "none") return cleared
+    if (resolved && resolved.mode !== "none") return calls
   }
   const set = await setAvailabilityOverride(cell.date, cell.slot_id, {
     mode: "plan",
   })
-  return mergeEditIssues([cleared, set.issues])
+  return [...calls, set.issues]
 }
 
 /** Undoes planCell: the cell gets back the mode, routine and note it had,

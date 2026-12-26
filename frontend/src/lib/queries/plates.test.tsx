@@ -145,6 +145,40 @@ describe("plate mutations (§3.1) invalidate the plan views", () => {
     expect(deletePlate).toHaveBeenCalledWith(plate.id)
   })
 
+  it("a caller with its own Undo gets no notice from the hook, so that Undo raises none", async () => {
+    const broke = {
+      new: [
+        {
+          rule: "H2" as const,
+          code: "too_many_cook_occasions",
+          severity: "violation" as const,
+          date: "2026-11-02",
+          params: { count: 2, max: 1 },
+        },
+      ],
+      worsened: [],
+      checked: true,
+    }
+    vi.mocked(updatePlate).mockResolvedValueOnce(
+      edited(makePlate(), undefined, broke)
+    )
+    await invalidatedBy(() => useUpdatePlate({ ownUndo: true }), {
+      id: 1,
+      input: { eaters: 2 },
+    })
+    vi.mocked(createPlate).mockResolvedValueOnce({
+      ...makePlate(),
+      issues: broke,
+    })
+    await invalidatedBy(() => useCreatePlate({ ownUndo: true }), {
+      date: "2026-11-02",
+      slot_id: 3,
+      components: [{ food_id: 42 }],
+    })
+    expect(toastMock).not.toHaveBeenCalled()
+    expect(editHighlight.get()).toBeNull()
+  })
+
   it("useAddComponent", async () => {
     vi.mocked(addPlateComponent).mockResolvedValueOnce(edited(makePlate()))
     const input = { food_id: 42, portions: 1, cook_session_id: 7 }

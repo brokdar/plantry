@@ -128,7 +128,8 @@ export function PlateSheet({
     ])
   )
   const sessions = new Map(plan.sessions.map((s) => [s.id, s]))
-  const updatePlate = useUpdatePlate()
+  // The eaters stepper offers its own Undo, through this hook.
+  const updatePlate = useUpdatePlate({ ownUndo: true })
   const [eaters, setEaters] = useState<number | null>(null)
   const offerUndo = useUndoToast()
   // The eaters before a run of stepper clicks: one Undo restores them.

@@ -14,10 +14,10 @@ import {
   type UpdatePlateInput,
 } from "@/lib/api/plates"
 import { restorePlan } from "@/lib/api/plan"
-import { mergeEditIssues } from "@/lib/plan/issues"
 import { toastError } from "@/lib/toast"
 
 import {
+  actionIssues,
   invalidatePlanViews,
   toastUndoError,
   useEditNotice,
@@ -29,22 +29,32 @@ import type { DescribeAlsoChanged } from "./meal"
 // Each invalidates exactly the plan views (planKeys, todayKeys, shoppingKeys)
 // and passes the response's `issues` to the edit notice.
 
+/** A caller that offers the edit's Undo itself passes the response's
+ *  `issues` to that toast (`useUndoToast().offer(…, { issues })`). The hook
+ *  then raises no notice: not a second one for the edit, and none for the
+ *  caller's Undo when it runs through the same hook (an Undo never does). */
+interface OwnUndo {
+  ownUndo?: boolean
+}
+
 /** A new plate. It shows no toast of its own; when it breaks a rule, the
  *  edit notice's Undo takes the plate out again. */
-export function useCreatePlate() {
+export function useCreatePlate({ ownUndo = false }: OwnUndo = {}) {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const notice = useEditNotice()
   return useMutation({
     mutationFn: (input: CreatePlateInput) => createPlate(input),
     onSuccess: (plate) => {
-      notice(
-        plate.issues,
-        () =>
-          void deletePlate(plate.id)
-            .then(() => invalidatePlanViews(qc))
-            .catch((err: unknown) => toastUndoError(err, t))
-      )
+      if (!ownUndo) {
+        notice(
+          plate.issues,
+          () =>
+            void deletePlate(plate.id)
+              .then(() => invalidatePlanViews(qc))
+              .catch((err: unknown) => toastUndoError(err, t))
+        )
+      }
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),
@@ -72,24 +82,25 @@ export function useReplaceDraftPlate() {
         return {
           plate,
           removed: gone.removed,
-          issues: mergeEditIssues([gone.issues, plate.issues]),
+          calls: [gone.issues, plate.issues],
         }
       } catch (err) {
         await restorePlan(gone.removed)
         throw err
       }
     },
-    onSuccess: ({ plate, removed, issues }) => {
+    onSuccess: async ({ plate, removed, calls }) => {
+      const refreshed = invalidatePlanViews(qc)
       // Undo: the new plate out, the draft back.
       notice(
-        issues,
+        await actionIssues(qc, calls, refreshed),
         () =>
           void deletePlate(plate.id)
             .then(() => restorePlan(removed))
             .then(() => invalidatePlanViews(qc))
             .catch((err: unknown) => toastUndoError(err, t))
       )
-      return invalidatePlanViews(qc)
+      return refreshed
     },
     onError: (err) => {
       void invalidatePlanViews(qc)
@@ -98,9 +109,10 @@ export function useReplaceDraftPlate() {
   })
 }
 
-/** Move (date, slot), eaters and note. No Undo toast of its own (the
- *  eaters stepper offers one); a broken rule shows the edit notice. */
-export function useUpdatePlate() {
+/** Move (date, slot), eaters and note. No Undo toast of its own; a broken
+ *  rule shows the edit notice, unless the caller has its own Undo (the
+ *  eaters stepper). */
+export function useUpdatePlate({ ownUndo = false }: OwnUndo = {}) {
   const qc = useQueryClient()
   const { t } = useTranslation()
   const offerRevert = useRevertUndo()
@@ -108,7 +120,7 @@ export function useUpdatePlate() {
     mutationFn: ({ id, input }: { id: number; input: UpdatePlateInput }) =>
       updatePlate(id, input),
     onSuccess: (res) => {
-      offerRevert(res.undo, null, undefined, res.issues)
+      if (!ownUndo) offerRevert(res.undo, null, undefined, res.issues)
       return invalidatePlanViews(qc)
     },
     onError: (err) => toastError(err, t),

@@ -413,7 +413,7 @@ function LibraryRecipes({
  *  after the Undo's delete (the cell's mode before the picker). */
 function usePlace(restore?: () => Promise<void>) {
   const { t } = useTranslation()
-  const create = useCreatePlate()
+  const create = useCreatePlate({ ownUndo: true })
   const offer = useUndoToast()
   const qc = useQueryClient()
   return (cell: BoardCell, foodId: number, name: string, session?: Session) =>
