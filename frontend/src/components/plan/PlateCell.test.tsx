@@ -183,6 +183,32 @@ describe("PlateCell", () => {
     expect(screen.getByTestId("cell-warning")).toBeInTheDocument()
   })
 
+  it("shows a kept rule in grey with its explanation, not as a warning", () => {
+    const plan: Plan = {
+      ...mockPlan,
+      issues: [
+        {
+          rule: "H2",
+          code: "too_many_cook_occasions",
+          severity: "violation",
+          date: "2026-11-01",
+          params: { count: 3, max: 2 },
+          accepted: true,
+        },
+      ],
+    }
+    const button = renderCell(cell("2026-11-01|3", plan))
+    expect(screen.queryByTestId("cell-warning")).not.toBeInTheDocument()
+    const mark = screen.getByTestId("cell-kept")
+    expect(mark).toHaveAccessibleName("Kept on purpose")
+    expect(mark).toHaveAttribute(
+      "data-tip",
+      "Kept on purpose|3 cooking occasions on this day; your limit is 2.|It no longer counts as needing attention."
+    )
+    expect(mark).not.toHaveClass("text-warning")
+    expect(button).toHaveAccessibleName(/kept on purpose$/)
+  })
+
   it("leaves a day's issue without a cause off the tile", () => {
     const plan: Plan = {
       ...mockPlan,

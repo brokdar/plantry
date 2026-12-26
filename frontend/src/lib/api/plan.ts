@@ -154,8 +154,7 @@ export type SoftRule = "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9"
 /** POST /api/plan/issues/accept: the user keeps a break of a rule. `issue`
  *  is one of `Plan.issues`, `Plan.soft` or an edit's `issues`, as sent, and
  *  `start` its plan window. The break stays on the plan with `accepted` true
- *  until it gets worse or closes. 404 when it is not open (any more).
- *  @public the board's Keep calls it */
+ *  until it gets worse or closes. 404 when it is not open (any more). */
 export function acceptIssue(
   start: string,
   issue: Issue | SoftIssue,
@@ -168,8 +167,7 @@ export function acceptIssue(
   })
 }
 
-/** POST /api/plan/issues/unaccept: takes an accept back (its Undo).
- *  @public the board's Keep calls it */
+/** POST /api/plan/issues/unaccept: takes an accept back (its Undo). */
 export function unacceptIssue(
   start: string,
   issue: Issue | SoftIssue

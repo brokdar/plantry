@@ -18,6 +18,8 @@ vi.mock("@/lib/api/plan", async (orig) => ({
   // The issue codes the notice has copy for.
   ...(await orig<typeof import("@/lib/api/plan")>()),
   getPlan: vi.fn(),
+  acceptIssue: vi.fn(),
+  unacceptIssue: vi.fn(),
   clearPlan: vi.fn(),
   restorePlan: vi.fn(),
   getReplanPreview: vi.fn(),
@@ -62,11 +64,13 @@ import {
   setAvailabilityOverride,
 } from "@/lib/api/availability"
 import {
+  acceptIssue,
   clearPlan,
   getPlan,
   getReplanPreview,
   replan,
   restorePlan,
+  unacceptIssue,
 } from "@/lib/api/plan"
 import { confirmPlate, unlockPlate } from "@/lib/api/plates"
 import { confirmSession, unlockSession } from "@/lib/api/sessions"
@@ -80,6 +84,8 @@ import {
   UNDO_MS,
   useEditNotice,
   useClearWindow,
+  useKeepIssue,
+  useUnkeepIssue,
   useConfirm,
   emptyUndo,
   mergeUndo,
@@ -316,12 +322,122 @@ describe("the edit notice", () => {
     expect(editHighlight.get()?.issues).toEqual([cooks])
   })
 
+  /** A client whose board has loaded the week of the issues. */
+  function boardClient() {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    qc.setQueryData(planKeys.window(mockPlan.window.start), mockPlan)
+    return qc
+  }
+  const kcal: Issue = {
+    rule: "H9",
+    code: "kcal_below_floor",
+    severity: "violation",
+    date: "2026-11-03",
+    params: { kcal: 900, floor_kcal: 1500 },
+  }
+
   it("Keep leaves the edit and ends the emphasis", () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    vi.mocked(getPlan).mockResolvedValue(mockPlan)
     const offer = revertUndo()
     act(() => offer(undo, "Moved", undefined, broke))
     act(() => notice().opts.cancel.onClick())
     expect(revertPlan).not.toHaveBeenCalled()
     expect(editHighlight.get()).toBeNull()
+  })
+
+  it("Keep accepts every rule the notice names, each in its plan week", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    vi.mocked(getPlan).mockResolvedValue(mockPlan)
+    const qc = boardClient()
+    const invalidate = vi.spyOn(qc, "invalidateQueries")
+    const offer = renderHook(() => useRevertUndo(), {
+      wrapper: createHookWrapper(qc),
+    }).result.current
+    act(() =>
+      offer(undo, "Moved", undefined, {
+        new: [cooks],
+        worsened: [kcal],
+        checked: true,
+      })
+    )
+    act(() => notice().opts.cancel.onClick())
+    expect(revertPlan).not.toHaveBeenCalled()
+    expect(editHighlight.get()).toBeNull()
+    // One request per rule, each for the plan week that holds its day.
+    await waitFor(() => expect(acceptIssue).toHaveBeenCalledTimes(2))
+    expect(acceptIssue).toHaveBeenCalledWith(
+      mockPlan.window.start,
+      cooks,
+      expect.any(String)
+    )
+    expect(acceptIssue).toHaveBeenCalledWith(
+      mockPlan.window.start,
+      kcal,
+      expect.any(String)
+    )
+    // Then the plan is read again, so the marks turn calm.
+    await waitFor(() =>
+      expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual(
+        PLAN_VIEWS
+      )
+    )
+    expect(toastMock.error).not.toHaveBeenCalled()
+  })
+
+  it("a Keep that fails says so and reads the plan again", async () => {
+    vi.mocked(acceptIssue)
+      .mockResolvedValueOnce({ accepted: true })
+      .mockRejectedValueOnce(new ApiError(404, "error.not_found"))
+    vi.mocked(getPlan).mockResolvedValue(mockPlan)
+    const qc = boardClient()
+    const invalidate = vi.spyOn(qc, "invalidateQueries")
+    const offer = renderHook(() => useRevertUndo(), {
+      wrapper: createHookWrapper(qc),
+    }).result.current
+    act(() =>
+      offer(undo, "Moved", undefined, {
+        new: [cooks, kcal],
+        worsened: [],
+        checked: true,
+      })
+    )
+    act(() => notice().opts.cancel.onClick())
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith(
+        "Couldn't keep it. The problem is still open."
+      )
+    )
+    expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual(PLAN_VIEWS)
+  })
+
+  it("Keep on Today, with no week loaded, accepts in the anchored window", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    vi.mocked(getPlan).mockResolvedValue(mockPlan)
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    act(() => notice().opts.cancel.onClick())
+    await waitFor(() =>
+      expect(acceptIssue).toHaveBeenCalledWith(
+        mockPlan.window.start,
+        cooks,
+        expect.any(String)
+      )
+    )
+    expect(getPlan).toHaveBeenCalledWith()
+  })
+
+  it("Undo and a dismissed notice accept nothing", async () => {
+    vi.mocked(revertPlan).mockResolvedValue({ plate_ids: [1], session_ids: [] })
+    const offer = revertUndo()
+    act(() => offer(undo, "Moved", undefined, broke))
+    act(() => notice().opts.onDismiss())
+    act(() => offer(undo, "Moved", undefined, broke))
+    act(() => notice().opts.action!.onClick())
+    await waitFor(() => expect(revertPlan).toHaveBeenCalledTimes(1))
+    expect(acceptIssue).not.toHaveBeenCalled()
   })
 
   it("Undo reverts once and ends the emphasis", async () => {
@@ -410,6 +526,9 @@ describe("the edit notice", () => {
     expect(opts.action).toBeUndefined()
     expect(opts.cancel.label).toBe("Close")
     expect(opts.duration).toBe(Infinity)
+    // Close is no Keep.
+    act(() => opts.cancel.onClick())
+    expect(acceptIssue).not.toHaveBeenCalled()
   })
 
   it("the removal Undo turns into the notice too", async () => {
@@ -423,6 +542,63 @@ describe("the edit notice", () => {
     act(() => notice().opts.action!.onClick())
     await waitFor(() =>
       expect(restorePlan).toHaveBeenCalledWith(mockRemovedBatch.removed)
+    )
+  })
+})
+
+describe("keeping a broken rule", () => {
+  const issue: Issue = {
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-02",
+    params: { count: 2, max: 1 },
+    accepted: false,
+  }
+  const vars = { start: "2026-10-31", issue }
+
+  it("useKeepIssue accepts it and refreshes the plan views", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    expect(await invalidatedBy(() => useKeepIssue(), vars)).toEqual(PLAN_VIEWS)
+    expect(acceptIssue).toHaveBeenCalledWith(
+      "2026-10-31",
+      issue,
+      expect.any(String)
+    )
+  })
+
+  it("useKeepIssue says so when it fails: the rule stays open", async () => {
+    vi.mocked(acceptIssue).mockRejectedValue(
+      new ApiError(404, "error.not_found")
+    )
+    const { result } = renderHook(() => useKeepIssue(), {
+      wrapper: createHookWrapper(),
+    })
+    act(() => result.current.mutate(vars))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith(
+        "Couldn't keep it. The problem is still open."
+      )
+    )
+  })
+
+  it("useUnkeepIssue takes it back and refreshes the plan views", async () => {
+    vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+    expect(await invalidatedBy(() => useUnkeepIssue(), vars)).toEqual(
+      PLAN_VIEWS
+    )
+    expect(unacceptIssue).toHaveBeenCalledWith("2026-10-31", issue)
+  })
+
+  it("useUnkeepIssue shows its error", async () => {
+    const err = new ApiError(500, "error.server")
+    vi.mocked(unacceptIssue).mockRejectedValue(err)
+    const { result } = renderHook(() => useUnkeepIssue(), {
+      wrapper: createHookWrapper(),
+    })
+    act(() => result.current.mutate(vars))
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith(err, expect.anything())
     )
   })
 })

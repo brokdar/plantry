@@ -2062,6 +2062,15 @@
       "more_one": "Und {{count}} weitere Regel.",
       "more_other": "Und {{count}} weitere Regeln."
     },
+    "kept": {
+      "action": "So behalten",
+      "undo": "Nicht behalten",
+      "state": "Bewusst behalten",
+      "cell": "bewusst behalten",
+      "line": "{{text}} Bewusst behalten.",
+      "tip": "Zählt nicht mehr zu dem, was du prüfen sollst.",
+      "failed": "Behalten hat nicht geklappt. Das Problem ist weiter offen."
+    },
     "board": {
       "label": "Essensplan, {{range}}",
       "loading": "Plan wird geladen",

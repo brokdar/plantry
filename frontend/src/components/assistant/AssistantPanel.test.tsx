@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
@@ -29,9 +35,13 @@ import {
 import { assistantStream } from "@/lib/stores/assistant-stream"
 import type { ConversationChange, StepFact } from "@/lib/domain/assistantEvents"
 import { mockChange, mockChangeCell, mockPlan } from "@/test/fixtures"
-import { renderWithRouter } from "@/test/render"
+import { createHookWrapper, renderWithRouter } from "@/test/render"
 
 import { AssistantPanel } from "./AssistantPanel"
+
+/** The panel's Undo toast reads the query client (the edit notice's Keep). */
+const render = (ui: React.ReactElement) =>
+  rtlRender(ui, { wrapper: createHookWrapper() })
 
 function stubQueries(opts: {
   isStreaming?: boolean

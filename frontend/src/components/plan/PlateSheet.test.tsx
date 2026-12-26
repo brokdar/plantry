@@ -56,6 +56,8 @@ vi.mock("@/lib/api/plan", async (orig) => ({
   // The issue codes the edit notice has copy for.
   ...(await orig<typeof import("@/lib/api/plan")>()),
   restorePlan: vi.fn(),
+  acceptIssue: vi.fn(),
+  unacceptIssue: vi.fn(),
 }))
 vi.mock("@/lib/api/meal", () => ({
   movePlate: vi.fn(),
@@ -70,6 +72,7 @@ const toastMock = vi.hoisted(() =>
 vi.mock("@/lib/toast", () => ({ toast: toastMock, toastError: vi.fn() }))
 
 import { setAvailabilityOverride } from "@/lib/api/availability"
+import { acceptIssue, unacceptIssue, type Issue } from "@/lib/api/plan"
 import { editHighlight } from "@/lib/stores/edit-notice"
 import { getAlternatives } from "@/lib/api/meal"
 import { deleteFeedback, putFeedback } from "@/lib/api/feedback"
@@ -184,6 +187,87 @@ beforeEach(async () => {
     issues: mockNoIssues,
     cell: { ...mockPlan.cells[0], mode: "none" },
     removed: mockRemovedBatch.removed,
+  })
+})
+
+describe("PlateSheet: keeping a broken rule", () => {
+  const cooks = (accepted: boolean): Issue => ({
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-01",
+    params: { count: 3, max: 2 },
+    accepted,
+  })
+  const text = "3 cooking occasions on this day; your limit is 2."
+
+  it("an open rule offers Keep it, which accepts it", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    const issue = cooks(false)
+    await renderSheet({ ...mockPlan, issues: [issue] })
+    const row = within(screen.getByTestId("sheet-issues")).getByRole("listitem")
+    expect(row).toHaveTextContent(text)
+    expect(row).toHaveClass("border-warning/60")
+    expect(within(row).queryByTestId("issue-kept")).not.toBeInTheDocument()
+    const keep = within(row).getByRole("button", { name: "Keep it" })
+    expect(keep).toHaveAccessibleDescription(text)
+    keep.focus()
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(acceptIssue).toHaveBeenCalledWith(
+        mockPlan.window.start,
+        issue,
+        today.iso
+      )
+    )
+  })
+
+  it("a kept rule is grey, says so and offers to take it back", async () => {
+    vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+    const issue = cooks(true)
+    await renderSheet({ ...mockPlan, issues: [issue] })
+    const row = within(screen.getByTestId("sheet-issues")).getByRole("listitem")
+    expect(row).toHaveTextContent(text)
+    expect(row).toHaveAttribute("data-kept")
+    expect(row).not.toHaveClass("border-warning/60")
+    expect(within(row).getByTestId("issue-kept")).toHaveTextContent(
+      "Kept on purpose"
+    )
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Don't keep" })
+    )
+    await waitFor(() =>
+      expect(unacceptIssue).toHaveBeenCalledWith(mockPlan.window.start, issue)
+    )
+  })
+
+  it("says so when keeping fails", async () => {
+    vi.mocked(acceptIssue).mockRejectedValue(new Error("offline"))
+    await renderSheet({ ...mockPlan, issues: [cooks(false)] })
+    await userEvent.click(screen.getByRole("button", { name: "Keep it" }))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith(
+        "Couldn't keep it. The problem is still open."
+      )
+    )
+  })
+
+  it("a past week explains the rule and offers nothing", async () => {
+    await renderSheet({ ...mockPlan, issues: [cooks(false)] }, SUNDAY, true)
+    expect(screen.getByTestId("sheet-issues")).toHaveTextContent(text)
+    expect(
+      screen.queryByRole("button", { name: "Keep it" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("a past week still says that a rule was kept", async () => {
+    await renderSheet({ ...mockPlan, issues: [cooks(true)] }, SUNDAY, true)
+    expect(screen.getByTestId("issue-kept")).toHaveTextContent(
+      "Kept on purpose"
+    )
+    expect(
+      screen.queryByRole("button", { name: "Don't keep" })
+    ).not.toBeInTheDocument()
   })
 })
 

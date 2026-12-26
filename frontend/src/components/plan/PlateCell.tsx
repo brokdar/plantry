@@ -26,9 +26,15 @@ import type { PlateFeedbackStatus } from "@/lib/api/feedback"
 import { cellInChange } from "@/lib/assistant/pulse"
 import { todayISO } from "@/lib/dates"
 import { imageURL } from "@/lib/image-url"
-import type { BoardCell, CellBadge, ChangedMark } from "@/lib/plan/board"
+import {
+  isKept,
+  isOpen,
+  type BoardCell,
+  type CellBadge,
+  type ChangedMark,
+} from "@/lib/plan/board"
 import { formatAmount, weekdayShort } from "@/lib/plan/format"
-import { isCookLimit } from "@/lib/plan/issues"
+import { isCookLimit, issueText } from "@/lib/plan/issues"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
   assistantStream,
@@ -370,18 +376,20 @@ function MealContent({
 /** The marker zone (D7): fixed at the bottom right, in this order: eat
  *  today, a warning, pinned, the given rating, a Chef tip. */
 function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const actions = useTileActions()
   // Only what is wrong with this meal (D7: colour only with meaning): a
   // warning on its plate or batch, an issue of its own cell, or too many
   // cooking times on its day, which this cooking meal causes. Any other
   // issue of the day (kcal under the floor) is the day header's and the
   // detail's.
-  const warning = cell.warnings.find(
-    (w) =>
-      w.severity === "violation" &&
-      (w.issue === null || w.issue.slot_id != null || isCookLimit(w.issue))
+  const own = cell.warnings.filter(
+    (w) => w.issue === null || w.issue.slot_id != null || isCookLimit(w.issue)
   )
+  const warning = own.some(isOpen)
+  // Everything wrong with it is kept on purpose: the same mark in grey,
+  // with the rules it stands for.
+  const kept = warning ? [] : own.filter(isKept)
   return (
     <span
       data-markers=""
@@ -407,6 +415,17 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
           testId="cell-warning"
           className="text-warning"
           tip={tip(t("plan.tile.attention"), t("plan.tile.attention_tip"))}
+        />
+      )}
+      {kept.length > 0 && (
+        <Marker
+          icon={TriangleAlert}
+          testId="cell-kept"
+          tip={tip(
+            t("plan.kept.state"),
+            ...kept.map((w) => issueText(w.issue!, i18n)),
+            t("plan.kept.tip")
+          )}
         />
       )}
       {cell.state === "confirmed" && (

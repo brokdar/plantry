@@ -97,8 +97,11 @@ export interface BoardCell {
   /** No-plate cells: the reason, if given. */
   note: string | null
   warnings: CellWarning[]
-  /** A violation is among the warnings: corner mark and attention count. */
+  /** A violation the user has not accepted is among the warnings: corner
+   *  mark and attention count. */
   attention: boolean
+  /** No open violation, but one the user accepted: the calm mark. */
+  kept: boolean
   /** The component "Different side" replaces: the first side, else the
    *  first other component; null on a plate without one. */
   sideComponentId: number | null
@@ -139,7 +142,8 @@ export interface BoardDay {
   /** The light request asks for a hearty meal or day. */
   hearty: boolean
   /** The broken rules of the day as a whole (too many cooking times, kcal
-   *  under the floor): the header's warning mark. */
+   *  under the floor): the header's warning mark, calm when the user
+   *  accepted every one (`Issue.accepted`). */
   issues: Issue[]
   /** The day's cells in slot order. */
   cells: BoardCell[]
@@ -156,6 +160,8 @@ export interface BoardRow {
 }
 
 export interface Board {
+  /** The window's first day: the plan an accepted issue belongs to. */
+  start: string
   days: BoardDay[]
   rows: BoardRow[]
   /** Batches cooked in this window, in cook order, with their colours. */
@@ -171,6 +177,16 @@ export interface Board {
 }
 
 const cellKey = (date: string, slotId: number) => `${date}|${slotId}`
+
+/** A violation the user accepted: visible, but it needs no attention. */
+export function isKept(w: CellWarning): boolean {
+  return w.severity === "violation" && w.issue?.accepted === true
+}
+
+/** A violation that still needs attention. */
+export function isOpen(w: CellWarning): boolean {
+  return w.severity === "violation" && !w.issue?.accepted
+}
 
 /** The component that names the plate: the main, else the first composed,
  *  else the first one. */
@@ -353,7 +369,8 @@ export function buildBoard(
       presetName: raw?.preset_name ?? null,
       note: raw?.note ?? null,
       warnings,
-      attention: warnings.some((w) => w.severity === "violation"),
+      attention: warnings.some(isOpen),
+      kept: !warnings.some(isOpen) && warnings.some(isKept),
       sideComponentId: side?.id ?? null,
       sessionIds,
       cookOf,
@@ -414,6 +431,7 @@ export function buildBoard(
   )
 
   return {
+    start: plan.window.start,
     days,
     rows,
     cookStrip: coloured.filter(
@@ -606,6 +624,7 @@ function cellAriaLabel(cell: BoardCell, slot: string, f: Formatter): string {
     parts.push(f.t("plan.cell.nothing_planned"))
   }
   if (cell.attention) parts.push(f.t("plan.cell.needs_attention"))
+  else if (cell.kept) parts.push(f.t("plan.kept.cell"))
   if (cell.changed) {
     parts.push(
       cell.changed.kind === "cook"

@@ -586,3 +586,70 @@ describe("buildBoard changed marks", () => {
     )
   })
 })
+
+describe("buildBoard: a broken rule the user kept", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en")
+  })
+
+  const second = {
+    ...mockDraftPlan.sessions[0],
+    id: 99,
+    cook_date: "2026-11-02",
+    cook_slot_id: 2,
+    links: [],
+    warnings: [],
+  }
+  const h2: Issue = {
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-02",
+    params: { count: 2, max: 1 },
+  }
+  const plan = (issues: Issue[]): Plan => ({
+    ...mockDraftPlan,
+    sessions: [...mockDraftPlan.sessions, second],
+    issues,
+  })
+
+  it("stays on its meal and day but needs no attention", () => {
+    const kept = { ...h2, accepted: true }
+    const board = buildBoard(plan([kept]), i18n)
+    const cell = cellAt(board, "2026-11-02", 2)
+    expect(cell.warnings.map((w) => w.issue)).toEqual([kept])
+    expect(cell.attention).toBe(false)
+    expect(cell.kept).toBe(true)
+    expect(cell.ariaLabel).toMatch(/kept on purpose$/)
+    expect(cell.ariaLabel).not.toMatch(/needs attention/)
+    expect(board.days.find((d) => d.date === "2026-11-02")!.issues).toEqual([
+      kept,
+    ])
+    // The toolbar's count and its step-through read this list.
+    expect(board.warningCells).toEqual([])
+  })
+
+  it("counts again once it is open: taken back, or worse than accepted", () => {
+    const board = buildBoard(plan([{ ...h2, accepted: false }]), i18n)
+    const cell = cellAt(board, "2026-11-02", 2)
+    expect(cell.attention).toBe(true)
+    expect(cell.kept).toBe(false)
+    expect(board.warningCells).toEqual(["2026-11-02|2"])
+  })
+
+  it("an open rule beside a kept one still needs attention", () => {
+    const open: Issue = {
+      rule: "H5",
+      code: "diet_incompatible",
+      severity: "violation",
+      date: "2026-11-02",
+      slot_id: 2,
+      params: {},
+    }
+    const board = buildBoard(plan([{ ...h2, accepted: true }, open]), i18n)
+    const cell = cellAt(board, "2026-11-02", 2)
+    expect(cell.attention).toBe(true)
+    expect(cell.kept).toBe(false)
+    expect(board.warningCells).toEqual(["2026-11-02|2"])
+  })
+})
