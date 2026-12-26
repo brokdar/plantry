@@ -198,7 +198,7 @@ describe("WeekSummary", () => {
       })
     )
     expect(sentence()).toHaveTextContent(
-      /^The week fits your targets\. 2 deviations kept on purpose\.$/
+      /^2 deviations kept on purpose\. Nothing else is off\.$/
     )
     const fig = screen.getByTestId("week-fig-kcal")
     expect(fig).toHaveAttribute("data-calm", "kept")

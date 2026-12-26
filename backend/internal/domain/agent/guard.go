@@ -41,8 +41,9 @@ func newHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue
 
 // brokenHard is newHard plus the hard issues open before and after that got
 // worse by a real step (planning.Worsened), or worse than the user keeps
-// them: what a write of one piece (a routine) must not do. A kept break the
-// write leaves as it is is in neither list.
+// them: what no write of the assistant may do (apply_changes, a routine). A
+// kept break the write leaves as it is is in neither list, and neither is a
+// break the write makes better without closing it.
 func brokenHard(before, after planning.Evaluation, acc acceptedBy) []planning.Issue {
 	out := newHard(before, after, acc)
 	for _, c := range acc.diff(before.Issues, after.Issues).Worsened {
@@ -62,6 +63,25 @@ func (a acceptedBy) diff(before, after []planning.Issue) planning.IssueDiff {
 		return planning.DiffIssues(before, after)
 	}
 	return planning.DiffAccepted(before, after, a)
+}
+
+// set is the one set a report judges evs by: for every issue of evs the
+// acceptance of its own plan window, so a day of the week after the chat
+// window is kept by what the user keeps in that week.
+func (a acceptedBy) set(evs ...planning.Evaluation) planning.Accepted {
+	if a == nil {
+		return nil
+	}
+	out := planning.Accepted{}
+	for _, ev := range evs {
+		for _, is := range slices.Concat(ev.Issues, ev.AllIssues) {
+			k := planning.AcceptKey(is)
+			if acc, ok := a(is)[k]; ok {
+				out[k] = acc
+			}
+		}
+	}
+	return out
 }
 
 // acceptedIn are the breaks the user accepted in the plan windows ws, each
@@ -344,9 +364,10 @@ func refusedFact(whatEN, whatDE, why, whyDE string) map[string]any {
 }
 
 // runGuarded is apply_changes' write path: a call whose ops would leave a day
-// under its minimum, or create any other hard issue the request did not
-// explicitly ask for (away and delete_plate are explicit), is not saved as it
-// stands. A call of several independent ops saves the safe subset (each op
+// under its minimum, create any other hard issue the request did not
+// explicitly ask for (away and delete_plate are explicit), or make a hard
+// issue that is already open worse, kept by the user or not (brokenHard), is
+// not saved as it stands. A call of several independent ops saves the safe subset (each op
 // alone, then together) and says what it left out and why, with a verified
 // replacement offered for a removed add-on; a single unsafe op is refused with
 // the reason and the offer. The model gets the right outcome in one call: it
@@ -379,17 +400,43 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 		return res, nil
 	}
 	acc := acceptedIn(ctx, svc, windowsFor(w, opDates(in.Ops))...)
-	if len(newHard(pr.before, pr.after, acc)) == 0 {
-		if in.DryRun {
-			return pr, nil
-		}
-		return runApply(ctx, svc, w, in, ignored)
-	}
-
 	trial := func(ops []changeOp) (applyRun, error) {
 		t := in
 		t.Ops, t.DryRun, t.quiet = ops, true, true
 		return runApply(ctx, svc, w, t, nil)
+	}
+	// subset is the call's explicit ops plus the ops idx, in the call's order.
+	subset := func(idx []int) []changeOp {
+		var out []changeOp
+		for i, op := range in.Ops {
+			if exemptOps[op.Op] || containsInt(idx, i) {
+				out = append(out, op)
+			}
+		}
+		return out
+	}
+	// broken are the hard issues a run of the call's ops opens or worsens. What
+	// its explicit ops do alone (asked) is the request: the other ops answer
+	// only for what they add to it.
+	var asked *planning.Evaluation
+	broken := func(r applyRun) []planning.Issue {
+		if asked != nil {
+			return brokenHard(*asked, r.after, acc)
+		}
+		return brokenHard(r.before, r.after, acc)
+	}
+	hard := broken(pr)
+	if len(hard) > 0 && slicesAnyOp(in.Ops, func(o changeOp) bool { return exemptOps[o.Op] }) {
+		if r, err := trial(subset(nil)); err == nil {
+			asked = &r.after
+			hard = broken(pr)
+		}
+	}
+	if len(hard) == 0 {
+		if in.DryRun {
+			return pr, nil
+		}
+		return runApply(ctx, svc, w, in, ignored)
 	}
 	type skip struct {
 		idx                      int
@@ -407,7 +454,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 			safe = append(safe, i)
 			continue
 		}
-		if hs := newHard(r.before, r.after, acc); len(hs) > 0 {
+		if hs := brokenHard(r.before, r.after, acc); len(hs) > 0 {
 			en, de := hardWhyIn(ctx, svc, w, hs[0])
 			wEN, wDE := refusedPart(ctx, svc, w, op, r)
 			skipped = append(skipped, skip{i, wEN, wDE, en, de})
@@ -415,24 +462,15 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 		}
 		safe = append(safe, i)
 	}
-	subset := func(idx []int) []changeOp {
-		var out []changeOp
-		for i, op := range in.Ops {
-			if exemptOps[op.Op] || containsInt(idx, i) {
-				out = append(out, op)
-			}
-		}
-		return out
-	}
 	for len(safe) > 0 {
 		r, err := trial(subset(safe))
-		if err == nil && len(newHard(r.before, r.after, acc)) == 0 {
+		if err == nil && len(broken(r)) == 0 {
 			break
 		}
 		last := safe[len(safe)-1]
 		why, whyDE := "together with the other changes it would leave a day under its minimum", "zusammen mit den anderen Änderungen würde ein Tag unter seinen Mindestwert fallen"
 		if err == nil {
-			en, de := hardWhyIn(ctx, svc, w, newHard(r.before, r.after, acc)[0])
+			en, de := hardWhyIn(ctx, svc, w, broken(r)[0])
 			why, whyDE = en+" together with the other changes", de+" zusammen mit den anderen Änderungen"
 		}
 		wEN, wDE := refusedPart(ctx, svc, w, in.Ops[last], applyRun{})
@@ -653,6 +691,8 @@ func firstClean(alts []planning.Alternative, clean func([]planning.OptionOp) boo
 // offerIsClean runs an offer's ops through the check apply_changes uses
 // (rolled back) and says whether it adds no problem and no warning, by the same
 // issue keys as report.new_warnings: guard, offers and report share one set.
+// An offer never makes an open hard issue worse either: the guard would
+// refuse it when the user says yes.
 func offerIsClean(ctx context.Context, svc Services, w window.Window, in []planning.OptionOp) bool {
 	ops, err := changeOpsOf(in)
 	if err != nil || len(ops) == 0 {
@@ -662,7 +702,7 @@ func offerIsClean(ctx context.Context, svc Services, w window.Window, in []plann
 	if err != nil {
 		return false
 	}
-	return len(planning.DiffIssues(r.before.Issues, r.after.Issues).New) == 0
+	return len(planning.DiffIssues(r.before.Issues, r.after.Issues).New) == 0 && len(brokenHard(r.before, r.after, nil)) == 0
 }
 
 // newWarnings are the issues a write of ops makes new, or worse by the same
@@ -711,7 +751,7 @@ func verifiedAlternatives(ctx context.Context, svc Services, w window.Window, po
 			}
 			continue
 		}
-		if hard := newHard(r.before, r.after, acc); len(hard) > 0 {
+		if hard := brokenHard(r.before, r.after, acc); len(hard) > 0 {
 			en, _ := hardWhyL(hard[0])
 			note(fmt.Sprintf("%q: %s", a.Name, en))
 			continue

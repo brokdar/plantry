@@ -150,6 +150,52 @@ describe("DayHeader", () => {
     )
   })
 
+  it("names the minimum on a day under it, also once the user kept it", () => {
+    const floor = (accepted: boolean): Issue => ({
+      rule: "H9",
+      code: "kcal_below_floor",
+      severity: "violation",
+      date: "",
+      params: { kcal: 1300, floor_kcal: 1500 },
+      accepted,
+    })
+    const under = (kept: boolean) => {
+      const day = dayWith(1300, false, {
+        state: "low",
+        hard: true,
+        code: "kcal_below_floor",
+        kept,
+      })
+      return { ...day, issues: [{ ...floor(kept), date: day.date }] }
+    }
+    const { unmount } = render(
+      <DayHeader day={under(false)} slotNames={new Map()} />
+    )
+    let kcal = screen.getByTestId("day-kcal")
+    expect(kcal.querySelector('[role="img"]')).toHaveAccessibleName(
+      "under the minimum"
+    )
+    expect(kcal.getAttribute("data-tip")).toMatch(
+      /\|35 % below target\. In range means 1,800–2,200 kcal\.\|Under the minimum Plantry plans: at least 1,500 kcal are needed\.$/
+    )
+    unmount()
+
+    renderHeader(under(true))
+    kcal = screen.getByTestId("day-kcal")
+    expect(kcal).toHaveAttribute("data-calm", "kept")
+    expect(kcal.querySelector('[role="img"]')).toHaveAccessibleName(
+      "under the minimum, kept on purpose"
+    )
+    expect(kcal.getAttribute("data-tip")).toMatch(
+      /\|Under the minimum Plantry plans: at least 1,500 kcal are needed\.\|Kept on purpose$/
+    )
+    // The day's mark says the same: kept, and under the minimum.
+    expect(screen.getByTestId("day-kept")).toHaveAttribute(
+      "data-tip",
+      expect.stringMatching(/^Kept on purpose\|This day is under the minimum/)
+    )
+  })
+
   it("passes no verdict on a day the server did not judge", () => {
     renderHeader(dayWith(900, false, null))
     const kcal = screen.getByTestId("day-kcal")

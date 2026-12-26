@@ -35,11 +35,13 @@ export function calmOf(
 }
 
 /** A figure's state in a word: "fits", "too little", "just under",
- *  "too little, kept on purpose". */
+ *  "too little, kept on purpose". A day under its energy minimum says so,
+ *  kept or not. */
 export function stateWord(f: VerdictFigure, fmt: Formatter): string {
   if (f.state === "ok") return fmt.t("plan.day.fit_ok")
-  const word =
-    f.near && !f.kept
+  const word = f.hard
+    ? fmt.t("plan.day.fit_floor")
+    : f.near && !f.kept
       ? fmt.t("plan.day.fit_near")
       : fmt.t(`plan.day.fit_${f.state}`)
   return f.kept ? fmt.t("plan.day.fit_kept", { fit: word }) : word
@@ -92,7 +94,11 @@ export function weekSentence(
   const kept =
     verdict.kept > 0 && t("plan.week.verdict_kept", { count: verdict.kept })
   if (verdict.state === "fits") {
-    return [t("plan.week.verdict_fits"), kept].filter(Boolean).join(" ")
+    // The server's "fits" also covers a week whose every deviation is kept.
+    // Kept is not fine: such a week is never said to fit.
+    return kept
+      ? `${kept} ${t("plan.week.verdict_kept_only")}`
+      : t("plan.week.verdict_fits")
   }
 
   const parts: (string | false)[] = []

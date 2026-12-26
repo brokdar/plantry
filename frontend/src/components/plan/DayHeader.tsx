@@ -31,7 +31,8 @@ const BAR_SPAN = 1.4
  * (`PlanDay.verdict`, the planner's own check) says its energy is off; a thin
  * neutral bar that turns amber with it; and the day's macros in grey. In-range
  * days stay quiet, and so does a day whose energy hint the user kept (a grey
- * arrow). A day the check does not judge (a meal still open, nutrition data
+ * arrow). A day under its energy minimum names the minimum in its tooltip,
+ * kept or not. A day the check does not judge (a meal still open, nutrition data
  * missing) shows its numbers without a verdict. The header compares no number
  * itself. The numbers carry tooltips; on touch a tap opens the same text. A
  * broken rule of the day as a whole shows a warning mark that explains it,
@@ -65,6 +66,10 @@ export function DayHeader({
   const protein = figureOf(nutrition?.verdict, "protein")
   const off = kcal && kcal.state !== "ok" ? kcal : undefined
   const calm = calmOf(kcal)
+  // The minimum of a day under it, from the rule the check broke.
+  const floor = kcal?.hard
+    ? day.issues.find((i) => i.code === kcal.code)?.params?.floor_kcal
+    : undefined
   const label = formatDate(day.date, i18n, {
     weekday: "long",
     day: "numeric",
@@ -93,6 +98,8 @@ export function DayHeader({
             pct: n(Math.abs((macros.kcal / target - 1) * 100)),
           })
         : t("plan.day.kcal_tip_unjudged"),
+      typeof floor === "number" &&
+        t("plan.day.kcal_tip_floor", { floor: n(floor) }),
       calm === "kept" && t("plan.kept.state")
     )
     macroTip = tip(

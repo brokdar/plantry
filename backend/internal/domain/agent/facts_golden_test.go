@@ -103,7 +103,24 @@ func TestFactsGolden_CoreRequestTypes(t *testing.T) {
 			},
 		},
 		{
-			name: "under_minimum", userEN: "halve the dinner", userDE: "halbiere das Abendessen", modelEN: "I did that.", modelDE: "Das habe ich gemacht.", write: true,
+			// The day is under its minimum before and after: a change that brings
+			// it closer is saved, and the day is still told.
+			name: "under_minimum", userEN: "a quarter more for dinner", userDE: "ein Viertel mehr zum Abendessen", modelEN: "I did that.", modelDE: "Das habe ich gemacht.", write: true,
+			prepare: func(t *testing.T) *planToolEnv { return fixEnv(t, 3600) },
+			run: func(e *planToolEnv) json.RawMessage {
+				id := e.dinner3()
+				for _, p := range e.draftMeals() {
+					if p.ID == id {
+						return e.raw("apply_changes", fmt.Sprintf(`{"ops":[{"op":"set_quantity","plate_component_id":%d,"portions":1.25}]}`, mainComponentID(e.t, p)))
+					}
+				}
+				e.t.Fatal("no plate")
+				return nil
+			},
+		},
+		{
+			// The same day taken further under its minimum: refused.
+			name: "under_minimum_worse", userEN: "halve the dinner", userDE: "halbiere das Abendessen", modelEN: "That does not work.", modelDE: "Das geht nicht.", write: true,
 			prepare: func(t *testing.T) *planToolEnv { return fixEnv(t, 3600) },
 			run: func(e *planToolEnv) json.RawMessage {
 				id := e.dinner3()
