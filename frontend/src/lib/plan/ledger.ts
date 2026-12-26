@@ -1,30 +1,6 @@
-import type { PlanDay, SoftIssue } from "@/lib/api/plan"
+import type { PlanDay } from "@/lib/api/plan"
 
-import { formatDate, formatNumber, type Formatter } from "./format"
-
-const num = (v: string | number | undefined) => Number(v ?? 0)
-
-export function dayHint(s: SoftIssue, f: Formatter): string {
-  const day = formatDate(s.date!, f, { weekday: "short", day: "numeric" })
-  const p = s.params
-  const n = (v: string | number) => formatNumber(num(v), f)
-  let code = s.code
-  // An add-on's hint says why it is too much (light_meal, duplicates_main,
-  // over_cap, day_limit, repeated).
-  if (code === "add_on_excess") code = `add_on_excess_${p.reason}`
-  return f.t(`plan.soft.${code}`, {
-    day,
-    kcal: n(p.kcal),
-    low: n(p.band_low_kcal),
-    high: n(p.band_high_kcal),
-    protein: n(p.protein_g),
-    target: n(p.target_g),
-    max: n(p.max_kcal),
-    name: p.name,
-    grams: n(p.grams),
-    max_grams: n(p.max_grams),
-  })
-}
+import type { Formatter } from "./format"
 
 /** The label of a day's light mark ("Light day", "Light: Dinner", "Hearty:
  *  Dinner" for a hearty request); null on

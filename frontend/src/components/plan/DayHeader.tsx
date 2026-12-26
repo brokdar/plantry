@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, TriangleAlert } from "lucide-react"
+import { ArrowDown, ArrowUp, Info, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -11,10 +11,12 @@ import type { Issue, PlanTargets } from "@/lib/api/plan"
 import type { BoardDay } from "@/lib/plan/board"
 import { dayFit, type Fit } from "@/lib/plan/fit"
 import { formatDate, formatNumber } from "@/lib/plan/format"
+import { hintLine, hintText, isOpenHint } from "@/lib/plan/hints"
 import { issueLine, issueText } from "@/lib/plan/issues"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
+import { HintList } from "./HintList"
 import { KeepIssue } from "./KeepIssue"
 import { LightMark } from "./LightMark"
 import { DayMenu, type DayAction } from "./MealActions"
@@ -28,7 +30,8 @@ const BAR_SPAN = 1.4
  * target, an amber arrow only when off by more than 10 %; a thin neutral bar
  * that turns amber when off; and the day's macros in grey. In-range days stay
  * quiet. The numbers carry tooltips; on touch a tap opens the same text. A
- * broken rule of the day as a whole shows a warning mark that explains it.
+ * broken rule of the day as a whole shows a warning mark that explains it,
+ * a preference the day does not meet a smaller grey hint mark.
  */
 export function DayHeader({
   day,
@@ -120,6 +123,7 @@ export function DayHeader({
         </span>
         {day.light && <LightMark label={day.light} hearty={day.hearty} />}
         <DayIssues day={day} keepStart={keepStart} />
+        <DayHints day={day} keepStart={keepStart} />
         {onAction && (
           <span className="ml-auto opacity-100 transition-opacity duration-150 group-focus-within/day:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/day:opacity-100">
             <DayMenu
@@ -251,6 +255,61 @@ function DayIssues({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
             )
           })}
         </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * The hint mark of a day that misses a preference as a whole (its calories
+ * outside the range, too little protein): grey and smaller than a warning,
+ * one mark however many hints. The hints are its tooltip and accessible
+ * name, and its popover offers to keep each or take that back. Once every
+ * hint of the day is kept the mark is gone; the week summary lists them.
+ */
+function DayHints({ day, keepStart }: { day: BoardDay; keepStart?: string }) {
+  const { t, i18n } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const hints = day.hints.filter(isOpenHint)
+  if (hints.length === 0) return null
+  const title = t("plan.hint.title", { count: hints.length })
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={[
+            title,
+            ...hints.map((h) => hintLine(h, i18n, { weekday: "long" })),
+          ].join(" ")}
+          data-tip={tip(title, ...hints.map((h) => hintText(h, i18n)))}
+          data-testid="day-hint"
+          // Nothing to do in the popover: a mouse has the tooltip.
+          onClick={(e) => {
+            if (
+              !keepStart &&
+              e.detail > 0 &&
+              !matchMedia("(pointer: coarse)").matches
+            ) {
+              e.preventDefault()
+            }
+          }}
+          // 20 px to see; on touch an invisible 44 px hit area around it.
+          className="relative grid size-5 place-items-center rounded-md text-ink-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-['']"
+        >
+          <Info className="size-3.5" strokeWidth={2} aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-72 text-small"
+        data-testid="day-hint-popover"
+      >
+        <b className="mb-1 block">{title}</b>
+        <HintList
+          hints={day.hints.map((issue) => ({ issue, where: null }))}
+          keepStart={keepStart}
+          id={`day-hint-${day.date}`}
+        />
       </PopoverContent>
     </Popover>
   )

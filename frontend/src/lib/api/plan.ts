@@ -6,6 +6,7 @@ import type { Chooser } from "./generation"
 import type { Undo } from "./meal"
 import type { Plate, PlanSnapshot, RemovedResponse } from "./plates"
 import type { Session } from "./sessions"
+import type { SlotKind } from "./slots"
 
 export interface PlanWindow {
   start: string
@@ -23,6 +24,8 @@ export interface PlanSlot {
   name_key: string
   icon: string
   sort_order: number
+  /** A lunch or dinner ("meal") or a breakfast or snack ("light"). */
+  kind: SlotKind
 }
 
 export interface PlanCell {
@@ -148,8 +151,19 @@ export interface Edited {
   issues: EditIssues
 }
 
-/** The soft rules the board shows as hints (S2 to S7, S9). */
-export type SoftRule = "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9"
+/** The soft rules the board shows as hints (S2 to S9; S10 only reaches
+ *  the assistant's steps). */
+export type SoftRule =
+  | "S2"
+  | "S3"
+  | "S4"
+  | "S5"
+  | "S6"
+  | "S6b"
+  | "S7"
+  | "S8"
+  | "S9"
+  | "S10"
 
 /** POST /api/plan/issues/accept: the user keeps a break of a rule. `issue`
  *  is one of `Plan.issues`, `Plan.soft` or an edit's `issues`, as sent, and
@@ -178,8 +192,9 @@ export function unacceptIssue(
   })
 }
 
-/** A soft finding: never blocks saving. Message key `plan.soft.<code>` with
- *  `params`. */
+/** A soft finding, shown as a hint: never blocks saving. Its text is
+ *  `hintText` (`lib/plan/hints.ts`). With `date` and `slot_id` it is about
+ *  a meal, with `date` alone about a day, with neither about the week. */
 export interface SoftIssue {
   rule: SoftRule
   code: string
@@ -224,7 +239,7 @@ export interface Plan {
   stats: PlanStats
   /** H1, H2, H5 and H8 findings on the window (D21). */
   issues: Issue[]
-  /** Soft hints (S2 to S7), apart from the hard issues. */
+  /** Soft hints (S2 to S9), apart from the hard issues. */
   soft: SoftIssue[]
   /** The weekly ledger; null without a kcal target or under 3 complete
    *  days. */

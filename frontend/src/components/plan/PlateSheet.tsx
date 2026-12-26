@@ -2,6 +2,7 @@ import { FitPhrase } from "@/components/tips/Tips"
 import {
   ArrowLeftRight,
   Bookmark,
+  Info,
   MoreHorizontal,
   Sparkles,
   ThumbsDown,
@@ -44,6 +45,7 @@ import { todayISO } from "@/lib/dates"
 import { colourBatches } from "@/lib/plan/batch-colours"
 import { closureCells, type BoardCell } from "@/lib/plan/board"
 import { formatAmount, formatNumber } from "@/lib/plan/format"
+import { hintText } from "@/lib/plan/hints"
 import { issueText } from "@/lib/plan/issues"
 import type { DescribeAlsoChanged } from "@/lib/queries/meal"
 import { plateMacros } from "@/lib/plan/plate-macros"
@@ -344,7 +346,8 @@ export function PlateSheet({
 /** The checker's issues on this cell (D22): `plan.issue.<code>` with its
  *  params, a generic line for codes the UI has no copy for. A broken rule
  *  can be kept and taken back here (`keepStart`, the plan window's start);
- *  a kept one is grey. */
+ *  a kept one is grey. Below them the meal's hints, most important first:
+ *  grey with their own mark, kept and taken back the same way. */
 function IssueList({
   cell,
   keepStart,
@@ -352,17 +355,23 @@ function IssueList({
   cell: BoardCell
   keepStart?: string
 }) {
-  const { i18n } = useTranslation()
-  const issues = cell.warnings.flatMap((w) => (w.issue ? [w.issue] : []))
+  const { t, i18n } = useTranslation()
+  const issues = [
+    ...cell.warnings.flatMap((w) => (w.issue ? [w.issue] : [])),
+    ...cell.hints,
+  ]
   if (issues.length === 0) return null
   return (
     <ul className="flex flex-col gap-2" data-testid="sheet-issues">
       {issues.map((issue, i) => {
         const open = issue.severity === "violation" && !issue.accepted
+        const hint = issue.severity === "soft"
+        const Icon = hint ? Info : TriangleAlert
         const id = `sheet-issue-${cell.key}-${i}`
         return (
           <li
             key={`${issue.code}-${i}`}
+            data-testid={hint ? "sheet-hint" : undefined}
             data-kept={issue.accepted ? "" : undefined}
             className={cn(
               "flex flex-col items-start gap-2 rounded-cell border p-3 text-small text-ink",
@@ -370,7 +379,7 @@ function IssueList({
             )}
           >
             <span className="flex items-start gap-2">
-              <TriangleAlert
+              <Icon
                 className={cn(
                   "mt-0.5 size-4 shrink-0",
                   open ? "text-warning" : "text-ink-muted"
@@ -378,7 +387,16 @@ function IssueList({
                 strokeWidth={2}
                 aria-hidden
               />
-              <span id={id}>{issueText(issue, i18n)}</span>
+              <span id={id}>
+                {hint && (
+                  <>
+                    <span className="sr-only">
+                      {t("plan.hint.title", { count: 1 })}:
+                    </span>{" "}
+                  </>
+                )}
+                {hint ? hintText(issue, i18n) : issueText(issue, i18n)}
+              </span>
             </span>
             <KeepIssue start={keepStart} issue={issue} describedBy={id} />
           </li>

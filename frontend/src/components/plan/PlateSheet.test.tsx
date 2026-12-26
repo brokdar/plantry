@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { LeafFood } from "@/lib/api/foods"
-import type { EditIssues, Plan } from "@/lib/api/plan"
+import type { EditIssues, Plan, SoftIssue } from "@/lib/api/plan"
 import type { Plate } from "@/lib/api/plates"
 import i18n from "@/lib/i18n"
 import { buildBoard, type BoardCell } from "@/lib/plan/board"
@@ -657,5 +657,80 @@ describe("PlateSheet: meal actions", () => {
     expect(
       await screen.findByRole("heading", { name: "Something else" })
     ).toBeInTheDocument()
+  })
+})
+
+describe("PlateSheet: the meal's hints", () => {
+  const text = "Apple (150 g) is already in the main dish."
+  const extra = (accepted: boolean): SoftIssue => ({
+    rule: "S9",
+    code: "add_on_excess",
+    severity: "soft",
+    date: "2026-11-01",
+    slot_id: 3,
+    params: { name: "Apple", grams: 150, reason: "duplicates_main" },
+    accepted,
+  })
+  const cooks: Issue = {
+    rule: "H2",
+    code: "too_many_cook_occasions",
+    severity: "violation",
+    date: "2026-11-01",
+    params: { count: 2, max: 1 },
+    accepted: false,
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await i18n.changeLanguage("en")
+  })
+
+  it("come below the broken rules, grey, and can be kept", async () => {
+    vi.mocked(acceptIssue).mockResolvedValue({ accepted: true })
+    const hint = extra(false)
+    await renderSheet({ ...mockPlan, issues: [cooks], soft: [hint] })
+    const rows = within(screen.getByTestId("sheet-issues")).getAllByRole(
+      "listitem"
+    )
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveClass("border-warning/60")
+    expect(rows[1]).toHaveAttribute("data-testid", "sheet-hint")
+    expect(rows[1]).toHaveTextContent(`Hint: ${text}`)
+    expect(rows[1]).not.toHaveClass("border-warning/60")
+    const keep = within(rows[1]).getByRole("button", { name: "Keep it" })
+    expect(keep).toHaveAccessibleDescription(`Hint: ${text}`)
+    await userEvent.click(keep)
+    await waitFor(() =>
+      expect(acceptIssue).toHaveBeenCalledWith(
+        mockPlan.window.start,
+        hint,
+        today.iso
+      )
+    )
+  })
+
+  it("a kept hint says so and can be taken back", async () => {
+    vi.mocked(unacceptIssue).mockResolvedValue({ accepted: false })
+    const hint = extra(true)
+    await renderSheet({ ...mockPlan, soft: [hint] })
+    const row = screen.getByTestId("sheet-hint")
+    expect(row).toHaveAttribute("data-kept")
+    expect(within(row).getByTestId("issue-kept")).toHaveTextContent(
+      "Kept on purpose"
+    )
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Don't keep" })
+    )
+    await waitFor(() =>
+      expect(unacceptIssue).toHaveBeenCalledWith(mockPlan.window.start, hint)
+    )
+  })
+
+  it("a past week explains the hint and offers nothing", async () => {
+    await renderSheet({ ...mockPlan, soft: [extra(false)] }, SUNDAY, true)
+    expect(screen.getByTestId("sheet-hint")).toHaveTextContent(text)
+    expect(
+      screen.queryByRole("button", { name: "Keep it" })
+    ).not.toBeInTheDocument()
   })
 })

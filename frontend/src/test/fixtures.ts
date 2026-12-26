@@ -580,6 +580,7 @@ function chiliPlate(id: number, date: string, slotId: number): Plate {
         food_id: 42,
         food_name: "Chili",
         cook_session_id: 7,
+        position: "main",
       }),
     ],
     created_at: "2026-10-30T10:00:00Z",
@@ -630,11 +631,12 @@ export const mockPlan: Plan = {
     next_start: "2026-11-07",
     shopping_day: 5,
   },
-  slots: mockTimeSlots.map(({ id, name_key, icon, sort_order }) => ({
+  slots: mockTimeSlots.map(({ id, name_key, icon, sort_order, kind }) => ({
     id,
     name_key,
     icon,
     sort_order,
+    kind,
   })),
   cells: ac1Cells,
   sessions: [mockSession],

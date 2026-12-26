@@ -8,6 +8,7 @@ import {
 
 import type { Board } from "./board"
 import { formatDate, type Formatter } from "./format"
+import { hintKey } from "./hints"
 
 /** H2: the one day-wide rule whose cause is known, the day's cooking
  *  meals. */
@@ -91,29 +92,35 @@ export function mergeEditIssues(calls: EditIssues[]): EditIssues {
  * Of the merged issues of an action made of several calls, those that stand
  * once the whole action is done: what is broken in the plan after it and
  * was not before. `plans` are the board's read models loaded after the
- * action. A hard issue stays only when its week's plan still has it (same
- * rule, code, day and meal), and it is then the plan's own, with the numbers
- * as they are now; a worsened one only while it is as bad as its call left
- * it (a later call that undid the worsening changed its numbers back). What
- * cannot be looked up stays as reported: a soft hint, an issue without a
- * day, a week that is not loaded.
+ * action. An issue stays only when its week's plan still has it (a hard one
+ * in `issues` by rule, code, day and meal; a soft hint in `soft` by
+ * `hintKey`), and it is then the plan's own, with the numbers as they are
+ * now; a worsened one only while it is as bad as its call left it (a later
+ * call that undid the worsening changed its numbers back). A hint without a
+ * day (the week's, a dish too often) is looked up in the weeks the action's
+ * dated issues named. What cannot be looked up stays as reported: a hard
+ * issue without a day, a week that is not loaded.
  */
 export function standingEditIssues(
   merged: EditIssues,
-  plans: Pick<Plan, "window" | "issues">[]
+  plans: Pick<Plan, "window" | "issues" | "soft">[]
 ): EditIssues {
   const standing = (worsened: boolean) => (issue: Issue | SoftIssue) => {
-    if (issue.severity === "soft" || !issue.date) return [issue]
+    const soft = issue.severity === "soft"
     const date = issue.date
-    const plan = plans.find(
-      (p) => p.window.start <= date && date <= p.window.end
-    )
-    if (!plan) return [issue]
-    const key = issueKey(issue)
-    const now = plan.issues.find(
-      (i) =>
-        issueKey(i) === key && (!worsened || sameParams(i.params, issue.params))
-    )
+    if (!date && (!soft || plans.length === 0)) return [issue]
+    const weeks = date
+      ? plans.filter((p) => p.window.start <= date && date <= p.window.end)
+      : plans
+    if (weeks.length === 0) return [issue]
+    const same = (i: Issue | SoftIssue) =>
+      (soft
+        ? hintKey(i) === hintKey(issue)
+        : issueKey(i as Issue) === issueKey(issue as Issue)) &&
+      (!worsened || sameParams(i.params, issue.params))
+    const now = weeks
+      .flatMap((p): (Issue | SoftIssue)[] => (soft ? p.soft : p.issues))
+      .find(same)
     return now ? [now] : []
   }
   return {

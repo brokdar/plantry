@@ -6,6 +6,7 @@ import {
   Clock,
   CookingPot,
   Heart,
+  Info,
   Sparkles,
   Lock,
   Plus,
@@ -34,6 +35,7 @@ import {
   type ChangedMark,
 } from "@/lib/plan/board"
 import { formatAmount, weekdayShort } from "@/lib/plan/format"
+import { hintText, isOpenHint } from "@/lib/plan/hints"
 import { isCookLimit, issueText } from "@/lib/plan/issues"
 import { BATCH_CLASSES, BATCH_HIGHLIGHT_CLASS } from "@/lib/plan/batch-colours"
 import {
@@ -374,7 +376,7 @@ function MealContent({
 }
 
 /** The marker zone (D7): fixed at the bottom right, in this order: eat
- *  today, a warning, pinned, the given rating, a Chef tip. */
+ *  today, a warning, a hint, pinned, the given rating, a Chef tip. */
 function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
   const { t, i18n } = useTranslation()
   const actions = useTileActions()
@@ -390,6 +392,9 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
   // Everything wrong with it is kept on purpose: the same mark in grey,
   // with the rules it stands for.
   const kept = warning ? [] : own.filter(isKept)
+  // A preference the meal does not meet: a grey mark, lower than a warning,
+  // gone once the user kept it (the detail still lists it).
+  const hints = cell.hints.filter(isOpenHint).map((h) => hintText(h, i18n))
   return (
     <span
       data-markers=""
@@ -428,6 +433,16 @@ function Markers({ cell, readOnly }: { cell: BoardCell; readOnly: boolean }) {
           )}
         />
       )}
+      {hints.length > 0 && (
+        <Marker
+          icon={Info}
+          testId="cell-hint"
+          label={[t("plan.hint.title", { count: hints.length }), ...hints].join(
+            " "
+          )}
+          tip={tip(t("plan.hint.title", { count: hints.length }), ...hints)}
+        />
+      )}
       {cell.state === "confirmed" && (
         <Marker
           icon={Lock}
@@ -464,11 +479,14 @@ function Marker({
   icon: Icon,
   tip: text,
   testId,
+  label,
   className,
 }: {
   icon: LucideIcon
   tip: string
   testId: string
+  /** The accessible name when the tip's title alone does not say it. */
+  label?: string
   className?: string
 }) {
   return (
@@ -476,7 +494,7 @@ function Marker({
       tabIndex={0}
       data-tip={text}
       data-testid={testId}
-      aria-label={text.split("|")[0]}
+      aria-label={label ?? text.split("|")[0]}
       role="img"
       className={cn(
         "relative z-[2] grid size-[18px] place-items-center text-ink-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
