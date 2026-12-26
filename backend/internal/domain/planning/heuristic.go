@@ -157,13 +157,16 @@ type planner struct {
 	// recipe is in the library (no standalone batch could feed it); aheadPick
 	// marks the pick of a standalone recipe that is cooked ahead.
 	relaxLight, aheadPick bool
+	// late are the light cells that waited for their day's lunch and dinner:
+	// they take the cooking time those left (starves).
+	late map[cellID]bool
 }
 
 func newPlanner(in ChooseInput) *planner {
 	s := in.State
 	h := &planner{
 		in: in, s: s, x: newIndex(s, in.Target), order: s.SlotOrder,
-		done: map[cellID]bool{}, occasions: map[int]map[cellID]bool{},
+		done: map[cellID]bool{}, late: map[cellID]bool{}, occasions: map[int]map[cellID]bool{},
 		meatDays: map[int]bool{}, seen: map[int64][]time.Time{}, kept: map[int]int{}, used: map[int64]int{}, usedDish: map[int64]int{},
 		avoid: idSet(in.Avoid), avoidBatch: idSet(in.AvoidBatches), exclude: idSet(in.Exclude), routineFoods: nil,
 	}
@@ -221,7 +224,9 @@ func newPlanner(in ChooseInput) *planner {
 }
 
 func (h *planner) plan() (Proposal, error) {
-	for _, c := range h.open {
+	queue := slices.Clone(h.open)
+	for i := 0; i < len(queue); i++ {
+		c := queue[i]
 		if h.done[idOf(c)] {
 			continue
 		}
@@ -292,9 +297,36 @@ func (h *planner) plan() (Proposal, error) {
 				continue
 			}
 		}
+		// A breakfast or snack never takes a cooking time the day's lunch and
+		// dinner need (h57): it cooks a main whose batch feeds them too, else
+		// it waits until they are served and takes what is left.
+		if h.x.mealOf(c.SlotID) == mealLight && h.starves(c) {
+			shared := h.s.Settings.BatchCooking
+			if shared {
+				_, shared = h.pickMain(c)
+			}
+			if !shared {
+				last := i
+				for last+1 < len(queue) && dayOf(queue[last+1].Date) == dayOf(c.Date) {
+					last++
+				}
+				queue = slices.Insert(queue, last+1, c)
+				h.late[idOf(c)] = true
+				continue
+			}
+		}
 		if err := h.cook(c); err != nil {
 			return Proposal{}, err
 		}
+	}
+	// Without leftovers every meal needs a cooking time of its own: say why
+	// meals stay empty (a short run names each, emptyMealLines).
+	if n := len(h.stranded); n > 0 && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
+		once, times, _ := strings.Cut(noteTexts[h.lang()].sameWhy[4], "|")
+		if limit := h.s.Settings.MaxCookOccasionsPerDay; limit != 1 {
+			once = fmt.Sprintf(times, limit)
+		}
+		h.notes = append(h.notes, fmt.Sprintf(h.text(textCookCapEmpty), n, once))
 	}
 	h.topUpFloors()
 	h.fitMealsToBands()
@@ -621,6 +653,41 @@ func (h *planner) lightCookFree(c plate.CellKey) bool {
 	return true
 }
 
+// starves reports whether a cook on the light cell c would leave an open
+// lunch or dinner of its day empty. Without batch cooking each of them needs a
+// cooking time of its own. With it one cooking time feeds them all, and none
+// is needed where a batch feeds the meal: one it may eat or grow (the last
+// resort of eatAnyway included) or one a forced cook of the rerun brings
+// (feederFor). A light cell that waited for them (late) starves none.
+func (h *planner) starves(c plate.CellKey) bool {
+	limit := h.s.Settings.MaxCookOccasionsPerDay
+	if limit <= 0 || h.late[idOf(c)] {
+		return false
+	}
+	left := limit - len(h.occasions[dayOf(c.Date)]) - 1
+	was := h.allowMeat
+	h.allowMeat = true
+	defer func() { h.allowMeat = was }()
+	for _, o := range h.open {
+		if dayOf(o.Date) != dayOf(c.Date) || o.Equal(c) || h.done[idOf(o)] || h.x.mealOf(o.SlotID) != mealFull {
+			continue
+		}
+		if !h.s.Settings.BatchCooking {
+			if left--; left < 0 {
+				return true
+			}
+			continue
+		}
+		if left > 0 || h.supplyFor(o, h.eaters(o.Date)) != nil || h.growable(o) != nil {
+			continue
+		}
+		if _, fed := h.feederFor(o, h.forced); !fed {
+			return true
+		}
+	}
+	return false
+}
+
 // hasLightRecipe reports whether a standalone recipe may be cooked on light
 // cell c.
 func (h *planner) hasLightRecipe(c plate.CellKey) bool {
@@ -913,6 +980,9 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	light := h.s.lightMeal(c.Date, c.SlotID) || h.s.lightDay(c.Date)
 	// A light slot (breakfast) takes a standalone recipe before a main.
 	lightFirst := h.x.mealOf(c.SlotID) == mealLight && (h.aheadPick || h.lightCookFree(c))
+	// A light cell cooking on a cooking time the day's lunch and dinner need
+	// cooks their main: a breakfast batch would feed neither.
+	shared := h.x.mealOf(c.SlotID) == mealLight && !h.aheadPick && h.s.Settings.BatchCooking && h.starves(c)
 	var cands []candidate
 	dge := h.dgeState()
 	expo := h.exposureAt(c)
@@ -920,6 +990,9 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	reach := h.mainReach(c)
 	for _, f := range h.s.Foods {
 		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) {
+			continue
+		}
+		if shared && !isMain(f.Role, mealFull) {
 			continue
 		}
 		isNew := f.LastEaten == nil
@@ -1581,6 +1654,7 @@ const (
 	textNoRecipeTime
 	textCookMoved
 	textCookDays
+	textCookCapEmpty
 )
 
 var texts = map[string]map[textKey]string{
@@ -1597,6 +1671,7 @@ var texts = map[string]map[textKey]string{
 		textNoRecipeTime:     "No recipe for %s %s fits your %d minutes of cooking time: the meal stays empty",
 		textCookMoved:        "%s now cooked %s %s",
 		textCookDays:         "%s needed a cooking day beyond your limit of %d: without it a meal would stay empty",
+		textCookCapEmpty:     "Meals left empty: %d. Without leftovers every meal has to be cooked on its own, and you cook at most %s a day. Lunch and dinner come first",
 	},
 	"de": {
 		textNew:              "Neu: noch nie gegessen",
@@ -1611,6 +1686,7 @@ var texts = map[string]map[textKey]string{
 		textNoRecipeTime:     "Kein Rezept für %s %s passt in deine %d Minuten Kochzeit: die Mahlzeit bleibt leer",
 		textCookMoved:        "%s wird jetzt %s %s gekocht",
 		textCookDays:         "%s brauchte einen Kochtag über deinem Limit von %d: sonst bliebe eine Mahlzeit leer",
+		textCookCapEmpty:     "Leer gebliebene Mahlzeiten: %d. Ohne Reste muss jede Mahlzeit eigens gekocht werden, und du kochst höchstens %s am Tag. Mittag- und Abendessen gehen vor",
 	},
 }
 
