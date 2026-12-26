@@ -32,6 +32,7 @@ type Handlers struct {
 	CookSessions  *handlers.CookSessionHandler
 	PlanWrite     *handlers.PlanWriteHandler
 	PlanRead      *handlers.PlanReadHandler
+	PlanAccept    *handlers.PlanAcceptHandler
 	PlanGenerate  *handlers.PlanGenerateHandler
 	Today         *handlers.TodayHandler
 	Profile       *handlers.ProfileHandler
@@ -214,7 +215,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 			api.Put("/chef/help/{runId}/verdict", h.Help.Verdict)
 		}
 
-		if h.PlanWrite != nil || h.PlanRead != nil || h.PlanGenerate != nil {
+		if h.PlanWrite != nil || h.PlanRead != nil || h.PlanGenerate != nil || h.PlanAccept != nil {
 			api.Route("/plan", func(r chi.Router) {
 				if h.PlanRead != nil {
 					r.Get("/", h.PlanRead.Get)
@@ -225,6 +226,10 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 					if h.Availability != nil {
 						r.Post("/revert", h.Availability.Revert)
 					}
+				}
+				if h.PlanAccept != nil {
+					r.Post("/issues/accept", h.PlanAccept.Accept)
+					r.Post("/issues/unaccept", h.PlanAccept.Unaccept)
 				}
 				if h.PlanGenerate != nil {
 					r.Post("/generate", h.PlanGenerate.Generate)

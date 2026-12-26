@@ -116,7 +116,10 @@ type Services struct {
 	// Light stores the light requests apply_changes was given; nil: they
 	// apply to that call only.
 	Light planning.LightStore
-	Tx    domain.Transactor
+	// Accepted reads the breaks of a rule the user accepted in the window
+	// starting on start (planning.AcceptStore.List); nil: none is accepted.
+	Accepted func(ctx context.Context, start time.Time) (planning.Accepted, error)
+	Tx       domain.Transactor
 	// Undo may be nil: undo_last_change is then not registered.
 	Undo *Changes
 	// Recipes are the recipe tools; a nil part is not registered.

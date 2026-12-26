@@ -112,7 +112,10 @@ type Deps struct {
 	Overrides Overrides
 	// Light stores the light requests a successful run was given.
 	Light LightStore
-	Tx    domain.Transactor
+	// Accepted reads the breaks of a rule the user accepted in the window
+	// starting on start (AcceptStore.List); nil: none is accepted.
+	Accepted func(ctx context.Context, start time.Time) (Accepted, error)
+	Tx       domain.Transactor
 	// Finds places ready finds on a window generation; nil places none.
 	Finds ReadyFinds
 	// ThemeDishes is how many new dishes the window's themes add (THEME-3);
@@ -1306,6 +1309,8 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	still := slices.DeleteFunc(openHard(Merge(base, j.target, prop), j.target), func(is Issue) bool {
 		return is.Code == CodeMissingPlate || (is.Code == CodeKcalBelowFloor && isHeuristic(j.chooser))
 	})
+	// A break the user accepted, on rows the run keeps, never stops it.
+	still = s.withoutAccepted(ctx, j.w.Start, startOpen, still)
 	if j.side == nil && varietyOnlyKept(still, startH8) {
 		prop.Notes = joinNotes(prop.Notes, varietyKeptNote(Merge(base, j.target, prop), still))
 		still = nil

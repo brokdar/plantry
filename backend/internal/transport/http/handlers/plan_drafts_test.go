@@ -93,7 +93,7 @@ func TestPlanHTTP_Issues(t *testing.T) {
 	}
 	require.Len(t, h2, 1)
 	assert.Equal(t, map[string]any{
-		"rule": "H2", "code": "too_many_cook_occasions", "severity": "violation", "date": "2026-11-01",
+		"rule": "H2", "code": "too_many_cook_occasions", "severity": "violation", "date": "2026-11-01", "accepted": false,
 		"params": map[string]any{"count": float64(2), "max": float64(1)},
 	}, h2[0])
 	assert.Zero(t, missing, "empty cells of a window without drafts need no attention")

@@ -440,6 +440,12 @@ type NeverItem struct {
 	FoodID int64
 }
 
+type PlanIssueAccept struct {
+	WindowStart string
+	IssueKey    string
+	Level       sql.NullFloat64
+}
+
 type PlanLight struct {
 	Date       string
 	Scope      string

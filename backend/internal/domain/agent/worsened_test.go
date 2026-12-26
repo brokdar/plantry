@@ -40,7 +40,7 @@ func TestDeltaOf_Worsened(t *testing.T) {
 		issueWith("S2", planning.CodeKcalBelowBand, "2026-11-11", map[string]any{"kcal": 1790.0, "band_low_kcal": 1800.0, "band_high_kcal": 2200.0}),
 		issueWith("S6", planning.CodeMealNotLight, "2026-11-12", map[string]any{"kcal": 800.0, "max_kcal": 550.0}),
 	)
-	res := agent.DeltaOf(before, now)
+	res := agent.DeltaOf(before, now, nil)
 	assert.Empty(t, res["new"])
 	assert.Empty(t, res["resolved"])
 	worse := asMaps(t, res["worsened"])
@@ -63,7 +63,7 @@ func asMaps(t *testing.T, v any) []map[string]any {
 func TestDeltaOf_NothingWorseOmitsTheKey(t *testing.T) {
 	t.Parallel()
 	is := issueWith("S7", planning.CodeWeekMeatAboveDGE, "", map[string]any{"meat_g": 321.0})
-	assert.NotContains(t, agent.DeltaOf(byKey(is), byKey(is)), "worsened")
+	assert.NotContains(t, agent.DeltaOf(byKey(is), byKey(is), nil), "worsened")
 }
 
 func TestDeltaOf_WorsenedIsCapped(t *testing.T) {
@@ -75,7 +75,7 @@ func TestDeltaOf_WorsenedIsCapped(t *testing.T) {
 		a := issueWith("S6", planning.CodeMealNotLight, d, map[string]any{"kcal": 700.0, "max_kcal": 550.0})
 		before[agent.IssueKey(b)], now[agent.IssueKey(a)] = b, a
 	}
-	res := agent.DeltaOf(before, now)
+	res := agent.DeltaOf(before, now, nil)
 	assert.Len(t, asMaps(t, res["worsened"]), 10)
 	assert.Equal(t, 4, res["worsened_more"])
 }
@@ -99,7 +99,7 @@ func TestDeltaOf_UnmeasurableAfterIsNotWorsened(t *testing.T) {
 	t.Parallel()
 	before := issueWith("S7", planning.CodeWeekMeatAboveDGE, "", map[string]any{"meat_g": 321.0, "max_g": 300.0})
 	after := issueWith("S7", "unknown_code", "", nil)
-	assert.NotContains(t, agent.DeltaOf(byKey(before), byKey(after)), "worsened")
+	assert.NotContains(t, agent.DeltaOf(byKey(before), byKey(after), nil), "worsened")
 }
 
 // Equal inputs give equal results (B-replay g2-away-02, g2-swap-17): issues of
@@ -114,10 +114,10 @@ func TestDeltaOf_SameInputSameOrder(t *testing.T) {
 		return is
 	}
 	before := byKey(s10(2, 507), s10(3, 888), s10(4, 120), s10(5, 300))
-	first, err := json.Marshal(agent.DeltaOf(before, byKey()))
+	first, err := json.Marshal(agent.DeltaOf(before, byKey(), nil))
 	require.NoError(t, err)
 	for range 50 {
-		got, err := json.Marshal(agent.DeltaOf(before, byKey()))
+		got, err := json.Marshal(agent.DeltaOf(before, byKey(), nil))
 		require.NoError(t, err)
 		require.JSONEq(t, string(first), string(got))
 	}

@@ -54,7 +54,8 @@ func newEditAPIWith(t *testing.T, view issueView) *editAPI {
 	if view == nil {
 		view = testsvc.PlanView(db)
 	}
-	check := handlers.NewEditCheck(view, time.Now)
+	accepts := testsvc.PlanAccept(db)
+	check := handlers.NewEditCheck(view, time.Now).WithAccepted(accepts)
 	a := &editAPI{planAPI: &planAPI{t: t, db: db}}
 	a.router = transport.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), http.NotFoundHandler(), transport.Handlers{
 		Plates:       handlers.NewPlateHandler(plates).WithEditCheck(check),
@@ -62,6 +63,7 @@ func newEditAPIWith(t *testing.T, view issueView) *editAPI {
 		PlanWrite:    handlers.NewPlanWriteHandler(plates).WithEditCheck(check),
 		Availability: handlers.NewAvailabilityHandler(avail).WithEditCheck(check),
 		PlanRead:     handlers.NewPlanReadHandler(testsvc.PlanView(db)),
+		PlanAccept:   handlers.NewPlanAcceptHandler(accepts, time.Now),
 	})
 	a.breakfast = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.breakfast', 'egg', 0, 1)`)
 	a.lunch = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.lunch', 'sun', 1, 1)`)

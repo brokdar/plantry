@@ -154,33 +154,33 @@ type issueBaseline struct {
 	issues map[string]planning.Issue
 }
 
-// readIssues returns the window's checker issues by key, or why they could
-// not be read.
-func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, string) {
+// readIssues returns the window's checker issues by key with the breaks the
+// user accepted, or why they could not be read.
+func readIssues(ctx context.Context, svc Services) (map[string]planning.Issue, planning.Accepted, string) {
 	w, ok := windowFrom(ctx)
 	if !ok {
-		return nil, "no planning window"
+		return nil, nil, "no planning window"
 	}
 	if svc.PlanView == nil {
-		return nil, "no plan reader"
+		return nil, nil, "no plan reader"
 	}
 	p, err := svc.PlanView.Plan(ctx, &w.Start, todayFrom(ctx))
 	if err != nil {
 		slog.WarnContext(ctx, "agent.effect.plan failed", "error", err)
-		return nil, "plan read failed"
+		return nil, nil, "plan read failed"
 	}
 	m := make(map[string]planning.Issue, len(p.Issues))
 	for _, is := range p.Issues {
 		m[planning.IssueKey(is)] = is
 	}
-	return m, ""
+	return m, p.Accepted, ""
 }
 
 // withIssueBaseline snapshots the window's issues before a write tool runs,
 // so its `after` block can report what the write changed.
 func withIssueBaseline(svc Services, h ToolHandler) ToolHandler {
 	return func(ctx context.Context, in json.RawMessage) (json.RawMessage, ToolEffect, error) {
-		m, reason := readIssues(ctx, svc)
+		m, _, reason := readIssues(ctx, svc)
 		ctx = context.WithValue(ctx, issueBaselineKey{}, &issueBaseline{ok: reason == "", reason: reason, issues: m})
 		return h(ctx, in)
 	}
@@ -196,7 +196,7 @@ func issueDelta(ctx context.Context, svc Services, out map[string]any) {
 	if base != nil && !base.ok {
 		reason += ": " + base.reason
 	}
-	now, afterReason := readIssues(ctx, svc)
+	now, acc, afterReason := readIssues(ctx, svc)
 	if afterReason != "" {
 		reason = "issues not read after the change: " + afterReason
 	}
@@ -205,7 +205,7 @@ func issueDelta(ctx context.Context, svc Services, out map[string]any) {
 		out["issues_unchecked_reason"] = reason + "; call get_plan to check"
 		return
 	}
-	res := deltaOf(base.issues, now)
+	res := deltaOf(base.issues, now, acc)
 	out["issues_checked"] = true
 	out["issues"] = res
 }
@@ -213,8 +213,9 @@ func issueDelta(ctx context.Context, svc Services, out map[string]any) {
 // deltaOf is the issues now that base lacked (new), base's that are gone
 // (resolved) and those open in both whose numbers got worse (worsened, only
 // when there are any), each list capped at maxEffectIssues, with the open
-// total.
-func deltaOf(base, now map[string]planning.Issue) map[string]any {
+// total. A break the user accepted (acc) that the write left as it was is
+// neither new nor worsened.
+func deltaOf(base, now map[string]planning.Issue, acc planning.Accepted) map[string]any {
 	noOptions := func(is planning.Issue) effectIssue {
 		e := toEffectIssue(is)
 		e.Options = nil // a resolved issue offers nothing: its options were checked against the old plan
@@ -231,7 +232,7 @@ func deltaOf(base, now map[string]planning.Issue) map[string]any {
 		}
 		return out
 	}
-	d := planning.DiffIssues(sorted(base), sorted(now))
+	d := acc.Diff(sorted(base), sorted(now))
 	for _, is := range d.New {
 		newIs = append(newIs, toEffectIssue(is))
 	}
