@@ -102,24 +102,30 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
 // plan holds, the allergen, never-food and no-cooking-day breaks on meals the
-// chooser did not plan: a routine plate or a plate the run keeps, and for a
-// no_cooking_day also a pinned batch (a row with an id; a proposed one has
-// none). The run cannot change them, so they do not stop it; they stay open
-// on the saved plan, where the meal shows them with their reason and Keep,
-// and note names each one.
+// chooser did not plan: a routine plate or a plate the run keeps (a plate the
+// run adds to by plate_id is planned). A no_cooking_day is the user's only on
+// a pinned batch or on such a kept plate the run left alone: one with no row
+// id is a cooking the run proposed. The run cannot change the user's breaks,
+// so they do not stop it; they stay open on the saved plan, where the meal
+// shows them with their reason and Keep, and note names each one.
 func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
 	planned := map[string]bool{}
 	for _, p := range prop.Plates {
-		planned[fmt.Sprintf("%s|%d", p.Date.Format(time.DateOnly), p.SlotID)] = true
+		d, slot := p.Date, p.SlotID
+		if i := slices.IndexFunc(s.Plates, func(h Plate) bool { return p.PlateID != 0 && h.ID == p.PlateID }); i >= 0 {
+			d, slot = s.Plates[i].Date, s.Plates[i].SlotID
+		}
+		planned[fmt.Sprintf("%s|%d", d.Format(time.DateOnly), slot)] = true
 	}
 	users := func(is Issue) bool {
-		switch {
-		case is.Code == CodeNoCookingDay && (is.SessionID != nil || is.PlateID != nil):
-			return true
-		case is.Code != CodeAllergen && is.Code != CodeNeverFood && is.Code != CodeNoCookingDay:
-			return false
+		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
+		switch is.Code {
+		case CodeAllergen, CodeNeverFood:
+			return unplanned
+		case CodeNoCookingDay:
+			return is.SessionID != nil || (is.PlateID != nil && unplanned)
 		}
-		return is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
+		return false
 	}
 	w := noteTexts[noteLang(locale)]
 	var lines []string

@@ -465,9 +465,6 @@ func writeSettings(b *strings.Builder, in ChooseInput) {
 	b.WriteString("\nSettings:\n")
 	fmt.Fprintf(b, "- household portions: %s\n", num(in.State.Profile.HouseholdPortions))
 	fmt.Fprintf(b, "- max cooking occasions per day: %d\n", st.MaxCookOccasionsPerDay)
-	if in.State.someDays() {
-		fmt.Fprintf(b, "- cooking days: %s only\n", cookDayNames(in.State))
-	}
 	if st.BatchCooking {
 		b.WriteString("- batch cooking: on (cook several portions and eat leftovers later)\n")
 	} else {

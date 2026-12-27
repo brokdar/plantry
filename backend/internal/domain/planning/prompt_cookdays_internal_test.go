@@ -3,6 +3,7 @@ package planning
 import (
 	"flag"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -39,5 +40,5 @@ func TestRenderPrompt_NamesTheCookingDays(t *testing.T) {
 	p := RenderPrompt(in)
 	assert.Contains(t, p, "H2 at most 1 cooking time(s) per day")
 	assert.Contains(t, p, "H2 cook only on Wednesday and Sunday (no_cooking_day)")
-	assert.Contains(t, p, "- cooking days: Wednesday and Sunday only\n")
+	assert.Equal(t, 1, strings.Count(p, "Wednesday and Sunday"), "named once, in the H2 rule")
 }

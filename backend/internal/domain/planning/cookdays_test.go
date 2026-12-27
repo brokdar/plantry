@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -134,6 +135,85 @@ func TestLLMChooser_RepairsACookOnADayWithoutCooking(t *testing.T) {
 	var monday int
 	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM cook_sessions WHERE cook_date = ? AND food_id != ?`, mon, e.oats).Scan(&monday))
 	assert.Zero(t, monday, "the saved plan cooks nothing on Monday")
+}
+
+// pinnedColdMonday is the household that cooks on every day but Monday, with
+// a pinned Monday dinner made without heat (no cooking time, no break), and
+// validPlan without Monday's cooking: Monday lunch eats Sunday's batch and
+// Monday dinner is the pinned plate's. The heuristic fails, so PL1b cannot
+// replace the model's plan and the run gate decides on it.
+func pinnedColdMonday(t *testing.T) (*llmEnv, *plate.Plate, *jsonPlan) {
+	t.Helper()
+	e := newLLMEnv(t)
+	e.deps.Choosers[airun.ChooserHeuristic] = failingChooser{err: errors.New("no heuristic plan")}
+	e.exec(`UPDATE user_profile SET cook_days = 126 WHERE id = 1`)
+	e.exec(`UPDATE foods SET prep_minutes = 10, cook_minutes = 0 WHERE id = ?`, e.mains[0])
+	pinned := e.userPlate(mon, e.dinner, e.mains[0])
+	_, err := e.plates.Confirm(e.ctx, plate.RowSet{PlateIDs: []int64{pinned.ID}})
+	require.NoError(t, err)
+	p := e.validPlan()
+	p.Sessions[1]["portions"] = 4
+	p.Sessions = slices.Delete(p.Sessions, 2, 3)
+	p.Plates = slices.DeleteFunc(p.Plates, func(pl map[string]any) bool { return pl["date"] == mon && pl["slot_id"] == e.dinner })
+	for _, pl := range p.Plates {
+		if pl["date"] == mon {
+			pl["components"] = []map[string]any{{"food_id": e.mains[4], "portions": 1, "session_key": "s1"}}
+		}
+	}
+	return e, pinned, p
+}
+
+// cooksOnMonday counts the saved batches cooked on Monday other than the
+// routine oats and the pinned plate's.
+func (e *llmEnv) cooksOnMonday(pinned *plate.Plate) int {
+	e.t.Helper()
+	var n int
+	require.NoError(e.t, e.db.QueryRow(`SELECT COUNT(*) FROM cook_sessions WHERE cook_date = ? AND food_id NOT IN (?, ?)`, mon, e.oats, pinned.Components[0].FoodID).Scan(&n))
+	return n
+}
+
+// The model cooks a batch at Monday dinner, which holds the pinned plate and
+// eats none of it (Tuesday dinner does): the no_cooking_day sits on the
+// proposed batch, with no row id. It is the run's own break, not the user's:
+// the run stops and saves nothing.
+func TestLLMChooser_ABatchTheRunCooksOnADayWithoutCookingStopsTheRun(t *testing.T) {
+	e, pinned, p := pinnedColdMonday(t)
+	p.session("m", e.mains[5], mon, e.dinner, 1)
+	p.Sessions[2]["portions"] = 1 // Tuesday's batch feeds Tuesday lunch only
+	for _, pl := range p.Plates {
+		if pl["date"] == tue && pl["slot_id"] == e.dinner {
+			pl["components"] = []map[string]any{{"food_id": e.mains[5], "portions": 1, "session_key": "m"}}
+		}
+	}
+
+	id := e.gen(submit(t, "tu_1", p), submit(t, "tu_2", p), submit(t, "tu_3", p))
+
+	r := e.run(id)
+	assert.Equal(t, "error", r.Status, "notes %s", r.Notes)
+	assert.Equal(t, "error.plan.hard_rule_open", r.ErrorKey)
+	assert.Contains(t, r.Notes, "nothing was saved: no cooking that day")
+	assert.Zero(t, e.cooksOnMonday(pinned), "nothing new cooks on Monday")
+}
+
+// The model adds a cooked side to the pinned Monday dinner (plate_id): the
+// no_cooking_day sits on that plate, which has an id, but the cooking is the
+// run's. The run stops and saves nothing.
+func TestLLMChooser_ASideTheRunAddsToAPinnedMealOnADayWithoutCookingStopsTheRun(t *testing.T) {
+	e, pinned, p := pinnedColdMonday(t)
+	p.Plates = append(p.Plates, map[string]any{
+		"plate_id": pinned.ID, "date": mon, "slot_id": e.dinner, "reason": "A side for the pinned dinner",
+		"components": []map[string]any{{"food_id": e.sides[0], "portions": 1}},
+	})
+
+	id := e.gen(submit(t, "tu_1", p), submit(t, "tu_2", p), submit(t, "tu_3", p))
+
+	r := e.run(id)
+	assert.Equal(t, "error", r.Status, "notes %s", r.Notes)
+	assert.Equal(t, "error.plan.hard_rule_open", r.ErrorKey)
+	got, err := e.plates.Get(e.ctx, pinned.ID)
+	require.NoError(t, err)
+	assert.Len(t, got.Components, 1, "the pinned dinner gets no side")
+	assert.Zero(t, e.cooksOnMonday(pinned))
 }
 
 func TestService_CookDaysRegenerateADayWithoutCookingCooksNothingThere(t *testing.T) {
