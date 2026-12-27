@@ -347,7 +347,7 @@ func (x *index) proteinOptions(is *Issue, ev Evaluation, t Target, d DayEval, da
 // ranges). No date and no options: the model decides which days to change.
 func (x *index) weekMacroIssues(w *WeekEval) []Issue {
 	var out []Issue
-	if w.TargetProteinG > 0 && w.ProteinPct < ProteinWeekMin*100-1e-9 {
+	if x.pol.WeekProteinLow(w) {
 		out = append(out, issue("S3", CodeWeekProteinLow, SeveritySoft).
 			with("days", w.Days).with("avg_protein_g", math.Round(w.AvgProteinG*10)/10).
 			with("target_protein_g", math.Round(w.TargetProteinG*10)/10).with("pct", math.Round(w.ProteinPct*10)/10))

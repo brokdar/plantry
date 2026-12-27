@@ -199,6 +199,13 @@ const MaxFitTrials = maxFitTrials
 // Checks is how often the hard check has run in this process.
 func Checks() int64 { return checks.Load() }
 
+// WeekProteinMiss is the week fit's miss of the week's protein, in percent
+// points, under the profile of s.
+func WeekProteinMiss(s State, ev Evaluation) float64 {
+	m, _ := missOf(ev, PolicyOf(s.Profile))
+	return m[2]
+}
+
 // FitKeeps reports whether the week fit would keep the change from before to
 // after under the profile of s.
 func FitKeeps(s State, before, after Evaluation) bool {

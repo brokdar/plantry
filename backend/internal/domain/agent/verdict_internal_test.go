@@ -338,3 +338,40 @@ func TestVerdictOf_KeptIsNotFits(t *testing.T) {
 	assert.Equal(t, "off", v.State)
 	assert.Equal(t, "kept", v.Days[0].State)
 }
+
+// A week that comes back into its range between its minimum and its goal
+// meets the minimum, not the goal: the fact names both (the zero profile's
+// minimum is 95 % of the 100 g goal).
+func TestWeekFacts_ProteinBackInRangeUnderTheGoalNamesTheMinimum(t *testing.T) {
+	t.Parallel()
+	in := reportInput{facts: &factSink{}, before: weekEv(100, 93, weekProteinLow(93)), after: weekEv(100, 97)}
+	weekFacts(in, planning.State{}, planning.State{})
+	assert.Equal(t, []string{"For the week: protein averages 97 g a day and now meets the week's minimum of 95 g (goal 100 g, was 93 g)."}, enLines(in.facts))
+	assert.Equal(t, []string{"Für die Woche: Eiweiß liegt im Schnitt bei 97 g pro Tag und erreicht jetzt das Wochenminimum von 95 g (Ziel 100 g, vorher 93 g)."}, deLines(in.facts))
+
+	// At the goal or above it, the goal is what it meets.
+	got := weekLines(weekEv(100, 93, weekProteinLow(93)), weekEv(100, 100), nil)
+	assert.Equal(t, []string{"For the week: protein averages 100 g a day and now meets the 100 g wanted (was 93 g)."}, got)
+}
+
+// find_week_ways: levers that take the week's protein from under its minimum
+// (142.5 g) to 145 g of a 150 g goal reach the minimum. The line must not say
+// "the goal is 150 g: reached".
+func TestWeekReach_ProteinBetweenMinimumAndGoalNamesTheMinimum(t *testing.T) {
+	t.Parallel()
+	week := func(state string, value float64) planning.WeekVerdict {
+		return planning.WeekVerdict{Verdict: planning.Verdict{Figures: []planning.Figure{{
+			Quantity: planning.QuantityProtein, Unit: planning.UnitG, State: state, Value: value, Target: 150, Low: 142.5,
+		}}}}
+	}
+	got := weekReach(week(planning.FigureLow, 140), week(planning.FigureOK, 145), nil, 1, 0)
+	assert.Equal(t, []string{"with the levers the week's protein averages 145 g a day; it needs at least 142.5 g (goal 150 g): reached"}, got)
+	assert.NotContains(t, got[0], "the goal is")
+
+	// At the goal the goal is reached.
+	got = weekReach(week(planning.FigureLow, 140), week(planning.FigureOK, 151), nil, 1, 0)
+	assert.Equal(t, []string{"with the levers the week's protein averages 151 g a day; the goal is 150 g: reached"}, got)
+	// Off: under the minimum and the goal, the goal is what it misses.
+	assert.Equal(t, "the week's protein averages 140 g a day; the goal is 150 g",
+		weekFigureNow(planning.Figure{Quantity: planning.QuantityProtein, State: planning.FigureLow, Value: 140, Target: 150, Low: 142.5}))
+}

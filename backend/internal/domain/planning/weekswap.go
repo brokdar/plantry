@@ -529,7 +529,7 @@ func (x *index) weekFix(ev Evaluation, t Target, is *Issue, mode swapMode) {
 // none and a verified placement exists. Each swap is applied to the proposal
 // and the whole plan re-evaluated: it is kept only when it adds no hard or
 // soft issue, lowers the week's meat (or adds the fish meal) and keeps the
-// weekly protein at 90 % of its target or no lower than it was. Only the
+// weekly protein at its target or no lower than it was. Only the
 // proposal's own plates change, and never a new dish (newDish). skip are
 // foods the target may not hold. repick (plate fit on) re-picks the side of a
 // swapped main (PLATE-5). One plain-words note per change.
@@ -743,7 +743,8 @@ func (x *index) batchSide(in Proposal, pi, ci int) (int, []int64) {
 }
 
 // guardKeeps reports whether the plan after a swap is better: no new hard or
-// soft issue, less meat (or a fish meal), weekly protein not pushed below 90 %.
+// soft issue, less meat (or a fish meal), weekly protein not pushed under its
+// target.
 func guardKeeps(before, after Evaluation, hard, soft map[string]bool, mode swapMode) bool {
 	for _, is := range after.Issues {
 		switch is.Severity {
@@ -766,7 +767,10 @@ func guardKeeps(before, after Evaluation, hard, soft map[string]bool, mode swapM
 	if varietyRepeats(after) > varietyRepeats(before) {
 		return false
 	}
-	if a.TargetProteinG > 0 && a.ProteinPct < math.Min(b.ProteinPct, ProteinWeekMin*100)-1e-9 {
+	// The planner works towards the whole protein target, not the least the
+	// checker accepts (Policy.WeekProteinMin): a swap never takes the week
+	// under its target, or further under it.
+	if a.TargetProteinG > 0 && a.ProteinPct < math.Min(b.ProteinPct, 100)-1e-9 {
 		return false
 	}
 	if mode == swapFish {
