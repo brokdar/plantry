@@ -67,7 +67,7 @@ t_go() {
   # Race tests when the branch touches concurrency (same pattern as scripts/ci-changes.sh).
   [ -n "$FULL" ] && git diff -U0 origin/main...HEAD -- 'backend/*.go' |
     grep -vE '^(\+\+\+|---) ' | grep -qE '^[+-].*(\.Go\(|\bgo (func\b|[A-Za-z_.]+\()|\bchan\b|\bsync\.|\batomic\.|\berrgroup\b|context\.With|\.Parallel\()' || return 0
-  step race backend go test -p 4 -race -short -timeout 5m '-gcflags=modernc.org/sqlite/...=-race=false' ./...
+  step race backend go test -p 4 -race -short -timeout 5m '-gcflags=modernc.org/...=-race=false' ./...
 }
 t_fe() {
   if [ -n "$FULL" ]; then step vitest frontend bunx vitest run --maxWorkers=8 && step build frontend bun run build; return; fi
