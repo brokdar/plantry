@@ -15,9 +15,10 @@ import (
 
 // issueReader is the subset of planview.Service the check of a hand edit
 // uses: the board's issues of the plan windows holding the dates, by window
-// start.
+// start, and the plates on each date.
 type issueReader interface {
 	WindowIssues(ctx context.Context, dates []time.Time, today time.Time) (map[time.Time][]planning.Issue, error)
+	PlateDays(ctx context.Context, dates []time.Time) (map[string]int, error)
 }
 
 // EditCheck runs the plan check around a hand edit, so its response says
@@ -79,6 +80,10 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 		today = t
 	}
 	before, readErr := c.view.WindowIssues(r.Context(), dates, today)
+	var platesBefore, platesAfter map[string]int
+	if readErr == nil {
+		platesBefore, readErr = c.view.PlateDays(r.Context(), dates)
+	}
 	var after map[time.Time][]planning.Issue
 	accepted := map[time.Time]planning.Accepted{}
 	err := exec(func(ctx context.Context) error {
@@ -87,6 +92,9 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 		}
 		if readErr == nil {
 			after, readErr = c.view.WindowIssues(ctx, dates, today)
+		}
+		if readErr == nil {
+			platesAfter, readErr = c.view.PlateDays(ctx, dates)
 		}
 		// Inside the unit of work, so a dry run deletes no acceptance.
 		for start := range after {
@@ -108,9 +116,10 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 	for _, start := range slices.SortedFunc(maps.Keys(after), time.Time.Compare) {
 		diff := accepted[start].Diff(before[start], after[start])
 		for _, is := range diff.New {
-			// A day left with an empty meal is told when a removal left it so,
-			// not while a day is being filled by hand.
-			if is.Code != planning.CodeMissingPlate && (r.Method == http.MethodDelete || !planning.IsOpenDay(is)) {
+			// A day left with an empty meal is told when the edit took a meal
+			// off it (a removal, a move or swap away), not while it is filled.
+			lost := platesAfter[is.Date] < platesBefore[is.Date]
+			if is.Code != planning.CodeMissingPlate && (lost || !planning.IsOpenDay(is)) {
 				out.New = append(out.New, is)
 			}
 		}

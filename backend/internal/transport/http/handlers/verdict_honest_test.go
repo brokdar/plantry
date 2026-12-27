@@ -88,6 +88,75 @@ func TestVerdictHTTP_RemovingADinnerTellsTheDaysEnergy(t *testing.T) {
 	assert.Contains(t, soft, told, "the board shows the hint the removal told, so it can be kept")
 }
 
+// Every way of taking the dinner off a full Monday tells what Monday is left
+// with; the day the dinner lands on is being filled and tells nothing.
+func TestVerdictHTTP_TakingAMealOffADayTellsItsEnergy(t *testing.T) {
+	for name, edit := range map[string]func(a *editAPI, dinner int64) (int, map[string]any){
+		"delete": func(a *editAPI, dinner int64) (int, map[string]any) {
+			return a.do(http.MethodDelete, fmt.Sprintf("/api/plates/%d", dinner), "")
+		},
+		"move to another day": func(a *editAPI, dinner int64) (int, map[string]any) {
+			return a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/move", dinner), fmt.Sprintf(`{"date":%q,"slot_id":%d}`, tue, a.dinner))
+		},
+		"swap with an empty cell": func(a *editAPI, dinner int64) (int, map[string]any) {
+			return a.do(http.MethodPost, fmt.Sprintf("/api/plates/%d/move", dinner), fmt.Sprintf(`{"date":%q,"slot_id":%d,"occupant":"swap"}`, tue, a.dinner))
+		},
+		"change its date": func(a *editAPI, dinner int64) (int, map[string]any) {
+			return a.do(http.MethodPut, fmt.Sprintf("/api/plates/%d", dinner), fmt.Sprintf(`{"date":%q}`, tue))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newEditAPI(t)
+			a.withNutrition()
+			code, body := edit(a, a.fullMonday())
+			require.Equal(t, http.StatusOK, code, body)
+			fresh, _ := issuesOf(t, body)
+			var told []string
+			for _, is := range fresh {
+				if is["code"] == "kcal_below_band" {
+					told = append(told, is["date"].(string))
+				}
+			}
+			assert.Equal(t, []string{mon}, told, "Monday lost its dinner; Tuesday got one")
+		})
+	}
+}
+
+// Keeping "only 1250 kcal with a meal still empty" keeps that, not the day
+// it becomes: filled to 1700 kcal, still under its range, the day asks again.
+func TestVerdictHTTP_KeepingAnOpenDayDoesNotKeepTheFinishedDay(t *testing.T) {
+	a := newEditAPI(t)
+	a.withNutrition()
+	code, body := a.do(http.MethodDelete, fmt.Sprintf("/api/plates/%d", a.fullMonday()), "")
+	require.Equal(t, http.StatusOK, code, body)
+	_, soft := a.planVerdict()
+	var open map[string]any
+	for _, s := range soft {
+		if is := s.(map[string]any); is["code"] == "kcal_below_band" && is["date"] == mon {
+			open = is
+		}
+	}
+	require.NotNil(t, open, "the board shows the open day: %v", soft)
+	code, body = a.accept("accept", open)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, 1, a.acceptRows())
+
+	code, body = a.do(http.MethodPost, "/api/plates",
+		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":0.9}]}`, mon, a.dinner, a.chili))
+	require.Equal(t, http.StatusCreated, code, body)
+	_, soft = a.planVerdict()
+	var day map[string]any
+	for _, s := range soft {
+		if is := s.(map[string]any); is["code"] == "kcal_below_band" && is["date"] == mon {
+			day = is
+		}
+	}
+	require.NotNil(t, day, "1700 kcal is under the 1800 kcal range: %v", soft)
+	assert.NotContains(t, day["params"], "open_meals", "the day is complete")
+	assert.Equal(t, false, day["accepted"], "a full day the user never kept is not kept")
+	assert.Equal(t, 0, a.acceptRows(), "the open day's acceptance ended with it")
+}
+
 func TestVerdictHTTP_AnOpenHardBreakIsNotFits(t *testing.T) {
 	a := newEditAPI(t)
 	_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)

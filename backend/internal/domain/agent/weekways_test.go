@@ -130,6 +130,32 @@ func TestFindWeekWays_SaysWhatStaysOutOfReach(t *testing.T) {
 	assert.Contains(t, string(out), `"avg_kcal":`+said[1], "the week the held change was told with")
 }
 
+// A week not judged as a whole is never told as inside its ranges: six days
+// that fit and one with an empty dinner, then no day judged at all.
+func TestFindWeekWays_AWeekNotJudgedSaysWhichDaysAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	e := relEnv(t)
+	e.sql(`UPDATE foods SET protein_100g = 15, fat_100g = 10, carbs_100g = 37.5 WHERE name = 'Kichererbsen'`)
+	e.sql(`UPDATE user_profile SET kcal_target = 2250, protein_pct = 20, fat_pct = 30, carbs_pct = 50 WHERE id = 1`)
+	dinner := e.slotID("dinner")
+	e.sql(fmt.Sprintf(`DELETE FROM plates WHERE slot_id = %d AND date = (SELECT MAX(date) FROM plates WHERE slot_id = %d)`, dinner, dinner))
+	res := e.weekWays()
+	require.Equal(t, "unjudged", res["verdict"], "now: %v", res["now"])
+	assert.Empty(t, res["levers"])
+	assert.Nil(t, res["apply"])
+	assert.NotContains(t, res["next"], "inside their ranges")
+	assert.Contains(t, res["next"], "change nothing: the week's calories and macros are not judged as a whole")
+	require.Len(t, res["unjudged"], 1)
+	assert.Contains(t, strs(res["unjudged"]), ": a planned meal is still empty")
+	assert.NotRegexp(t, isoDate, strs(res["unjudged"]), "days the way the user reads them")
+
+	e.sql(fmt.Sprintf(`DELETE FROM plates WHERE slot_id = %d`, dinner))
+	res = e.weekWays()
+	assert.Equal(t, "change nothing: the week's calories and macros are not judged as a whole, so never say they fit or are off. Say which days are not judged and why (unjudged), and that the week can be judged once their meals are planned and their foods have nutrition data", res["next"])
+	assert.Len(t, res["unjudged"], 7)
+	assert.Empty(t, res["levers"])
+}
+
 // A week whose calories and macros are inside their ranges has no lever and
 // says so.
 func TestFindWeekWays_AWeekThatFitsChangesNothing(t *testing.T) {

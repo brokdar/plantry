@@ -1,11 +1,13 @@
 package planning_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
@@ -56,6 +58,54 @@ func TestVerdicts_APlannedDayNotJudgedIsNotFits(t *testing.T) {
 	s = withoutDinners(verdictState(week7(map[int]verdictDay{3: {1500, 75}})...), 1)
 	_, week, _ = verdicts(s, nil)
 	assert.Equal(t, planning.VerdictOff, week.State)
+}
+
+// withoutLastDay takes every plate off the window's last day.
+func withoutLastDay(s planning.State) planning.State {
+	last := s.Window.Days()[6]
+	s.Plates = slices.DeleteFunc(slices.Clone(s.Plates), func(p planning.Plate) bool { return p.Date.Equal(last) })
+	return s
+}
+
+func TestVerdicts_ADraftDayWithEveryMealEmptyIsNotFits(t *testing.T) {
+	// A draft whose Friday is empty: the board marks its three meals.
+	s := withoutLastDay(verdictState(week7(nil)...))
+	ev, week, _ := verdicts(s, nil)
+	assert.Equal(t, 6, week.Days)
+	assert.Equal(t, 1, week.UnjudgedDays, "the empty planned day is not judged")
+	assert.Equal(t, planning.VerdictUnjudged, week.State)
+	assert.Zero(t, week.Breaks, "an empty meal is no break")
+	assert.Equal(t, 3, ev.Days[6].EmptyMeals)
+
+	// Routine and away cells are no empty meals.
+	last := s.Window.Days()[6]
+	for i, c := range s.Cells {
+		if c.Date.Equal(last) {
+			s.Cells[i].Mode = availability.ModeRoutine
+			if c.SlotID == dinner {
+				s.Cells[i].Mode = availability.ModeNone
+			}
+		}
+	}
+	_, week, _ = verdicts(s, nil)
+	assert.Zero(t, week.UnjudgedDays)
+
+	// A hand-planned window may leave a day empty: the board marks nothing.
+	s = withoutLastDay(verdictState(week7(nil)...))
+	for i := range s.Plates {
+		s.Plates[i].Confirmed = true
+	}
+	for i := range s.Sessions {
+		s.Sessions[i].Confirmed = true
+	}
+	_, week, _ = verdicts(s, nil)
+	assert.Zero(t, week.UnjudgedDays)
+
+	// A week with no plate at all is not planned yet, not seven days unjudged.
+	s.Plates = nil
+	_, week, _ = verdicts(s, nil)
+	assert.Zero(t, week.Days)
+	assert.Zero(t, week.UnjudgedDays)
 }
 
 func TestVerdicts_AnOpenHardBreakIsNotFits(t *testing.T) {

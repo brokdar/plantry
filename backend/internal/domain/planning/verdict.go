@@ -28,7 +28,8 @@ const (
 
 // BreakRules are the hard rules besides the day's energy minimum (H9, a
 // figure) that the week's verdict counts as breaks: those the board shows
-// (FilterBoardIssues), without H1's empty meal, which is an unjudged day.
+// (FilterBoardIssues), without H1's empty meal: that makes its day not
+// judged (WeekVerdict.UnjudgedDays).
 var BreakRules = []string{"H1", "H2", "H5", "H8"}
 
 // isBreak reports whether is counts as a break of the week's verdict.
@@ -102,8 +103,10 @@ type WeekVerdict struct {
 	Verdict
 	// Days is how many days were judged (complete, with nutrition data).
 	Days int `json:"days"`
-	// UnjudgedDays counts the days with a plate that were not judged: a
-	// planned meal still empty, or a food without nutrition data.
+	// UnjudgedDays counts the planned days that were not judged: a day with
+	// a plate and a meal still empty or a food without nutrition data, and a
+	// day whose planned meals the board marks empty (DayEval.EmptyMeals). An
+	// empty week that is no draft has none: nothing is planned yet.
 	UnjudgedDays int `json:"unjudged_days"`
 	// KcalDaysOff and ProteinDaysLow count the judged days with an open
 	// energy or protein figure.
@@ -134,7 +137,8 @@ func (w WeekVerdict) FigureState() string {
 // from ev: the days and averages the checker judged, off where ev.Issues says
 // so, kept where acc covers those issues. A day the checker does not judge (a
 // meal still open, nutrition data missing, no kcal target) has no verdict; a
-// day of them with a plate counts in the week's UnjudgedDays. The week also
+// day of them with a plate or an empty meal the board marks counts in the
+// week's UnjudgedDays. The week also
 // counts the breaks of BreakRules in ev, kept where acc covers them; a day's
 // verdict is its energy and protein only.
 func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]Verdict) {
@@ -195,7 +199,7 @@ func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]
 	}
 	for _, d := range ev.Days {
 		if !counted[d.Date] {
-			if withPlate[d.Date] {
+			if withPlate[d.Date] || d.EmptyMeals > 0 {
 				week.UnjudgedDays++
 			}
 			continue
