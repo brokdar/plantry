@@ -16,14 +16,6 @@ import (
 // every pick that respects max_cook_occasions_per_day respects the cooking
 // days too.
 
-// userCookBreak reports whether is cooks on a day the household does not cook
-// on with a row the run did not make: a pinned meal or batch (it has an id; a
-// proposed one has none). Such a break was the user's before the run, stays
-// open on that meal and never keeps a plan from being saved.
-func userCookBreak(is Issue) bool {
-	return is.Code == CodeNoCookingDay && (is.SessionID != nil || is.PlateID != nil)
-}
-
 // carryAhead cooks the window's batches for the lunches and dinners of the
 // next week before its first cooking day too (State.Ahead): each such meal
 // adds its portions to the latest batch of a main that still feeds it within

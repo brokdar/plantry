@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
 // The batch cooker cooks on Sunday and Wednesday only (cook_days 68 = bits 2
@@ -158,4 +160,33 @@ func TestService_CookDaysAPinnedCookStaysOpenAndTheRunSaves(t *testing.T) {
 	assert.Equal(t, pinned.ID, w[key(tue, e.dinner)].ID, "the pinned meal stays")
 	assert.Greater(t, len(w), 1, "the week is planned around it")
 	assert.Equal(t, []string{key(tue, e.dinner)}, e.cooksOffDays(), "the only cook on a day without cooking is the pinned one")
+}
+
+// A pinned meal that cooks on Tuesday and holds a listed allergen breaks both
+// rules: both are the user's, both stay open on that meal, the notes name
+// both, and the run saves the week.
+func TestService_CookDaysAPinnedCookWithAnAllergenKeepsBothBreaksAndTheRunSaves(t *testing.T) {
+	e := allergenEnv(t, `["peanuts"]`)
+	e.exec(`UPDATE user_profile SET cook_days = 68 WHERE id = 1`)
+	pinned := e.userPlate(tue, e.dinner, e.mains[3]) // holds peanut butter
+	_, err := e.plates.Confirm(e.ctx, plate.RowSet{PlateIDs: []int64{pinned.ID}})
+	require.NoError(t, err)
+
+	end := e.runs.end(e.generate(e.req()))
+	require.NotEqual(t, airun.StatusError, end.Status, "%s %s", end.ErrorKey, end.Notes)
+	assert.Contains(t, end.Notes, "is cooked on a day you do not cook on")
+	assert.Contains(t, end.Notes, "which your allergies list (peanuts)")
+	assert.Equal(t, pinned.ID, e.window()[key(tue, e.dinner)].ID, "the pinned meal stays")
+
+	p, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
+	require.NoError(t, err)
+	var open []string
+	for _, is := range p.Issues {
+		if is.Severity == planning.SeverityViolation && is.Code != planning.CodeMissingPlate { // empty meals on days without cooking
+			assert.Equal(t, tue, is.Date, "%s %s", is.Code, is.Date)
+			assert.Equal(t, e.dinner, *is.SlotID)
+			open = append(open, is.Code)
+		}
+	}
+	assert.ElementsMatch(t, []string{planning.CodeNoCookingDay, planning.CodeAllergen}, open)
 }

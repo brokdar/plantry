@@ -1311,13 +1311,13 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	// rules: the best week is saved when it leaves no more variety repeats open
 	// than the plan had, and the notes name each one.
 	still := slices.DeleteFunc(openHard(Merge(base, j.target, prop), j.target), func(is Issue) bool {
-		return is.Code == CodeMissingPlate || (is.Code == CodeKcalBelowFloor && isHeuristic(j.chooser)) || userCookBreak(is)
+		return is.Code == CodeMissingPlate || (is.Code == CodeKcalBelowFloor && isHeuristic(j.chooser))
 	})
 	// A break the user accepted, on rows the run keeps, never stops it.
 	still = s.withoutAccepted(ctx, j.w.Start, startOpen, still)
-	// An allergen or never item on a routine or kept meal is the user's
-	// choice there, not the run's: it stays open on that meal, and the notes
-	// name it.
+	// An allergen, a never item or a cook on a day without cooking on a
+	// routine or kept meal is the user's choice there, not the run's: it stays
+	// open on that meal, and the notes name it.
 	still, keptNote := unplannedHouseholdBreaks(Merge(base, j.target, prop), prop, still, base.Profile.Locale)
 	if keptNote != "" {
 		prop.Notes = joinNotes(prop.Notes, keptNote)

@@ -16,7 +16,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
-// KR1, H2 (v1.13): on a day the household does not cook on, no meal cooks.
+// KR1, H2 (v1.14): on a day the household does not cook on, no meal cooks.
 // PRED: with cooking days set, a no_cooking_day opens for every cook cell of
 // such a day (routine cells apart) that holds a recipe made with heat, once
 // per cell, and nowhere else; leftovers and recipes made without heat open
