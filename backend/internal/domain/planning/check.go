@@ -249,6 +249,12 @@ func OpenDayIssues(s State, ev Evaluation) []Issue {
 	return out
 }
 
+// IsOpenDay tells an OpenDayIssues hint from S2's own.
+func IsOpenDay(is Issue) bool {
+	_, open := is.Params["open_meals"]
+	return is.Code == CodeKcalBelowBand && open
+}
+
 // WindowTarget is the target spanning every cell of s: the plan as the board
 // sees it.
 func WindowTarget(s State) Target {

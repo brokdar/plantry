@@ -108,7 +108,9 @@ func (c *EditCheck) run(r *http.Request, d dryRunner, dates []time.Time, op func
 	for _, start := range slices.SortedFunc(maps.Keys(after), time.Time.Compare) {
 		diff := accepted[start].Diff(before[start], after[start])
 		for _, is := range diff.New {
-			if is.Code != planning.CodeMissingPlate {
+			// A day left with an empty meal is told when a removal left it so,
+			// not while a day is being filled by hand.
+			if is.Code != planning.CodeMissingPlate && (r.Method == http.MethodDelete || !planning.IsOpenDay(is)) {
 				out.New = append(out.New, is)
 			}
 		}

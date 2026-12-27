@@ -36,6 +36,10 @@ func (a *editAPI) fullMonday() (dinnerPlate int64) {
 		code, body := a.do(http.MethodPost, "/api/plates",
 			fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":%g}]}`, mon, m.slot, a.chili, m.portions))
 		require.Equal(a.t, http.StatusCreated, code, body)
+		fresh, _ := issuesOf(a.t, body)
+		for _, is := range fresh {
+			assert.NotEqual(a.t, "kcal_below_band", is["code"], "filling a day by hand is no taking away: %v", is)
+		}
 		dinnerPlate = int64(body["id"].(float64))
 	}
 	return dinnerPlate
