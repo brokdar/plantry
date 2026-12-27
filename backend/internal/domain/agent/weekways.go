@@ -295,11 +295,20 @@ func weekFigureNow(f planning.Figure) string {
 	return fmt.Sprintf("the week's share of %s is %s%%; its range is %.0f to %.0f%%", f.Quantity, fmtNum(f.Value), f.Low, f.High)
 }
 
-// weekFigures are the week's judged figures in one sentence, in range or not.
+// weekFigures are the week's judged figures in one sentence, each with whether
+// it fits: from the bare numbers a model told a week whose figures all fit
+// (only two days' protein was open) as outside its ranges.
 func weekFigures(week planning.WeekVerdict) string {
 	parts := make([]string, len(week.Figures))
 	for i, f := range week.Figures {
-		parts[i] = weekFigureNow(f)
+		state := "fits"
+		switch {
+		case f.Open():
+			state = "off"
+		case f.Kept:
+			state = "kept as it is"
+		}
+		parts[i] = weekFigureNow(f) + " (" + state + ")"
 	}
 	return strings.Join(parts, "; ")
 }
@@ -388,7 +397,22 @@ func weekReach(before, after planning.WeekVerdict, afterDays map[string]planning
 				off = append(off, dayLabelStr(date))
 			}
 		}
-		out = append(out, fmt.Sprintf("after the levers %d days stay outside their energy range and %d low on protein (%s): no checked change that keeps your rules closes them", after.KcalDaysOff, after.ProteinDaysLow, strings.Join(off, ", ")))
+		// Only the counts that are not zero: "0 days stay outside their energy
+		// range" was read as the week's energy being outside its range.
+		stay := func(n int, what string) string {
+			if n == 1 {
+				return "1 day stays " + what
+			}
+			return fmt.Sprintf("%d days stay %s", n, what)
+		}
+		var parts []string
+		if after.KcalDaysOff > 0 {
+			parts = append(parts, stay(after.KcalDaysOff, "outside their energy range"))
+		}
+		if after.ProteinDaysLow > 0 {
+			parts = append(parts, stay(after.ProteinDaysLow, "low on protein"))
+		}
+		out = append(out, fmt.Sprintf("after the levers %s (%s): no checked change that keeps your rules closes them", strings.Join(parts, " and "), strings.Join(off, ", ")))
 	}
 	if held > 0 {
 		out = append(out, "needs_a_yes goes further, at the price it names")

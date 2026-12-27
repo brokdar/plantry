@@ -94,6 +94,11 @@ func TestFindWeekWays_SaysWhatStaysOutOfReach(t *testing.T) {
 	assert.Contains(t, strs(res["now"]), "the week's protein averages 150 g a day; the goal is 309.4 g")
 	reach := strs(res["reach"])
 	assert.Regexp(t, `the week's protein gets from 150 to about [\d.]+ g a day; the goal is 309\.4 g: not reached with the dishes in the library`, reach)
+	// Lab chat D3: "0 days stay outside their energy range" was told as the
+	// week's energy being out of range; only what stays off is counted.
+	assert.Regexp(t, `after the levers \d days? stays? low on protein \(`, reach)
+	assert.NotContains(t, reach, "energy range")
+	assert.Contains(t, res["week"], "the week averages 2250 kcal a day; its range is 2138 to 2363 kcal (fits); the week's protein averages 150 g a day; the goal is 309.4 g (off)")
 	assert.Contains(t, strs(res["user_options"]), "set a lower protein goal in Settings")
 	assert.Contains(t, strs(res["user_options"]), "add recipes with more protein")
 	// A bigger portion raises the protein on some days, until the week's energy
@@ -137,7 +142,7 @@ func TestFindWeekWays_AWeekThatFitsChangesNothing(t *testing.T) {
 	assert.Nil(t, res["apply"])
 	assert.Nil(t, res["user_options"])
 	assert.Contains(t, res["next"], "inside their ranges")
-	assert.Contains(t, res["week"], "the week averages 2250 kcal a day; its range is 2138 to 2363 kcal; the week's protein averages 112.5 g a day; the goal is 112.5 g")
+	assert.Contains(t, res["week"], "the week averages 2250 kcal a day; its range is 2138 to 2363 kcal (fits); the week's protein averages 112.5 g a day; the goal is 112.5 g (fits)")
 
 	// Lab chat B2: a week that fits with a rule of another kind open says that
 	// too, so "improve my week" is not answered with "all fine".
