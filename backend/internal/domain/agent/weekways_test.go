@@ -156,6 +156,17 @@ func TestFindWeekWays_AWeekNotJudgedSaysWhichDaysAndChangesNothing(t *testing.T)
 	assert.Empty(t, res["levers"])
 }
 
+// Without a calorie goal no day is judged, and none is told as having an
+// empty meal: the week tool says there is no goal.
+func TestFindWeekWays_NoCalorieGoalIsNoEmptyMeal(t *testing.T) {
+	t.Parallel()
+	e := relEnv(t)
+	e.sql(`UPDATE user_profile SET kcal_target = NULL WHERE id = 1`)
+	res := e.weekWays()
+	assert.Equal(t, "change nothing: the plan has no calorie goal or no complete day to judge, say so", res["next"])
+	assert.Nil(t, res["unjudged"])
+}
+
 // A week whose calories and macros are inside their ranges has no lever and
 // says so.
 func TestFindWeekWays_AWeekThatFitsChangesNothing(t *testing.T) {

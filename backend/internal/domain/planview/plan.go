@@ -268,19 +268,14 @@ func (s *Service) PlateDays(ctx context.Context, dates []time.Time) (map[string]
 	if len(dates) == 0 {
 		return out, nil
 	}
-	want := map[string]bool{}
-	for _, d := range dates {
-		want[dateOnly(d).Format(time.DateOnly)] = true
-	}
 	from, to := slices.MinFunc(dates, time.Time.Compare), slices.MaxFunc(dates, time.Time.Compare)
-	plates, err := s.d.Plates.ListByDateRange(ctx, dateOnly(from), dateOnly(to))
+	counts, err := s.d.Plates.CountByDate(ctx, dateOnly(from), dateOnly(to))
 	if err != nil {
-		return nil, fmt.Errorf("list plates: %w", err)
+		return nil, fmt.Errorf("count plates: %w", err)
 	}
-	for _, p := range plates {
-		if d := p.Date.Format(time.DateOnly); want[d] {
-			out[d]++
-		}
+	for _, d := range dates {
+		key := dateOnly(d).Format(time.DateOnly)
+		out[key] = counts[key]
 	}
 	return out, nil
 }

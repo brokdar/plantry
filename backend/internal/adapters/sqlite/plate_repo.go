@@ -253,6 +253,19 @@ func (r *PlateRepo) ListByDateRange(ctx context.Context, from, to time.Time) ([]
 	return assemblePlates(plateRows, comps, fbRows)
 }
 
+// CountByDate counts the plates per date in [from, to] in one query.
+func (r *PlateRepo) CountByDate(ctx context.Context, from, to time.Time) (map[string]int, error) {
+	rows, err := r.queriesFor(ctx).CountPlatesByDate(ctx, sqlcgen.CountPlatesByDateParams{FromDate: from.Format(dateLayout), ToDate: to.Format(dateLayout)})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, row := range rows {
+		out[row.Date] = int(row.Plates)
+	}
+	return out, nil
+}
+
 // ListByIDs returns the plates of ids that exist, with components and
 // feedback, ordered by date, slot_id, id: three queries.
 func (r *PlateRepo) ListByIDs(ctx context.Context, ids []int64) ([]plate.Plate, error) {

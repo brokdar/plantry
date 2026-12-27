@@ -21,6 +21,9 @@ import (
 // a bounded number of queries.
 type PlateReader interface {
 	ListByDateRange(ctx context.Context, from, to time.Time) ([]plate.Plate, error)
+	// CountByDate counts the plates per date (DateOnly) in [from, to] in one
+	// query; a date without plates is absent.
+	CountByDate(ctx context.Context, from, to time.Time) (map[string]int, error)
 }
 
 // SessionReader loads the sessions a range touches.

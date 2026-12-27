@@ -51,6 +51,7 @@ type Querier interface {
 	// no cook day, as on the board.
 	CountPlanRunRows(ctx context.Context, id sql.NullInt64) (CountPlanRunRowsRow, error)
 	CountPlateEventsAfter(ctx context.Context, arg CountPlateEventsAfterParams) (int64, error)
+	CountPlatesByDate(ctx context.Context, arg CountPlatesByDateParams) ([]CountPlatesByDateRow, error)
 	CountPlatesUsingTimeSlot(ctx context.Context, slotID int64) (int64, error)
 	CountPresetsUsingFood(ctx context.Context, foodID int64) (int64, error)
 	CountSubstitutionSwap(ctx context.Context, arg CountSubstitutionSwapParams) (CountSubstitutionSwapRow, error)

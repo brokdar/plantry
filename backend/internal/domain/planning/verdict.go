@@ -199,7 +199,8 @@ func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]
 	}
 	for _, d := range ev.Days {
 		if !counted[d.Date] {
-			if withPlate[d.Date] || d.EmptyMeals > 0 {
+			// Without a kcal target no day is judged: that is no open meal.
+			if d.TargetKcal != nil && (withPlate[d.Date] || d.EmptyMeals > 0) {
 				week.UnjudgedDays++
 			}
 			continue

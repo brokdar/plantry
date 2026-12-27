@@ -77,6 +77,19 @@ func TestVerdicts_ADraftDayWithEveryMealEmptyIsNotFits(t *testing.T) {
 	assert.Zero(t, week.Breaks, "an empty meal is no break")
 	assert.Equal(t, 3, ev.Days[6].EmptyMeals)
 
+	// A day before today is history, not an empty meal.
+	past := s
+	past.Today = s.Window.Days()[6].AddDate(0, 0, 1)
+	_, week, _ = verdicts(past, nil)
+	assert.Zero(t, week.UnjudgedDays)
+
+	// Without a kcal target nothing is judged, and no day is called open.
+	noGoal := withoutDinners(s, 1)
+	noGoal.Profile.KcalTarget = nil
+	_, week, _ = verdicts(noGoal, nil)
+	assert.Zero(t, week.Days)
+	assert.Zero(t, week.UnjudgedDays)
+
 	// Routine and away cells are no empty meals.
 	last := s.Window.Days()[6]
 	for i, c := range s.Cells {

@@ -456,7 +456,8 @@ func weekUserOptions(after planning.WeekVerdict) []string {
 const weekNextUnjudged = "change nothing: the week's calories and macros are not judged as a whole, so never say they fit or are off. Say which days are not judged and why (unjudged), and that the week can be judged once their meals are planned and their foods have nutrition data"
 
 // weekUnjudged names the planned days ev holds that have no verdict in days
-// (planning.WeekVerdict.UnjudgedDays) and why, in order.
+// (planning.WeekVerdict.UnjudgedDays) and why, in order; none without a
+// calorie goal.
 func weekUnjudged(ev planning.Evaluation, days map[string]planning.Verdict) []string {
 	plated := map[string]bool{}
 	for _, p := range ev.Plates {
@@ -464,7 +465,8 @@ func weekUnjudged(ev planning.Evaluation, days map[string]planning.Verdict) []st
 	}
 	var out []string
 	for _, d := range ev.Days {
-		if _, judged := days[d.Date]; judged || (!plated[d.Date] && d.EmptyMeals == 0) {
+		// A day without a kcal target is judged by nothing (no calorie goal).
+		if _, judged := days[d.Date]; judged || d.TargetKcal == nil || (!plated[d.Date] && d.EmptyMeals == 0) {
 			continue
 		}
 		why := "a planned meal is still empty"

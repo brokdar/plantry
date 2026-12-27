@@ -157,6 +157,27 @@ func TestVerdictHTTP_KeepingAnOpenDayDoesNotKeepTheFinishedDay(t *testing.T) {
 	assert.Equal(t, 0, a.acceptRows(), "the open day's acceptance ended with it")
 }
 
+// Without a calorie goal the page judges nothing: no week or day verdict that
+// could call a day "not judged because a meal is empty", and no energy hint.
+func TestVerdictHTTP_NoCalorieGoalHasNoVerdict(t *testing.T) {
+	a := newEditAPI(t)
+	a.withNutrition()
+	_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = NULL WHERE id = 1`)
+	require.NoError(t, err)
+	code, body := a.do(http.MethodDelete, fmt.Sprintf("/api/plates/%d", a.fullMonday()), "")
+	require.Equal(t, http.StatusOK, code, body)
+	fresh, _ := issuesOf(t, body)
+	for _, is := range fresh {
+		assert.NotEqual(t, "kcal_below_band", is["code"])
+	}
+	code, body = a.do(http.MethodGet, "/api/plan?start=2030-01-05", "")
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Nil(t, body["verdict"], "no goal, no verdict")
+	for _, d := range body["days"].([]any) {
+		assert.Nil(t, d.(map[string]any)["verdict"])
+	}
+}
+
 func TestVerdictHTTP_AnOpenHardBreakIsNotFits(t *testing.T) {
 	a := newEditAPI(t)
 	_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)
