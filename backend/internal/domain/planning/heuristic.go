@@ -291,6 +291,15 @@ func (h *planner) plan() (Proposal, error) {
 			}
 			continue
 		}
+		// later moves c behind its day's other open cells.
+		later := func() {
+			last := i
+			for last+1 < len(queue) && dayOf(queue[last+1].Date) == dayOf(c.Date) {
+				last++
+			}
+			queue = slices.Insert(queue, last+1, c)
+			h.late[idOf(c)] = true
+		}
 		// A breakfast or snack never takes a cooking time the day's lunch and
 		// dinner need (h57): it cooks a main whose batch feeds them too, else
 		// it waits until they are served and takes what is left.
@@ -303,13 +312,14 @@ func (h *planner) plan() (Proposal, error) {
 					return false
 				}
 			}
-			last := i
-			for last+1 < len(queue) && dayOf(queue[last+1].Date) == dayOf(c.Date) {
-				last++
-			}
-			queue = slices.Insert(queue, last+1, c)
-			h.late[idOf(c)] = true
+			later()
 			return true
+		}
+		// On a day without cooking a breakfast or snack comes after the day's
+		// lunch and dinner: a batch cooked ahead for them is theirs first.
+		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.Profile.CookDays.Cooks(c.Date.Weekday()) && !h.lastOpenOfDay(c) {
+			later()
+			continue
 		}
 		h.relaxLight = false
 		sup := h.supplyFor(c, eaters)
@@ -395,6 +405,7 @@ func (h *planner) plan() (Proposal, error) {
 			return Proposal{}, err
 		}
 	}
+	h.carryAhead()
 	// Without leftovers every meal needs a cooking time of its own: say why
 	// meals stay empty (a short run names each, emptyMealLines). Not where a
 	// breakfast or snack cooks beside an empty lunch or dinner (one that was
@@ -470,7 +481,9 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 
 // feederFor is the latest open cell before the stranded cell c that may cook
 // (a lunch or dinner of a day with a free cooking occasion, not cooking yet)
-// for which a main exists whose leftovers reach c within its keep days.
+// for which a main exists whose leftovers reach c within its keep days. On a
+// household that cooks on some days only, the walk's breakfast and snack
+// cooks leave the occasion to it (lightCooks).
 func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
 	for _, o := range slices.Backward(h.open) {
 		_, isForced := forced[idOf(o)]
@@ -478,7 +491,7 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (p
 			continue
 		}
 		occ := h.occasions[dayOf(o.Date)]
-		if occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)) {
+		if occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date)) {
 			continue
 		}
 		for _, f := range h.s.Foods {
@@ -488,6 +501,23 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (p
 		}
 	}
 	return plate.CellKey{}, false
+}
+
+// lightCooks is the cooking times the walk gave day d's breakfasts and snacks
+// on a household that cooks on some days only: a lunch or dinner the rerun
+// forces there to feed the days without cooking comes before them (starves).
+// 0 where the household cooks every day.
+func (h *planner) lightCooks(d time.Time) int {
+	if !h.s.someDays() {
+		return 0
+	}
+	n := 0
+	for o := range h.occasions[dayOf(d)] {
+		if h.x.mealOf(o.slot) == mealLight && !h.x.occasions[dayOf(d)][o] {
+			n++
+		}
+	}
+	return n
 }
 
 // reaches reports whether a batch of f cooked on from still feeds c as a
@@ -676,6 +706,9 @@ func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
 	if h.x.mealOf(c.SlotID) == mealFull {
 		return isMain(role, mealFull)
 	}
+	if sup.proposed < 0 && role != food.RoleStandalone && h.s.someDays() && h.hasLightRecipe(c) {
+		return false // a batch of the week before is cooked for lunches and dinners (carryAhead)
+	}
 	return role == food.RoleStandalone || sup.proposed < 0 || h.allowMeat || h.relaxLight || !h.hasLightRecipe(c)
 }
 
@@ -767,6 +800,20 @@ func (h *planner) starves(c plate.CellKey) bool {
 	left := limit - len(h.occasions[dayOf(c.Date)])
 	if !h.occasions[dayOf(c.Date)][idOf(c)] {
 		left-- // the cooking time c would take
+	}
+	if h.s.someDays() {
+		// A lunch or dinner the rerun forces to feed the days without
+		// cooking (feederFor) needs a cooking time of its own.
+		n := 0
+		for _, o := range h.open {
+			if _, forced := h.forced[idOf(o)]; forced && dayOf(o.Date) == dayOf(c.Date) && !h.done[idOf(o)] && !h.occasions[dayOf(o.Date)][idOf(o)] {
+				n++
+			}
+		}
+		if n > 0 && left-n < 0 {
+			return true
+		}
+		left -= n
 	}
 	was := h.allowMeat
 	h.allowMeat = true

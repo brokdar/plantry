@@ -49,6 +49,11 @@ type State struct {
 	Themes []theme.Theme
 	// Cells are the window's resolved cells in (date, slot order) order.
 	Cells []Cell
+	// Ahead are the empty plan cells of the days after the window before the
+	// household's next cooking day, on a household that cooks on some days
+	// only (Profile.CookDays): the window's latest batches may cook for them
+	// too (carryAhead). Nil otherwise.
+	Ahead []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder
 	// SlotNames maps slot ids to their name key (the LLM prompt's labels).
@@ -371,6 +376,12 @@ func (s *State) cookLimit(d time.Time) (int, bool) {
 	}
 	n := s.Settings.MaxCookOccasionsPerDay
 	return n, n > 0
+}
+
+// someDays reports whether the household cooks on some days of the week only
+// (Profile.CookDays).
+func (s *State) someDays() bool {
+	return s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay
 }
 
 // cookFull reports whether day d holds as many cooking times as it may

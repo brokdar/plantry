@@ -61,6 +61,34 @@ func TestService_CookDaysGenerationCooksOnlyOnCookingDays(t *testing.T) {
 	assert.NotContains(t, end.ViolationsJSON, planning.CodeNoCookingDay)
 }
 
+// The week's last cooking day (Wednesday) cooks for the next Saturday, which
+// comes before the next week's first cooking day: the batch keeps the
+// portions, and the next week's generation eats them first. The first week
+// has no batch of the week before: its Saturday has the note that says so.
+func TestService_CookDaysAWeekCooksForTheNextWeeksDaysBeforeItsFirstCookingDay(t *testing.T) {
+	e := newSvcEnv(t)
+	e.exec(`UPDATE user_profile SET cook_days = 68 WHERE id = 1`)
+	first := finished(t, e, e.generate(e.req()))
+	assert.Contains(t, first.Notes, "These days come before this week's first cooking day, and nothing cooked last week is left for them.")
+	assert.Contains(t, first.Notes, "cooked on Wed lunch is enough for next week's Sat breakfast, Sat lunch and Sat dinner too")
+
+	week := e.start
+	e.start = e.start.AddDate(0, 0, 7)
+	req := e.req()
+	finished(t, e, e.generate(req))
+	assert.Empty(t, e.cooksOffDays(), "the next week cooks only on cooking days too")
+	sat := e.start.Format(time.DateOnly)
+	for _, slot := range []int64{e.lunch, e.dinner} {
+		p, ok := e.window()[key(sat, slot)]
+		require.True(t, ok, "%s is planned", key(sat, slot))
+		require.NotEmpty(t, p.Components)
+		require.NotNil(t, p.Components[0].CookSessionID, "%s eats a batch", key(sat, slot))
+		v, err := e.plates.Session(e.ctx, *p.Components[0].CookSessionID)
+		require.NoError(t, err)
+		assert.True(t, v.CookDate.Before(e.start) && !v.CookDate.Before(week), "%s eats the batch of the week before, cooked %s", key(sat, slot), v.CookDate.Format(time.DateOnly))
+	}
+}
+
 func TestService_CookDaysRegenerateADayWithoutCookingCooksNothingThere(t *testing.T) {
 	e := newDayEnv(t)
 	e.exec(`UPDATE user_profile SET cook_days = 68 WHERE id = 1`)
