@@ -337,6 +337,7 @@ export const mockKitchen: Kitchen = {
   minutes_weekday: 30,
   minutes_weekend: 60,
   minutes_count: "preparation",
+  cook_days: [0, 1, 2, 3, 4, 5, 6],
   skill: null,
   equipment: ["oven", "stovetop"],
   heat: null,

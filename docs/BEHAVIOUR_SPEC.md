@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.14 (DECIDED by the orchestrator 2026-12-27; not signed by the owner)
+
+v1.14 is a copy of v1.13 with the row below. Made-up households that cook only on some days of the week (only on Sunday and Wednesday, or not from Monday to Thursday) could not say so: the cooking limit is per day, never per weekday. Everything not listed below is v1.13 unchanged; where the row below and the v1.13 text disagree, the row below wins.
+
+## Changelog v1.13 -> v1.14
+
+| ID | Change |
+|---|---|
+| KR1, H2 | The kitchen names the days of the week the household cooks on (`cook_days`, every day by default, at least one). On any other day no meal cooks: a cooking time there is the hard break H2 `no_cooking_day`, one per meal that cooks, with the day and the dish. Leftovers of a batch cooked on a cooking day, a recipe made without heat (v1.11) and a routine meal are no cooking time. The break is reported, shown, kept and refused like every hard break (v1.12): the edit's response, the board, Keep per meal, the alternatives as blocked with the reason, the assistant's `apply_changes` refused, the verdict's breaks. The planner cooks only on cooking days; the other days eat batches cooked on a cooking day within their keep days, or recipes made without heat. A meal it cannot fill that way stays empty, and the plan's notes name the cooking days, the meals and what is missing. It overrides neither the cooking days nor batch cooking: with batch cooking off only recipes made without heat fit there. A meal the user pinned that cooks on such a day is the user's own: a generation still saves and the break stays open. PRED: with cooking days set, no_cooking_day opens exactly for the cook cells (routine cells apart) of the other days that hold a recipe made with heat; a generated plan has none. |
+
+---
 # Plantry assistant: behaviour spec v1.13 (DECIDED by the orchestrator 2026-12-27 on the owner's rule "all actions done to the plan must trigger the compliance check against the constraints given by the user and report when they are failing"; not signed by the owner)
 
 v1.13 is a copy of v1.12 with the row below. A made-up household with a milk allergy chip got pesto and cheese dishes planned: the chips were free text for the assistant only, and a never item was checked against the weighed ingredients alone. Everything not listed below is v1.12 unchanged; where the row below and the v1.12 text disagree, the row below wins.

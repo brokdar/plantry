@@ -37,6 +37,10 @@ export interface KitchenSettings {
   minutes_weekday: number
   minutes_weekend: number
   minutes_count: MinutesCount
+  /** The days of the week the household cooks on, 0 = Monday … 6 =
+   *  Sunday, at least one (the GET always sends them, every day by
+   *  default). A PUT without them keeps the stored days. */
+  cook_days?: number[]
   /** null while unknown; an unknown skill counts as home cook. */
   skill: Skill | null
   /** The tools present; one not listed counts as absent. */

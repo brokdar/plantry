@@ -275,8 +275,10 @@ func (h *planner) plan() (Proposal, error) {
 			continue
 		}
 		eaters := h.eaters(c.Date)
-		limit := h.s.Settings.MaxCookOccasionsPerDay
-		maxed := limit > 0 && len(h.occasions[dayOf(c.Date)]) >= limit
+		// A day the household does not cook on is maxed from the start
+		// (cookLimit): its meals eat batches of a cooking day or are made
+		// without heat.
+		maxed := h.s.cookFull(c.Date, len(h.occasions[dayOf(c.Date)]))
 		// The user's cooking-day limit: a day that does not cook yet is closed
 		// once the limit's days cook (a day that cooks already stays open).
 		daysUsed := h.in.MaxCookDays > 0 && len(h.occasions[dayOf(c.Date)]) == 0 && h.cookDays() >= h.in.MaxCookDays
@@ -357,7 +359,7 @@ func (h *planner) plan() (Proposal, error) {
 			} else if ok {
 				continue
 			}
-			if daysUsed && (limit <= 0 || len(h.occasions[dayOf(c.Date)]) < limit) {
+			if daysUsed && !h.s.cookFull(c.Date, len(h.occasions[dayOf(c.Date)])) {
 				// Only the cooking-day limit stops this cell: an empty meal breaks
 				// a hard rule, a third cooking day does not. Cook, and say so:
 				// the day's lunch or dinner before its breakfast (waits).
@@ -408,7 +410,9 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		return false
 	})
-	if n := len(h.stranded); n > 0 && !lightFirst && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
+	// A day the household does not cook on has its own line (cookDayLines).
+	n := len(slices.DeleteFunc(slices.Clone(h.stranded), func(c plate.CellKey) bool { return !h.s.Profile.CookDays.Cooks(c.Date.Weekday()) }))
+	if n > 0 && !lightFirst && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
 		once, times, _ := strings.Cut(noteTexts[h.lang()].sameWhy[4], "|")
 		if limit := h.s.Settings.MaxCookOccasionsPerDay; limit != 1 {
 			once = fmt.Sprintf(times, limit)
@@ -468,14 +472,13 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 // (a lunch or dinner of a day with a free cooking occasion, not cooking yet)
 // for which a main exists whose leftovers reach c within its keep days.
 func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
-	limit := h.s.Settings.MaxCookOccasionsPerDay
 	for _, o := range slices.Backward(h.open) {
 		_, isForced := forced[idOf(o)]
 		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || h.x.mealOf(o.SlotID) != mealFull {
 			continue
 		}
 		occ := h.occasions[dayOf(o.Date)]
-		if occ[idOf(o)] || (limit > 0 && len(occ) >= limit) {
+		if occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)) {
 			continue
 		}
 		for _, f := range h.s.Foods {
@@ -739,8 +742,7 @@ func (h *planner) aheadAt(f FoodFacts, c plate.CellKey) (at *ProposedSession, fi
 // lightCookFree reports whether a cook on the light cell c leaves the day a
 // cooking time for its lunch and dinner (or has none left to feed).
 func (h *planner) lightCookFree(c plate.CellKey) bool {
-	limit := h.s.Settings.MaxCookOccasionsPerDay
-	if limit <= 0 || len(h.occasions[dayOf(c.Date)])+1 < limit {
+	if limit, ok := h.s.cookLimit(c.Date); !ok || len(h.occasions[dayOf(c.Date)])+1 < limit {
 		return true
 	}
 	for _, o := range h.open {
@@ -758,8 +760,8 @@ func (h *planner) lightCookFree(c plate.CellKey) bool {
 // resort of eatAnyway included) or one a forced cook of the rerun brings
 // (feederFor). A light cell that waited for them (late) starves none.
 func (h *planner) starves(c plate.CellKey) bool {
-	limit := h.s.Settings.MaxCookOccasionsPerDay
-	if limit <= 0 || h.late[idOf(c)] {
+	limit, limited := h.s.cookLimit(c.Date)
+	if !limited || h.late[idOf(c)] {
 		return false
 	}
 	left := limit - len(h.occasions[dayOf(c.Date)])

@@ -530,6 +530,7 @@ func StateProfile(p *profile.Profile) Profile {
 		Locale: p.Locale, Restrictions: p.DietaryRestrictions, Allergens: listedAllergens(p.DietaryRestrictions),
 		Goal: p.Goal, Sex: p.Sex, WeightKg: p.WeightKg, BirthYear: p.BirthYear, ProteinGPerKg: p.ProteinGPerKg,
 		MinutesWeekday: p.Kitchen.MinutesWeekday, MinutesWeekend: p.Kitchen.MinutesWeekend, MinutesCount: p.Kitchen.MinutesCount,
+		CookDays: profile.CookDaysOf(p.Kitchen.CookDays),
 	}
 	if p.SystemPrompt != nil {
 		out.Notes = *p.SystemPrompt

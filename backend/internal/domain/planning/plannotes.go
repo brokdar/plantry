@@ -164,6 +164,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(dayGapLines(in, ev, final, lang)...)
 	add(sameDishLines(x, merged, lang)...)
 	add(emptyMealLines(merged, in.Target, lang)...)
+	add(cookDayLines(merged, in.Target, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
 	return out
@@ -404,7 +405,8 @@ func emptyMealLines(merged State, t Target, lang string) []string {
 	}
 	var out []string
 	for _, c := range emptyMeals(merged, t) {
-		if capUsed(merged, t, c.Date) {
+		// A day the household does not cook on has its own line (cookDayLines).
+		if capUsed(merged, t, c.Date) && merged.Profile.CookDays.Cooks(c.Date.Weekday()) {
 			out = append(out, fmt.Sprintf(noteTexts[lang].emptyMeal, cellIn(merged, c.Date, c.SlotID, lang)))
 		}
 	}

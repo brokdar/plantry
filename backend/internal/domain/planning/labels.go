@@ -15,6 +15,7 @@ var issueTexts = map[string]IssueText{
 	CodePlateInNoneCell:       {"plate in a no-plate slot", "A plate sits in a slot the user marked as no plate."},
 	CodeCookInNoneCell:        {"cooking in a no-plate slot", "Something is cooked in a slot the user marked as no plate."},
 	CodeTooManyCookOccasions:  {"cooking times per day", "The day has more separate cooking times than allowed."},
+	CodeNoCookingDay:          {"no cooking that day", "A meal is cooked on a day the user does not cook on; leftovers and dishes made without heat are fine."},
 	CodeDietIncompatible:      {"diet", "A food does not fit the user's diet."},
 	CodeAllergen:              {"allergy", "A food contains an allergen the user listed under allergies and restrictions."},
 	CodeNeverFood:             {"never eaten", "A food is or contains something the user never eats."},

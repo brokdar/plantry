@@ -331,6 +331,9 @@ type Profile struct {
 	// MinutesCount is which of a recipe's times they count; "" reads as
 	// preparation only (see State.KitchenMinutes).
 	MinutesCount profile.MinutesCount
+	// CookDays are the days of the week the household cooks on (H2
+	// no_cooking_day); 0 (a hand-built State) is every day.
+	CookDays profile.CookDays
 	// Locale is the language of the chooser's reasons and notes.
 	Locale string
 	// Restrictions and Notes (the user's notes to the assistant) are free
@@ -357,6 +360,24 @@ type Target struct {
 	Cells      []plate.CellKey
 	PlateIDs   []int64
 	SessionIDs []int64
+}
+
+// cookLimit is the most cooking times day d may hold and whether a limit
+// applies: none on a day the household does not cook (Profile.CookDays), else
+// max_cook_occasions_per_day (no limit when it is 0).
+func (s *State) cookLimit(d time.Time) (int, bool) {
+	if !s.Profile.CookDays.Cooks(d.Weekday()) {
+		return 0, true
+	}
+	n := s.Settings.MaxCookOccasionsPerDay
+	return n, n > 0
+}
+
+// cookFull reports whether day d holds as many cooking times as it may
+// (cookLimit) with n of them.
+func (s *State) cookFull(d time.Time, n int) bool {
+	limit, ok := s.cookLimit(d)
+	return ok && n >= limit
 }
 
 // TrialCooked reports whether a cook session of the window cooks food id: a

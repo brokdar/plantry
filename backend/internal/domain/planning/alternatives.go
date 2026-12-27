@@ -550,6 +550,8 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 			out = append(out, fmt.Sprintf("%s: %d would leave the day under its kcal floor; the best reaches %.0f kcal, the floor is %.0f kcal", PlainText(CodeKcalBelowFloor).Label, n, num(is, "kcal"), num(is, "floor_kcal")))
 		case "H2." + CodeTooManyCookOccasions:
 			out = append(out, fmt.Sprintf("%s: %d would add a cooking time to a day that already has its maximum (%.0f of %.0f)", PlainText(CodeTooManyCookOccasions).Label, n, num(is, "count"), num(is, "max")))
+		case "H2." + CodeNoCookingDay:
+			out = append(out, fmt.Sprintf("%s: %d would be cooked on a day you do not cook on; leftovers of a batch cooked earlier or a dish made without heat fit", PlainText(CodeNoCookingDay).Label, n))
 		case "S6." + CodeMealNotLight:
 			out = append(out, fmt.Sprintf("light: %d would keep the meal over its cap of %.0f kcal; the lightest plate is %.0f kcal", n, lightMax, lightBest))
 		case "S6b." + CodeMealNotHearty:
@@ -815,10 +817,14 @@ func (s State) cookAtCell(x *index, p Plate, foodID int64) (plate.CellKey, bool)
 			continue
 		}
 		d := dayOf(c.Date)
+		if !s.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			continue // a day the household does not cook on takes no cook
+		}
+		limit, limited := s.cookLimit(c.Date)
 		switch {
 		case x.occasions[d][idOf(k)]:
 			best = c // cells are in (date, slot order) order: the last is the latest
-		case d < own.day && len(x.occasions[d]) < s.Settings.MaxCookOccasionsPerDay && !x.onlyConfirmed(k):
+		case d < own.day && limited && len(x.occasions[d]) < limit && !x.onlyConfirmed(k):
 			free = c
 		}
 	}
