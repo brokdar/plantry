@@ -466,9 +466,10 @@ export function buildBoard(
     ...days.flatMap((d) => [
       ...kept(d.hints, `${short(d.date)} ${d.dayNumber}`),
       ...d.cells.flatMap((c) =>
-        // A hint about a dish sits on each of its meals and is listed once.
+        // A hint about a dish sits on each of its meals and is listed once;
+        // a day's hint shown on its meals too is listed with the day.
         kept(
-          c.hints.filter((h) => h.date),
+          c.hints.filter((h) => h.date && h.slot_id != null),
           f.t("plan.cell.name", {
             weekday: short(c.date),
             slot: slotName.get(c.slotId) ?? "",
@@ -552,7 +553,8 @@ function placeIssues(
 /**
  * Where each soft hint shows, most important first and kept ones last: on
  * its meal (`date` and `slot_id`), on its day (`date` alone), else in the
- * week summary. A dish that is the main of too many meals names no day: it
+ * week summary. A day that takes too long in the kitchen also marks the meal
+ * whose cooking alone is over, else every meal cooked that day. A dish that is the main of too many meals names no day: it
  * sits on every meal of that dish, and a kept one also in the week summary
  * (once), where every kept hint is found.
  */
@@ -576,6 +578,19 @@ function placeHints(
     ...sorted.filter((h) => !isOpenHint(h)),
   ]) {
     if (hint.date && dates.includes(hint.date)) {
+      if (hint.code === "kitchen_minutes_exceeded") {
+        const slots = new Set(
+          hint.params.slot_id != null
+            ? [Number(hint.params.slot_id)]
+            : plan.sessions
+                .filter((s) => s.cook_date === hint.date)
+                .map((s) => s.cook_slot_id)
+        )
+        for (const slot of slots) {
+          const cooking = cellKey(hint.date, slot)
+          if (cells.has(cooking)) push(out.cells, cooking, hint)
+        }
+      }
       const key = cellKey(hint.date, hint.slot_id ?? 0)
       if (hint.slot_id != null && cells.has(key)) push(out.cells, key, hint)
       else push(out.days, hint.date, hint)

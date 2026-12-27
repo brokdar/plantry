@@ -89,6 +89,13 @@ const SAMPLES: SoftIssue[] = [
   soft("week_fish_above_dge", { days: 7, fish_meals: 5, max_meals: 2 }),
   soft("week_fish_below_dge", { days: 7, fish_meals: 0, min_meals: 1 }),
   soft("week_legumes_below_dge", { days: 7, legume_meals: 0, min_meals: 1 }),
+  ...["preparation", "total"].map((count) =>
+    soft(
+      "kitchen_minutes_exceeded",
+      { minutes: 50, max: 30, count },
+      { date: "2026-11-03" }
+    )
+  ),
   ...["below", "above"].map((side) =>
     soft("meal_outside_slot_band", {
       kcal: 320,
@@ -134,7 +141,13 @@ describe.each(["en", "de"])("hint texts (%s)", (lang) => {
       (s) =>
         [
           s.code,
-          String(s.params.reason ?? s.params.side ?? s.params.pct ?? ""),
+          String(
+            s.params.reason ??
+              s.params.side ??
+              s.params.count ??
+              s.params.pct ??
+              ""
+          ),
           s,
         ] as const
     )
@@ -202,6 +215,15 @@ describe("hint texts", () => {
     expect(hintLine(day, i18n, { weekday: "long" })).toBe(
       "Monday: 92.4 g protein, target 165 g."
     )
+    const [prep, total] = SAMPLES.filter(
+      (s) => s.code === "kitchen_minutes_exceeded"
+    )
+    expect(hintLine(prep, i18n, { weekday: "long" })).toBe(
+      "Tuesday: 50 minutes of preparation, your limit is 30."
+    )
+    expect(hintText(total, i18n)).toBe(
+      "50 minutes of preparation and cooking, your limit is 30."
+    )
     expect(hintLine(soft("week_fish_below_dge"), i18n)).toBe(
       "No fish meal this week; the DGE suggests one or two a week."
     )
@@ -214,6 +236,7 @@ describe("the order of importance", () => {
     expect(
       codes([
         soft("add_on_excess"),
+        soft("kitchen_minutes_exceeded"),
         soft("week_meat_above_dge"),
         soft("dish_repeats_exceeded"),
         soft("protein_below_target"),
@@ -227,6 +250,7 @@ describe("the order of importance", () => {
       "protein_below_target",
       "dish_repeats_exceeded",
       "week_meat_above_dge",
+      "kitchen_minutes_exceeded",
       "add_on_excess",
       "some_new_code",
     ])

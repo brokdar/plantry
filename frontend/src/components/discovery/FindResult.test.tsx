@@ -65,6 +65,7 @@ beforeEach(async () => {
   vi.mocked(getKitchen).mockResolvedValue({
     minutes_weekday: 30,
     minutes_weekend: 60,
+    minutes_count: "preparation",
     skill: null,
     equipment: ["oven"],
     heat: null,

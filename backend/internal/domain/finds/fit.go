@@ -127,10 +127,20 @@ func cellUnfit(d *importer.Draft, k profile.Kitchen) string {
 	if !mainDish(d) {
 		return unfitNotMain
 	}
-	if k.MinutesWeekday > 0 && draftMinutes(d) > max(k.MinutesWeekday, k.MinutesWeekend) {
+	if k.MinutesWeekday > 0 && kitchenMinutes(d, k) > max(k.MinutesWeekday, k.MinutesWeekend) {
 		return unfitTooLong
 	}
 	return ""
+}
+
+// kitchenMinutes is the draft's time as the kitchen minutes count it
+// (planning.State.KitchenMinutes): its preparation time when the kitchen
+// counts that alone and the draft states one, else its total time.
+func kitchenMinutes(d *importer.Draft, k profile.Kitchen) int {
+	if k.MinutesCount != profile.CountTotal && d.PrepMinutes != nil {
+		return *d.PrepMinutes
+	}
+	return draftMinutes(d)
 }
 
 // sameDish normalises a dish name for the "never the same dish" check.

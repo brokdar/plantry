@@ -28,11 +28,11 @@ func TestKitchenSettings_DefaultsAndRoundTrip(t *testing.T) {
 	p, err := svc.Get(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, profile.Kitchen{
-		MinutesWeekday: 30, MinutesWeekend: 60, Equipment: []string{"oven", "stovetop"},
+		MinutesWeekday: 30, MinutesWeekend: 60, MinutesCount: profile.CountPreparation, Equipment: []string{"oven", "stovetop"},
 	}, p.Kitchen)
 
 	want := profile.Kitchen{
-		MinutesWeekday: 25, MinutesWeekend: 90, Skill: profile.SkillConfident,
+		MinutesWeekday: 25, MinutesWeekend: 90, MinutesCount: profile.CountTotal, Skill: profile.SkillConfident,
 		Equipment: []string{"oven", "wok"}, Heat: profile.HeatHot,
 	}
 	got, err := svc.UpdateKitchen(ctx, want)
@@ -53,6 +53,7 @@ func TestKitchenSettings_Validation(t *testing.T) {
 	for name, mutate := range map[string]func(*profile.Kitchen){
 		"minutes low":   func(k *profile.Kitchen) { k.MinutesWeekday = 4 },
 		"minutes high":  func(k *profile.Kitchen) { k.MinutesWeekend = 481 },
+		"minutes count": func(k *profile.Kitchen) { k.MinutesCount = "active" },
 		"skill":         func(k *profile.Kitchen) { k.Skill = "chef" },
 		"heat":          func(k *profile.Kitchen) { k.Heat = "lava" },
 		"unknown tool":  func(k *profile.Kitchen) { k.Equipment = []string{"deep_fryer"} },

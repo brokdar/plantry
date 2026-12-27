@@ -13,7 +13,8 @@ import { formatDate, formatNumber, type Formatter } from "./format"
  *   1. the user's goals: a meal asked to be light or hearty, then the
  *      calories (week before day), protein (week before day) and the shares
  *      of carbohydrates and fat;
- *   2. variety and preferences: a dish too often, meat, fish and legumes;
+ *   2. variety and preferences: a dish too often, meat, fish and legumes,
+ *      a day that takes longer in the kitchen than the user has;
  *   3. cosmetics: a meal's share of its day, odd extras.
  */
 export const HINT_CODES = [
@@ -32,6 +33,7 @@ export const HINT_CODES = [
   "week_fish_above_dge",
   "week_fish_below_dge",
   "week_legumes_below_dge",
+  "kitchen_minutes_exceeded",
   "meal_outside_slot_band",
   "add_on_excess",
 ] as const
@@ -56,6 +58,9 @@ export function sortHints<T extends SoftIssue>(hints: T[]): T[] {
 function textCode(issue: SoftIssue): string {
   const p = issue.params
   if (issue.code === "add_on_excess") return `add_on_excess_${p.reason}`
+  if (issue.code === "kitchen_minutes_exceeded") {
+    return `kitchen_minutes_exceeded_${p.count}`
+  }
   if (issue.code === "meal_outside_slot_band") {
     return `meal_outside_slot_band_${p.side}`
   }

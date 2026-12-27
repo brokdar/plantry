@@ -87,6 +87,7 @@ func (r *ProfileRepo) UpdateKitchen(ctx context.Context, k profile.Kitchen) (*pr
 	row, err := r.queriesFor(ctx).UpdateKitchen(ctx, sqlcgen.UpdateKitchenParams{
 		MinutesWeekday: int64(k.MinutesWeekday),
 		MinutesWeekend: int64(k.MinutesWeekend),
+		MinutesCount:   string(k.MinutesCount),
 		Skill:          nullString(string(k.Skill)),
 		Equipment:      string(equipment),
 		Heat:           nullString(string(k.Heat)),
@@ -115,6 +116,7 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 		Kitchen: profile.Kitchen{
 			MinutesWeekday: int(row.MinutesWeekday),
 			MinutesWeekend: int(row.MinutesWeekend),
+			MinutesCount:   profile.MinutesCount(row.MinutesCount),
 			Skill:          profile.Skill(row.Skill.String),
 			Heat:           profile.Heat(row.Heat.String),
 			Equipment:      []string{},

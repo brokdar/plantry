@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   EQUIPMENT_TOOLS,
+  MINUTES_COUNTS,
   SKILLS,
   type EquipmentTool,
   type Kitchen,
@@ -49,6 +50,7 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
   const { t } = useTranslation()
   const weekday = useKitchenRow()
   const weekend = useKitchenRow()
+  const count = useKitchenRow()
   const skill = useKitchenRow()
   const equipment = useKitchenRow()
   const heat = useKitchenRow()
@@ -82,6 +84,25 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
             id="kitchen-minutes-weekend"
             value={kitchen.minutes_weekend}
             onChange={(minutes_weekend) => weekend.save({ minutes_weekend })}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("settings_page.kitchen.count_label")}
+          description={t(
+            `settings_page.kitchen.count_effect.${kitchen.minutes_count}`
+          )}
+          saved={count.saved}
+        >
+          <OptionCards
+            name="kitchen-minutes-count"
+            legend={t("settings_page.kitchen.count_label")}
+            columns={2}
+            options={MINUTES_COUNTS.map((c) => ({
+              value: c,
+              label: t(`settings_page.kitchen.count.${c}`),
+            }))}
+            value={kitchen.minutes_count}
+            onChange={(next) => count.save({ minutes_count: next })}
           />
         </SettingRow>
       </SettingsGroup>

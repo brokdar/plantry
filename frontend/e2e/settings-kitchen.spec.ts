@@ -38,6 +38,7 @@ test.describe("Kitchen settings", () => {
         data: {
           minutes_weekday: before.minutes_weekday,
           minutes_weekend: before.minutes_weekend,
+          minutes_count: before.minutes_count,
           skill: before.skill,
           equipment: before.equipment,
           heat: before.heat,

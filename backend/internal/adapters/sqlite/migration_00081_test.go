@@ -70,6 +70,8 @@ func TestMigration00081_OneTasteStore(t *testing.T) {
 	assert.Zero(t, n, "the setting is gone")
 	_, err = conn.Exec(`SELECT preferences FROM user_profile`)
 	require.Error(t, err, "the column is gone")
+	// The repo reads the profile as the newest schema has it.
+	require.NoError(t, goose.Up(conn, "migrations"))
 	_, err = sqlite.NewProfileRepo(conn).Get(context.Background())
 	require.NoError(t, err)
 

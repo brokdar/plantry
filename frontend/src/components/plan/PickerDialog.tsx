@@ -18,6 +18,7 @@ import { imageURL } from "@/lib/image-url"
 import type { BoardCell } from "@/lib/plan/board"
 import { formatNumber, weekdayShort } from "@/lib/plan/format"
 import { eatableLeftovers } from "@/lib/plan/meal-actions"
+import { recipeTime } from "@/lib/recipes/time"
 import {
   useAlternatives,
   useApplyAlternative,
@@ -50,6 +51,8 @@ interface Row {
   kcal: number
   protein: number
   minutes: number | null
+  /** Preparation and cooking time apart, where the row knows both. */
+  time?: string | null
   /** The day's kcal after the change against its target (%), if known. */
   dayPct: number | null
   pick: () => void
@@ -395,6 +398,7 @@ function LibraryRecipes({
   done: () => void
   restore?: () => Promise<void>
 }) {
+  const { t } = useTranslation()
   const library = useLibrary(filter === "veg")
   const place = usePlace(restore)
   const day = plan.days.find((d) => d.date === cell.date)
@@ -411,6 +415,7 @@ function LibraryRecipes({
         kcal,
         protein: f.per_portion?.protein ?? 0,
         minutes: minutes || null,
+        time: recipeTime(f, t),
         dayPct: day?.target_kcal
           ? ((day.macros.kcal + kcal) / day.target_kcal) * 100
           : null,
@@ -672,7 +677,10 @@ function RowList({
             meta={[
               `${formatNumber(Math.round(r.kcal), i18n)} kcal`,
               `${t("plan.tile.p", { g: Math.round(r.protein) })} g`,
-              r.minutes ? t("plan.picker2.minutes", { n: r.minutes }) : null,
+              r.time ??
+                (r.minutes
+                  ? t("plan.picker2.minutes", { n: r.minutes })
+                  : null),
               r.dayPct !== null
                 ? t("plan.picker2.day_after", { pct: Math.round(r.dayPct) })
                 : null,

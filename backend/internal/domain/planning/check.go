@@ -78,6 +78,9 @@ const (
 	CodeWeekFishBelowDGE    = "week_fish_below_dge"
 	CodeWeekFishAboveDGE    = "week_fish_above_dge"
 	CodeWeekLegumesBelow    = "week_legumes_below_dge"
+	// CodeKitchenMinutes: a day cooks longer than its kitchen minutes, as the
+	// kitchen counts them (S11, soft, no options; kitchenminutes.go).
+	CodeKitchenMinutes = "kitchen_minutes_exceeded"
 )
 
 // MaxDishPortions is the most portions of a cooked dish one eater gets on a
@@ -185,7 +188,7 @@ func FilterBoardIssues(s State, issues []Issue) []Issue {
 }
 
 // BoardSoftIssues keeps the soft issues the board shows as hints of issues,
-// Evaluate's Issues over WindowTarget(s): S2 to S8, a dated one only from
+// Evaluate's Issues over WindowTarget(s): S2 to S9 and S11, a dated one only from
 // today on (past days are history), without their options (the board does
 // not offer them). They never block saving.
 func BoardSoftIssues(s State, issues []Issue) []Issue {
@@ -196,7 +199,7 @@ func BoardSoftIssues(s State, issues []Issue) []Issue {
 			continue
 		}
 		switch is.Rule {
-		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9":
+		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9", "S11":
 			is.Options = nil
 			out = append(out, is)
 		}
