@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.13 (DECIDED by the orchestrator 2026-12-27 on the owner's rule "all actions done to the plan must trigger the compliance check against the constraints given by the user and report when they are failing"; not signed by the owner)
+
+v1.13 is a copy of v1.12 with the row below. A made-up household with a milk allergy chip got pesto and cheese dishes planned: the chips were free text for the assistant only, and a never item was checked against the weighed ingredients alone. Everything not listed below is v1.12 unchanged; where the row below and the v1.12 text disagree, the row below wins.
+
+## Changelog v1.12 -> v1.13
+
+| ID | Change |
+|---|---|
+| NU2b (new, hard), H5 | No food holds an allergen group a restriction chip names, in English or German (`allergen`, by any stored name of its ingredients, `gates.RestrictionAllergens`), nor is or holds a never item (`never_food`, every ingredient line counted); a chip naming no group stays free text for the assistant. Both are H5 breaks: the run never plans them (cold fills included), a hand edit reports them with the meal and the ingredient, Keep keeps each allergen on its own, and the week verdict counts an open one in its breaks and a kept one as kept. A routine or kept plate that breaks them does not stop the run; the break stays open on that meal. PRED: the plan's H5 issues of code `allergen` or `never_food`. |
+
+---
 # Plantry assistant: behaviour spec v1.12 (DECIDED by the orchestrator 2026-12-27 on the owner's rule "all actions done to the plan must trigger the compliance check against the constraints given by the user and report when they are failing"; not signed by the owner)
 
 v1.12 is a copy of v1.11 with the rows below. A fixed scorecard found the week's verdict saying "fits" for weeks with most meals empty and with an open diet or cooking-limit break, and a meal taken off a day reported nothing. Everything not listed below is v1.11 unchanged; where a row below and the v1.11 text disagree, the row below wins.
@@ -269,7 +280,6 @@ CC for the order: planning/policy.go:174 reads "6 preferences and effort, 7 carb
 |---|---|---|---|---|
 | NU1 | Day minimum (SF4). | hard | planning/check.go:569 H9 | PRED |
 | NU2 | Diet type compatible (`diet_incompatible`). | hard | planning/check.go:355 | PRED |
-| NU2b | No food holds an allergen group a restriction chip names, in English or German (`allergen`, by ingredient name, `gates.RestrictionAllergens`), nor a never item (`never_food`); a chip naming no group stays free text. | hard | planning/check.go h5, planning/household.go | PRED |
 | NU3 | Meat days per week <= the profile limit (`meat_days_exceeded`). CC: drop the duplicate sentence "meat at most 2-3 days" from the profile prompt. | hard | planning/check.go:360 | PRED |
 | NU4 | Weekly average 95-105 % of target (lose 95-103, gain 97-105). | soft 2 | planning/policy.go:94-109 PolicyOf; S4 | PRED |
 | NU5 | A day 90-110 % of its shifted target (lose 90-105, gain 95-110); for a day with slots away, of the planned part's target (SB3). | soft 3 | S2 | PRED |

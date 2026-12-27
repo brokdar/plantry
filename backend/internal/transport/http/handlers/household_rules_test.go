@@ -127,6 +127,39 @@ func TestPlanAccept_AnAllergenBreakIsKeptPerMeal(t *testing.T) {
 	assert.Equal(t, tue, fresh[0]["date"])
 }
 
+// The week's verdict counts an open allergen or never-food break as a break
+// ("off", never "fits") and a kept one as kept.
+func TestVerdictHTTP_AHouseholdBreakIsOffUntilKept(t *testing.T) {
+	for _, code := range []string{"allergen", "never_food"} {
+		t.Run(code, func(t *testing.T) {
+			a := newEditAPI(t)
+			_, err := a.db.Exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)
+			require.NoError(t, err)
+			a.restrictions(`["Milch"]`)
+			dish, _ := a.householdDish("Gratin", "Sahne")
+			if code == "never_food" {
+				bowl, tofu := a.householdDish("Tofu bowl", "Tofu")
+				a.insert(fmt.Sprintf(`INSERT INTO never_items (food_id) VALUES (%d)`, tofu))
+				dish = bowl
+			}
+			_, fresh := a.placeOn(mon, a.dinner, dish)
+			require.Len(t, fresh, 1, "%v", fresh)
+			require.Equal(t, code, fresh[0]["code"])
+
+			verdict, _ := a.planVerdict()
+			assert.Equal(t, "off", verdict["state"], "an open %s break: the week does not fit", code)
+			assert.EqualValues(t, 1, verdict["breaks"])
+
+			status, body := a.accept("accept", fresh[0])
+			require.Equal(t, http.StatusOK, status, body)
+			verdict, _ = a.planVerdict()
+			assert.EqualValues(t, 0, verdict["breaks"])
+			assert.EqualValues(t, 1, verdict["breaks_kept"])
+			assert.NotEqual(t, "fits", verdict["state"], "a kept break is kept, not fine")
+		})
+	}
+}
+
 // The alternatives of a meal list a dish holding a listed allergen or a never
 // item as blocked, with the rule it breaks; the clean list has neither.
 func TestPlanAlternatives_BlockTheHouseholdsAllergensAndNeverItems(t *testing.T) {

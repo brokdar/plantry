@@ -122,6 +122,8 @@ func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
 			} else {
 				e.exec(`INSERT INTO never_items (food_id) VALUES (?)`, extra)
 			}
+			// With a calorie goal the week has a verdict (#369).
+			e.exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)
 			open := func() []planning.Issue {
 				p, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
 				require.NoError(t, err)
@@ -134,6 +136,9 @@ func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
 						out = append(out, is)
 					}
 				}
+				require.NotNil(t, p.Verdict)
+				assert.Equal(t, planning.VerdictOff, p.Verdict.State, "the saved week with an open break on a routine meal does not fit")
+				assert.Equal(t, len(out), p.Verdict.Breaks)
 				return out
 			}
 
@@ -158,11 +163,63 @@ func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
 					assert.True(t, p.Accepted.Covers(is), "kept")
 				}
 			}
+			require.NotNil(t, p.Verdict)
+			assert.Zero(t, p.Verdict.Breaks)
+			assert.Equal(t, len(breaks), p.Verdict.BreaksKept, "kept, not fine")
+			assert.NotEqual(t, planning.VerdictFits, p.Verdict.State)
 
 			end = e.runs.end(e.generate(e.req()))
 			assert.NotEqual(t, airun.StatusError, end.Status, "%s %s", end.ErrorKey, end.Notes)
 		})
 	}
+}
+
+// Without batch cooking and with one cooking time a day the second meal of a
+// day and the open breakfasts are filled with recipes made without heat
+// (cookCold) and cold plates. With a milk chip none of them holds milk: the
+// library's no-heat recipes all do, so without the chip the week plans them.
+func TestService_ColdFillsKeepOutTheListedAllergens(t *testing.T) {
+	coldWeek := func(chips string) (*svcEnv, []int64, []int64) {
+		e := newSvcEnv(t)
+		require.NoError(t, testsvc.Settings(e.db).Set(e.ctx, "plan.batch_cooking", "false"))
+		e.exec(`UPDATE user_profile SET dietary_restrictions = ? WHERE id = 1`, chips)
+		var cold []int64
+		for _, r := range []struct{ name, role, leaf string }{
+			{"Joghurt-Müsli", "standalone", "Naturjoghurt"},
+			{"Caprese", "main", "Mozzarella"},
+			{"Griechischer Salat", "main", "Feta"},
+			{"Quarkbrot", "main", "Speisequark"},
+		} {
+			id := e.insert(`INSERT INTO foods (name, kind, role, reference_portions, prep_minutes, cook_minutes) VALUES (?, 'composed', ?, 1, 10, 0)`, r.name, r.role)
+			leaf := e.insert(`INSERT INTO foods (name, kind, source, kcal_100g, protein_100g, fat_100g, carbs_100g) VALUES (?, 'leaf', 'manual', 250, 15, 15, 15)`, r.leaf)
+			e.exec(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams) VALUES (?, ?, 250, 'g', 250)`, id, leaf)
+			cold = append(cold, id)
+		}
+		end := e.runs.end(e.generate(e.req()))
+		require.NotEqual(t, airun.StatusError, end.Status, "%s %s", end.ErrorKey, end.Notes)
+		var planned []int64
+		for _, p := range e.window() {
+			for _, c := range p.Components {
+				planned = append(planned, c.FoodID)
+			}
+		}
+		return e, cold, planned
+	}
+
+	_, cold, planned := coldWeek(`[]`)
+	require.True(t, slices.ContainsFunc(cold, func(id int64) bool { return slices.Contains(planned, id) }),
+		"without the chip the week plans a no-heat recipe: %v", planned)
+
+	e, cold, planned := coldWeek(`["Milch"]`)
+	require.NotEmpty(t, planned)
+	for _, id := range cold {
+		assert.NotContains(t, planned, id, "a no-heat recipe holding milk is never planned")
+	}
+	s := e.weekState(0)
+	for _, id := range planned {
+		assert.Empty(t, s.Foods[id].Allergens, "no cold fill holds a listed allergen: %d", id)
+	}
+	assert.Empty(t, only(planning.Check(s, planning.WindowTarget(s)), "H5"))
 }
 
 func TestService_AChipNamingNoAllergenChangesNothing(t *testing.T) {
