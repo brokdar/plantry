@@ -89,10 +89,24 @@ export function weekSentence(
   const { t } = fmt
   if (!verdict) return t("plan.week.verdict_no_target")
   if (!planned) return t("plan.week.verdict_empty")
-  if (verdict.days === 0) return t("plan.week.verdict_unjudged")
 
+  const keptCount = verdict.kept + verdict.breaks_kept
   const kept =
-    verdict.kept > 0 && t("plan.week.verdict_kept", { count: verdict.kept })
+    keptCount > 0 && t("plan.week.verdict_kept", { count: keptCount })
+  const breaks =
+    verdict.breaks > 0 &&
+    t("plan.week.verdict_breaks", { count: verdict.breaks })
+  // A planned day the check could not judge is named: the week is never
+  // called fitting on the days it could judge alone.
+  const unjudged =
+    verdict.unjudged_days > 0 &&
+    t("plan.week.verdict_unjudged_days", { count: verdict.unjudged_days })
+  const sentence = (parts: (string | false)[]) =>
+    parts.filter(Boolean).join(" ")
+
+  if (verdict.days === 0) {
+    return sentence([t("plan.week.verdict_unjudged"), breaks, kept])
+  }
   if (verdict.state === "fits") {
     // The server's "fits" also covers a week whose every deviation is kept.
     // Kept is not fine: such a week is never said to fit.
@@ -100,8 +114,11 @@ export function weekSentence(
       ? `${kept} ${t("plan.week.verdict_kept_only")}`
       : t("plan.week.verdict_fits")
   }
+  if (verdict.state === "unjudged") {
+    return sentence([unjudged || t("plan.week.verdict_few_days"), kept])
+  }
 
-  const parts: (string | false)[] = []
+  const parts: (string | false)[] = [breaks]
   if (verdict.state === "near") parts.push(t("plan.week.verdict_near"))
 
   const kcal = figureOf(verdict, "kcal")
@@ -161,5 +178,5 @@ export function weekSentence(
       t(`plan.week.verdict_week_fat_${fat.state}`, figureNumbers(fat, fmt))
     )
   }
-  return [...parts, kept].filter(Boolean).join(" ")
+  return sentence([...parts, unjudged, kept])
 }

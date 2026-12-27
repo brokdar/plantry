@@ -58,6 +58,10 @@ export function sortHints<T extends SoftIssue>(hints: T[]): T[] {
 function textCode(issue: SoftIssue): string {
   const p = issue.params
   if (issue.code === "add_on_excess") return `add_on_excess_${p.reason}`
+  // A day the check does not judge yet: a meal of it is still empty.
+  if (issue.code === "kcal_below_band" && p.open_meals) {
+    return "kcal_below_band_open"
+  }
   if (issue.code === "kitchen_minutes_exceeded") {
     return `kitchen_minutes_exceeded_${p.count}`
   }

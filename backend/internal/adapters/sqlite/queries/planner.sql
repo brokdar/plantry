@@ -103,6 +103,9 @@ SELECT COUNT(*) FROM plates WHERE slot_id = ?;
 -- name: ListPlatesByDateRange :many
 SELECT * FROM plates WHERE date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date) ORDER BY date, slot_id, id;
 
+-- name: CountPlatesByDate :many
+SELECT date, COUNT(*) AS plates FROM plates WHERE date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date) GROUP BY date ORDER BY date;
+
 -- name: ListPlatesByIDs :many
 SELECT * FROM plates WHERE id IN (sqlc.slice(ids)) ORDER BY date, slot_id, id;
 

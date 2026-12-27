@@ -62,6 +62,16 @@ const SAMPLES: SoftIssue[] = [
       band_high_kcal: 2100,
     })
   ),
+  // A day with a meal still empty (planning.OpenDayIssues).
+  soft("kcal_below_band", {
+    kcal: 1250,
+    target_kcal: 2000,
+    gap_to_target_kcal: 750,
+    gap_to_range_kcal: 550,
+    band_low_kcal: 1800,
+    band_high_kcal: 2200,
+    open_meals: 1,
+  }),
   soft("week_protein_below_target", {
     days: 7,
     avg_protein_g: 86.7,
@@ -173,6 +183,10 @@ describe("hint texts", () => {
     )
     expect(hintText(by("kcal_below_band"), i18n)).toBe(
       "1,450 kcal, below the 1,800–2,100 kcal range."
+    )
+    const open = SAMPLES.find((s) => s.params.open_meals)!
+    expect(hintText(open, i18n)).toBe(
+      "Only 1,250 kcal with a meal still empty, below the 1,800–2,200 kcal range."
     )
     expect(hintText(by("protein_below_target"), i18n)).toBe(
       "92.4 g protein, target 165 g."

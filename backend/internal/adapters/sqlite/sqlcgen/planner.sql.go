@@ -11,6 +11,43 @@ import (
 	"strings"
 )
 
+const countPlatesByDate = `-- name: CountPlatesByDate :many
+SELECT date, COUNT(*) AS plates FROM plates WHERE date BETWEEN ?1 AND ?2 GROUP BY date ORDER BY date
+`
+
+type CountPlatesByDateParams struct {
+	FromDate string
+	ToDate   string
+}
+
+type CountPlatesByDateRow struct {
+	Date   string
+	Plates int64
+}
+
+func (q *Queries) CountPlatesByDate(ctx context.Context, arg CountPlatesByDateParams) ([]CountPlatesByDateRow, error) {
+	rows, err := q.db.QueryContext(ctx, countPlatesByDate, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPlatesByDateRow{}
+	for rows.Next() {
+		var i CountPlatesByDateRow
+		if err := rows.Scan(&i.Date, &i.Plates); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countPlatesUsingTimeSlot = `-- name: CountPlatesUsingTimeSlot :one
 SELECT COUNT(*) FROM plates WHERE slot_id = ?
 `

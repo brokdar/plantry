@@ -260,6 +260,26 @@ func (s *Service) WindowIssues(ctx context.Context, dates []time.Time, today tim
 	return out, err
 }
 
+// PlateDays counts the plates on each of dates (by date, DateOnly): what a
+// hand edit's check compares to tell a day that lost a meal from one being
+// filled. It joins the caller's unit of work like WindowIssues.
+func (s *Service) PlateDays(ctx context.Context, dates []time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	if len(dates) == 0 {
+		return out, nil
+	}
+	from, to := slices.MinFunc(dates, time.Time.Compare), slices.MaxFunc(dates, time.Time.Compare)
+	counts, err := s.d.Plates.CountByDate(ctx, dateOnly(from), dateOnly(to))
+	if err != nil {
+		return nil, fmt.Errorf("count plates: %w", err)
+	}
+	for _, d := range dates {
+		key := dateOnly(d).Format(time.DateOnly)
+		out[key] = counts[key]
+	}
+	return out, nil
+}
+
 // prepAhead marks the sessions whose recipe needs a step before the cook day
 // (PrepAheadFood), by session id; nil without any.
 func (s *Service) prepAhead(ctx context.Context, sessions []plate.SessionView) (map[int64]*PrepAhead, error) {

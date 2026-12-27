@@ -15,7 +15,9 @@ import (
 //     protein): rule, code, date and meal;
 //   - a rule about a food (a repeated dish, a food outside the diet, an
 //     extra): also the food, so another dish on the same meal asks again;
-//   - a rule of the whole week: rule and code.
+//   - a rule of the whole week: rule and code;
+//   - a day under its range with a meal still empty (IsOpenDay): also
+//     "open", so keeping it never keeps the finished day's own S2.
 //
 // How bad the break was when accepted is not part of the key: it is the
 // acceptance's Level (see Accepted.Covers).
@@ -31,6 +33,9 @@ func AcceptKey(is Issue) string {
 	key := fmt.Sprintf("%s|%s|%s|%d", is.Rule, is.Code, is.Date, slot)
 	if id := paramID(is, "food_id"); id != 0 {
 		key += fmt.Sprintf("|%d", id)
+	}
+	if IsOpenDay(is) {
+		key += "|open"
 	}
 	return key
 }

@@ -39,6 +39,7 @@ type editAPI struct {
 // issueView is the reader handlers.NewEditCheck takes.
 type issueView interface {
 	WindowIssues(ctx context.Context, dates []time.Time, today time.Time) (map[time.Time][]planning.Issue, error)
+	PlateDays(ctx context.Context, dates []time.Time) (map[string]int, error)
 }
 
 func newEditAPI(t *testing.T) *editAPI {
@@ -336,6 +337,10 @@ func (brokenIssues) WindowIssues(context.Context, []time.Time, time.Time) (map[t
 	return nil, errors.New("plan read failed")
 }
 
+func (brokenIssues) PlateDays(context.Context, []time.Time) (map[string]int, error) {
+	return nil, errors.New("plan read failed")
+}
+
 // The check never stands in the way of the edit: when the plan cannot be
 // read the edit is saved (a dry run still answers) and the response says the
 // plan was not checked instead of looking clean.
@@ -363,6 +368,10 @@ func TestEditIssues_UnreadablePlanSavesAndSaysUnchecked(t *testing.T) {
 // scriptedIssues is a plan that is clean on each odd read (before an edit)
 // and holds one H2 on each even read (after it).
 type scriptedIssues struct{ reads int }
+
+func (*scriptedIssues) PlateDays(context.Context, []time.Time) (map[string]int, error) {
+	return map[string]int{}, nil
+}
 
 func (s *scriptedIssues) WindowIssues(_ context.Context, dates []time.Time, _ time.Time) (map[time.Time][]planning.Issue, error) {
 	s.reads++

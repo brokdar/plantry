@@ -1,13 +1,17 @@
 package planning
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // The verdict is the one answer to "does this fit?" for a day and for the
 // week. It adds no rule and no band of its own: a figure is off exactly when
 // the checker emitted an issue for it (H9, S2 to S5), its numbers are the
-// evaluation's and its range the policy's. Screens render it instead of
-// comparing numbers themselves, so they can never say "fits" where the
-// checker says otherwise.
+// evaluation's and its range the policy's. The week also counts the other
+// hard rules the board shows (BreakRules) and the planned days the checker
+// could not judge. Screens render it instead of comparing numbers
+// themselves, so they can never say "fits" where the checker says otherwise.
 
 // Verdict states.
 const (
@@ -15,7 +19,23 @@ const (
 	// VerdictNear: the only open figures are near misses.
 	VerdictNear = "near"
 	VerdictOff  = "off"
+	// VerdictUnjudged: nothing is open, but the week was not judged as a
+	// whole: no week figure (under MinWeekDays judged days) or a planned day
+	// the checker does not judge (a meal still empty, nutrition data missing).
+	// Only the week has it.
+	VerdictUnjudged = "unjudged"
 )
+
+// BreakRules are the hard rules besides the day's energy minimum (H9, a
+// figure) that the week's verdict counts as breaks: those the board shows
+// (FilterBoardIssues), without H1's empty meal: that makes its day not
+// judged (WeekVerdict.UnjudgedDays).
+var BreakRules = []string{"H1", "H2", "H5", "H8"}
+
+// isBreak reports whether is counts as a break of the week's verdict.
+func isBreak(is Issue) bool {
+	return is.Severity == SeverityViolation && is.Code != CodeMissingPlate && slices.Contains(BreakRules, is.Rule)
+}
 
 // Figure quantities, states and units.
 const (
@@ -75,24 +95,52 @@ type Verdict struct {
 	Figures []Figure `json:"figures"`
 }
 
-// WeekVerdict is the week's verdict: its own figures (the averages) and what
-// its days add. State covers both: one open day makes the week off.
+// WeekVerdict is the week's verdict: its own figures (the averages), what
+// its days add and the week's breaks of the other hard rules. State covers
+// all of them: one open day or one open break makes the week off, and a week
+// it could not judge as a whole is unjudged, never fits.
 type WeekVerdict struct {
 	Verdict
 	// Days is how many days were judged (complete, with nutrition data).
 	Days int `json:"days"`
+	// UnjudgedDays counts the planned days that were not judged: a day with
+	// a plate and a meal still empty or a food without nutrition data, and a
+	// day whose planned meals the board marks empty (DayEval.EmptyMeals). An
+	// empty week that is no draft has none: nothing is planned yet.
+	UnjudgedDays int `json:"unjudged_days"`
 	// KcalDaysOff and ProteinDaysLow count the judged days with an open
 	// energy or protein figure.
 	KcalDaysOff    int `json:"kcal_days_off"`
 	ProteinDaysLow int `json:"protein_days_low"`
 	// Kept counts the kept figures of the week and its days.
 	Kept int `json:"kept"`
+	// Breaks counts the open breaks of the BreakRules in the window,
+	// BreaksKept those the user accepted (they count as kept, not as fine).
+	Breaks     int `json:"breaks"`
+	BreaksKept int `json:"breaks_kept"`
+}
+
+// FigureState is the state of the week's calories and macros alone: State
+// without the breaks.
+func (w WeekVerdict) FigureState() string {
+	state := stateOf(w.Figures)
+	if w.KcalDaysOff+w.ProteinDaysLow > 0 {
+		state = VerdictOff
+	}
+	if state == VerdictFits && (len(w.Figures) == 0 || w.UnjudgedDays > 0) {
+		state = VerdictUnjudged
+	}
+	return state
 }
 
 // Verdicts reads the verdict of the week and of each judged day (by date)
 // from ev: the days and averages the checker judged, off where ev.Issues says
 // so, kept where acc covers those issues. A day the checker does not judge (a
-// meal still open, nutrition data missing, no kcal target) has no verdict.
+// meal still open, nutrition data missing, no kcal target) has no verdict; a
+// day of them with a plate or an empty meal the board marks counts in the
+// week's UnjudgedDays. The week also
+// counts the breaks of BreakRules in ev, kept where acc covers them; a day's
+// verdict is its energy and protein only.
 func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]Verdict) {
 	issues := ev.Issues
 	if ev.AllIssues != nil {
@@ -145,8 +193,16 @@ func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]
 	week := WeekVerdict{Verdict: Verdict{Figures: []Figure{}}}
 	days := map[string]Verdict{}
 	counted := weekCounted(ev)
+	withPlate := map[string]bool{}
+	for _, p := range ev.Plates {
+		withPlate[p.Date] = true
+	}
 	for _, d := range ev.Days {
 		if !counted[d.Date] {
+			// Without a kcal target no day is judged: that is no open meal.
+			if d.TargetKcal != nil && (withPlate[d.Date] || d.EmptyMeals > 0) {
+				week.UnjudgedDays++
+			}
 			continue
 		}
 		v := Verdict{Figures: []Figure{judge(Figure{
@@ -210,8 +266,17 @@ func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]
 			}
 		}
 	}
-	week.State = stateOf(week.Figures)
-	if week.KcalDaysOff+week.ProteinDaysLow > 0 {
+	for _, is := range issues {
+		switch {
+		case !isBreak(is):
+		case acc.Covers(is):
+			week.BreaksKept++
+		default:
+			week.Breaks++
+		}
+	}
+	week.State = week.FigureState()
+	if week.Breaks > 0 {
 		week.State = VerdictOff
 	}
 	return week, days

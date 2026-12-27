@@ -33,7 +33,8 @@ type checkInput struct {
 }
 
 // ledger is what one planning.Evaluate of the persisted window gives the
-// board: the hard issues it shows (planning.BoardIssues), the soft hints, the
+// board: the hard issues it shows (planning.BoardIssues), the soft hints (with
+// planning.OpenDayIssues), the
 // weekly ledger (nil under planning.MinWeekDays complete days) and the days'
 // evaluations (light mark, adjusted target).
 type ledger struct {
@@ -58,7 +59,7 @@ func (s *Service) evaluate(ctx context.Context, in checkInput) (ledger, error) {
 	ev := planning.Evaluate(st, planning.WindowTarget(st))
 	l := ledger{
 		issues: planning.FilterBoardIssues(st, ev.Issues),
-		soft:   planning.BoardSoftIssues(st, ev.Issues),
+		soft:   append(planning.BoardSoftIssues(st, ev.Issues), planning.OpenDayIssues(st, ev)...),
 		days:   make(map[string]planning.DayEval, len(ev.Days)),
 		light:  st.Light,
 		ev:     ev,

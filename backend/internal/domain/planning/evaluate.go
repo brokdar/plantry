@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 )
 
 // EvaluationStep is the name of the run-log tool step that stores an
@@ -150,6 +151,11 @@ type DayEval struct {
 	// the day's target less it; both only on a day with a slot not planned.
 	AwayKcal          float64 `json:"away_kcal,omitempty"`
 	PlannedTargetKcal float64 `json:"planned_target_kcal,omitempty"`
+	// EmptyMeals counts the planned meals of the day the board marks empty
+	// (FilterBoardIssues' missing_plate in a plan cell: a draft window, from
+	// today on); the week's verdict counts such a day as not judged. Routine
+	// and away cells are no empty meals. Not part of the stored evaluation.
+	EmptyMeals int `json:"-"`
 }
 
 // PlateEval is one plate of the window with its per-eater macros.
@@ -264,6 +270,12 @@ func evaluateWith(s State, t Target, weekOpts, noOptions bool) Evaluation {
 		}
 	}
 	slices.SortFunc(days, time.Time.Compare)
+	empty := map[string]int{}
+	for _, is := range FilterBoardIssues(s, ev.Issues) {
+		if is.Code == CodeMissingPlate && is.Params["mode"] == string(availability.ModePlan) {
+			empty[is.Date]++
+		}
+	}
 	hasTarget := s.Profile.KcalTarget != nil && *s.Profile.KcalTarget > 0
 	for _, dk := range x.dayAccounts(days) {
 		de := DayEval{
@@ -271,6 +283,7 @@ func evaluateWith(s State, t Target, weekOpts, noOptions bool) Evaluation {
 			MeatFoods: []string{}, Complete: dk.Complete, NutritionMissing: dk.NutritionMissing,
 			CookOccasions: len(x.occasions[dayOf(dk.Date)]),
 		}
+		de.EmptyMeals = empty[de.Date]
 		for _, c := range s.Cells {
 			if dayOf(c.Date) == dayOf(dk.Date) && x.occasions[dayOf(dk.Date)][idOf(c.Key())] {
 				de.CookSlots = append(de.CookSlots, slotName(s, c.SlotID))

@@ -80,6 +80,17 @@ func (s *store) ListByDateRange(ctx context.Context, from, to time.Time) ([]plat
 	return out, nil
 }
 
+func (s *store) CountByDate(ctx context.Context, from, to time.Time) (map[string]int, error) {
+	s.read(ctx)
+	out := map[string]int{}
+	for _, p := range s.plates {
+		if inRange(p.Date, from, to) {
+			out[p.Date.Format(time.DateOnly)]++
+		}
+	}
+	return out, nil
+}
+
 // lightStore is the planning.LightStore over the store's light requests.
 type lightStore struct{ s *store }
 
