@@ -150,6 +150,21 @@ func TestWaysBlock_ProteinReasonsInGerman(t *testing.T) {
 	}
 }
 
+// A way held back for the week, and a day under its minimum, are told by the
+// program with their numbers in both languages.
+func TestWaysBlock_WeekAndMinimumReasons(t *testing.T) {
+	t.Parallel()
+	b := waysBlock(json.RawMessage(`{"ways":[],"goal":{"kind":"more_protein","date":"2026-11-22"},"empty_reason":"every checked way would take the week out of its range: x","week_reason":{"en":"the week would average 2271 kcal a day, above its range of 2043 to 2258 kcal","de":"die Woche läge im Schnitt bei 2271 kcal am Tag, über ihrem Bereich von 2043 bis 2258 kcal"}}`))
+	require.NotNil(t, b)
+	assert.Equal(t, "No checked change does this without taking the week out of its range: the week would average 2271 kcal a day, above its range of 2043 to 2258 kcal.", b.facts[0].EN)
+	assert.Equal(t, "Keine geprüfte Änderung schafft das, ohne die Woche aus ihrem Bereich zu bringen: die Woche läge im Schnitt bei 2271 kcal am Tag, über ihrem Bereich von 2043 bis 2258 kcal.", b.facts[0].DE)
+
+	b = waysBlock(json.RawMessage(`{"ways":[],"goal":{"kind":"lighter","plate_id":3},"before":{"meal_kcal":480,"day_kcal":1191},"minimum_kcal":1500,"empty_reason":"the day holds 1191 kcal, at or under its minimum of 1500 kcal: nothing lighter is offered"}`))
+	require.NotNil(t, b)
+	assert.Equal(t, "Nothing gets lighter here: the day holds 1191 kcal, and its minimum is 1500 kcal.", b.facts[0].EN)
+	assert.Equal(t, "Hier wird nichts leichter: der Tag hat 1191 kcal, und sein Mindestwert sind 1500 kcal.", b.facts[0].DE)
+}
+
 func TestWaysBlock_NilWhenAWayExists(t *testing.T) {
 	t.Parallel()
 	assert.Nil(t, waysBlock(json.RawMessage(`{"ways":[{"what":"x"}],"empty_reason":"y"}`)))

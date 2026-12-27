@@ -284,7 +284,9 @@ func TestPrompt_AskOnceThenAct(t *testing.T) {
 	t.Parallel()
 	prompt := compose(nil, "", time.Time{})
 	for _, want := range []string{
-		"Ask only when no meal, day or food is named",
+		"Ask only when a wish about one meal names no meal, day or food",
+		// A wish about the whole week is not answered with a question (lab B2, D1, D3, D7).
+		"call find_week_ways, again when the user comes back to it, and do what its next says; never ask back",
 		"Once named (also in an answer), act",
 		`"change" is a new main dish`,
 		"names only a day acts on that day's dinner",

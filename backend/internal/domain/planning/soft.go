@@ -62,6 +62,8 @@ type Option struct {
 
 	inBand   bool
 	shareGap float64
+	// next is the plan with a protein option applied, until it is ranked.
+	next State
 }
 
 // OptionOp is an option written as a valid apply_changes op: add (an
@@ -259,7 +261,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 					with("gap_to_range_kcal", math.Round(bandGap(d.Kcal, target*x.pol.DayLow, target*x.pol.DayHigh))).
 					with("band_low_kcal", math.Round(target*x.pol.DayLow)).with("band_high_kcal", math.Round(target*x.pol.DayHigh))
 				if code == CodeKcalBelowBand {
-					is.Options = x.options(ev, t, d, day, false)
+					is.Options = x.options(ev, t, d, day)
 				}
 				out = append(out, is)
 			}
@@ -270,7 +272,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 			is := issue("S3", CodeProteinLow, SeveritySoft).onDate(day).
 				with("protein_g", math.Round(d.ProteinG*10)/10).with("target_g", math.Round(d.ProteinTargetG*10)/10).
 				with("min_g", math.Round(lo*10)/10).with("protein_pct", math.Round(d.ProteinPct*10)/10)
-			is.Options = x.options(ev, t, d, day, true)
+			x.proteinOptions(&is, ev, t, d, day, lo)
 			out = append(out, is)
 		}
 	}
@@ -281,16 +283,62 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 	// S4: the weekly average outside the policy's week band. No date and no
 	// options: the model decides which days to move.
 	if w := ev.Week; w != nil && w.Days >= MinWeekDays {
-		if code := x.pol.WeekCode(w.Pct / 100); code != "" {
-			out = append(out, issue("S4", code, SeveritySoft).
-				with("days", w.Days).with("avg_kcal", math.Round(w.AvgKcal)).with("target_kcal", math.Round(w.TargetKcal)).
-				with("pct", math.Round(w.Pct*10)/10).
-				with("band_low_pct", math.Round(x.pol.WeekLow*100)).with("band_high_pct", math.Round(x.pol.WeekHigh*100)))
-		}
-		out = append(out, x.weekMacroIssues(w)...)
+		out = append(out, x.weekFigureIssues(w)...)
 		out = append(out, x.dgeIssues(w)...)
 	}
 	return out
+}
+
+// weekFigureIssues are the soft issues behind the week's verdict: the average
+// energy outside the policy's week band (S4) and the macro issues.
+func (x *index) weekFigureIssues(w *WeekEval) []Issue {
+	var out []Issue
+	if code := x.pol.WeekCode(w.Pct / 100); code != "" {
+		out = append(out, issue("S4", code, SeveritySoft).
+			with("days", w.Days).with("avg_kcal", math.Round(w.AvgKcal)).with("target_kcal", math.Round(w.TargetKcal)).
+			with("pct", math.Round(w.Pct*10)/10).
+			with("band_low_pct", math.Round(x.pol.WeekLow*100)).with("band_high_pct", math.Round(x.pol.WeekHigh*100)))
+	}
+	return append(out, x.weekMacroIssues(w)...)
+}
+
+// proteinOptions gives a day's protein issue its options, ranked by how much
+// of the gap each closes. An option counts only when it is a real step: it
+// closes the issue (the day reaches lo) or adds RelMinProteinG; 200 g of
+// lettuce for 3 g of protein is no option. The first one that leaves the
+// week's verdict as it is, is recommended. Without a real step the issue says
+// that no checked change closes it (NoFixFound).
+func (x *index) proteinOptions(is *Issue, ev Evaluation, t Target, d DayEval, day time.Time, lo float64) {
+	if x.noOptions {
+		return
+	}
+	target := 0.0
+	if d.TargetKcal != nil {
+		target = *d.TargetKcal
+	}
+	step := math.Min(RelMinProteinG, lo-d.ProteinG)
+	opts := slices.DeleteFunc(x.optionsRaw(ev, t, d, day, true, target, target*x.pol.DayLow), func(o Option) bool {
+		return o.shareGap < step-0.05
+	})
+	if len(opts) == 0 {
+		is.NoFixFound = true
+		is.NoFixReason = fmt.Sprintf("no checked change of this day adds %.0f g of protein or more and keeps its energy in range: a small add-on does not close this, a dish with more protein does", math.Ceil(step))
+		return
+	}
+	var before []Issue
+	if w := ev.Week; w != nil && w.Days >= MinWeekDays {
+		before = x.weekFigureIssues(w)
+	}
+	for i := range opts {
+		if len(WeekBreaks(DiffIssues(before, evaluateLean(opts[i].next, t).Issues))) == 0 {
+			opts[i].Recommended, opts[i].Because = true, "closes the most of the gap among the checked options: no new problem, the week stays as it is"
+			break
+		}
+	}
+	for i := range opts {
+		opts[i].next = State{}
+	}
+	is.Options = opts
 }
 
 // weekMacroIssues are the weekly soft issues of the protein average (against
@@ -325,12 +373,12 @@ func (x *index) weekMacroIssues(w *WeekEval) []Issue {
 // bring the day's kcal closer to its target. Options that bring the day into
 // the band come first, then the larger protein share gain, then the better
 // fit.
-func (x *index) options(ev Evaluation, t Target, d DayEval, day time.Time, protein bool) []Option {
+func (x *index) options(ev Evaluation, t Target, d DayEval, day time.Time) []Option {
 	target := 0.0
 	if d.TargetKcal != nil {
 		target = *d.TargetKcal
 	}
-	return x.optionsFor(ev, t, d, day, protein, target, target*x.pol.DayLow)
+	return x.optionsFor(ev, t, d, day, false, target, target*x.pol.DayLow)
 }
 
 // optionsFor is options with the bound an option must reach to count as
@@ -389,8 +437,12 @@ func (x *index) optionsRaw(ev Evaluation, t Target, d DayEval, day time.Time, pr
 			}
 			return 1
 		}
-		// Kcal fit first (buckets of 25 kcal), protein as the tie-break.
 		bucket := func(o Option) float64 { return math.Round(math.Abs(target-o.DayKcal) / 25) }
+		if protein {
+			// The gap closed first (whole grams), the kcal fit as the tie-break.
+			return cmp.Or(cmp.Compare(math.Round(b.shareGap), math.Round(a.shareGap)), cmp.Compare(bucket(a), bucket(b)))
+		}
+		// Kcal fit first (buckets of 25 kcal), protein as the tie-break.
 		return cmp.Or(cmp.Compare(bucket(a), bucket(b)), cmp.Compare(b.shareGap, a.shareGap), cmp.Compare(math.Abs(target-a.DayKcal), math.Abs(target-b.DayKcal)))
 	})
 	if len(ok) > maxOptions {
@@ -598,6 +650,9 @@ func (x *index) verify(c optCand, t Target, base map[string]bool, d DayEval, tar
 	}
 	o := c.opt
 	o.inBand, o.shareGap = target <= 0 || after.Kcal >= target*x.pol.DayLow, after.ProteinG-d.ProteinG
+	if protein {
+		o.next = s
+	}
 	o.Date, o.SlotID = p.Date.Format(time.DateOnly), p.SlotID
 	if !p.Proposed() {
 		id := p.ID

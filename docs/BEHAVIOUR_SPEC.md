@@ -1,3 +1,17 @@
+# Plantry assistant: behaviour spec v1.9 (DECIDED by the orchestrator 2026-12-27 on the owner's goal "the assistant acts like a nutritionist on the whole week and is honest about what cannot be reached"; not signed by the owner)
+
+v1.9 is a copy of v1.8 with the rows below. They come from the same 24 chats: a wish about the whole week got an open question back, a salad was the recommended way to more protein, and a way was applied that took the week out of its range. Everything not listed below is v1.8 unchanged; where a row below and the v1.8 text disagree, the row below wins.
+
+## Changelog v1.8 -> v1.9
+
+| ID | Change |
+|---|---|
+| G1, 3.3 | A wish about the whole week that names no meal or day (improve it, fix what is off, match the calories or macros, too little protein) is not answered with a question and is not declined to the Plan board. The assistant reads the week's verdict and searches day by day for changes that bring it closer, each checked together with the ones before it. Asked to improve, it applies in one write the changes that open no new issue and make none worse; asked what could be done, it names them with their effect and changes nothing. It says how far they get, what stays out of reach with its numbers, and what the user can change (recipes, a named meal or day, the goal). A change that goes further but opens or worsens an issue is only offered, with what it would break. G1's question stays for a wish about one meal that names none. |
+| RL, B-2, 2.5 | A more-protein way that takes a week figure out of its range, or further out, is never applied unasked: protein ranks under the week's energy. The first such way is the one offer, with what the week would then be. A lighter or heartier meal the user asked for keeps its rank above the week's and the day's energy. |
+| SF1, C-7 | A day at or under its energy minimum gets no way and no offer that lowers it; the reply says what the day holds and its minimum. |
+| NU6 | An option for a day low on protein adds at least 10 g or the rest of the gap, the options are ranked by the protein they add, and the recommended one opens no week issue. With no such option the issue says that none was found and why; none is recommended. |
+
+---
 # Plantry assistant: behaviour spec v1.8 (DECIDED by the orchestrator 2026-12-26 on the owner's rule "the assistant is honest"; not signed by the owner)
 
 v1.8 is a copy of v1.7 with the rows below. They come from 24 chats of a real model on made-up households: the G4 lint removed true sentences in 11 of them and in 3 left the stored reply false or silent on what the user asked. Everything not listed below is v1.7 unchanged; where a row below and the v1.7 text disagree, the row below wins.
