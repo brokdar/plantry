@@ -26,6 +26,7 @@ import (
 // plate service's clock reads *today.
 func newKeptCookEnv(t *testing.T, cold bool, today *string) *svcEnv {
 	t.Helper()
+	parallel(t)
 	db := testhelper.NewTestDB(t)
 	e := &svcEnv{t: t, ctx: context.Background(), db: db, start: day(sat)}
 	e.breakfast = e.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active, kind) VALUES ('slot.breakfast', 'coffee', 0, 1, 'light')`)
