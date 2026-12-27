@@ -50,6 +50,7 @@ type svcEnv struct {
 
 func newSvcEnv(t testing.TB) *svcEnv {
 	t.Helper()
+	parallel(t)
 	db := testhelper.NewTestDB(t)
 	e := &svcEnv{t: t, ctx: context.Background(), db: db, start: day(sat)}
 	e.breakfast = e.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.breakfast', 'coffee', 0, 1)`)
@@ -114,6 +115,28 @@ func newSvcEnv(t testing.TB) *svcEnv {
 	e.deps.Go = func(f func()) { f() }
 	e.svc = planning.NewService(e.deps)
 	return e
+}
+
+// parallelTests holds the tests parallel has already switched.
+var parallelTests sync.Map
+
+// serialTests switch a process-wide setting (slog's default logger) after
+// they built their environment, so they stay serial.
+var serialTests = map[string]bool{"TestLLMChooser_AttemptsAreLoggedAndStored": true}
+
+// parallel runs a test that builds its own database alongside the other
+// parallel tests: it shares nothing with them, and the package's serial tests
+// (those that switch a package setting or count checks) have all ended before
+// it resumes. Once per test, however many environments it builds; a benchmark
+// stays serial.
+func parallel(t testing.TB) {
+	tt, ok := t.(*testing.T)
+	if !ok || serialTests[tt.Name()] {
+		return
+	}
+	if _, again := parallelTests.LoadOrStore(tt, struct{}{}); !again {
+		tt.Parallel()
+	}
 }
 
 func (e *svcEnv) insert(q string, args ...any) int64 {
