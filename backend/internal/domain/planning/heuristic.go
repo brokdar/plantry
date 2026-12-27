@@ -39,9 +39,33 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 	if in.Side != nil {
 		prop, err = h.side(*in.Side)
 	} else {
-		h, prop, err = planWithForcedCooks(in, h)
+		walk := func() {
+			if h, prop, err = planWithForcedCooks(in, newPlanner(in)); err == nil {
+				h, prop = planWithinMinutes(in, h, prop)
+			}
+		}
+		// A meal made without heat may repeat a dish where the finished plan
+		// relaxes the variety rule for it (H8: more such meals than the library
+		// has recipes for). Where it does not, the walk runs again without the
+		// repeat on those meals, which rather stay empty; after coldWalks such
+		// walks, once more without any such repeat (coldWalks+2 walks at most).
+		for n := 0; ; n++ {
+			walk()
+			if err != nil || in.coldStrict {
+				break
+			}
+			open := h.coldRepeatOpen(prop)
+			if len(open) == 0 {
+				break
+			}
+			if in.coldStrict = n == coldWalks; in.coldBan == nil {
+				in.coldBan = map[cellID]bool{}
+			}
+			for _, c := range open {
+				in.coldBan[c] = true
+			}
+		}
 		if err == nil {
-			h, prop = planWithinMinutes(in, h, prop)
 			// The week's meat budget and one fish meal, by verified swaps
 			// (the picks above only weigh them as tie-breaks).
 			var notes []string
@@ -158,6 +182,15 @@ type planner struct {
 	// recipe is in the library (no standalone batch could feed it); aheadPick
 	// marks the pick of a standalone recipe that is cooked ahead.
 	relaxLight, aheadPick bool
+	// coldOnly limits pickMain and the side beside it to recipes made without
+	// heat (FoodFacts.NoHeat): the cook then takes no cooking time (cookCold).
+	// coldSkip are the recipes cookCold found to repeat a dish, coldRepeated
+	// the ones it cooked all the same (never on the strict walk). coldLight
+	// limits the pick to breakfast recipes (standalone).
+	coldOnly     bool
+	coldLight    bool
+	coldSkip     map[int64]bool
+	coldRepeated map[int64]bool
 	// late are the light cells that waited for their day's lunch and dinner:
 	// they take the cooking time those left (starves).
 	late map[cellID]bool
@@ -281,7 +314,21 @@ func (h *planner) plan() (Proposal, error) {
 		if sup == nil && h.lightAhead(c, eaters) {
 			continue
 		}
+		capped := maxed && !h.occasions[dayOf(c.Date)][idOf(c)]
 		if sup == nil && h.x.mealOf(c.SlotID) == mealLight {
+			// Without batch cooking a breakfast or snack that would take a cooking
+			// time the day's lunch and dinner need is made without heat when the
+			// library has such a recipe (h60): muesli needs none. With batch
+			// cooking it keeps its way (a batch cooked ahead, a leftover, a batch
+			// shared with lunch and dinner): a cold recipe comes only where
+			// nothing feeds the meal (below, after eatAnyway).
+			if !h.s.Settings.BatchCooking && h.starves(c) {
+				if ok, err := h.cookCold(c); err != nil {
+					return Proposal{}, err
+				} else if ok {
+					continue
+				}
+			}
 			h.relaxLight = true
 			sup = h.supplyFor(c, eaters)
 		}
@@ -299,8 +346,15 @@ func (h *planner) plan() (Proposal, error) {
 				continue
 			}
 		}
-		if maxed && !h.occasions[dayOf(c.Date)][idOf(c)] {
+		if capped {
 			if h.eatAnyway(c, eaters) {
+				continue
+			}
+			// No batch feeds the meal and the day may not cook again: a dish
+			// made without heat needs no cooking time.
+			if ok, err := h.cookCold(c); err != nil {
+				return Proposal{}, err
+			} else if ok {
 				continue
 			}
 			if daysUsed && (limit <= 0 || len(h.occasions[dayOf(c.Date)]) < limit) {
@@ -663,12 +717,15 @@ func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
 
 // aheadAt is the cooking time of the plan where f is cooked ahead for the
 // light cell c: the latest one before c that reaches c within f's keep days
-// and whose day stays within its kitchen minutes (fits), else the latest.
+// and whose day stays within its kitchen minutes (fits), else the latest. A
+// meal made without heat that takes no cooking time in the walk's count
+// (coldFill, set by cook) is no place to cook beside: the cook ahead would be
+// one more cooking time of that day.
 func (h *planner) aheadAt(f FoodFacts, c plate.CellKey) (at *ProposedSession, fits bool) {
 	for i := range h.prop.Sessions {
 		ps := h.prop.Sessions[i]
 		o := plate.CellKey{Date: ps.CookDate, SlotID: ps.CookSlotID}
-		if !plate.Before(o, c, h.order) || !reaches(f, o, c, h.s.Settings) || h.x.routine(o) {
+		if ps.coldFill || !plate.Before(o, c, h.order) || !reaches(f, o, c, h.s.Settings) || h.x.routine(o) {
 			continue
 		}
 		if ok := !h.overDay(f, o, 0); at == nil || (ok && !fits) ||
@@ -847,7 +904,12 @@ func (h *planner) cook(c plate.CellKey) error {
 	cover := h.cover(c, cook, keep, freezable, f.ReferencePortions, omni)
 
 	reason := h.recipeReason(f)
-	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: main, CookDate: c.Date, CookSlotID: c.SlotID, Reason: reason}
+	// A cook made without heat takes no cooking time. While the generation
+	// counts such cooks (State.coldCounts) only the one made to fill a meal
+	// (cookCold) is free, here and in the check. The session says so
+	// (coldFill): what the walk counts and what the check counts are one.
+	free := f.NoHeat && (side == 0 || h.s.Foods[side].NoHeat) && (h.coldOnly || !h.s.coldCounts)
+	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: main, CookDate: c.Date, CookSlotID: c.SlotID, Reason: reason, coldFill: free}
 	for _, cc := range cover {
 		ps.Portions += cc.eaters * mainFrac
 		if cc.frozen {
@@ -880,7 +942,9 @@ func (h *planner) cook(c plate.CellKey) error {
 	case f.LastEaten == nil && h.in.ExploreQuota > h.explorePlaced+h.fillPlaced:
 		h.fillPlaced++
 	}
-	h.addOccasion(c)
+	if !free {
+		h.addOccasion(c)
+	}
 	for _, cc := range cover {
 		pp := ProposedPlate{Date: cc.cell.Date, SlotID: cc.cell.SlotID, Eaters: cc.eaters, Reason: reason}
 		if !cc.cell.Equal(c) {
@@ -897,6 +961,92 @@ func (h *planner) cook(c plate.CellKey) error {
 		h.place(pp, code)
 	}
 	return nil
+}
+
+// cookCold cooks on c a recipe that is made without heat, with no side or one
+// made without heat too, so c's day needs no cooking time for it. It reports
+// false when no such recipe may be the meal of c. A batch of it is made once
+// and eaten as leftovers like any other (cover).
+//
+// A recipe whose cook does not repeat a dish against the variety rule (H8)
+// comes first. When every one repeats, the first walk cooks the best of them
+// all the same: a week with more such meals than the library has recipes for
+// relaxes the rule, which only the finished plan shows (coldRepeatOpen). The
+// strict walk leaves the meal empty instead, as it was before: the passes
+// after the walk could only replace the dish by one that needs the cooking
+// time the day does not have.
+//
+// A breakfast or snack takes a breakfast recipe (standalone) that way before
+// it takes a main made without heat, also one that comes again: the mains are
+// what a lunch or dinner without a cooking time is made from.
+func (h *planner) cookCold(c plate.CellKey) (bool, error) {
+	h.coldOnly = true
+	defer func() { h.coldOnly, h.coldLight, h.coldSkip = false, false, nil }()
+	if h.x.mealOf(c.SlotID) == mealLight {
+		h.coldLight = true
+		if ok, err := h.coldPick(c); ok || err != nil {
+			return ok, err
+		}
+		h.coldLight, h.coldSkip = false, nil
+	}
+	return h.coldPick(c)
+}
+
+// coldPick is cookCold over the recipes coldOnly and coldLight leave.
+func (h *planner) coldPick(c plate.CellKey) (bool, error) {
+	repeats := func(p Proposal) int {
+		return len(violationsOf(savedIssues(newIndex(Merge(h.s, h.in.Target, p), h.in.Target).h8())))
+	}
+	base := repeats(h.prop)
+	for first := true; ; first = false {
+		id, ok := h.pickMain(c)
+		if !ok {
+			if first || h.in.coldStrict || h.in.coldBan[idOf(c)] {
+				return false, nil
+			}
+			h.coldSkip = nil
+			if id, ok = h.pickMain(c); ok {
+				if h.coldRepeated == nil {
+					h.coldRepeated = map[int64]bool{}
+				}
+				h.coldRepeated[id] = true
+			}
+			return true, h.cook(c)
+		}
+		trial := cloneProposal(h.prop)
+		trial.Sessions = append(trial.Sessions, ProposedSession{Key: "cold", FoodID: id, CookDate: c.Date, CookSlotID: c.SlotID, Portions: h.eaters(c.Date)})
+		trial.Plates = append(trial.Plates, ProposedPlate{Date: c.Date, SlotID: c.SlotID, Eaters: h.eaters(c.Date), Components: []ProposedComponent{{FoodID: id, Portions: 1, SessionKey: "cold"}}})
+		if repeats(trial) <= base {
+			return true, h.cook(c)
+		}
+		if h.coldSkip == nil {
+			h.coldSkip = map[int64]bool{}
+		}
+		h.coldSkip[id] = true
+	}
+}
+
+// coldWalks is how many times the walk runs again with single meals kept from
+// repeating a dish made without heat, before it runs once without such
+// repeats: a generation walks at most coldWalks+2 times.
+const coldWalks = 2
+
+// coldRepeatOpen are the cook cells where prop breaks the variety rule with a
+// recipe cookCold cooked although it repeats a dish.
+func (h *planner) coldRepeatOpen(prop Proposal) []cellID {
+	if len(h.coldRepeated) == 0 {
+		return nil
+	}
+	var out []cellID
+	for _, is := range violationsOf(savedIssues(newIndex(Merge(h.s, h.in.Target, prop), h.in.Target).h8())) {
+		id, _ := is.Params["food_id"].(int64)
+		day, err := time.Parse(time.DateOnly, is.Date)
+		if !h.coldRepeated[id] || err != nil || is.SlotID == nil {
+			continue
+		}
+		out = append(out, idOf(plate.CellKey{Date: day, SlotID: *is.SlotID}))
+	}
+	return out
 }
 
 // cookDays is the number of days with a cooking time so far.
@@ -1023,10 +1173,11 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	share := h.kcalShare(c)
 	light := h.s.lightMeal(c.Date, c.SlotID) || h.s.lightDay(c.Date)
 	// A light slot (breakfast) takes a standalone recipe before a main.
-	lightFirst := h.x.mealOf(c.SlotID) == mealLight && (h.aheadPick || h.lightCookFree(c))
+	lightFirst := h.x.mealOf(c.SlotID) == mealLight && (h.aheadPick || h.coldOnly || h.lightCookFree(c))
 	// A light cell cooking on a cooking time the day's lunch and dinner need
-	// cooks their main: a breakfast batch would feed neither.
-	shared := h.x.mealOf(c.SlotID) == mealLight && !h.aheadPick && h.s.Settings.BatchCooking && h.starves(c)
+	// cooks their main: a breakfast batch would feed neither. A recipe made
+	// without heat takes no cooking time from them.
+	shared := h.x.mealOf(c.SlotID) == mealLight && !h.aheadPick && !h.coldOnly && h.s.Settings.BatchCooking && h.starves(c)
 	var cands []candidate
 	dge := h.dgeState()
 	expo := h.exposureAt(c)
@@ -1045,7 +1196,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		}
 	}
 	for _, f := range h.s.Foods {
-		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) {
+		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) || (h.coldOnly && (!f.NoHeat || h.coldSkip[f.ID] || (h.coldLight && f.Role != food.RoleStandalone))) {
 			continue
 		}
 		if shared && !isMain(f.Role, mealFull) {
@@ -1440,6 +1591,9 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 			continue
 		}
 		if maxKcal > 0 && f.Macros.Kcal > maxKcal {
+			continue
+		}
+		if h.coldOnly && !f.NoHeat {
 			continue
 		}
 		if !f.Composed() || f.Archived || f.Never || !sideRole(f.Role) || f.ID == exclude || f.ID == main || slices.Contains(others, f.ID) || (fit && h.exclude[f.ID]) || h.s.RatherNot[f.ID] || !h.fits(f) || !h.reachesForced(f, c) || h.slotBlocked(f, c) || h.trialTaken(f) {

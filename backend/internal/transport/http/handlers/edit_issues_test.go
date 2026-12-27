@@ -274,6 +274,33 @@ func TestEditIssues_AThirdCookingTimeIsWorsened(t *testing.T) {
 	requireH2(t, worse, mon, 3)
 }
 
+// A meal made without heat (a cooking time of 0) takes no cooking time: put
+// on a day that already cooks once, it is no break. The same recipe without
+// that time is one.
+func TestEditIssues_AMealMadeWithoutHeatOnAFullCookingDayIsNoBreak(t *testing.T) {
+	a := newEditAPI(t)
+	muesli := a.insert(`INSERT INTO foods (name, kind, role, reference_portions, diet_class, prep_minutes, cook_minutes) VALUES ('Muesli', 'composed', 'standalone', 1, 'vegan', 5, 0)`)
+	porridge := a.insert(`INSERT INTO foods (name, kind, role, reference_portions, diet_class) VALUES ('Porridge', 'composed', 'standalone', 1, 'vegan')`)
+	a.plateOn(mon, a.dinner, a.chili)
+	a.plateOn(tue, a.dinner, a.chili)
+
+	code, body := a.do(http.MethodPost, "/api/plates",
+		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":1}]}`, mon, a.breakfast, muesli))
+	require.Equal(t, http.StatusCreated, code, body)
+	fresh, worse := issuesOf(t, body)
+	assert.Empty(t, fresh, "muesli needs no cooking time")
+	assert.Empty(t, worse)
+	for _, is := range a.boardIssues() {
+		assert.NotEqual(t, "too_many_cook_occasions", is.(map[string]any)["code"])
+	}
+
+	code, body = a.do(http.MethodPost, "/api/plates",
+		fmt.Sprintf(`{"date":%q,"slot_id":%d,"components":[{"food_id":%d,"portions":1}]}`, tue, a.breakfast, porridge))
+	require.Equal(t, http.StatusCreated, code, body)
+	fresh, _ = issuesOf(t, body)
+	requireH2(t, fresh, tue, 2)
+}
+
 // A handler without the check (tests) answers as before: no `issues`.
 func TestEditIssues_WithoutCheckHasNoIssues(t *testing.T) {
 	a := newMealAPI(t)

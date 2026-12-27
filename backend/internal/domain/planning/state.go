@@ -92,6 +92,14 @@ type State struct {
 	// the variety weeks still keeps its mains apart for the days it has
 	// mains for (h8, keptDays). Chat edits and a model's plan leave it off.
 	keepApart bool
+	// coldCounts is set while a plan is generated: a proposed cook made
+	// without heat then takes its day's cooking time as any other cook does,
+	// unless the planner made it to fill a meal nothing else
+	// could feed (ProposedSession.coldFill). So the generator does not use a
+	// cooking time it would not have used before, and only fills what stayed
+	// empty. The saved plan is checked without it: there H2 counts no cook
+	// made without heat.
+	coldCounts bool
 	// Corrections are the user's recipe swaps of the 4 weeks before the
 	// window (D21): what the generator proposed and the user replaced.
 	Corrections []Replacement
@@ -168,6 +176,8 @@ type Session struct {
 	plate.CookSession
 	Key       string
 	Confirmed bool
+	// coldFill: see ProposedSession.
+	coldFill bool
 }
 
 // Proposed reports whether the session comes from a proposal.
@@ -217,6 +227,10 @@ type FoodFacts struct {
 	// NoCook: the food needs no cooking (see NoCook): a leaf eaten raw, or
 	// a recipe whose cook minutes are explicitly 0 and that is not a main.
 	NoCook bool
+	// NoHeat: a recipe that is made without heat (see NoHeat): its cook is no
+	// cooking time of the day (H2), its preparation still counts in the
+	// kitchen minutes.
+	NoHeat bool
 	// ServingG is a leaf's stored serving size in grams (0: none, see
 	// ServingGrams).
 	ServingG float64

@@ -98,6 +98,8 @@ Cells are ordered by (date, slot `sort_order`, slot id). A session can feed plat
 
 A session's **cooking occasion** is its (cook_date, cook_slot). Several sessions in the same occasion count as cooking once, e.g. curry plus rice at Sunday dinner. `plan.max_cook_occasions_per_day` caps occasions per day (default 1).
 
+**Amendment (2026-12-27, decided by the orchestrator on the owner's reading "the time I need to do anything"; not signed by the owner): a recipe made without heat is no cooking occasion.** A recipe is made without heat when the user set "Needs no cooking" on it, else when its cooking time is recorded as 0 (muesli, a sandwich, a salad; `planning.NoHeat`). A recipe without a recorded cooking time counts as cooked: unknown is not "no heat". Such a session or fresh component takes none of the day's occasions, for H2, the planner's own counting and every reader of "how often does this day cook". Its preparation time still counts in the day's kitchen minutes (S11), and a batch of it is still made once and eaten as leftovers.
+
 Composed components on a plate *may* reference a session. A composed component without one (legacy or quick manual entry) is treated as freshly cooked in its own cell and counts as an occasion. Leaf components (an apple, yoghurt) never need a session.
 
 ### 3.4 Portions: three levels
@@ -317,7 +319,7 @@ notes:    string   -- short summary shown to the user
 | # | Rule |
 |---|---|
 | H1 | Every `plan` cell in scope has exactly one plate. No plate exists in a `none` cell. `routine` cells contain the preset's plate. |
-| H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates and leaf-only plates don't count. |
+| H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates, leaf-only plates and recipes made without heat (§3.2 amendment) don't count. |
 | H3 | For each session, consumption ≤ `portions − frozen_portions`, and frozen consumption ≤ `frozen_portions`. |
 | H4 | A leftover or frozen plate's cell is strictly after the session's cook cell in (date, slot sort_order, slot id) order, and no later than cook_date + keep_days (frozen: + `freezer_keep_days`). Cook at lunch and eat at dinner is allowed; cook at dinner and eat that day's lunch is not. If a later slot reorder breaks H4 for existing sessions, the checker reports it and does not fix it silently. |
 | H5 | Every food's diet class ≤ `diet_type`. `meat_days_per_week_max` is respected. |
@@ -362,7 +364,7 @@ This is a deterministic greedy planner, so the core flow works without an AI key
 3. Size portions to cover the following cells up to keep days and `max_cook_occasions_per_day`.
 4. Add a side if the main's role is `main`. Pick sides by the same score, and cook them fresh at the same occasion.
 5. Fill lunch cells from the most recent session with remaining portions.
-6. A breakfast or snack (a light slot) never takes a cooking occasion the day's lunch and dinner need: those are served first, and the light meal cooks only with an occasion left over.
+6. A breakfast or snack (a light slot) never takes a cooking occasion the day's lunch and dinner need: those are served first, and the light meal cooks only with an occasion left over. A recipe made without heat needs no occasion: without batch cooking a breakfast or snack in that place, and any meal on a day that may not cook again and that no batch feeds, is made from one when the library has it. A generation uses this only to fill such a meal: any other recipe it picks keeps taking the cooking occasion while it plans, so a week that had no empty meal is planned as before.
 
 It aims for simple and correct, not optimal.
 
@@ -817,7 +819,7 @@ Remaining unverified: food-safety keep times are based on secondary sources (USD
 | Cell | (date, slot) |
 | Availability mode | plan / routine / none for a cell |
 | Cook session | One cooking of one recipe producing N portions |
-| Cooking occasion | (cook_date, cook_slot): all sessions cooked together count once |
+| Cooking occasion | (cook_date, cook_slot): all sessions cooked together count once; a recipe made without heat is none |
 | Leftover plate | A plate eating from a session cooked in an earlier cell |
 | Eaters | Eater-portions at a plate (household default) |
 | Draft / confirmed | Plan state (§3.5); confirmed rows show a padlock and are fixed for generation |

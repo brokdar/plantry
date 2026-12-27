@@ -105,7 +105,7 @@ type index struct {
 	noOptions bool
 	// occasions holds each day's cooking occasions (H2): the distinct cook
 	// cells of sessions and of fresh components without a session, routine
-	// cells excluded.
+	// cells and recipes made without heat excluded.
 	occasions map[int]map[cellID]bool
 	// repick re-picks the side of a swapped main (guardWeek, plate fit on).
 	repick sidePicker
@@ -145,7 +145,7 @@ func newIndex(s State, t Target) *index {
 			continue
 		}
 		x.byRef[r] = i
-		x.addOccasion(ss.CookCell())
+		x.addOccasion(ss.CookCell(), ss.FoodID, ss.Proposed() && !ss.coldFill)
 		x.cooks = append(x.cooks, cookEvent{foodID: ss.FoodID, cell: ss.CookCell(), confirmed: ss.Confirmed, proposed: ss.Proposed(), session: i, plate: -1})
 		x.merged = x.merged || ss.Proposed()
 	}
@@ -158,7 +158,7 @@ func newIndex(s State, t Target) *index {
 			r, linked := refOf(c)
 			if !linked {
 				if c.Portions != nil {
-					x.addOccasion(p.Cell())
+					x.addOccasion(p.Cell(), c.FoodID, c.Proposed)
 					if !p.Confirmed {
 						x.cooks = append(x.cooks, cookEvent{foodID: c.FoodID, cell: p.Cell(), proposed: c.Proposed, session: -1, plate: i})
 					}
@@ -202,9 +202,14 @@ func (x *index) routineFoods() map[int64]bool {
 	return out
 }
 
-func (x *index) addOccasion(c plate.CellKey) {
+// addOccasion counts a cook of food on c as a cooking time of c's day. A
+// routine cell is none, and neither is a recipe made without heat
+// (FoodFacts.NoHeat): it stays a cook of x.cooks (variety, kitchen minutes).
+// While a plan is generated (State.coldCounts) a cook the proposal adds
+// without heat (added) counts all the same.
+func (x *index) addOccasion(c plate.CellKey, food int64, added bool) {
 	cid := idOf(c)
-	if x.routine(c) {
+	if x.routine(c) || (x.s.Foods[food].NoHeat && (!added || !x.s.coldCounts)) {
 		return
 	}
 	if x.occasions[cid.day] == nil {

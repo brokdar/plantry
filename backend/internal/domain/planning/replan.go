@@ -451,12 +451,12 @@ func (s *Service) scanBatches(ctx context.Context, sc *replanScan, removed []pla
 		views = append(views, v)
 	}
 	if len(orphans) > 0 {
-		occ, err := s.cookOccasions(ctx, from, to, cells, leaving)
+		occ, cold, err := s.cookOccasions(ctx, from, to, cells, leaving, orphans)
 		if err != nil {
 			return err
 		}
 		for _, v := range orphans {
-			if err := s.settleOrphan(ctx, sc, v, gonePlate, from, to, occ); err != nil {
+			if err := s.settleOrphan(ctx, sc, v, gonePlate, from, to, occ, cold[v.FoodID]); err != nil {
 				return err
 			}
 			if _, moved := sc.move[v.ID]; moved {
@@ -517,11 +517,29 @@ func (o occasions) free(c plate.CellKey, max int) bool {
 }
 
 // cookOccasions counts the occasions of [from, to] the batches keep: every
-// session cooking there except those that stop cooking where they cook.
-func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells []availability.Cell, leaving map[int64]bool) (occasions, error) {
+// session cooking there except those that stop cooking where they cook and
+// those of a recipe made without heat (NoHeat). cold holds the food ids of
+// such recipes among the sessions and the orphans.
+func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells []availability.Cell, leaving map[int64]bool, orphans []*plate.SessionView) (occ occasions, cold map[int64]bool, err error) {
 	sessions, _, err := s.d.Sessions.ListInRange(ctx, from, to)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var ids []int64
+	for _, cs := range sessions {
+		ids = append(ids, cs.FoodID)
+	}
+	for _, v := range orphans {
+		ids = append(ids, v.FoodID)
+	}
+	slices.Sort(ids)
+	foods, err := s.d.FoodRows.LookupByIDs(ctx, slices.Compact(ids))
+	if err != nil {
+		return nil, nil, err
+	}
+	cold = map[int64]bool{}
+	for id, f := range foods {
+		cold[id] = NoHeat(f)
 	}
 	routine := map[cellID]bool{}
 	for _, c := range cells {
@@ -529,20 +547,21 @@ func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells [
 			routine[idOf(plate.CellKey{Date: c.Date, SlotID: c.SlotID})] = true
 		}
 	}
-	occ := occasions{}
+	occ = occasions{}
 	for _, cs := range sessions {
 		c := cs.CookCell()
-		if leaving[cs.ID] || c.Date.Before(from) || c.Date.After(to) || routine[idOf(c)] {
+		if leaving[cs.ID] || c.Date.Before(from) || c.Date.After(to) || routine[idOf(c)] || cold[cs.FoodID] {
 			continue
 		}
 		occ.add(c)
 	}
-	return occ, nil
+	return occ, cold, nil
 }
 
 // settleOrphan moves or drops an uncooked batch that loses its cook plate
-// (see scanBatches) and records it in the preview.
-func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.SessionView, gonePlate map[int64]bool, from, to time.Time, occ occasions) error {
+// (see scanBatches) and records it in the preview. cold: the batch is made
+// without heat, so it needs no cooking occasion where it moves.
+func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.SessionView, gonePlate map[int64]bool, from, to time.Time, occ occasions, cold bool) error {
 	var rest []plate.Link
 	for _, l := range v.Links {
 		if !gonePlate[l.PlateID] {
@@ -557,8 +576,10 @@ func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.Ses
 	if err != nil {
 		return err
 	}
-	if movable && occ.free(first, maxCook) {
-		occ.add(first)
+	if movable && (cold || occ.free(first, maxCook)) {
+		if !cold {
+			occ.add(first)
+		}
 		sc.move[v.ID] = first
 		sc.preview.Moved = append(sc.preview.Moved, MovedBatch{SessionID: v.ID, FoodName: v.FoodName, Cook: first})
 		return nil

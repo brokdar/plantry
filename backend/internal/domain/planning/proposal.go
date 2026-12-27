@@ -40,6 +40,12 @@ type ProposedSession struct {
 	Portions       float64
 	FrozenPortions float64
 	Reason         string
+	// coldFill marks a cook made without heat that takes no cooking time in
+	// the heuristic walk's own count: while the generation counts such cooks
+	// (State.coldCounts) only the one made for a meal nothing else could feed
+	// (cookCold), and the check then leaves exactly these out. No cook ahead
+	// goes beside it (aheadAt).
+	coldFill bool
 }
 
 // ProposedPlate is a plate the proposal places. Eaters 0 means the
@@ -115,7 +121,8 @@ func Merge(s State, t Target, p Proposal) State {
 	}
 	for _, ps := range p.Sessions {
 		out.Sessions = append(out.Sessions, Session{
-			Key: ps.Key,
+			Key:      ps.Key,
+			coldFill: ps.coldFill,
 			CookSession: plate.CookSession{
 				FoodID:         ps.FoodID,
 				CookDate:       ps.CookDate,

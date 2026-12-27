@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.11 (DECIDED by the orchestrator 2026-12-27 on the owner's reading of the cooking limit, "the time I need to do anything"; not signed by the owner)
+
+v1.11 is a copy of v1.10 with the row below. It comes from made-up households that cook at most once a day or without leftovers: every breakfast and snack stayed empty, because muesli and a sandwich counted as cooking. Everything not listed below is v1.10 unchanged; where the row below and the v1.10 text disagree, the row below wins.
+
+## Changelog v1.10 -> v1.11
+
+| ID | Change |
+|---|---|
+| KR1, H2 | A recipe made without heat is no cooking time. A recipe is made without heat when the user set "Needs no cooking" on it, else when its cooking time is recorded as 0; a recipe without a recorded cooking time counts as cooked. A meal of such a recipe may be planned, placed by hand or offered on a day that already has its cooking times, and no reply calls it cooking. Its preparation time still counts in the day's kitchen minutes, and a batch of it is still made once and eaten as leftovers. PRED: cook_occasions counts the day's cook cells that hold at least one recipe made with heat. |
+
+---
 # Plantry assistant: behaviour spec v1.10 (DECIDED by the orchestrator 2026-12-27 on the owner's rule "the limits should match what a nutritionist would accept"; not signed by the owner)
 
 v1.10 is a copy of v1.9 with the rows below. A review of professional sources found every limit of the nutrition policy inside what professionals use, except the week's protein at 100 % of the target. Everything not listed below is v1.9 unchanged; where a row below and the v1.9 text disagree, the row below wins.

@@ -273,6 +273,15 @@ describe("WeekSummary", () => {
     expect(onMark).toHaveBeenLastCalledWith(null)
   })
 
+  it("counts no meal made without heat as a cooking time", () => {
+    const plan = planWith()
+    renderSummary({
+      ...plan,
+      sessions: plan.sessions.map((s) => ({ ...s, no_heat: true })),
+    })
+    expect(screen.queryByTestId("week-hint-cook")).toBeNull()
+  })
+
   it("drops a pinned mark when its hint is gone, and does not bring it back", async () => {
     const user = userEvent.setup()
     const onMark = vi.fn()

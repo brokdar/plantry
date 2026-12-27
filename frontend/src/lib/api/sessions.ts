@@ -40,6 +40,9 @@ export interface Session {
   cook_slot_id: number
   /** Cooks on a routine cell: not a cooking occasion. */
   routine: boolean
+  /** The recipe is made without heat (plan read only): prepared, not
+   *  cooked, so no cooking occasion either. */
+  no_heat?: boolean
   portions: number
   frozen_portions: number
   note: string | null

@@ -63,6 +63,11 @@ type ChooseInput struct {
 	// Logger is the service logger for the chooser's attempt lines; nil uses
 	// the default.
 	Logger *slog.Logger
+	// coldBan and coldStrict are set for the heuristic's later walks: on those
+	// meals, or on any, a recipe made without heat never repeats a dish
+	// (cookCold).
+	coldBan    map[cellID]bool
+	coldStrict bool
 }
 
 // SideSwap is the side a side scope replaces: its session's occasion and

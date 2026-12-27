@@ -383,6 +383,38 @@ describe("buildBoard: drafts and issues (F2)", () => {
     expect(board.days.filter((d) => d.issues.length > 0)).toEqual([monday])
   })
 
+  it("too many cooking times never marks a meal made without heat", () => {
+    const cold = {
+      ...mockDraftPlan.sessions[0],
+      id: 99,
+      cook_date: "2026-11-02",
+      cook_slot_id: 2,
+      links: [],
+      warnings: [],
+      no_heat: true,
+    }
+    const cooked = { ...cold, id: 98, cook_slot_id: 3, no_heat: false }
+    const h2: Issue = {
+      rule: "H2",
+      code: "too_many_cook_occasions",
+      severity: "violation",
+      date: "2026-11-02",
+      params: { count: 2, max: 1 },
+    }
+    const board = buildBoard(
+      {
+        ...mockDraftPlan,
+        sessions: [...mockDraftPlan.sessions, cold, cooked],
+        issues: [h2],
+      },
+      i18n
+    )
+    expect(cellAt(board, "2026-11-02", 2).warnings).toEqual([])
+    expect(cellAt(board, "2026-11-02", 3).warnings.map((w) => w.issue)).toEqual(
+      [h2]
+    )
+  })
+
   it("a day-wide issue without a cause is the day header's, with one meal for the attention count", () => {
     const h9: Issue = {
       rule: "H9",

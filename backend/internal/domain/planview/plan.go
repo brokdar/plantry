@@ -101,7 +101,8 @@ type Targets struct {
 type Stats struct {
 	Plates int
 	// CookDays is the number of distinct cook dates of sessions cooking in
-	// the window.
+	// the window, as H2 counts cooking: no routine, no recipe made without
+	// heat.
 	CookDays int
 	// Warnings is the number of session warnings plus the board's issues.
 	Warnings int
@@ -160,7 +161,7 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 	stats := Stats{Plates: len(plates)}
 	cookDays := map[string]bool{}
 	for _, v := range sessions {
-		if w.Contains(v.CookDate) && !v.Routine {
+		if w.Contains(v.CookDate) && !v.Routine && !v.NoHeat {
 			cookDays[v.CookDate.Format(time.DateOnly)] = true
 		}
 		stats.Warnings += len(v.Warnings)
@@ -214,6 +215,11 @@ func (s *Service) checked(ctx context.Context, e env, w window.Window, today tim
 		return checkInput{}, nil, ledger{}, err
 	}
 	markRoutine(sessions, avail)
+	for i := range sessions {
+		if f := foods[sessions[i].FoodID]; f != nil {
+			sessions[i].NoHeat = planning.NoHeat(f)
+		}
+	}
 	days, resolved, err := s.days(ctx, w.Days(), plates)
 	if err != nil {
 		return checkInput{}, nil, ledger{}, err

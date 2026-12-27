@@ -86,7 +86,11 @@ export function WeekSummary({
     (c) => !c.plate && c.mode === "plan" && c.date >= today
   )
   const expiring = cells.filter((c) => c.eatToday)
-  const cooks = cells.filter((c) => c.badge?.variant === "cook")
+  // How often the week cooks, as the cooking limit counts it: a meal made
+  // without heat (muesli) is prepared, not cooked.
+  const cooks = cells.filter(
+    (c) => c.badge?.variant === "cook" && !c.badge.noHeat
+  )
   const hints: (WeekHint & { icon: LucideIcon; label: string; tip: string })[] =
     []
   if (!board.readOnly && open.length > 0) {
