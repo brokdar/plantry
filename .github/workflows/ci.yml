@@ -112,9 +112,11 @@ jobs:
       # The SQLite engine and its C runtime (modernc.org/libc, memory: C
       # translated to Go) are not race-instrumented: they were 60% and then
       # another 25% of the race CPU, and our own code stays instrumented.
+      # -p 8: a binary holds its slot for its whole run, and the serial ones
+      # left a quarter of the 4 CPUs idle at the default -p 4.
       - env:
           CGO_ENABLED: "1"
-        run: go test -race -short -gcflags='modernc.org/...=-race=false' -timeout 5m -count=1 ./...
+        run: go test -p 8 -race -short -gcflags='modernc.org/...=-race=false' -timeout 5m -count=1 ./...
 
   spectest:
     name: spec tests (backlog stays honest)
