@@ -110,6 +110,9 @@ type Deps struct {
 	// Accepted reads the breaks the user accepted in a window
 	// (planning.AcceptStore); nil: none is accepted.
 	Accepted Accepted
+	// Never lists the food ids the household never eats (the kitchen's
+	// never items); nil: none.
+	Never func(ctx context.Context) (map[int64]bool, error)
 	// Progress is nil while no generation runner is wired: running_run_id
 	// is then always null.
 	Progress Progress

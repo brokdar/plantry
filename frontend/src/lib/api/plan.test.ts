@@ -17,6 +17,8 @@ describe("KNOWN_ISSUE_CODES", () => {
         "plate_in_none_cell",
         "too_many_cook_occasions",
         "diet_incompatible",
+        "allergen",
+        "never_food",
         "meat_days_exceeded",
         "diet_unknown",
         "variety_repeat",

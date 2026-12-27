@@ -23,6 +23,10 @@ func IssueKey(is Issue) string {
 		}
 		return fmt.Sprintf("%s|%s|%s|%d", is.Rule, is.Code, is.Date, slot)
 	}
+	if is.Code == CodeAllergen || is.Code == CodeNeverFood {
+		// One plate may hold several such foods and allergens.
+		return fmt.Sprintf("%s|%v|%v", issueID(is), paramID(is, "food_id"), is.Params["allergen"])
+	}
 	return issueID(is)
 }
 

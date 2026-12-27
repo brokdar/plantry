@@ -21,6 +21,9 @@ export interface Profile {
   fat_pct: number | null
   carbs_pct: number | null
   dietary_restrictions: string[]
+  /** Per chip the allergen groups the plan check reads it as (`peanut`,
+   *  `dairy`, ...); an empty list: free text for the assistant only. */
+  restriction_allergens?: Record<string, string[]>
   system_prompt: string | null
   locale: string
   diet_type: DietType

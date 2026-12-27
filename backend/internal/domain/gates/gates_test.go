@@ -145,6 +145,25 @@ func TestAllergens_RiceNoodlesAreGlutenFree(t *testing.T) {
 	}
 }
 
+// A dish holding egg or milk conflicts with a vegan diet; the same dish
+// marked vegan does not.
+func TestDishClassUnlessMarkedVegan(t *testing.T) {
+	conflict := func(name string) bool {
+		r := Recipe{Name: "Dish", Portions: 2, Steps: []string{"Mix."}, Ingredients: []Ingredient{{Name: name, Grams: 200, Matched: true}}}
+		return slices.Contains(codes(Check(r, Household{Diet: diet.Vegan}).Blocks), "diet_conflict")
+	}
+	for _, name := range []string{"Lemon curd", "Hollandaise", "Carbonara", "Quiche", "Biskuit", "Nougatcreme", "Pfannkuchen"} {
+		if !conflict(name) {
+			t.Errorf("%q: no diet conflict for a vegan household", name)
+		}
+	}
+	for _, name := range []string{"Vegane Pfannkuchen", "vegane Hollandaise", "veganes Vanilleeis", "Vegan brownies", "Gemüselasagne, vegan"} {
+		if conflict(name) {
+			t.Errorf("%q: a diet conflict", name)
+		}
+	}
+}
+
 func TestCoreTempC_IsTheGroupMinimumOfTheStrictestProtein(t *testing.T) {
 	for text, want := range map[string]int{"haehnchen in stuecken anbraten": 74, "hackfleisch braten": 71, "lachs und huehnchen": 74} {
 		if got, ok := CoreTempC(text); !ok || got != want {

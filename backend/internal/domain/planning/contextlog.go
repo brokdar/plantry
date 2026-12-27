@@ -23,6 +23,7 @@ const (
 	excludeReplaced    = "replaced_by_target"
 	excludeDiet        = "diet_incompatible"
 	excludeNever       = "never_item"
+	excludeAllergen    = "allergen"
 	excludeSideRole    = "side_swap_other_role"
 	excludeSlotTime    = "over_slot_time"
 	excludeTrial       = "trial_cooked"

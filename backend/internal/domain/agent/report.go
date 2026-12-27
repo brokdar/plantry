@@ -1023,6 +1023,14 @@ func issueSentence(is planning.Issue, st planning.State) (en, de string) {
 		name := fmt.Sprint(is.Params["name"])
 		return both(fmt.Sprintf("%s is the main dish of %.0f meals; the limit is %.0f.", food.Quote(name), n("meals"), n("max")),
 			fmt.Sprintf("%s ist das Hauptgericht von %.0f Mahlzeiten; erlaubt sind %.0f.", deQuote(name), n("meals"), n("max")))
+	case planning.CodeAllergen:
+		name, ing, chip := fmt.Sprint(is.Params["name"]), fmt.Sprint(is.Params["ingredient"]), fmt.Sprint(is.Params["restriction"])
+		return both(fmt.Sprintf("%s: %s contains %s; you listed %s under allergies.", where, food.Quote(name), ing, food.Quote(chip)),
+			fmt.Sprintf("%s: %s enthält %s; bei den Allergien steht %s.", whereDE, deQuote(name), ing, deQuote(chip)))
+	case planning.CodeNeverFood:
+		name, never := fmt.Sprint(is.Params["name"]), fmt.Sprint(is.Params["never"])
+		return both(fmt.Sprintf("%s: %s contains %s, which you never eat.", where, food.Quote(name), never),
+			fmt.Sprintf("%s: %s enthält %s, das isst du nie.", whereDE, deQuote(name), never))
 	case planning.CodeMeatDaysExceeded:
 		return both(fmt.Sprintf("%.0f days of the week have meat; the limit is %.0f.", n("days"), n("max")),
 			fmt.Sprintf("An %.0f Tagen der Woche gibt es Fleisch; erlaubt sind %.0f.", n("days"), n("max")))
@@ -1226,6 +1234,8 @@ var issueMessageDE = map[string]string{
 	planning.CodeWeekFishAboveDGE:    "In der Woche gibt es mehr als zwei Fischmahlzeiten.",
 	planning.CodeWeekLegumesBelow:    "In der Woche gibt es keine Mahlzeit mit Hülsenfrüchten.",
 	planning.CodeDietIncompatible:    "Ein Lebensmittel passt nicht zur Ernährungsweise.",
+	planning.CodeAllergen:            "Ein Lebensmittel enthält etwas, das bei den Allergien steht.",
+	planning.CodeNeverFood:           "Ein Lebensmittel enthält etwas, das du nie isst.",
 	planning.CodeDietUnknown:         "Bei einem Lebensmittel ist die Ernährungsweise unbekannt.",
 	planning.CodeMissingPlate:        "Für eine Mahlzeit fehlt das Essen.",
 	planning.CodeCookInNoneCell:      "Es wird zu einer Zeit gekocht, zu der niemand da ist.",

@@ -554,14 +554,7 @@ func (s *Service) household(ctx context.Context) (gates.Household, string, error
 	case profile.DietVegan, profile.DietVegetarian, profile.DietPescetarian:
 		h.Diet = diet.Class(p.DietType)
 	}
-	for _, code := range gates.AllergenCodes {
-		for _, r := range p.DietaryRestrictions {
-			if strings.Contains(strings.ToLower(r), code) {
-				h.Allergens = append(h.Allergens, code)
-				break
-			}
-		}
-	}
+	h.Allergens = gates.HouseholdAllergens(p.DietaryRestrictions)
 	lang := "en"
 	if strings.HasPrefix(p.Locale, "de") {
 		lang = "de"

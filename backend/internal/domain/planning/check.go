@@ -28,12 +28,18 @@ const (
 
 // Issue codes (D22). H3/H4 reuse the session warning codes of plate.
 const (
-	CodeMissingPlate          = "missing_plate"
-	CodeExtraPlate            = "extra_plate"
-	CodePlateInNoneCell       = "plate_in_none_cell"
-	CodeCookInNoneCell        = "cook_in_none_cell"
-	CodeTooManyCookOccasions  = "too_many_cook_occasions"
-	CodeDietIncompatible      = "diet_incompatible"
+	CodeMissingPlate         = "missing_plate"
+	CodeExtraPlate           = "extra_plate"
+	CodePlateInNoneCell      = "plate_in_none_cell"
+	CodeCookInNoneCell       = "cook_in_none_cell"
+	CodeTooManyCookOccasions = "too_many_cook_occasions"
+	CodeDietIncompatible     = "diet_incompatible"
+	// CodeAllergen: a food holds an allergen the restriction chips list
+	// (H5; params food_id, name, allergen, ingredient, restriction).
+	CodeAllergen = "allergen"
+	// CodeNeverFood: a food is or holds a never item (H5; params food_id,
+	// name, never).
+	CodeNeverFood             = "never_food"
 	CodeMeatDaysExceeded      = "meat_days_exceeded"
 	CodeDietUnknown           = "diet_unknown"
 	CodeConfirmedInTarget     = "confirmed_in_target"
@@ -401,8 +407,9 @@ func (x *index) meatDays() map[int][]int64 {
 }
 
 // h5: every food on a target plate fits the diet type (unknown is a
-// warning) and the window's days with an omnivore food stay within
-// meat_days_per_week_max.
+// warning), is no never item and holds none (CodeNeverFood) nor an allergen
+// the restriction chips list (CodeAllergen, one per allergen), and the
+// window's days with an omnivore food stay within meat_days_per_week_max.
 func (x *index) h5() []Issue {
 	var out []Issue
 	meatDays := x.meatDays()
@@ -426,6 +433,15 @@ func (x *index) h5() []Issue {
 			case t != "" && !diet.Compatible(f.DietClass, t):
 				out = append(out, issue("H5", CodeDietIncompatible, SeverityViolation).onPlate(p).
 					with("food_id", f.ID).with("diet_class", string(f.DietClass)).with("diet_type", string(t)))
+			}
+			if f.NeverItem != "" {
+				out = append(out, issue("H5", CodeNeverFood, SeverityViolation).onPlate(p).
+					with("food_id", f.ID).with("name", f.Name).with("never", f.NeverItem))
+			}
+			for _, code := range x.s.Profile.heldAllergens(f) {
+				out = append(out, issue("H5", CodeAllergen, SeverityViolation).onPlate(p).
+					with("food_id", f.ID).with("name", f.Name).with("allergen", code).
+					with("ingredient", f.Allergens[code]).with("restriction", x.s.Profile.Allergens[code]))
 			}
 		}
 	}

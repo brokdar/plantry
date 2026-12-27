@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"slices"
-	"strings"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
@@ -27,11 +25,7 @@ func gatesHousehold(
 		case profile.DietVegan, profile.DietVegetarian, profile.DietPescetarian:
 			h.Diet = diet.Class(p.DietType)
 		}
-		for _, code := range gates.AllergenCodes {
-			if slices.ContainsFunc(p.DietaryRestrictions, func(r string) bool { return strings.Contains(strings.ToLower(r), code) }) {
-				h.Allergens = append(h.Allergens, code)
-			}
-		}
+		h.Allergens = gates.HouseholdAllergens(p.DietaryRestrictions)
 		items, err := never(ctx)
 		if err != nil {
 			return gates.Household{}, err

@@ -37,6 +37,9 @@ func AcceptKey(is Issue) string {
 	if IsOpenDay(is) {
 		key += "|open"
 	}
+	if a, ok := is.Params["allergen"].(string); ok && a != "" {
+		key += "|" + a // one food may hold several listed allergens
+	}
 	return key
 }
 

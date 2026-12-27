@@ -16,6 +16,8 @@ var issueTexts = map[string]IssueText{
 	CodeCookInNoneCell:        {"cooking in a no-plate slot", "Something is cooked in a slot the user marked as no plate."},
 	CodeTooManyCookOccasions:  {"cooking times per day", "The day has more separate cooking times than allowed."},
 	CodeDietIncompatible:      {"diet", "A food does not fit the user's diet."},
+	CodeAllergen:              {"allergy", "A food contains an allergen the user listed under allergies and restrictions."},
+	CodeNeverFood:             {"never eaten", "A food is or contains something the user never eats."},
 	CodeDietUnknown:           {"diet check", "A food has no known diet class, so it cannot be checked against the diet."},
 	CodeMeatDaysExceeded:      {"meat days per week", "More days of the week have meat than the user's limit."},
 	CodeConfirmedInTarget:     {"confirmed meals", "The change would touch a confirmed meal."},

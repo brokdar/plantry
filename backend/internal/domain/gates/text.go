@@ -21,14 +21,28 @@ func containsAny(s string, kws []string) bool {
 	return false
 }
 
+// multiWord returns the keywords that contain a space (they cannot match a
+// single word).
+func multiWord(kws []string) []string {
+	var out []string
+	for _, k := range kws {
+		if strings.Contains(k, " ") {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // wordMatch reports whether a word matches a keyword: "=x" exactly, "-x" as a
-// suffix, otherwise as a substring.
+// suffix, "^x" as a prefix, otherwise as a substring.
 func wordMatch(w, kw string) bool {
 	switch {
 	case strings.HasPrefix(kw, "="):
 		return w == kw[1:]
 	case strings.HasPrefix(kw, "-"):
 		return strings.HasSuffix(w, kw[1:])
+	case strings.HasPrefix(kw, "^"):
+		return strings.HasPrefix(w, kw[1:])
 	}
 	return strings.Contains(w, kw)
 }

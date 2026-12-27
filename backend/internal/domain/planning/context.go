@@ -404,8 +404,7 @@ func (b *Builder) addFoods(ctx context.Context, s *State, foods map[int64]*food.
 			ff.Staple = staples[id] || (foods[id].HiddenBaseID != 0 && staples[foods[id].HiddenBaseID])
 			ff.Theme = slices.ContainsFunc(s.Themes, func(t theme.Theme) bool { return t.Matches(ff.Attrs, ff.Tags) })
 		}
-		ff.Never = holdsNever(id, ff.Leaves, never)
-		s.Foods[id] = ff
+		s.Foods[id] = WithHousehold(ff, macros[id], never, s.Profile)
 	}
 	ShareGroupHistory(s.Foods)
 	return nil
@@ -528,7 +527,7 @@ func StateProfile(p *profile.Profile) Profile {
 	out := Profile{
 		KcalTarget: p.KcalTarget, ProteinPct: p.ProteinPct, FatPct: p.FatPct, CarbsPct: p.CarbsPct,
 		DietType: p.DietType, MeatDaysPerWeekMax: p.MeatDaysPerWeekMax, HouseholdPortions: p.HouseholdPortions,
-		Locale: p.Locale, Restrictions: p.DietaryRestrictions,
+		Locale: p.Locale, Restrictions: p.DietaryRestrictions, Allergens: listedAllergens(p.DietaryRestrictions),
 		Goal: p.Goal, Sex: p.Sex, WeightKg: p.WeightKg, BirthYear: p.BirthYear, ProteinGPerKg: p.ProteinGPerKg,
 		MinutesWeekday: p.Kitchen.MinutesWeekday, MinutesWeekend: p.Kitchen.MinutesWeekend, MinutesCount: p.Kitchen.MinutesCount,
 	}
@@ -730,20 +729,6 @@ var driedRe = regexp.MustCompile(`(?i)getrocknet|dried|gemahlen|ground|pulver|po
 
 func freshHerbLeaf(name string) bool {
 	return freshHerbRe.MatchString(name) && !driedRe.MatchString(name)
-}
-
-// holdsNever reports whether the food is a never item or a recipe with one
-// among its leaves.
-func holdsNever(id int64, leaves map[int64]float64, never map[int64]bool) bool {
-	if never[id] {
-		return true
-	}
-	for leaf := range leaves {
-		if never[leaf] {
-			return true
-		}
-	}
-	return false
 }
 
 // ThemeLibrary counts the library recipes that fit t (theme.Deps.Library):

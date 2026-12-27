@@ -435,6 +435,7 @@ func run() error {
 		Diets:        foodSvc,
 		Light:        planLight,
 		Accepted:     planAccepts,
+		Never:        neverFoods,
 		Progress:     planningSvc,
 		Prep: func(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {
 			if on, err := settingsSvc.ChefEnabled(ctx); err != nil || !on {

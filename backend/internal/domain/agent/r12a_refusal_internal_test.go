@@ -25,7 +25,7 @@ func TestHardLabelDE_EveryHardCodeHasGerman(t *testing.T) {
 		planning.CodeDuplicateSessionKey, planning.CodeInvalidPortions, planning.CodeNotComposed, planning.CodePlateOnConfirmedCell,
 		planning.CodePlateOutsideTarget, planning.CodePlateWithoutComponent, planning.CodePortionsOverCap,
 		planning.CodeSessionFoodMismatch, planning.CodeUnknownFood, planning.CodeUnknownSession,
-		planning.CodeKcalBelowFloor, planning.CodeVarietyRepeat,
+		planning.CodeKcalBelowFloor, planning.CodeVarietyRepeat, planning.CodeAllergen, planning.CodeNeverFood,
 		"leftover_before_cook", "past_keep_days", "deficit", "frozen_deficit",
 	}
 	for _, code := range hard {

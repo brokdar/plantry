@@ -1,0 +1,145 @@
+package planning
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
+)
+
+// What a household must not eat, as the plan check reads it (H5
+// CodeAllergen, CodeNeverFood): the never items and the allergen groups its
+// restriction chips name (gates.RestrictionAllergens), looked for in a
+// food's ingredients by name (gates.IngredientAllergens). Detection is by the
+// ingredients' names only (every stored one); docs/dev/backend/planning.md lists what it misses.
+
+// listedAllergens maps each allergen code the chips name to the first chip
+// naming it; nil without one.
+func listedAllergens(chips []string) map[string]string {
+	var out map[string]string
+	for _, c := range chips {
+		for _, code := range gates.RestrictionAllergens(c) {
+			if out == nil {
+				out = map[string]string{}
+			}
+			if _, ok := out[code]; !ok {
+				out[code] = c
+			}
+		}
+	}
+	return out
+}
+
+// nameAllergens memoises gates.IngredientAllergens by name: every plan read
+// looks at the library's ingredients, and their names repeat.
+var nameAllergens sync.Map
+
+func allergensOfName(name string) []string {
+	if v, ok := nameAllergens.Load(name); ok {
+		return v.([]string)
+	}
+	a := gates.IngredientAllergens(name)
+	nameAllergens.Store(name, a)
+	return a
+}
+
+// ingredientsOf are the leaves the household's rules look at: every
+// ingredient, else (a resolver that lists none) the weighed leaves.
+func ingredientsOf(d food.Detailed) []food.LeafName {
+	if len(d.Ingredients) > 0 {
+		return d.Ingredients
+	}
+	out := make([]food.LeafName, len(d.Leaves))
+	for i, l := range d.Leaves {
+		out[i] = food.LeafName{ID: l.ID, Name: l.Name}
+	}
+	return out
+}
+
+// WithHousehold sets what of the household's exclusions the food holds:
+// Allergens (every allergen any stored name of its ingredients holds, with
+// the displayed name of the first ingredient holding it), NeverItem (the never item it is or holds) and
+// Never, which keeps it out of every automatic choice: a never item, or an
+// allergen the profile lists. never are the never items' food ids. The
+// builder and the board read it alike, so the check sees the same.
+func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profile) FoodFacts {
+	ings := ingredientsOf(d)
+	if len(ings) == 0 && !ff.Composed() {
+		ings = []food.LeafName{{ID: ff.ID, Name: ff.Name}}
+	}
+	ff.Allergens = nil
+	for _, in := range ings {
+		for _, name := range append([]string{in.Name}, in.Other...) {
+			for _, code := range allergensOfName(name) {
+				if _, ok := ff.Allergens[code]; ok {
+					continue
+				}
+				if ff.Allergens == nil {
+					ff.Allergens = map[string]string{}
+				}
+				ff.Allergens[code] = in.Name
+			}
+		}
+	}
+	ff.NeverItem = ""
+	if never[ff.ID] {
+		ff.NeverItem = ff.Name
+	} else {
+		for _, in := range ings {
+			if never[in.ID] {
+				ff.NeverItem = in.Name
+				break
+			}
+		}
+	}
+	ff.Never = ff.NeverItem != "" || len(p.heldAllergens(ff)) > 0
+	return ff
+}
+
+// unplannedHouseholdBreaks splits from still, the hard issues a finished
+// plan holds, the allergen and never-food breaks on meals the chooser did not
+// plan: a routine plate or a plate the run keeps. The run cannot change them,
+// so they do not stop it; they stay open on the saved plan, where the meal
+// shows them with their reason and Keep, and note names each one.
+func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
+	planned := map[string]bool{}
+	for _, p := range prop.Plates {
+		planned[fmt.Sprintf("%s|%d", p.Date.Format(time.DateOnly), p.SlotID)] = true
+	}
+	w := noteTexts[noteLang(locale)]
+	var lines []string
+	for _, is := range still {
+		if (is.Code != CodeAllergen && is.Code != CodeNeverFood) || is.SlotID == nil || planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)] {
+			rest = append(rest, is)
+			continue
+		}
+		cell := cellIn(s, dateOf(is.Date), *is.SlotID, noteLang(locale))
+		if is.Code == CodeAllergen {
+			lines = append(lines, fmt.Sprintf(w.keptAllergen, cell, is.Params["name"], is.Params["ingredient"], is.Params["restriction"]))
+		} else {
+			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
+		}
+	}
+	return rest, strings.Join(slices.Compact(lines), " ")
+}
+
+// heldAllergens lists the allergen codes the profile lists that f holds, in
+// gates.AllergenCodes order.
+func (p Profile) heldAllergens(f FoodFacts) []string {
+	if len(p.Allergens) == 0 || len(f.Allergens) == 0 {
+		return nil
+	}
+	var out []string
+	for _, code := range gates.AllergenCodes {
+		if _, listed := p.Allergens[code]; listed {
+			if _, held := f.Allergens[code]; held {
+				out = append(out, code)
+			}
+		}
+	}
+	return out
+}

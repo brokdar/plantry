@@ -169,7 +169,7 @@ All preferences live in the existing typed settings registry (`domain/settings/s
 | `diet_type` | enum vegan/vegetarian/pescetarian/omnivore | omnivore | New |
 | `meat_days_per_week_max` | int 0–7, nullable | null | New, optional |
 | `household_portions` | REAL > 0 | 1.0 | New |
-| `dietary_restrictions` | existing free-text chips | [] | Kept, for allergies and intolerances |
+| `dietary_restrictions` | existing free-text chips | [] | Kept, for allergies and intolerances; a chip naming an allergen group (en/de, `gates.RestrictionAllergens`) is a hard rule (H5), the rest is free text for the assistant |
 | `system_prompt` | existing | null | Relabelled in the UI as **"Notes to your assistant"** |
 | `preferences` | existing map | {} | Keeps likes/dislikes from feedback (§6.6) |
 
@@ -322,7 +322,7 @@ notes:    string   -- short summary shown to the user
 | H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates, leaf-only plates and recipes made without heat (§3.2 amendment) don't count. |
 | H3 | For each session, consumption ≤ `portions − frozen_portions`, and frozen consumption ≤ `frozen_portions`. |
 | H4 | A leftover or frozen plate's cell is strictly after the session's cook cell in (date, slot sort_order, slot id) order, and no later than cook_date + keep_days (frozen: + `freezer_keep_days`). Cook at lunch and eat at dinner is allowed; cook at dinner and eat that day's lunch is not. If a later slot reorder breaks H4 for existing sessions, the checker reports it and does not fix it silently. |
-| H5 | Every food's diet class ≤ `diet_type`. `meat_days_per_week_max` is respected. |
+| H5 | Every food's diet class ≤ `diet_type`. `meat_days_per_week_max` is respected. No food is or holds a never item (`never_food`) or holds an allergen group a restriction chip names (`allergen`, one per allergen; by ingredient name). |
 | H6 | Confirmed rows and out-of-scope rows are untouched. |
 | H7 | All IDs exist, sessions only reference composed foods, and every plate has at least one component. |
 | H8 | **Variety** (the heuristic, `h5`, also never plans a non-main recipe that a routine plate in the target eats into lunch or dinner, and ranks mains before role-less ones; a real main stays plannable even if a routine eats it): no session of a recipe eaten within `plan.variety_weeks`. This is relaxable: if the library cannot satisfy H8, the checker allows the least-recently-eaten recipes and reports the relaxation as a warning instead of a violation. |

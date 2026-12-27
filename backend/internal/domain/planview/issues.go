@@ -165,12 +165,20 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 	if err := s.d.Diets.DeriveDiet(ctx, loaded...); err != nil {
 		return planning.State{}, fmt.Errorf("diet classes: %w", err)
 	}
+	var never map[int64]bool
+	if s.d.Never != nil {
+		if never, err = s.d.Never(ctx); err != nil {
+			return planning.State{}, fmt.Errorf("never items: %w", err)
+		}
+	}
 	st.Foods = make(map[int64]planning.FoodFacts, len(ids))
 	for _, id := range ids {
 		ff := planning.BaseFacts(foods[id])
-		if d, ok := in.resolved[id]; ok {
+		d, ok := in.resolved[id]
+		if ok {
 			ff = planning.WithNutrition(ff, d)
 		}
+		ff = planning.WithHousehold(ff, d, never, st.Profile)
 		ff.LastEaten = hist[id].LastEaten
 		st.Foods[id] = ff
 	}

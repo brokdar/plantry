@@ -160,7 +160,8 @@ type Alternative struct {
 	plateKcal float64
 	// next is the state with the change applied (Ways builds on it).
 	next State
-	// offDiet: the food does not fit the household's diet (blocked only).
+	// offDiet: the food does not fit the household's diet, or it is a
+	// never item or holds a listed allergen (blocked only).
 	offDiet bool
 }
 
@@ -664,13 +665,15 @@ type altCand struct {
 	// cookAt is the cook cell of a cook_at candidate.
 	cookAt *plate.CellKey
 	comp   Component
-	// offDiet: only the household's diet keeps the food out (AltRequest.Blocked).
+	// offDiet: only the household's diet, never items or allergens keep the
+	// food out (AltRequest.Blocked).
 	offDiet bool
 }
 
 // altCandidates lists the foods that fit req's position and constraints,
 // each fresh (or as a leaf) and once per batch of it that can feed the cell.
-// With req.Blocked the foods only the household's diet keeps out are listed
+// With req.Blocked the foods only the household's diet, never items or
+// allergens keep out are listed
 // too, fresh (or as a leaf) and marked offDiet.
 func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCand {
 	onPlate := map[int64]bool{}
@@ -700,9 +703,13 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 	var out []altCand
 	for _, id := range ids {
 		f := s.Foods[id]
-		// An unknown class is no rule broken (H5 only warns): it stays out.
-		off := !fitsDiet(f.DietClass, household)
-		if onPlate[id] || f.Archived || f.Never || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || !diet.Valid(f.DietClass))) ||
+		// An unknown class is no rule broken (H5 only warns): it stays out. A
+		// food holding a never item or a listed allergen breaks H5 too; one
+		// kept out for no rule the check reports stays out.
+		dietOff := !fitsDiet(f.DietClass, household)
+		off := dietOff || f.Never
+		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
+		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !diet.Valid(f.DietClass)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue
