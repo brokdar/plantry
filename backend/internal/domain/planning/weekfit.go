@@ -47,7 +47,9 @@ func missOf(ev Evaluation, pol Policy) (weekMiss, bool) {
 	var m weekMiss
 	m[0] = outside(w.Pct, pol.WeekLow*100, pol.WeekHigh*100)
 	if w.TargetProteinG > 0 {
-		m[2] = math.Max(0, ProteinWeekMin*100-w.ProteinPct)
+		// The fit works towards the whole target: the least the checker
+		// accepts (Policy.WeekProteinMin) is a tolerance, not the aim.
+		m[2] = math.Max(0, 100-w.ProteinPct)
 	}
 	m[4], m[5] = outside(w.FatPct, pol.FatLow, pol.FatHigh), outside(w.CarbsPct, pol.CarbsLow, pol.CarbsHigh)
 	counted := weekCounted(ev)

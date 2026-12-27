@@ -290,6 +290,12 @@ func weekFigureNow(f planning.Figure) string {
 	case planning.QuantityKcal:
 		return fmt.Sprintf("the week averages %.0f kcal a day; its range is %.0f to %.0f kcal", f.Value, f.Low, f.High)
 	case planning.QuantityProtein:
+		// A figure that fits under its goal is judged by its minimum: name
+		// it, or a week between the two reads "the goal is 150 g: reached" at
+		// 145 g. One that is off is under both, and the goal is what it misses.
+		if f.State == planning.FigureOK && f.Low > 0 && f.Value < f.Target {
+			return fmt.Sprintf("the week's protein averages %s g a day; it needs at least %s g (goal %s g)", fmtNum(f.Value), fmtNum(f.Low), fmtNum(f.Target))
+		}
 		return fmt.Sprintf("the week's protein averages %s g a day; the goal is %s g", fmtNum(f.Value), fmtNum(f.Target))
 	}
 	return fmt.Sprintf("the week's share of %s is %s%%; its range is %.0f to %.0f%%", f.Quantity, fmtNum(f.Value), f.Low, f.High)

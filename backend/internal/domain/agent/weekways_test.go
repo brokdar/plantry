@@ -39,8 +39,10 @@ func TestFindWeekWays_LeversAreCheckedAndApplyAsPromised(t *testing.T) {
 	t.Parallel()
 	e := relEnv(t)
 	// The fixture's days hold 2250 kcal against a range that ends at 2200, and
-	// 150 g of protein: exactly the goal, so every cut would take the week's
-	// protein under it and is only offered.
+	// 150 g of protein. For someone of 150 kg from age 65 that is the reference
+	// value (1.0 g per kg), which the week needs all of, so every cut would
+	// take the week's protein under it and is only offered.
+	e.sql(`UPDATE user_profile SET weight_kg = 150, birth_year = 1950 WHERE id = 1`)
 	res := e.weekWays()
 	require.Empty(t, res["levers"])
 	require.NotEmpty(t, res["needs_a_yes"])
@@ -48,7 +50,7 @@ func TestFindWeekWays_LeversAreCheckedAndApplyAsPromised(t *testing.T) {
 	assert.Contains(t, res["next"], "change nothing: no checked change keeps every rule")
 
 	// With room in the protein goal (125 g) the same cuts are levers.
-	e.sql(`UPDATE user_profile SET protein_pct = 25 WHERE id = 1`)
+	e.sql(`UPDATE user_profile SET weight_kg = 125 WHERE id = 1`)
 	res = e.weekWays()
 	require.Equal(t, "off", res["verdict"])
 	assert.Contains(t, strs(res["now"]), "7 of 7 days are outside their energy range")

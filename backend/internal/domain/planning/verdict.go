@@ -35,9 +35,11 @@ const (
 )
 
 // NearProteinWeek is wording only, never a rule: a weekly protein average the
-// checker reports as too low (under ProteinWeekMin) is called a near miss from
-// this share of the target on, e.g. 174 of 175 g. The issue stays open and
-// counts as before; the screen says "just under" instead of "too low".
+// checker reports as too low (under Policy.WeekProteinMin) is called a near
+// miss from this share of the target on, e.g. 174 of 175 g. That happens only
+// where the minimum is above it: a target at or near the reference value. The
+// issue stays open and counts as before; the screen says "just under" instead
+// of "too low".
 const NearProteinWeek = 0.95
 
 // Figure is one judged quantity of a day or of the week, per eater.
@@ -181,7 +183,7 @@ func Verdicts(ev Evaluation, pol Policy, acc Accepted) (WeekVerdict, map[string]
 		if w.TargetProteinG > 0 {
 			f := judge(Figure{
 				Quantity: QuantityProtein, Unit: UnitG,
-				Value: round1(w.AvgProteinG), Target: round1(w.TargetProteinG), Low: round1(w.TargetProteinG * ProteinWeekMin),
+				Value: round1(w.AvgProteinG), Target: round1(w.TargetProteinG), Low: round1(w.TargetProteinG * pol.WeekProteinMin()),
 			}, behind("", CodeWeekProteinLow), low)
 			f.Near = f.State == FigureLow && w.ProteinPct >= NearProteinWeek*100
 			week.Figures = append(week.Figures, f)

@@ -232,12 +232,17 @@ func TestVerdicts_ADayUnderTheFloorIsHard(t *testing.T) {
 }
 
 func TestVerdicts_WeekProteinJustUnderIsANearMiss(t *testing.T) {
-	// 69.5 g of 70 g: the checker's weekly protein rule (100 %) reports it.
+	// A target that is the reference value (0.8 g per kg x 87.5 kg = 70 g)
+	// needs all of it: 69.5 g of 70 g is reported.
+	atReference := func(s planning.State) planning.State {
+		s.Profile.WeightKg, s.Profile.ProteinGPerKg = f64(87.5), f64(0.8)
+		return s
+	}
 	near := make([]verdictDay, 7)
 	for i := range near {
 		near[i] = verdictDay{1800, 69.5}
 	}
-	s := verdictState(near...)
+	s := atReference(verdictState(near...))
 	ev, week, days := verdicts(s, nil)
 	requireVerdictIsIssues(t, ev, week, days)
 	f := figure(t, week.Verdict, planning.QuantityProtein)
@@ -253,7 +258,7 @@ func TestVerdicts_WeekProteinJustUnderIsANearMiss(t *testing.T) {
 	for i := range low {
 		low[i] = verdictDay{1800, 64}
 	}
-	ev, week, days = verdicts(verdictState(low...), nil)
+	ev, week, days = verdicts(atReference(verdictState(low...)), nil)
 	requireVerdictIsIssues(t, ev, week, days)
 	f = figure(t, week.Verdict, planning.QuantityProtein)
 	assert.Equal(t, planning.FigureLow, f.State)

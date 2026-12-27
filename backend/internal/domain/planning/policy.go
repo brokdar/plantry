@@ -18,32 +18,48 @@ import (
 // intake varies by 20-30 % without an effect on weight, and energy balance
 // is a weekly matter, so the weekly average is the real goal.
 //
-// Sources (figures marked * came from secondary sources and were not checked
-// against the primary pages):
+// The limits are meant to be what a nutrition professional would accept.
+// Each one names its basis: a convention professionals use, a regulation
+// taken by analogy, or the planner's own inference. Figures marked * came
+// from secondary sources and were not checked against the primary pages.
 //   - Energy need = resting energy expenditure x PAL, DGE reference values
 //     (dge.de/wissenschaft/referenzwerte/energie/); body weight is the
 //     control parameter.
-//   - Predictive equations (Mifflin-St Jeor) and TDEE estimates are good to
-//     about +-10-20 %*, so a day band tighter than +-10 % would be false
-//     precision. The band widths are professional-practice inference; no
-//     source states daily tolerances.
+//   - Day energy, 90-110 % (convention): diet trials count a day as adherent
+//     within +-10 % of its energy prescription (POUNDS LOST,
+//     doi.org/10.1017/S002966512000258X), and predictive equations
+//     (Mifflin-St Jeor) are good to about +-10-20 %*, so a tighter day band
+//     would be false precision.
+//   - Week energy, 95-105 % (regulation by analogy): the USDA school meal
+//     pattern (7 CFR 210.10) judges energy on the weekly average, in ranges
+//     about +-6-8 % wide around their middle.
+//   - Lose 90-105 % / 95-103 % and gain 95-110 % / 97-105 % (inference): no
+//     source states asymmetric bands. The arithmetic: 5 % over a 2,000 kcal
+//     target uses a fifth of a 500 kcal deficit.
 //   - Floors: 1200 kcal women / 1500 kcal men per day without medical
-//     supervision* (Academy of Nutrition and Dietetics, NICE CG189
-//     summaries); below that only under supervision. 75 % of the target is
-//     the planner's own limit for a deliberately light day.
+//     supervision (Academy of Nutrition and Dietetics, 2016 position on
+//     weight management; NICE CG189*). 75 % of the target is the planner's
+//     own limit for a deliberately light day (inference).
 //   - Protein in g per kg body weight: DGE reference value 0.8 g/kg for
 //     adults and 1.0 g/kg from 65 (dge.de/wissenschaft/referenzwerte/protein/),
 //     EFSA PRI 0.83 g/kg; ISSN position stand 1.4-2.0 g/kg for exercising
 //     people, and ~1.6 g/kg is the plateau of the benefit for muscle gain
-//     (Morton 2018*), which is why lose and gain default to 1.6. The user's
-//     own factor is accepted from 0.8 to 2.2 g/kg; 2.2 is an upper bound
-//     that was not verified against a primary source. A day under 90 % of
-//     its target and a weekly average under 100 % are soft issues: day to
-//     day intake varies, the average is what counts.
+//     (Morton 2018: 1.62, interval 1.03-2.20), which is why lose and gain
+//     default to 1.6. The user's own factor is accepted from 0.8 to 2.2 g/kg.
+//   - Week protein, 95 % of the target and never under the reference value
+//     (WeekProteinMin). The reference value is the line a professional holds:
+//     a usual intake at or above it has a low probability of inadequacy
+//     (the individual planning rule of the Dietary Reference Intakes, Health
+//     Canada's assessment summary). Above it, 95 % and 100 % of a target
+//     cannot be told apart from food data: label values may be off by 20 %
+//     for protein (EU guidance on tolerances 2012; FDA: at least 80 % of
+//     the label value). Day protein, 90 % (inference): day to day intake
+//     varies, the average is what counts.
 //   - Carbs and fat as ranges of energy share, judged on the weekly average
 //     only: AMDR carbs 45-65 %, fat 20-35 % (protein 10-35 %). A share the
-//     user set themselves is the centre of a +-5 point range. Fibre: DGE
-//     asks at least 30 g per day; it is displayed, never an issue.
+//     user set themselves is the centre of a +-5 point range (convention:
+//     the same trials count a macro share as adherent within 5 points).
+//     Fibre: DGE asks at least 30 g per day; it is displayed, never an issue.
 type Policy struct {
 	Goal profile.Goal
 	// DayLow and DayHigh bound a complete day's kcal as a share of its
@@ -60,6 +76,9 @@ type Policy struct {
 	// profile has no weight (ProteinShareG applies then).
 	ProteinGPerKg float64
 	WeightKg      float64
+	// ProteinRefGPerKg is the reference value in g per kg (0.8, 1.0 from age
+	// 65), the least a weekly average may be; 0 without a weight.
+	ProteinRefGPerKg float64
 	// ProteinShareG is the protein target in g per person for a full day
 	// from the profile's ProteinPct of its kcal target; 0 when there is no
 	// kcal target or share, or when a weight makes the g per kg target apply.
@@ -71,10 +90,12 @@ type Policy struct {
 
 // Protein and macro figures (see Policy).
 const (
-	// ProteinDayMin and ProteinWeekMin are the shares of the protein target a
-	// day and the weekly average must reach.
-	ProteinDayMin  = 0.9
-	ProteinWeekMin = 1.0
+	// ProteinDayMin is the share of its protein target a day must reach.
+	ProteinDayMin = 0.9
+	// proteinWeekMin is the share of the protein target the weekly average
+	// must reach where the reference value does not ask for more; read it
+	// through Policy.WeekProteinMin.
+	proteinWeekMin = 0.95
 	// MacroRangePts is the half width of a range around a share the user set.
 	MacroRangePts = 5.0
 	// FiberTargetG is the DGE fibre target per day.
@@ -98,7 +119,7 @@ func PolicyOf(p Profile) Policy {
 		pol.FatLow, pol.FatHigh = max(*p.FatPct-MacroRangePts, 0), *p.FatPct+MacroRangePts
 	}
 	if p.WeightKg != nil && *p.WeightKg > 0 {
-		pol.WeightKg, pol.ProteinGPerKg = *p.WeightKg, proteinPerKg(p)
+		pol.WeightKg, pol.ProteinGPerKg, pol.ProteinRefGPerKg = *p.WeightKg, proteinPerKg(p), proteinReference(p)
 	}
 	if pol.ProteinGPerKg == 0 && p.KcalTarget != nil && p.ProteinPct != nil && *p.KcalTarget > 0 && *p.ProteinPct > 0 {
 		pol.ProteinShareG = *p.KcalTarget * *p.ProteinPct / 100 / proteinKcalPerG
@@ -123,10 +144,36 @@ func proteinPerKg(p Profile) float64 {
 	} else if p.Goal == profile.GoalLose || p.Goal == profile.GoalGain {
 		f = 1.6
 	}
+	return max(f, proteinReference(p))
+}
+
+// proteinReference is the reference value in g per kg: the DGE's 0.8 for
+// adults and 1.0 from age 65.
+func proteinReference(p Profile) float64 {
 	if p.BirthYear != nil && time.Now().Year()-*p.BirthYear >= seniorAge {
-		f = max(f, seniorProteinPerKg)
+		return seniorProteinPerKg
 	}
-	return max(f, profile.MinProteinGPerKg)
+	return profile.MinProteinGPerKg
+}
+
+// WeekProteinMin is the share of its protein target the weekly average must
+// reach (soft issue S3 of the week), the one definition of what is judged:
+// 95 % of the target, and never less than the reference value when the body
+// weight is known. A target that is the reference value needs all of it; a
+// target of 1.6 g per kg needs 95 %. It is a tolerance, not the aim: the
+// planner's own passes (top-ups, week fit, meat guard) work towards the
+// whole target.
+func (p Policy) WeekProteinMin() float64 {
+	if p.ProteinGPerKg <= 0 {
+		return proteinWeekMin
+	}
+	return min(1, max(proteinWeekMin, p.ProteinRefGPerKg/p.ProteinGPerKg))
+}
+
+// WeekProteinLow reports whether the weekly average of w is under that
+// minimum; false without a protein target.
+func (p Policy) WeekProteinLow(w *WeekEval) bool {
+	return w != nil && w.TargetProteinG > 0 && w.ProteinPct < p.WeekProteinMin()*100-1e-9
 }
 
 // ProteinTargetG is the protein target in g per person for a day whose
@@ -197,7 +244,7 @@ func (p Policy) describe(plain bool) string {
 	out += " DGE weekly food rules (" + rule("soft issues week_meat_above_dge, week_fish_below_dge, week_legumes_below_dge; rule S7", "weekly meat, weekly fish, weekly legumes") + ", priority 5: prefer them, never at the cost of kcal, protein or the user's wishes; they are judged only on 5 or more complete days): meat and sausage at most 300 g per person per week (prorated to the days), fish once a week or more, legumes (beans, lentils, chickpeas, peas, tofu) at least once a week (at least 50 g per person per meal), plenty of fruit and vegetables every day."
 	if p.ProteinGPerKg > 0 {
 		out += fmt.Sprintf(" Protein target: %.1f g per kg x %.0f kg = %.0f g per person per full day (scaled to the planned meals on a short day). A day under %d%% of it is %s, a weekly average under %d%% too: close protein gaps actively (find_foods with min_protein, or take an issue's options: skyr/quark, yoghurt, tofu, eggs, cheese, legumes, honouring the diet type and the kcal band) and write a note only when no option exists.",
-			p.ProteinGPerKg, p.WeightKg, p.ProteinTargetG(1), pct(ProteinDayMin), rule("soft issue S3", "day protein"), pct(ProteinWeekMin))
+			p.ProteinGPerKg, p.WeightKg, p.ProteinTargetG(1), pct(ProteinDayMin), rule("soft issue S3", "day protein"), pct(p.WeekProteinMin()))
 	}
 	return out
 }

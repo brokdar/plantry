@@ -693,6 +693,11 @@ func weekFacts(in reportInput, bs, as planning.State) {
 				crossed("protein", statusUnder, en, de)
 			case f.Open() && aw.AvgProteinG <= bw.AvgProteinG-weekProteinStep:
 				add("protein", statusUnder, en, de)
+			case f.State == planning.FigureOK && off(wasP) && f.Value < f.Target:
+				// In range under the goal: the week's minimum is what it meets.
+				crossed("protein", statusOK,
+					fmt.Sprintf("protein averages %.0f g a day and now meets the week's minimum of %.0f g (goal %.0f g, was %.0f g)", aw.AvgProteinG, f.Low, aw.TargetProteinG, bw.AvgProteinG),
+					fmt.Sprintf("Eiweiß liegt im Schnitt bei %.0f g pro Tag und erreicht jetzt das Wochenminimum von %.0f g (Ziel %.0f g, vorher %.0f g)", aw.AvgProteinG, f.Low, aw.TargetProteinG, bw.AvgProteinG))
 			case f.State == planning.FigureOK && off(wasP):
 				crossed("protein", statusOK,
 					fmt.Sprintf("protein averages %.0f g a day and now meets the %.0f g wanted (was %.0f g)", aw.AvgProteinG, aw.TargetProteinG, bw.AvgProteinG),
