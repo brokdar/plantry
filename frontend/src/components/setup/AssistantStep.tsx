@@ -43,8 +43,9 @@ export function AssistantStep({
 
       <SetupField
         label={t("settings_page.kitchen.heat_label")}
+        // The server sends an unset heat as "".
         description={t(
-          `settings_page.kitchen.heat_effect.${value.heat ?? "unknown"}`
+          `settings_page.kitchen.heat_effect.${value.heat || "unknown"}`
         )}
       >
         <HeatPicker

@@ -287,6 +287,18 @@ describe("SetupWizard", () => {
     expect(server.getKitchen().heat).toBe("hot")
   })
 
+  // The server sends an unset heat as "", not null.
+  it("the assistant step reads an empty heat as not set", async () => {
+    serve({}, {}, { heat: "" as never })
+    const u = user()
+    renderWizard()
+    await screen.findByText("Step 1 of 7")
+    for (let step = 2; step <= 7; step++) await next(u, step)
+    expect(
+      screen.getByText("Not set. Plantry plans without a heat preference.")
+    ).toBeInTheDocument()
+  })
+
   it("the household helper shows 2 adults + 1 child as 2.5 portions", async () => {
     serve()
     const u = user()
