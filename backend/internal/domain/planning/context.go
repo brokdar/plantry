@@ -239,15 +239,22 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	for i, c := range cells {
 		s.Cells[i] = StateCell(c)
 	}
-	// The days after the window up to the next cooking day (State.Ahead).
+	// The days after the window up to the next cooking day (State.Ahead),
+	// while the next week holds no plate: a planned week is not cooked for.
 	aheadTo := w.End
 	for s.someDays() && !s.Profile.CookDays.Cooks(aheadTo.AddDate(0, 0, 1).Weekday()) {
 		aheadTo = aheadTo.AddDate(0, 0, 1)
 	}
 	var ahead []availability.Cell
 	if aheadTo.After(w.End) {
-		if ahead, err = b.d.Cells.Resolve(ctx, w.End.AddDate(0, 0, 1), aheadTo); err != nil {
-			return State{}, fmt.Errorf("resolve availability: %w", err)
+		next, err := b.d.Plates.ListByDateRange(ctx, w.End.AddDate(0, 0, 1), w.End.AddDate(0, 0, 7))
+		if err != nil {
+			return State{}, fmt.Errorf("list plates: %w", err)
+		}
+		if len(next) == 0 {
+			if ahead, err = b.d.Cells.Resolve(ctx, w.End.AddDate(0, 0, 1), aheadTo); err != nil {
+				return State{}, fmt.Errorf("resolve availability: %w", err)
+			}
 		}
 	}
 
@@ -294,7 +301,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 		}
 	}
 	for _, c := range ahead {
-		if c.Mode == availability.ModePlan && !slices.ContainsFunc(s.Plates, func(p Plate) bool { return p.Cell().Equal(plate.CellKey{Date: c.Date, SlotID: c.SlotID}) }) {
+		if c.Mode == availability.ModePlan {
 			s.Ahead = append(s.Ahead, plate.CellKey{Date: c.Date, SlotID: c.SlotID})
 		}
 	}

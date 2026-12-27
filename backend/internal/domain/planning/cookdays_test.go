@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -87,6 +88,50 @@ func TestService_CookDaysAWeekCooksForTheNextWeeksDaysBeforeItsFirstCookingDay(t
 		require.NoError(t, err)
 		assert.True(t, v.CookDate.Before(e.start) && !v.CookDate.Before(week), "%s eats the batch of the week before, cooked %s", key(sat, slot), v.CookDate.Format(time.DateOnly))
 	}
+}
+
+// A next week that already holds a plate is planned: the week does not cook
+// for its days before the first cooking day, even when they are empty.
+func TestService_CookDaysAWeekDoesNotCookForAPlannedNextWeek(t *testing.T) {
+	e := newSvcEnv(t)
+	e.exec(`UPDATE user_profile SET cook_days = 68 WHERE id = 1`)
+	e.userPlate(e.start.AddDate(0, 0, 11).Format(time.DateOnly), e.dinner, e.mains[0]) // next Wednesday
+	first := finished(t, e, e.generate(e.req()))
+	assert.NotContains(t, first.Notes, "is enough for next week's")
+}
+
+// The household cooks on every day but Monday (cook_days 126). The model is
+// told so in the H2 rule; a plan that cooks on Monday is sent back with the
+// rule named, and the fixed plan (Monday eats Sunday's batch) is saved.
+func TestLLMChooser_RepairsACookOnADayWithoutCooking(t *testing.T) {
+	e := newLLMEnv(t)
+	e.exec(`UPDATE user_profile SET cook_days = 126 WHERE id = 1`)
+	fixed := e.validPlan()
+	fixed.Notes = "Monday eats Sunday's leftovers."
+	fixed.Sessions[1]["portions"] = 5
+	fixed.Sessions = slices.Delete(fixed.Sessions, 2, 3)
+	for _, pl := range fixed.Plates {
+		if pl["date"] == mon {
+			pl["components"] = []map[string]any{{"food_id": e.mains[4], "portions": 1, "session_key": "s1"}}
+		}
+	}
+
+	id := e.gen(submit(t, "tu_1", e.validPlan()), submit(t, "tu_2", fixed))
+
+	r := e.run(id)
+	assert.Equal(t, "ok", r.Status, "violations %s", r.Violations)
+	assert.JSONEq(t, `[]`, r.Violations)
+	assert.Equal(t, 1, r.RepairAttempts)
+	assert.Equal(t, "Monday eats Sunday's leftovers.", r.Notes)
+	reqs := e.client.Requests()
+	require.Len(t, reqs, 2)
+	assert.Contains(t, reqs[0].System, "H2 cook only on Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday (no_cooking_day)")
+	feedback := toolResult(t, reqs[1])
+	assert.Contains(t, feedback, "1. H2: Monday "+mon+" lunch (slot_id")
+	assert.Contains(t, feedback, "is on a day the household does not cook (it cooks on Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday only)")
+	var monday int
+	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM cook_sessions WHERE cook_date = ? AND food_id != ?`, mon, e.oats).Scan(&monday))
+	assert.Zero(t, monday, "the saved plan cooks nothing on Monday")
 }
 
 func TestService_CookDaysRegenerateADayWithoutCookingCooksNothingThere(t *testing.T) {

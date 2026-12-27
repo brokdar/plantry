@@ -201,6 +201,9 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 		return fmt.Sprintf("H1: %s is a no-plate cell, nobody is home to cook there. Fix: cook that session on a plan cell instead.", where)
 	case "H2." + CodeTooManyCookOccasions:
 		return r.describeH2(v)
+	case "H2." + CodeNoCookingDay:
+		return fmt.Sprintf("H2: %s cooks %s, but it is on a day the household does not cook (it cooks on %s only). Fix: let that plate eat leftovers of a batch cooked on a cooking day, or choose a recipe made without heat.",
+			where, foodName(r.s, intParam(v, "food_id")), cookDayNames(r.s))
 	case "H3." + plate.WarnDeficit, "H3." + plate.WarnFrozenDeficit, "H4." + plate.WarnLeftoverBeforeCook, "H4." + plate.WarnPastKeepDays:
 		return r.describeSession(v, seen)
 	case "H5." + CodeDietIncompatible:

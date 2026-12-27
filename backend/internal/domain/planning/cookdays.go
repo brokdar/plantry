@@ -79,6 +79,18 @@ func carries(s State, foodID int64, cook plate.CookSession, c plate.CellKey) (pl
 	return "", false
 }
 
+// cookDayNames are the household's cooking days in English, Monday first
+// ("Wednesday and Sunday"), for the planner prompt and the repair text.
+func cookDayNames(s State) string {
+	var days []string
+	for d := range 7 {
+		if wd := time.Weekday((d + 1) % 7); s.Profile.CookDays.Cooks(wd) {
+			days = append(days, wd.String())
+		}
+	}
+	return joinAnd(days, " and ")
+}
+
 // cookDayWords are the cooking-day note in the notes' languages: [0] the days
 // and the meals, [1] why with batch cooking, [2] why when the longest-keeping
 // main does not keep that long, [3] why without batch cooking, [4] the meals

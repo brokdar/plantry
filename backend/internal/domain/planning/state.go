@@ -49,10 +49,10 @@ type State struct {
 	Themes []theme.Theme
 	// Cells are the window's resolved cells in (date, slot order) order.
 	Cells []Cell
-	// Ahead are the empty plan cells of the days after the window before the
+	// Ahead are the plan cells of the days after the window before the
 	// household's next cooking day, on a household that cooks on some days
-	// only (Profile.CookDays): the window's latest batches may cook for them
-	// too (carryAhead). Nil otherwise.
+	// only (Profile.CookDays) and while the next week holds no plate: the
+	// window's latest batches may cook for them too (carryAhead). Nil otherwise.
 	Ahead []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder
