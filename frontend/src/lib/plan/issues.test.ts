@@ -99,6 +99,58 @@ describe("hardEditIssues", () => {
     expect(hardEditIssues(edit({ new: [cooks], checked: false }))).toEqual([])
     expect(hardEditIssues(undefined)).toEqual([])
   })
+
+  it("keeps each allergen and never item of one meal, so Keep accepts all", () => {
+    const allergen = (code: string, ingredient: string): Issue => ({
+      rule: "H5",
+      code: "allergen",
+      severity: "violation",
+      date: "2026-11-03",
+      slot_id: 3,
+      plate_id: 9,
+      params: { food_id: 4, allergen: code, ingredient, restriction: "x" },
+    })
+    const peanut = allergen("peanut", "Erdnussbutter")
+    const dairy = allergen("dairy", "Sahne")
+    expect(hardEditIssues(edit({ new: [peanut, dairy, peanut] }))).toEqual([
+      peanut,
+      dairy,
+    ])
+  })
+})
+
+describe("issueLine of the household's rules", () => {
+  it("names the ingredient and the chip, in English and German", async () => {
+    const peanut: Issue = {
+      rule: "H5",
+      code: "allergen",
+      severity: "violation",
+      date: "2026-11-03",
+      slot_id: 3,
+      params: {
+        food_id: 4,
+        name: "Satay",
+        allergen: "peanut",
+        ingredient: "Erdnussbutter",
+        restriction: "peanuts",
+      },
+    }
+    const never: Issue = {
+      ...peanut,
+      code: "never_food",
+      params: { food_id: 4, name: "Tofu bowl", never: "Tofu" },
+    }
+    expect(issueLine(peanut, i18n)).toBe(
+      "Tuesday: Contains Erdnussbutter; you listed peanuts under allergies."
+    )
+    expect(issueLine(never, i18n)).toBe(
+      "Tuesday: Contains Tofu, which you never eat."
+    )
+    await i18n.changeLanguage("de")
+    expect(issueLine(peanut, i18n)).toBe(
+      "Dienstag: Enthält Erdnussbutter; du hast peanuts bei den Allergien angegeben."
+    )
+  })
 })
 
 describe("mergeEditIssues", () => {

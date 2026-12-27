@@ -28,7 +28,11 @@ export function isDayWide(issue: Issue): boolean {
 }
 
 function issueKey(issue: Issue): string {
-  return `${issue.rule}|${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}`
+  const key = `${issue.rule}|${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}`
+  // One meal may hold several foods or allergens the household must not eat.
+  if (issue.code === "allergen" || issue.code === "never_food")
+    return `${key}|${issue.params.food_id ?? ""}|${issue.params.allergen ?? ""}`
+  return key
 }
 
 /** The rule in the user's words: `plan.issue.<code>` with its params, a

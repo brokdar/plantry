@@ -36,6 +36,23 @@ func TestSavedPlanNotes_NewDishGerman(t *testing.T) {
 	assert.Contains(t, strings.Join(notes, "\n"), "Das neue Gericht Mild chicken curry passte diese Woche nicht: es enthält etwas, das du nie isst.")
 }
 
+// A new dish kept out by an allergen the chips list says so, not that it
+// holds something never eaten.
+func TestSavedPlanNotes_NewDishAllergen(t *testing.T) {
+	s := batchCooker()
+	f := recipe(130, "Peanut noodles", food.RoleMain, "omnivore", 600)
+	f.ExploreTag, f.Never, f.Allergens = true, true, map[string]string{"peanut": "Peanut butter"}
+	s.Foods[130] = f
+	s.Profile.Allergens = map[string]string{"peanut": "peanuts"}
+	for lang, want := range map[string]string{
+		"en": "The new dish Peanut noodles did not fit this week: it holds something you listed under allergies.",
+		"de": "Das neue Gericht Peanut noodles passte diese Woche nicht: es enthält etwas, das du bei den Allergien angegeben hast.",
+	} {
+		in := planning.ChooseInput{State: s, Target: windowTarget(s), ExploreQuota: 1, Locale: lang}
+		assert.Contains(t, strings.Join(planning.SavedPlanNotes(in, planning.Proposal{}, planning.Proposal{}), "\n"), want)
+	}
+}
+
 // The energy lines use German weekdays and group thousands with a dot.
 func TestSavedPlanNotes_GermanNumbers(t *testing.T) {
 	s, tgt, p := sameDishDay()

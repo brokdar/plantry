@@ -157,16 +157,8 @@ func (c *checker) household() {
 	}
 	for i, in := range c.r.Ingredients {
 		name := c.names[i]
-		class := diet.Classify(in.Name)
-		allergens := allergensOf(name)
-		var implied []string
-		for _, h := range hidden {
-			if containsAny(name, h.keywords) {
-				allergens = appendUnique(allergens, h.allergens...)
-				class = lessStrict(class, h.class)
-				implied = append(implied, h.implies...)
-			}
-		}
+		allergens, hiddenClass, implied := expand(name)
+		class := lessStrict(diet.Classify(in.Name), hiddenClass)
 		if in.FoodID != 0 && containsID(c.h.NeverFoodIDs, in.FoodID) {
 			c.block("never_item", i, -1, in.Name+" is on the never list.", "name", in.Name)
 			continue

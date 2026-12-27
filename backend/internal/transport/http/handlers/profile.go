@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
@@ -40,24 +41,27 @@ type profileRequest struct {
 }
 
 type profileResponse struct {
-	KcalTarget          *float64     `json:"kcal_target"`
-	ProteinPct          *float64     `json:"protein_pct"`
-	FatPct              *float64     `json:"fat_pct"`
-	CarbsPct            *float64     `json:"carbs_pct"`
-	DietaryRestrictions []string     `json:"dietary_restrictions"`
-	SystemPrompt        *string      `json:"system_prompt"`
-	Locale              string       `json:"locale"`
-	DietType            string       `json:"diet_type"`
-	MeatDaysPerWeekMax  *int         `json:"meat_days_per_week_max"`
-	HouseholdPortions   float64      `json:"household_portions"`
-	Goal                string       `json:"goal"`
-	WeightKg            *float64     `json:"weight_kg"`
-	ProteinGPerKg       *float64     `json:"protein_g_per_kg"`
-	HeightCm            *float64     `json:"height_cm"`
-	BirthYear           *int         `json:"birth_year"`
-	Sex                 *profile.Sex `json:"sex"`
-	ActivityLevel       *float64     `json:"activity_level"`
-	UpdatedAt           string       `json:"updated_at"`
+	KcalTarget          *float64 `json:"kcal_target"`
+	ProteinPct          *float64 `json:"protein_pct"`
+	FatPct              *float64 `json:"fat_pct"`
+	CarbsPct            *float64 `json:"carbs_pct"`
+	DietaryRestrictions []string `json:"dietary_restrictions"`
+	// RestrictionAllergens maps each chip to the allergen codes the plan check
+	// reads it as (gates.RestrictionAllergens); an empty list: free text only.
+	RestrictionAllergens map[string][]string `json:"restriction_allergens"`
+	SystemPrompt         *string             `json:"system_prompt"`
+	Locale               string              `json:"locale"`
+	DietType             string              `json:"diet_type"`
+	MeatDaysPerWeekMax   *int                `json:"meat_days_per_week_max"`
+	HouseholdPortions    float64             `json:"household_portions"`
+	Goal                 string              `json:"goal"`
+	WeightKg             *float64            `json:"weight_kg"`
+	ProteinGPerKg        *float64            `json:"protein_g_per_kg"`
+	HeightCm             *float64            `json:"height_cm"`
+	BirthYear            *int                `json:"birth_year"`
+	Sex                  *profile.Sex        `json:"sex"`
+	ActivityLevel        *float64            `json:"activity_level"`
+	UpdatedAt            string              `json:"updated_at"`
 }
 
 func toProfileResponse(p *profile.Profile) profileResponse {
@@ -70,24 +74,25 @@ func toProfileResponse(p *profile.Profile) profileResponse {
 		updatedAt = p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")
 	}
 	return profileResponse{
-		KcalTarget:          p.KcalTarget,
-		ProteinPct:          p.ProteinPct,
-		FatPct:              p.FatPct,
-		CarbsPct:            p.CarbsPct,
-		DietaryRestrictions: restrictions,
-		SystemPrompt:        p.SystemPrompt,
-		Locale:              p.Locale,
-		DietType:            string(p.DietType),
-		MeatDaysPerWeekMax:  p.MeatDaysPerWeekMax,
-		HouseholdPortions:   p.HouseholdPortions,
-		Goal:                string(p.Goal),
-		WeightKg:            p.WeightKg,
-		ProteinGPerKg:       p.ProteinGPerKg,
-		HeightCm:            p.HeightCm,
-		BirthYear:           p.BirthYear,
-		Sex:                 p.Sex,
-		ActivityLevel:       p.ActivityLevel,
-		UpdatedAt:           updatedAt,
+		KcalTarget:           p.KcalTarget,
+		ProteinPct:           p.ProteinPct,
+		FatPct:               p.FatPct,
+		CarbsPct:             p.CarbsPct,
+		DietaryRestrictions:  restrictions,
+		RestrictionAllergens: restrictionAllergens(restrictions),
+		SystemPrompt:         p.SystemPrompt,
+		Locale:               p.Locale,
+		DietType:             string(p.DietType),
+		MeatDaysPerWeekMax:   p.MeatDaysPerWeekMax,
+		HouseholdPortions:    p.HouseholdPortions,
+		Goal:                 string(p.Goal),
+		WeightKg:             p.WeightKg,
+		ProteinGPerKg:        p.ProteinGPerKg,
+		HeightCm:             p.HeightCm,
+		BirthYear:            p.BirthYear,
+		Sex:                  p.Sex,
+		ActivityLevel:        p.ActivityLevel,
+		UpdatedAt:            updatedAt,
 	}
 }
 
@@ -143,4 +148,18 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toProfileResponse(updated))
+}
+
+// restrictionAllergens maps each chip to the allergen codes it names, never
+// nil.
+func restrictionAllergens(chips []string) map[string][]string {
+	out := make(map[string][]string, len(chips))
+	for _, c := range chips {
+		codes := gates.RestrictionAllergens(c)
+		if codes == nil {
+			codes = []string{}
+		}
+		out[c] = codes
+	}
+	return out
 }

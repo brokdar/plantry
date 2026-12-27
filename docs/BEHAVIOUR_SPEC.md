@@ -269,6 +269,7 @@ CC for the order: planning/policy.go:174 reads "6 preferences and effort, 7 carb
 |---|---|---|---|---|
 | NU1 | Day minimum (SF4). | hard | planning/check.go:569 H9 | PRED |
 | NU2 | Diet type compatible (`diet_incompatible`). | hard | planning/check.go:355 | PRED |
+| NU2b | No food holds an allergen group a restriction chip names, in English or German (`allergen`, by ingredient name, `gates.RestrictionAllergens`), nor a never item (`never_food`); a chip naming no group stays free text. | hard | planning/check.go h5, planning/household.go | PRED |
 | NU3 | Meat days per week <= the profile limit (`meat_days_exceeded`). CC: drop the duplicate sentence "meat at most 2-3 days" from the profile prompt. | hard | planning/check.go:360 | PRED |
 | NU4 | Weekly average 95-105 % of target (lose 95-103, gain 97-105). | soft 2 | planning/policy.go:94-109 PolicyOf; S4 | PRED |
 | NU5 | A day 90-110 % of its shifted target (lose 90-105, gain 95-110); for a day with slots away, of the planned part's target (SB3). | soft 3 | S2 | PRED |

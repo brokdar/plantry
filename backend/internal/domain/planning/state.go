@@ -256,10 +256,18 @@ type FoodFacts struct {
 	// Taste is the recipe's taste score from the household's taste items
 	// (taste.Profile.Recipe, -1..1; 0 without items). Set by the Builder.
 	Taste float64
-	// Never: the recipe holds a food the household never eats (the
-	// kitchen's never items): no auto-placing path picks it. Set by the
-	// Builder.
+	// Never: the food is or holds a food the household never eats (the
+	// kitchen's never items, NeverItem) or an allergen its restriction
+	// chips list (Profile.Allergens): no auto-placing path picks it, and
+	// placing it breaks H5 (CodeNeverFood, CodeAllergen). Set by
+	// WithHousehold.
 	Never bool
+	// NeverItem is the name of the never item the food is or holds; "" for
+	// none.
+	NeverItem string
+	// Allergens maps each allergen code (gates.AllergenCodes) the food's
+	// ingredients hold by name to the first ingredient holding it.
+	Allergens map[string]string
 	// Staple: a recipe the household has made its own (THEME-1): learned
 	// from its cook sessions and signals, or pinned by the favourite star.
 	// It ranks first among equals and no soft rule holds it back. Set by
@@ -326,9 +334,13 @@ type Profile struct {
 	// Locale is the language of the chooser's reasons and notes.
 	Locale string
 	// Restrictions and Notes (the user's notes to the assistant) are free
-	// text only the LLM chooser reads.
+	// text the LLM chooser reads; of Restrictions the allergen groups a chip
+	// names are a hard rule too (Allergens).
 	Restrictions []string
 	Notes        string
+	// Allergens maps each allergen code the restriction chips name to the
+	// first chip naming it (gates.RestrictionAllergens); nil for none.
+	Allergens map[string]string
 }
 
 // HistoryPlate is a plate before the window: its cell and its foods.

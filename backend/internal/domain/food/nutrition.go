@@ -45,6 +45,28 @@ type Detailed struct {
 	// Leaves are the leaves of the tree with their grams per portion
 	// (composed) or the leaf itself at 100 g, for the DGE food groups.
 	Leaves []LeafGrams
+	// Ingredients are every leaf of the tree once, in tree order, to-taste
+	// and unweighed lines included (a leaf: itself): where the household's
+	// never items and allergens are looked for.
+	Ingredients []LeafName
+}
+
+// LeafName is a leaf food by id and displayed name; Other are its stored
+// names that differ from Name (de, en, source), read too for allergens.
+type LeafName struct {
+	ID    int64
+	Name  string
+	Other []string
+}
+
+func ingredientName(f *Food) LeafName {
+	n := LeafName{ID: f.ID, Name: f.Name}
+	for _, l := range []string{LangDE, LangEN, LangSource} {
+		if v := f.Names[l]; v != "" && v != f.Name && !slices.Contains(n.Other, v) {
+			n.Other = append(n.Other, v)
+		}
+	}
+	return n
 }
 
 // LeafGrams is one leaf's weight in a food's portion; Section is the
@@ -111,8 +133,10 @@ func (r *NutritionResolver) PerPortionDetailedMany(ctx context.Context, ids []in
 			}
 			d.Macros = scale(total, 1/portions)
 			d.Leaves = w.leaves(f, 1/portions, 0)
+			d.Ingredients = w.ingredients(f, 0, map[int64]bool{}, nil)
 		} else {
 			d.Leaves = []LeafGrams{{ID: f.ID, Name: f.Name, Section: f.ShopSection, Grams: 100}}
+			d.Ingredients = []LeafName{ingredientName(f)}
 		}
 		out[id] = d
 	}
@@ -283,6 +307,27 @@ func (w *walk) total(f *Food, depth int) (nutrition.Macros, map[int64]string, bo
 		fiberMissing = fiberMissing || sub.fiberMissing
 	}
 	return total, missing, fiberMissing, nil
+}
+
+// ingredients appends every leaf below f that seen does not hold, in tree
+// order, whatever its grams.
+func (w *walk) ingredients(f *Food, depth int, seen map[int64]bool, out []LeafName) []LeafName {
+	if depth > maxResolveDepth {
+		return out
+	}
+	for _, ch := range f.Children {
+		c, ok := w.nodes[ch.ChildID]
+		if !ok || seen[c.ID] {
+			continue
+		}
+		seen[c.ID] = true
+		if c.Kind == KindLeaf {
+			out = append(out, ingredientName(c))
+			continue
+		}
+		out = w.ingredients(c, depth+1, seen, out)
+	}
+	return out
 }
 
 // leaves flattens a composed food into its leaves with their grams, times

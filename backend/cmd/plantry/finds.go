@@ -53,11 +53,7 @@ func findHousehold(
 			h.Diet = string(p.DietType)
 			h.Gates.Diet = diet.Class(p.DietType)
 		}
-		for _, code := range gates.AllergenCodes {
-			if slices.ContainsFunc(p.DietaryRestrictions, func(r string) bool { return strings.Contains(strings.ToLower(r), code) }) {
-				h.Gates.Allergens = append(h.Gates.Allergens, code)
-			}
-		}
+		h.Gates.Allergens = gates.HouseholdAllergens(p.DietaryRestrictions)
 		items, err := never(ctx)
 		if err != nil {
 			return finds.Household{}, err

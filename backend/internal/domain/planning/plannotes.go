@@ -30,6 +30,7 @@ type noteWords struct {
 	instead, coldPlate                     string
 	newDish, newDishNoRoom, sameDish       string
 	emptyMeal                              string
+	keptAllergen, keptNever                string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
 	notLight, notHearty, mealPart          string
@@ -46,14 +47,17 @@ var noteTexts = map[string]noteWords{
 		sidesAdded: "Sides added: %s%s.", sidesMore: "; and %d more meals", dishesChanged: "Dishes changed: %s.",
 		instead: "instead of %s: %s (%s)", coldPlate: "%s is a cold plate, nothing to cook: %s (about %s kcal).",
 		newDish: "The new dish %s did not fit this week: %s.", newDishNoRoom: "no meal this week had room for it",
-		sameDish:    "%s: %s and %s are both %s. No other dish fits: %s.",
-		emptyMeal:   "%s stays empty: no cooking time is left that day, and neither a cold plate nor a dish the plan already cooks fits.",
-		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
+		sameDish:     "%s: %s and %s are both %s. No other dish fits: %s.",
+		emptyMeal:    "%s stays empty: no cooking time is left that day, and neither a cold plate nor a dish the plan already cooks fits.",
+		keptAllergen: "%s: %s holds %s, which your allergies list (%s). The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		belowTarget:  "Below target: ", belowPart: "%s −%s kcal",
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
 		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
 		notLight: "Not light: ", notHearty: "Not hearty: ", mealPart: "%s %s %s kcal", maxP: "%s (max %s)", minP: "%s (min %s)",
 		why: map[string]string{
 			excludeNever:    "it holds something you never eat",
+			excludeAllergen: "it holds something you listed under allergies",
 			excludeDiet:     "it does not suit your diet",
 			excludeReplaced: "you asked for something else in its place",
 			excludeSlotTime: "it takes longer than any meal this week has time for",
@@ -67,14 +71,17 @@ var noteTexts = map[string]noteWords{
 		sidesAdded: "Beilagen ergänzt: %s%s.", sidesMore: "; und %d weitere Mahlzeiten", dishesChanged: "Gerichte getauscht: %s.",
 		instead: "statt %s: %s (%s)", coldPlate: "%s ist ein kalter Teller, nichts zu kochen: %s (etwa %s kcal).",
 		newDish: "Das neue Gericht %s passte diese Woche nicht: %s.", newDishNoRoom: "keine Mahlzeit dieser Woche hatte Platz dafür",
-		sameDish:    "%s: %s und %s sind beide %s. Kein anderes Gericht passt: %s.",
-		emptyMeal:   "%s bleibt leer: An diesem Tag ist keine Kochzeit mehr frei, und weder ein kalter Teller noch ein Gericht, das der Plan schon kocht, passt.",
-		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
+		sameDish:     "%s: %s und %s sind beide %s. Kein anderes Gericht passt: %s.",
+		emptyMeal:    "%s bleibt leer: An diesem Tag ist keine Kochzeit mehr frei, und weder ein kalter Teller noch ein Gericht, das der Plan schon kocht, passt.",
+		keptAllergen: "%s: %s enthält %s, das bei deinen Allergien steht (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptNever:    "%s: %s ist oder enthält %s, das du nie isst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		belowTarget:  "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
 		notLight: "Nicht leicht: ", notHearty: "Nicht deftig: ", mealPart: "%s %s %s kcal", maxP: "%s (höchstens %s)", minP: "%s (mindestens %s)",
 		why: map[string]string{
 			excludeNever:    "es enthält etwas, das du nie isst",
+			excludeAllergen: "es enthält etwas, das du bei den Allergien angegeben hast",
 			excludeDiet:     "es passt nicht zu deiner Ernährung",
 			excludeReplaced: "du hast darum gebeten, es zu ersetzen",
 			excludeSlotTime: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",

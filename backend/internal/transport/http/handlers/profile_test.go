@@ -226,3 +226,20 @@ func TestProfileHandler_Update_MalformedJSON(t *testing.T) {
 	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPut, "/api/profile", bytes.NewBufferString(`{bad json`)))
 	require.Equal(t, http.StatusBadRequest, resp.Code)
 }
+
+// The response says which chips the plan check reads as an allergen group:
+// a chip naming none maps to an empty list, it stays free text.
+func TestProfileHandler_SaysWhichChipsNameAnAllergen(t *testing.T) {
+	r := setupProfileRouter(t)
+
+	payload := `{"dietary_restrictions":["peanuts","Milch","no pork"],"locale":"en"}`
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPut, "/api/profile", bytes.NewBufferString(payload)))
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+
+	var body map[string]any
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	assert.Equal(t, map[string]any{
+		"peanuts": []any{"peanut"}, "Milch": []any{"dairy"}, "no pork": []any{},
+	}, body["restriction_allergens"])
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/feedback"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/kitchen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planaccept"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
@@ -93,6 +94,7 @@ func PlanView(db *sql.DB) *planview.Service {
 		Diets:        food.NewService(foods),
 		Light:        sqlite.NewPlanLightRepo(db),
 		Accepted:     sqlite.NewPlanAcceptRepo(db),
+		Never:        NeverFoods(db),
 		Tx:           sqlite.NewTxRunner(db),
 	})
 }
@@ -141,7 +143,23 @@ func BuilderDeps(db *sql.DB, avail *availability.Service) planning.BuilderDeps {
 		Cells: avail, Plates: sqlite.NewPlateRepo(db), Sessions: sqlite.NewCookSessionRepo(db),
 		Presets: sqlite.NewPresetRepo(db), Slots: sqlite.NewSlotRepo(db), Settings: Settings(db),
 		Profile: profile.NewService(sqlite.NewProfileRepo(db)), Corrections: sqlite.NewPlateEventRepo(db),
-		Light: sqlite.NewPlanLightRepo(db), Attributes: sqlite.NewFoodAttributeRepo(db), Version: sqlite.NewDataVersion(db),
+		Light: sqlite.NewPlanLightRepo(db), Attributes: sqlite.NewFoodAttributeRepo(db), Version: sqlite.NewDataVersion(db), Never: NeverFoods(db),
+	}
+}
+
+// NeverFoods reads the ids of the household's never items, like main.go.
+func NeverFoods(db *sql.DB) func(ctx context.Context) (map[int64]bool, error) {
+	svc := kitchen.NewService(sqlite.NewKitchenRepo(db))
+	return func(ctx context.Context) (map[int64]bool, error) {
+		items, err := svc.NeverItems(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[int64]bool, len(items))
+		for _, f := range items {
+			out[f.ID] = true
+		}
+		return out, nil
 	}
 }
 
