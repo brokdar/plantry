@@ -161,7 +161,7 @@ func toolFindWeekWays(svc Services) Tool {
 
 			afterWeek, afterDays := verdict(cur)
 			out := map[string]any{
-				"verdict": modelState(week.State, week.Kept > 0),
+				"verdict": modelState(week.State, week.Kept+week.BreaksKept > 0),
 				"week":    weekFigures(week),
 				"now":     weekNow(week, days),
 				"levers":  levers,
@@ -169,7 +169,10 @@ func toolFindWeekWays(svc Services) Tool {
 			}
 			if len(levers) > 0 {
 				out["apply"] = map[string]any{"ops": ops}
-				out["verdict_after"], out["week_after"] = modelState(afterWeek.State, afterWeek.Kept > 0), weekFigures(afterWeek)
+				out["verdict_after"], out["week_after"] = modelState(afterWeek.State, afterWeek.Kept+afterWeek.BreaksKept > 0), weekFigures(afterWeek)
+			}
+			if week.UnjudgedDays > 0 {
+				out["unjudged_days"] = week.UnjudgedDays
 			}
 			if len(held) > 0 {
 				out["needs_a_yes"] = held
@@ -448,13 +451,13 @@ func weekUserOptions(after planning.WeekVerdict) []string {
 // reads it at the moment of choice.
 func weekNext(before, after planning.WeekVerdict, levers, held int, also bool) string {
 	switch {
-	case before.State == planning.VerdictFits && also:
+	case figuresFit(before) && also:
 		return "the week's calories and macros are inside their ranges: say so (never that a kept deviation fits) and change nothing. also_open is what else is open in the plan: name it, and say you fix one when the user names it"
-	case before.State == planning.VerdictFits:
+	case figuresFit(before):
 		return "the week's calories and macros are inside their ranges: say so (never that a kept deviation fits), change nothing"
 	case levers > 0:
 		text := "the user asked to improve, fix or match the week: call apply_changes once with apply.ops (no goal, no light), then say in one sentence how far that gets (reach). If the user only asked what could be done, apply nothing: name the levers with their effect and reach"
-		if after.State != planning.VerdictFits {
+		if !figuresFit(after) {
 			text += ". Say what stays out of reach with its numbers and name one or two of user_options"
 		}
 		if held > 0 {

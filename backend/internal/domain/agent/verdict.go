@@ -15,19 +15,24 @@ import (
 
 // The model reads the verdict the plan page shows (planning.Verdicts, taken
 // from the same plan read as GET /api/plan), never a judgment of its own: a
-// week or day "fits", is "near" or "off" exactly where the page says so. A
+// week or day "fits", is "near", "off" or (a week) "unjudged" exactly where
+// the page says so. A
 // break the user chose to keep is marked kept, and where only kept breaks
 // are left the state is "kept", never "fits".
 
 // verdictOut is the week's verdict in get_plan: the state, the counts, the
 // week figures that are not ok and each judged day.
 type verdictOut struct {
-	State          string          `json:"state"`
-	KcalDaysOff    int             `json:"kcal_days_off,omitempty"`
-	ProteinDaysLow int             `json:"protein_days_low,omitempty"`
-	Kept           int             `json:"kept,omitempty"`
-	Figures        []figureOut     `json:"figures,omitempty"`
-	Days           []dayVerdictOut `json:"days"`
+	State          string `json:"state"`
+	KcalDaysOff    int    `json:"kcal_days_off,omitempty"`
+	ProteinDaysLow int    `json:"protein_days_low,omitempty"`
+	// UnjudgedDays and Breaks are why a week whose figures fit is unjudged or
+	// off: planned days not judged, open breaks of the other hard rules.
+	UnjudgedDays int             `json:"unjudged_days,omitempty"`
+	Breaks       int             `json:"breaks,omitempty"`
+	Kept         int             `json:"kept,omitempty"`
+	Figures      []figureOut     `json:"figures,omitempty"`
+	Days         []dayVerdictOut `json:"days"`
 }
 
 type dayVerdictOut struct {
@@ -90,9 +95,10 @@ func verdictOf(p *planview.Plan) *verdictOut {
 	if p.Verdict == nil {
 		return nil
 	}
+	w := p.Verdict
 	v := &verdictOut{
-		State: modelState(p.Verdict.State, p.Verdict.Kept > 0), KcalDaysOff: p.Verdict.KcalDaysOff, ProteinDaysLow: p.Verdict.ProteinDaysLow,
-		Kept: p.Verdict.Kept, Figures: notOK(p.Verdict.Figures), Days: []dayVerdictOut{},
+		State: modelState(w.State, w.Kept+w.BreaksKept > 0), KcalDaysOff: w.KcalDaysOff, ProteinDaysLow: w.ProteinDaysLow,
+		UnjudgedDays: w.UnjudgedDays, Breaks: w.Breaks, Kept: w.Kept + w.BreaksKept, Figures: notOK(w.Figures), Days: []dayVerdictOut{},
 	}
 	for _, d := range p.Days {
 		if d.Verdict != nil {
@@ -202,8 +208,8 @@ func openIssues(issues []planning.Issue, acc planning.Accepted) (open []planning
 func verdictLine(week *planning.WeekVerdict, kept int) string {
 	s := ""
 	if week != nil {
-		kept = max(kept, week.Kept)
-		s = fmt.Sprintf("The week's calories and macros, as the plan page judges them: %s.", modelState(week.State, week.Kept > 0))
+		kept = max(kept, week.Kept+week.BreaksKept)
+		s = fmt.Sprintf("The week's calories and macros, as the plan page judges them: %s.", modelState(figureState(*week), week.Kept > 0))
 	}
 	if kept > 0 {
 		if s != "" {
@@ -215,6 +221,23 @@ func verdictLine(week *planning.WeekVerdict, kept int) string {
 		return ""
 	}
 	return s + "\n"
+}
+
+// figureState is the state of the week's calories and macros: the verdict's
+// state without its breaks of the other hard rules, which the plan state
+// counts as open issues beside it.
+func figureState(w planning.WeekVerdict) string {
+	if w.Breaks > 0 {
+		return w.FigureState()
+	}
+	return w.State
+}
+
+// figuresFit reports whether the week's calories and macros are inside their
+// ranges as far as they were judged.
+func figuresFit(w planning.WeekVerdict) bool {
+	s := figureState(w)
+	return s == planning.VerdictFits || s == planning.VerdictUnjudged
 }
 
 // figureOf is the figure of quantity among a verdict's figures, and whether

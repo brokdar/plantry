@@ -1,3 +1,15 @@
+# Plantry assistant: behaviour spec v1.12 (DECIDED by the orchestrator 2026-12-27 on the owner's rule "all actions done to the plan must trigger the compliance check against the constraints given by the user and report when they are failing"; not signed by the owner)
+
+v1.12 is a copy of v1.11 with the rows below. A fixed scorecard found the week's verdict saying "fits" for weeks with most meals empty and with an open diet or cooking-limit break, and a meal taken off a day reported nothing. Everything not listed below is v1.11 unchanged; where a row below and the v1.11 text disagree, the row below wins.
+
+## Changelog v1.11 -> v1.12
+
+| ID | Change |
+|---|---|
+| G1, G4.4 | The week's verdict (the plan page's, which the assistant reads in `get_plan`, the plan state and `find_week_ways`) says "fits" only for a week whose figures were judged (at least 3 complete days), with every day that holds a plate judged and no open break of another hard rule (H1, H2, H5, H8; H9 is a figure). A week with such a break is "off", and a kept break counts as kept, never as "fits" (v1.8). A week with nothing open that was not judged as a whole is "unjudged". The plan state's line on calories and macros leaves the breaks out: they are the open issues beside it. |
+| OQ3 (a), SF1 (c) | A meal taken off a day by hand is told with what the day is left with when its meals hold less than the day's range: S2 `kcal_below_band` with `open_meals`, soft, shown on the board and keepable. The day stays not judged while a meal is empty; nothing is filled. |
+
+---
 # Plantry assistant: behaviour spec v1.11 (DECIDED by the orchestrator 2026-12-27 on the owner's reading of the cooking limit, "the time I need to do anything"; not signed by the owner)
 
 v1.11 is a copy of v1.10 with the row below. It comes from made-up households that cook at most once a day or without leftovers: every breakfast and snack stayed empty, because muesli and a sandwich counted as cooking. Everything not listed below is v1.10 unchanged; where the row below and the v1.10 text disagree, the row below wins.

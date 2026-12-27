@@ -56,9 +56,12 @@ function verdictOf(v: Partial<WeekVerdict> = {}): WeekVerdict {
     state: "fits",
     figures: [kcalFig, proteinFig, carbsFig],
     days: 7,
+    unjudged_days: 0,
     kcal_days_off: 0,
     protein_days_low: 0,
     kept: 0,
+    breaks: 0,
+    breaks_kept: 0,
     ...v,
   }
 }

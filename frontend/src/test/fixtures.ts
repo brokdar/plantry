@@ -664,12 +664,15 @@ export const mockPlan: Plan = {
   soft: [],
   week: null,
   verdict: {
-    state: "fits",
+    state: "unjudged",
     figures: [],
     days: 0,
+    unjudged_days: 0,
     kcal_days_off: 0,
     protein_days_low: 0,
     kept: 0,
+    breaks: 0,
+    breaks_kept: 0,
   },
   running_run_id: null,
 }

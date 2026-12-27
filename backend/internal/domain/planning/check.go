@@ -207,6 +207,48 @@ func BoardSoftIssues(s State, issues []Issue) []Issue {
 	return out
 }
 
+// OpenDayIssues are the board's hints for the days S2 does not judge because
+// a planned meal is still empty: a day that holds a plate, with nutrition data
+// and a kcal target, whose meals hold less than the low end of its range gets
+// S2's kcal_below_band with S2's numbers and open_meals, its empty planned
+// meals. So a meal taken off a day is told as the energy the day is left with
+// (spec OQ3 (a)) and can be kept. ev is Evaluate's over WindowTarget(s); dated
+// from today on, like BoardSoftIssues. The planner never reads them.
+func OpenDayIssues(s State, ev Evaluation) []Issue {
+	today := s.Today.Format(time.DateOnly)
+	pol := PolicyOf(s.Profile)
+	type cell struct {
+		date string
+		slot int64
+	}
+	plated, withPlate := map[cell]bool{}, map[string]bool{}
+	for _, p := range ev.Plates {
+		plated[cell{p.Date, p.SlotID}], withPlate[p.Date] = true, true
+	}
+	open := map[string]int{}
+	for _, c := range s.Cells {
+		if d := c.Date.Format(time.DateOnly); c.Mode == availability.ModePlan && !plated[cell{d, c.SlotID}] {
+			open[d]++
+		}
+	}
+	out := []Issue{}
+	for _, d := range ev.Days {
+		if d.Complete || open[d.Date] == 0 || !withPlate[d.Date] || d.NutritionMissing || d.Kcal <= 0 || d.Date < today ||
+			d.TargetKcal == nil || *d.TargetKcal <= 0 || d.Kcal >= *d.TargetKcal*pol.DayLow {
+			continue
+		}
+		day, _ := time.Parse(time.DateOnly, d.Date)
+		target := *d.TargetKcal
+		out = append(out, issue("S2", CodeKcalBelowBand, SeveritySoft).onDate(day).
+			with("kcal", math.Round(d.Kcal)).with("target_kcal", math.Round(target)).
+			with("gap_to_target_kcal", math.Round(target-d.Kcal)).
+			with("gap_to_range_kcal", math.Round(bandGap(d.Kcal, target*pol.DayLow, target*pol.DayHigh))).
+			with("band_low_kcal", math.Round(target*pol.DayLow)).with("band_high_kcal", math.Round(target*pol.DayHigh)).
+			with("open_meals", open[d.Date]))
+	}
+	return out
+}
+
 // WindowTarget is the target spanning every cell of s: the plan as the board
 // sees it.
 func WindowTarget(s State) Target {

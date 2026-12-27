@@ -96,9 +96,11 @@ export interface VerdictFigure {
   kept?: boolean
 }
 
-/** fits: no open figure; near: only near misses are open; else off. */
+/** fits: no open figure; near: only near misses are open; else off. A week
+ *  is also off with an open break, and unjudged when nothing is open but it
+ *  was not judged as a whole (no week figures, or a planned day not judged). */
 export interface Verdict {
-  state: "fits" | "near" | "off"
+  state: "fits" | "near" | "off" | "unjudged"
   figures: VerdictFigure[]
 }
 
@@ -106,10 +108,17 @@ export interface Verdict {
 export interface WeekVerdict extends Verdict {
   /** The days that were judged. */
   days: number
+  /** Days with a plate that were not judged (a meal still empty, nutrition
+   *  data missing). */
+  unjudged_days: number
   kcal_days_off: number
   protein_days_low: number
   /** Kept figures of the week and its days. */
   kept: number
+  /** Open breaks of the other hard rules (diet, cooking times, variety, a
+   *  plate where nobody is home), and those the user kept. */
+  breaks: number
+  breaks_kept: number
 }
 
 export type LightScope = "meal" | "day"

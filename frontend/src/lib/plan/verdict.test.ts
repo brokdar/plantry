@@ -31,9 +31,12 @@ const week = (v: Partial<WeekVerdict>): WeekVerdict => ({
   state: "off",
   figures: [],
   days: 7,
+  unjudged_days: 0,
   kcal_days_off: 0,
   protein_days_low: 0,
   kept: 0,
+  breaks: 0,
+  breaks_kept: 0,
   ...v,
 })
 
@@ -135,6 +138,45 @@ describe("weekSentence", () => {
     await i18n.changeLanguage("de")
     expect(weekSentence(week({ state: "fits", kept: 1 }), true, i18n)).toBe(
       "1 Abweichung bewusst behalten. Sonst weicht nichts ab."
+    )
+  })
+
+  it("never says a week fits that was not judged as a whole", async () => {
+    expect(
+      weekSentence(week({ state: "unjudged", unjudged_days: 1 }), true, i18n)
+    ).toBe(
+      "1 planned day has an empty meal or a food without nutrition data, so it is not judged."
+    )
+    expect(weekSentence(week({ state: "unjudged", days: 2 }), true, i18n)).toBe(
+      "Fewer than 3 days are fully planned, so the week is not judged."
+    )
+    // A week that is off also names the days it could not judge.
+    expect(
+      weekSentence(week({ kcal_days_off: 1, unjudged_days: 2 }), true, i18n)
+    ).toBe(
+      "On 1 day the calories do not fit. 2 planned days have an empty meal or a food without nutrition data, so they are not judged."
+    )
+    await i18n.changeLanguage("de")
+    expect(
+      weekSentence(week({ state: "unjudged", unjudged_days: 1 }), true, i18n)
+    ).toBe(
+      "1 geplanter Tag hat eine leere Mahlzeit oder ein Lebensmittel ohne Nährwerte, deshalb ist er nicht bewertet."
+    )
+  })
+
+  it("says an open break of a hard rule first, and a kept one as kept", async () => {
+    expect(weekSentence(week({ breaks: 1 }), true, i18n)).toBe(
+      "1 rule of your plan is broken: see the warning mark. Calories fit."
+    )
+    expect(weekSentence(week({ days: 0, breaks: 2 }), true, i18n)).toBe(
+      "No day is fully planned yet, so the week is not judged. 2 rules of your plan are broken: see the warning marks."
+    )
+    expect(
+      weekSentence(week({ state: "fits", breaks_kept: 1 }), true, i18n)
+    ).toBe("1 deviation kept on purpose. Nothing else is off.")
+    await i18n.changeLanguage("de")
+    expect(weekSentence(week({ breaks: 1 }), true, i18n)).toBe(
+      "1 Regel deines Plans ist verletzt: siehe das Warnzeichen. Kalorien passen."
     )
   })
 
