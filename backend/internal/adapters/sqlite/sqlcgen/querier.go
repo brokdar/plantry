@@ -46,7 +46,9 @@ type Querier interface {
 	CountChefTipsCreatedBetween(ctx context.Context, arg CountChefTipsCreatedBetweenParams) ([]CountChefTipsCreatedBetweenRow, error)
 	CountComposedFoods(ctx context.Context) (int64, error)
 	CountConversations(ctx context.Context) (int64, error)
-	// What a generation run wrote that still exists (B6).
+	// What a generation run wrote that still exists (B6). A recipe made without
+	// heat (planning.NoHeat: "needs no cooking", else a cooking time of 0) makes
+	// no cook day, as on the board.
 	CountPlanRunRows(ctx context.Context, id sql.NullInt64) (CountPlanRunRowsRow, error)
 	CountPlateEventsAfter(ctx context.Context, arg CountPlateEventsAfterParams) (int64, error)
 	CountPlatesUsingTimeSlot(ctx context.Context, slotID int64) (int64, error)

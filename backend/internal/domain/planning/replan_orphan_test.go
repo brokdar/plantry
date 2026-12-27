@@ -86,6 +86,26 @@ func TestReplan_OrphanMovesWhenTheDayHasRoom(t *testing.T) {
 	assert.NotContains(t, boardIssues(t, e), planning.CodeTooManyCookOccasions)
 }
 
+// A batch made without heat needs no cooking time where it moves: it moves
+// to a day that already cooks, and the day stays within its limit.
+func TestReplan_OrphanMadeWithoutHeatMovesToABusyDay(t *testing.T) {
+	e, cook, q := orphanEnv(t)
+	sid := *cook.Components[0].CookSessionID
+	_, err := e.db.ExecContext(e.ctx, `UPDATE foods SET prep_minutes = 10, cook_minutes = 0 WHERE id = ?`, cook.Components[0].FoodID)
+	require.NoError(t, err)
+	e.userPlate(fri, e.dinner, e.mains[6]) // Friday already cooks
+
+	pv, err := e.svc.PreviewReplan(e.ctx, q)
+
+	require.NoError(t, err)
+	assert.Equal(t, []planning.MovedBatch{{SessionID: sid, FoodName: "Main 05", Cook: ck(fri, e.lunch)}}, pv.Moved)
+	assert.Empty(t, pv.Dropped)
+	_, err = e.svc.Replan(e.ctx, planning.ReplanRequest{ReplanQuery: q, UnlockConfirmed: true, Spare: planning.SpareKeep})
+	require.NoError(t, err)
+	assert.True(t, ck(fri, e.lunch).Equal(e.session(sid).CookCell()))
+	assert.NotContains(t, boardIssues(t, e), planning.CodeTooManyCookOccasions)
+}
+
 // S2: the batch's frozen portions feed the next window. Moving its cook
 // there would cook next week what was bought this week, so it goes, and the
 // preview names the plate outside the range.

@@ -341,6 +341,42 @@ func TestAIRunRepo_PlanRun(t *testing.T) {
 	}
 }
 
+// A recipe made without heat makes no cook day in a run's counts, as on the
+// board: its "needs no cooking" choice wins, else a cooking time of 0 says so,
+// and a recipe without a cooking time counts as cooked.
+func TestAIRunRepo_PlanRunCountsLeaveOutCooksMadeWithoutHeat(t *testing.T) {
+	ctx := context.Background()
+	db := testhelper.NewTestDB(t)
+	repo := sqlite.NewAIRunRepo(db)
+	gen, err := repo.CreateRun(ctx, airun.RunStart{Kind: airun.KindGenerate, StartedAt: time.Now(), Chooser: airun.ChooserHeuristic})
+	require.NoError(t, err)
+	slot, err := db.Exec(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.dinner', 'moon', 2, 1)`)
+	require.NoError(t, err)
+	slotID, err := slot.LastInsertId()
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		date        string
+		cook, noHot any
+	}{
+		{"2026-11-07", 20, nil},  // cooked
+		{"2026-11-08", 0, nil},   // made without heat: cooking time 0
+		{"2026-11-09", 20, 1},    // made without heat: the user said so
+		{"2026-11-10", 0, 0},     // cooked: the user said so
+		{"2026-11-11", nil, nil}, // cooked: no cooking time recorded
+	} {
+		food, err := db.Exec(`INSERT INTO foods (name, kind, role, reference_portions, cook_minutes, no_cook) VALUES (?, 'composed', 'standalone', 1, ?, ?)`,
+			"Recipe "+tc.date, tc.cook, tc.noHot)
+		require.NoError(t, err)
+		foodID, err := food.LastInsertId()
+		require.NoError(t, err)
+		_, err = db.Exec(`INSERT INTO cook_sessions (food_id, cook_date, cook_slot_id, portions, state, ai_run_id) VALUES (?, ?, ?, 1, 'draft', ?)`, foodID, tc.date, slotID, gen)
+		require.NoError(t, err)
+	}
+	counts, err := repo.PlanRunCounts(ctx, gen)
+	require.NoError(t, err)
+	assert.Equal(t, planning.RunCounts{Sessions: 5, CookDays: 3}, counts)
+}
+
 func TestAIRunRepo_FailInterruptedRuns(t *testing.T) {
 	ctx := context.Background()
 	db := testhelper.NewTestDB(t)

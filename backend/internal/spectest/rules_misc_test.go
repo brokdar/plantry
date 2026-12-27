@@ -268,6 +268,10 @@ func TestKR7_SameDishTwiceIsSavedWhereH8IsNotTriggered(t *testing.T) {
 	// No cold plate and no spare portion: the same dish twice is what is left.
 	_, err := e.db.Exec(`UPDATE foods SET no_cook = 0 WHERE kind = 'leaf'`)
 	require.NoError(t, err)
+	// Nor a main made without heat (v1.11: it needs no cooking time, so it
+	// would be the day's second dish): every main here is cooked.
+	_, err = e.db.Exec(`UPDATE foods SET cook_minutes = 15 WHERE kind = 'composed' AND role = 'main' AND cook_minutes = 0`)
+	require.NoError(t, err)
 	e.deps.Choosers[airun.ChooserHeuristic] = repeatStub{date: date, dish: dish}
 	e.planner = planning.NewService(e.deps)
 	id, err := e.planner.Regenerate(context.Background(), planning.Request{

@@ -45,6 +45,8 @@ export type CellBadge = BatchBadgeContent & {
   peerCells: string[]
   /** The days the batch keeps. */
   keepDays: number
+  /** The batch is made without heat: no cooking time of its day. */
+  noHeat: boolean
 }
 
 /** The muted line under a cell's name (UX §5.5). */
@@ -323,6 +325,7 @@ export function buildBoard(
             .filter((l) => l.plate_id !== plate.id)
             .map((l) => short(l.date, l.slot_id)),
           keepDays: batch.session.keep_days,
+          noHeat: batch.session.no_heat === true,
         }
         badge =
           link.kind === "fresh"
@@ -510,7 +513,8 @@ function boardSummary(plan: Plan, f: Formatter): string {
 /**
  * Issues by cell key. An issue names its cell (`date` + `slot_id`). Too
  * many cooking times is caused by the day's cooking meals and sits on each
- * of them (a routine is no cooking occasion). Any other issue without a
+ * of them (a routine is no cooking occasion, nor is a recipe made without
+ * heat). Any other issue without a
  * cell (the day's kcal, a week count) has no meal to blame: it sits on the
  * day's first plate, else its first cell, so the attention count reaches it
  * and the detail explains it; the day header carries its mark
@@ -533,6 +537,7 @@ function placeIssues(
           plan.sessions.some(
             (s) =>
               !s.routine &&
+              !s.no_heat &&
               s.cook_date === c.date &&
               s.cook_slot_id === c.slot_id &&
               c.plate !== null

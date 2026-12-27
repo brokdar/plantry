@@ -24,6 +24,11 @@ func TestRegenerateDay_NeverSavesAnH2WhereAMovedCookLands(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	e := replayEnvAt(t, m3DevStartDB, start)
+	// The stored Thursday dinner makes a carrot salad, recorded with a cooking
+	// time of 0: no cooking time of the day (planning.NoHeat). The case is a
+	// Thursday that cooks, so the salad gets a cooking time here.
+	_, err := e.db.Exec(`UPDATE foods SET cook_minutes = 15 WHERE id = 184`)
+	require.NoError(t, err)
 	today := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
 	cookTimes := func() int {
 		st, err := testsvc.PlanState(e.db)(context.Background(), window.Window{Start: start, End: start.AddDate(0, 0, 6)}, today)

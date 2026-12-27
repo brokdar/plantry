@@ -94,6 +94,9 @@ type sessionResponse struct {
 	Warnings       []sessionWarningResponse `json:"warnings"`
 	// Routine marks a session cooking on a routine cell: not a cooking occasion.
 	Routine bool `json:"routine"`
+	// NoHeat marks a batch of a recipe made without heat (plan read only): not
+	// a cooking occasion either.
+	NoHeat bool `json:"no_heat"`
 	// PrepAhead is set on the plan read only: the recipe needs a step before
 	// the cook day.
 	PrepAhead *planview.PrepAhead `json:"prep_ahead,omitempty"`
@@ -110,6 +113,7 @@ func toSessionResponse(v *plate.SessionView) sessionResponse {
 		Links: make([]sessionLinkResponse, len(v.Links)), Meals: v.Meals,
 		Warnings: make([]sessionWarningResponse, len(v.Warnings)),
 		Routine:  v.Routine,
+		NoHeat:   v.NoHeat,
 	}
 	for i, l := range v.Links {
 		resp.Links[i] = toSessionLinkResponse(l)

@@ -32,9 +32,28 @@ func NoCookSource(f *food.Food) string {
 	return "derived"
 }
 
+// NoHeat reports whether making recipe f needs no heat: the user's "needs no
+// cooking" answer (food.Food.NoCookOverride) first, else a cooking time that
+// is recorded as 0 (muesli, a sandwich, a salad). Such a recipe is prepared,
+// not cooked: it takes none of the day's cooking times (H2), while its
+// preparation time still counts in the day's kitchen minutes (S11). A recipe
+// without a recorded cooking time is taken as cooked: unknown is not "no
+// heat". A leaf is never cooked for its plate, so the question is a recipe's
+// only.
+func NoHeat(f *food.Food) bool {
+	if f.Kind != food.KindComposed {
+		return false
+	}
+	if f.NoCookOverride != nil {
+		return *f.NoCookOverride
+	}
+	return f.CookMinutes != nil && *f.CookMinutes == 0
+}
+
 func derivedNoCook(f *food.Food) bool {
 	if f.Kind == food.KindComposed {
-		return f.CookMinutes != nil && *f.CookMinutes == 0 && (f.Role == nil || *f.Role != food.RoleMain)
+		// A main is a meal, never an add-on to another.
+		return NoHeat(f) && (f.Role == nil || *f.Role != food.RoleMain)
 	}
 	section := shopping.Classify(f.Name)
 	if f.ShopSection != nil {

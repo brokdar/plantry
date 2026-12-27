@@ -72,11 +72,15 @@ SELECT id, kind, status, chooser, notes, error_key, scope_json, violations_json,
 FROM ai_runs WHERE id = ? AND kind IN ('generate', 'regenerate');
 
 -- name: CountPlanRunRows :one
--- What a generation run wrote that still exists (B6).
+-- What a generation run wrote that still exists (B6). A recipe made without
+-- heat (planning.NoHeat: "needs no cooking", else a cooking time of 0) makes
+-- no cook day, as on the board.
 SELECT
     (SELECT COUNT(*) FROM plates p WHERE p.ai_run_id = sqlc.arg(id)) AS plates,
     (SELECT COUNT(*) FROM cook_sessions s WHERE s.ai_run_id = sqlc.arg(id)) AS sessions,
-    (SELECT COUNT(DISTINCT s.cook_date) FROM cook_sessions s WHERE s.ai_run_id = sqlc.arg(id)) AS cook_days;
+    (SELECT COUNT(DISTINCT s.cook_date) FROM cook_sessions s JOIN foods f ON f.id = s.food_id
+     WHERE s.ai_run_id = sqlc.arg(id)
+       AND NOT (f.kind = 'composed' AND COALESCE(f.no_cook, f.cook_minutes = 0, 0) = 1)) AS cook_days;
 
 -- name: SpendAIRuns :one
 -- The summed cost_usd of the runs started in [from_ts, to_ts) whose kind is

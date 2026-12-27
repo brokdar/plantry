@@ -191,7 +191,9 @@ const countPlanRunRows = `-- name: CountPlanRunRows :one
 SELECT
     (SELECT COUNT(*) FROM plates p WHERE p.ai_run_id = ?1) AS plates,
     (SELECT COUNT(*) FROM cook_sessions s WHERE s.ai_run_id = ?1) AS sessions,
-    (SELECT COUNT(DISTINCT s.cook_date) FROM cook_sessions s WHERE s.ai_run_id = ?1) AS cook_days
+    (SELECT COUNT(DISTINCT s.cook_date) FROM cook_sessions s JOIN foods f ON f.id = s.food_id
+     WHERE s.ai_run_id = ?1
+       AND NOT (f.kind = 'composed' AND COALESCE(f.no_cook, f.cook_minutes = 0, 0) = 1)) AS cook_days
 `
 
 type CountPlanRunRowsRow struct {
@@ -200,7 +202,9 @@ type CountPlanRunRowsRow struct {
 	CookDays int64
 }
 
-// What a generation run wrote that still exists (B6).
+// What a generation run wrote that still exists (B6). A recipe made without
+// heat (planning.NoHeat: "needs no cooking", else a cooking time of 0) makes
+// no cook day, as on the board.
 func (q *Queries) CountPlanRunRows(ctx context.Context, id sql.NullInt64) (CountPlanRunRowsRow, error) {
 	row := q.db.QueryRowContext(ctx, countPlanRunRows, id)
 	var i CountPlanRunRowsRow
