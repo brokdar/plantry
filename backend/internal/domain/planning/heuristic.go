@@ -394,6 +394,11 @@ func (h *planner) plan() (Proposal, error) {
 			} else if ok {
 				continue
 			}
+			if yields && !h.late[idOf(c)] && h.hungry(c.Date) < 2 {
+				// It looks again once the meals that take no batch have cooked.
+				later()
+				continue
+			}
 			if yields && !daysUsed {
 				// Nothing else feeds the meal: it cooks after all, and the rerun
 				// looks for an earlier batch that feeds it (feederFor).

@@ -101,16 +101,35 @@ func (h *planner) ownCooks(c plate.CellKey) int {
 	return n
 }
 
-// yields reports whether a cook on the lunch or dinner c, which may eat from a
-// batch, would take the cooking time a meal of its day needs that may not.
-func (h *planner) yields(c plate.CellKey) bool {
+// takesOwn reports whether a cook on c would take the cooking time a lunch or
+// dinner of its day needs that takes no batch.
+func (h *planner) takesOwn(c plate.CellKey) bool {
 	limit, limited := h.s.cookLimit(c.Date)
 	occ := h.occasions[dayOf(c.Date)]
-	if !limited || len(occ) >= limit || h.x.mealOf(c.SlotID) != mealFull || h.s.NoBatch[c.SlotID] || occ[idOf(c)] {
+	if !limited || len(occ) >= limit || occ[idOf(c)] {
 		return false
 	}
 	n := h.ownCooks(c)
 	return n > 0 && len(occ)+1+n > limit
+}
+
+// hungry is how many open lunches and dinners of day d may eat from a batch and
+// find none: a cook for one of them feeds them all.
+func (h *planner) hungry(d time.Time) int {
+	n := 0
+	for _, o := range h.open {
+		if dayOf(o.Date) == dayOf(d) && !h.done[idOf(o)] && !h.s.NoBatch[o.SlotID] && h.x.mealOf(o.SlotID) == mealFull &&
+			h.supplyFor(o, h.eaters(o.Date)) == nil && h.growable(o) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// yields reports whether the lunch or dinner c, which may eat from a batch,
+// leaves the cooking time to a meal of its day that may not (takesOwn).
+func (h *planner) yields(c plate.CellKey) bool {
+	return h.x.mealOf(c.SlotID) == mealFull && !h.s.NoBatch[c.SlotID] && h.takesOwn(c)
 }
 
 // fedAhead leaves of the next week's cells those the window's batches may cook
@@ -132,20 +151,11 @@ func (s State) fedAhead(cells []availability.Cell, last time.Time) []availabilit
 }
 
 // feedsNoMeal reports whether a cook on the breakfast or snack c would take the
-// cooking time its day's lunch or dinner needs (starves) without feeding one: c
-// holds no lunch or dinner dish, or a batch feeds every meal of the day that may
-// eat one. It then waits for what lunch and dinner leave.
+// cooking time its day's lunch or dinner needs (starves) without feeding that
+// meal: c holds no lunch or dinner dish, or the meal takes no batch. It then
+// waits for what lunch and dinner leave.
 func (h *planner) feedsNoMeal(c plate.CellKey) bool {
-	if h.x.mealOf(c.SlotID) != mealLight || !h.starves(c) {
-		return false
-	}
-	if h.s.NoBatch[c.SlotID] {
-		return true
-	}
-	return h.ownCooks(c) > 0 && !slices.ContainsFunc(h.open, func(o plate.CellKey) bool {
-		return dayOf(o.Date) == dayOf(c.Date) && !h.done[idOf(o)] && !h.s.NoBatch[o.SlotID] && h.x.mealOf(o.SlotID) == mealFull &&
-			h.supplyFor(o, h.eaters(o.Date)) == nil && h.growable(o) == nil
-	})
+	return h.x.mealOf(c.SlotID) == mealLight && h.starves(c) && (h.s.NoBatch[c.SlotID] || h.takesOwn(c))
 }
 
 // noBatchWords are the notes of the meals left empty in slots that take no

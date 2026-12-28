@@ -189,10 +189,31 @@ func TestHeuristic_NoBatchLunchesEatTheBatches(t *testing.T) {
 			}
 		}
 		empty := pwEmpty(in, prop)
-		assert.Zero(t, empty[pwLunch])
-		assert.Equal(t, 2-times, empty[pwDinner], "Saturday's lunch has no batch before it")
-		assert.Equal(t, 7-empty[pwDinner], fresh[pwDinner], "every dinner is cooked for itself")
+		assert.Equal(t, 2-times, empty[pwLunch], "Saturday's lunch has no batch before it")
+		assert.Zero(t, empty[pwDinner])
+		assert.Equal(t, 7, fresh[pwDinner], "every dinner is cooked for itself")
 		assert.LessOrEqual(t, fresh[pwLunch], times, "the lunches eat batches")
+	}
+}
+
+// One cooking time and a dinner that takes no batch: the day's breakfast and
+// lunch leave it the cooking time, whatever a dish cooked for them would feed.
+func TestHeuristic_BreakfastAndLunchLeaveTheCookToTheNoBatchDinner(t *testing.T) {
+	var none []plate.CellKey
+	for i := range 7 {
+		for _, sl := range []int64{pwBreakfast, pwLunch, pwDinner} {
+			if i != 1 {
+				none = append(none, pwCell(i, sl))
+			}
+		}
+	}
+	in := pwNoBatch(pwCold(pwInput(pwLibrary, none...), true), pwDinner)
+	in.State.coldCounts = true
+	prop, ev := pwPlan(t, in)
+	assert.Empty(t, violations(ev.Issues))
+	assert.Empty(t, pwEmpty(in, prop), "every meal is planned")
+	for _, ss := range prop.Sessions {
+		assert.Equal(t, ss.CookSlotID == pwDinner, !in.State.Foods[ss.FoodID].NoHeat, "%s: only the dinner is cooked", in.State.Foods[ss.FoodID].Name)
 	}
 }
 
