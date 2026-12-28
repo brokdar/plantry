@@ -216,6 +216,21 @@ func TestPlan_Issues(t *testing.T) {
 			"the unrepeated omelette has meat and the week allows no meat day, so it was no pick")
 	})
 
+	t.Run("a repeat relaxes when the other main is planned for the week before", func(t *testing.T) {
+		f := newFixture()
+		eaten := f.session(chiliID, "2026-10-25", dinner, 2)
+		f.composed("2026-10-25", dinner, chiliID, eaten)
+		planned := f.draftSession(omeletID, "2026-10-30", dinner, 2, 5)
+		f.draft(f.composed("2026-10-30", dinner, omeletID, planned), 5)
+		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
+		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
+		f.fill()
+		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-28"))
+		require.NoError(t, err)
+		assert.Equal(t, [][2]string{{"H8", planning.CodeVarietyRelaxed}}, rulesAndCodes(p.Issues),
+			"the omelette is planned after today and before this week, so it was no pick")
+	})
+
 	t.Run("a past unpinned plate counts as eaten", func(t *testing.T) {
 		f := newFixture()
 		old := f.draftSession(chiliID, "2026-10-25", dinner, 2, 5)

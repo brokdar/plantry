@@ -193,10 +193,15 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 // addUneatenRecipes adds the recipes H8 counts as unrepeated that the rows
 // do not name. Only that count reads them: they carry kind, role and, when
 // the count reads it (planning.VarietyNeedsDiet), the diet class; no history (none was
-// eaten since the variety bound).
+// eaten since the variety bound). A dish planned for a week before the window
+// counts as eaten, as it does for the run that plans the window.
 func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) error {
 	since := planning.VarietySince(st.Window.Start, st.Settings.VarietyWeeks)
-	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, st.Today)
+	until := st.Window.Start.AddDate(0, 0, -1)
+	if until.Before(st.Today) {
+		until = st.Today
+	}
+	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, until)
 	if err != nil {
 		return fmt.Errorf("list uneaten recipes: %w", err)
 	}
