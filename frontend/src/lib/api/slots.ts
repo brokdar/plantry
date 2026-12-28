@@ -16,6 +16,9 @@ export interface TimeSlot {
   band_max_pct?: number
   /** True when the user set the band (else it is the default). */
   band_custom?: boolean
+  /** Whether a batch of a lunch or dinner dish may feed this meal. An update
+   *  that does not send it keeps the stored value. */
+  takes_batch?: boolean
 }
 
 export interface TimeSlotInput {
