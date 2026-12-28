@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -300,6 +301,61 @@ func TestNoBatch_ACookThatFeedsNoOtherMealIsNoBatchDay(t *testing.T) {
 	oats.ReferencePortions = 3
 	assert.Equal(t, 3, in.State.householdPlates(oats), "a batch of oats still feeds breakfasts")
 	assert.Equal(t, 1, newIndex(in.State, in.Target).cookPlates(cookEvent{foodID: 1, cell: pwCell(2, pwDinner), session: -1}))
+}
+
+// A breakfast on a day without cooking takes a recipe made without heat. With
+// three of them they come again within the variety weeks, whatever breakfast
+// recipes the library has that need heat, and break no rule.
+func TestHeuristic_NoBatchBreakfastsRepeatTheRecipesWithoutHeat(t *testing.T) {
+	lib := slices.Clone(pwLibrary)
+	for i := range 10 {
+		lib = append(lib, pwRecipe{int64(100 + i), fmt.Sprintf("Porridge %d", i), food.RoleStandalone, 1, 400, "vegetarian"})
+	}
+	in := pwNoBatch(pwCold(pwInput(lib), false), pwBreakfast)
+	sameDay := 0
+	for id, f := range in.State.Foods {
+		if f.Role == food.RoleStandalone {
+			f.KeepDays = &sameDay
+			in.State.Foods[id] = f
+		}
+	}
+	in.State.Profile.CookDays = pwSunWed
+	in.State.coldCounts = true
+	prop, ev := pwPlan(t, in)
+	assert.Zero(t, pwEmpty(in, prop)[pwBreakfast])
+	saved := in.State
+	saved.coldCounts = false
+	for _, is := range append(violations(ev.Issues), violations(Check(Merge(saved, in.Target, prop), in.Target))...) {
+		assert.Equal(t, CodeMissingPlate, is.Code, "%v", is.Params)
+	}
+}
+
+// The note on an empty breakfast blames the variety weeks, not the cooking days,
+// where every recipe made without heat was on the plan in them.
+func TestNoBatchLines_NameTheVarietyWeeks(t *testing.T) {
+	mon := []plate.CellKey{pwCell(2, pwBreakfast)}
+	line := func(in ChooseInput, lang string) string {
+		in = pwNoBatch(in, pwBreakfast)
+		in.State.Profile.CookDays = pwSunWed
+		return strings.Join(newPlanner(in).noBatchLines(in.State, in.Target, mon, lang), " ")
+	}
+	fresh := pwCold(pwInput(pwLibrary), false)
+	assert.Contains(t, line(fresh, "en"), "You cook on Wed and Sun only.")
+	used := pwCold(pwInput(pwLibrary), false)
+	eaten := pwStart.AddDate(0, 0, -5)
+	for id, f := range used.State.Foods {
+		if f.NoHeat {
+			f.LastEaten = &eaten
+			used.State.Foods[id] = f
+		}
+	}
+	got := line(used, "en")
+	assert.Contains(t, got, "Every recipe made without heat that fits there was already on the plan in the last 3 weeks.")
+	assert.NotContains(t, got, "You cook on")
+	assert.Contains(t, line(used, "de"), "Jedes Rezept ohne Kochen, das dort passt, stand in den letzten 3 Wochen schon auf dem Plan.")
+	got = line(pwInput(pwLibrary), "en")
+	assert.Contains(t, got, "You cook on Wed and Sun only.")
+	assert.NotContains(t, got, "made without heat that fits")
 }
 
 // The model is told of the slots only when one takes no batch.

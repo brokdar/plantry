@@ -161,19 +161,21 @@ func (h *planner) feedsNoMeal(c plate.CellKey) bool {
 // noBatchWords are the notes of the meals left empty in slots that take no
 // batch: [0] lunches and dinners, [1] breakfasts and snacks, then what limits
 // the cooking there: [2] the household's cooking days, [3] the cooking times a
-// day.
-var noBatchWords = map[string][4]string{
+// day, or [4] the variety weeks, where only a repeat was left.
+var noBatchWords = map[string][5]string{
 	"en": {
 		`%s stay empty: "Eats from batches" is off for %s, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible.`,
 		`%s stay empty: "Eats from batches" is off for %s, so no lunch or dinner dish is planned there, and no breakfast or snack recipe was possible.`,
 		" You cook on %s only.",
 		` "Cooking sessions per day" is %d.`,
+		" Every recipe made without heat that fits there was already on the plan in the last %d weeks.",
 	},
 	"de": {
 		"%s bleiben leer: „Isst vom Vorrat“ ist für %s aus, deshalb geht dort nur ein Gericht, das am selben Tag für diese Mahlzeit gekocht oder ohne Kochen gemacht wird, und keines war möglich.",
 		"%s bleiben leer: „Isst vom Vorrat“ ist für %s aus, deshalb kommt dort kein Mittag- oder Abendgericht auf den Plan, und kein Frühstücks- oder Snackrezept war möglich.",
 		" Du kochst nur %s.",
 		" „Kochtermine pro Tag“ steht auf %d.",
+		" Jedes Rezept ohne Kochen, das dort passt, stand in den letzten %d Wochen schon auf dem Plan.",
 	},
 }
 
@@ -204,7 +206,7 @@ func (h *planner) noBatchLines(s State, t Target, cells []plate.CellKey, lang st
 	var out []string
 	for i, light := range []bool{false, true} {
 		var names, slots []string
-		offDay, closed, used := false, false, false
+		offDay, closed, used, repeats := false, false, false, false
 		for _, c := range cells {
 			if (x.mealOf(c.SlotID) == mealLight) != light {
 				continue
@@ -214,6 +216,8 @@ func (h *planner) noBatchLines(s State, t Target, cells []plate.CellKey, lang st
 				slots = append(slots, n)
 			}
 			switch {
+			case s.Settings.VarietyWeeks > 0 && h.coldUsedUp(x, c):
+				repeats = true
 			case !s.Profile.CookDays.Cooks(c.Date.Weekday()):
 				offDay = true
 			case h.s.closed[dayOf(c.Date)] || x.weekFull(c.Date):
@@ -238,9 +242,29 @@ func (h *planner) noBatchLines(s State, t Target, cells []plate.CellKey, lang st
 		if used {
 			line += fmt.Sprintf(w[3], s.Settings.MaxCookOccasionsPerDay)
 		}
+		if repeats {
+			line += fmt.Sprintf(w[4], s.Settings.VarietyWeeks)
+		}
 		out = append(out, line)
 	}
 	return out
+}
+
+// coldUsedUp reports whether the library has recipes made without heat for the
+// empty meal c and the plan or the variety weeks before it hold every one: such
+// a recipe needs no cooking time, only the variety rule (H8) keeps it out.
+func (h *planner) coldUsedUp(x *index, c plate.CellKey) bool {
+	since, found := c.Date.AddDate(0, 0, -7*h.s.Settings.VarietyWeeks), false
+	for _, f := range h.s.Foods {
+		if !f.NoHeat || !h.mainCandidate(f, c) {
+			continue
+		}
+		if x.lastSeen(f.ID, h.s.Window.End.AddDate(0, 0, 1)).Before(since) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // cookDayShort are the household's cooking days, short, Monday first.
