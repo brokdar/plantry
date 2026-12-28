@@ -98,9 +98,10 @@ func (h *planner) pickCookDays(can []time.Time, n int) []time.Time {
 }
 
 // batchReach is how many days after d a batch cooked on d still feeds a lunch
-// or dinner: the keep days that `dishes` of the mains the day can cook have (or
-// all of them, when it can cook fewer), since the cooking days of a week do not
-// all cook its longest-keeping dish. 0 without batch cooking.
+// or dinner: the keep days that `dishes` of the mains the day can cook without
+// repeating one have (or all of them, when it can cook fewer), since the
+// cooking days of a week do not all cook its longest-keeping dish. 0 without
+// batch cooking.
 func (h *planner) batchReach(d time.Time, dishes int) int {
 	if !h.s.Settings.BatchCooking {
 		return 0
@@ -108,7 +109,7 @@ func (h *planner) batchReach(d time.Time, dishes int) int {
 	var keep []int
 	for _, f := range h.s.Foods {
 		if slices.ContainsFunc(h.open, func(c plate.CellKey) bool {
-			return dayOf(c.Date) == dayOf(d) && h.x.mealOf(c.SlotID) == mealFull && h.mainCandidate(f, c)
+			return dayOf(c.Date) == dayOf(d) && h.x.mealOf(c.SlotID) == mealFull && h.mainCandidate(f, c) && !h.repeatsAt(f, c)
 		}) {
 			keep = append(keep, h.s.Settings.KeepDays(f.KeepDays))
 		}

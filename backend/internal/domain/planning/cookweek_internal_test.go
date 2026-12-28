@@ -101,6 +101,44 @@ func TestHeuristic_WeekCookDaysPicksAMainThatKeepsUntilTheNextCookingDay(t *test
 	}
 }
 
+// Two cooking days feed the week only with the few mains that keep four days:
+// a cook forced for the next day is forced again for the one after it. Once
+// those mains were eaten last week, no dish repeats (H8 would refuse the whole
+// plan): the meals stay empty.
+func TestHeuristic_WeekCookDaysForcesACookForTheLastDayItFeeds(t *testing.T) {
+	for _, eaten := range []bool{false, true} {
+		t.Run(fmt.Sprintf("eaten last week %t", eaten), func(t *testing.T) {
+			in := pwInput(pwLibrary)
+			in.State.Settings.MaxCookDaysPerWeek, in.MaxCookDays = 2, 2
+			in.State.coldCounts = true
+			lastWeek := pwStart.AddDate(0, 0, -5)
+			for id, f := range in.State.Foods {
+				if f.Role != "main" {
+					continue
+				}
+				keep := []int{4, 1, 1, 2}[id%4]
+				f.Favorite = keep < 4 // picked first: a cook is forced for one more day, then for the last
+				if f.KeepDays = &keep; keep == 4 && eaten {
+					f.LastEaten = &lastWeek
+				}
+				in.State.Foods[id] = f
+			}
+			prop, ev := pwPlan(t, in)
+			assert.Len(t, pwCookDays(in, prop), 2)
+			for _, is := range violations(ev.Issues) {
+				assert.Equal(t, CodeMissingPlate, is.Code, "%s %s", is.Code, is.Date)
+			}
+			n := 0
+			for _, c := range emptyMeals(Merge(in.State, in.Target, prop), in.Target) {
+				if c.SlotID != pwBreakfast {
+					n++
+				}
+			}
+			assert.Equal(t, eaten, n > 0, "%d lunches and dinners are empty", n)
+		})
+	}
+}
+
 // Two cooking days (cook_days) under a limit of three: the two days cook, the
 // limit adds none and closes none.
 func TestHeuristic_WeekCookDaysOverFewerPossibleDays(t *testing.T) {

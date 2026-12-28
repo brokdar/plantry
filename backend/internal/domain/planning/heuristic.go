@@ -473,13 +473,13 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 	prop, err := h.plan()
 	forced := map[cellID]plate.CellKey{}
 	for err == nil && len(h.stranded) > 0 {
-		before := len(forced)
+		more := false
 		for _, c := range h.stranded {
 			if f, ok := h.feederFor(c, forced); ok {
-				forced[idOf(f)] = c
+				forced[idOf(f)], more = c, true
 			}
 		}
-		if len(forced) == before {
+		if !more {
 			break
 		}
 		h = newPlanner(in)
@@ -495,25 +495,40 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 // household that cooks on some days only, the walk's breakfast and snack
 // cooks leave the occasion to it (lightCooks). Under the week's cooking-day
 // limit, and for a day too short for every recipe, a cell the walk cooked on
-// may be forced as well: it then takes a main that keeps until c.
+// may be forced as well, a breakfast's cook included, and again for a later
+// cell than before: it then takes a main that keeps until c and repeats no
+// dish (H8 refuses the plan, an empty meal does not).
 func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
+	noCook := len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0
 	for _, o := range slices.Backward(h.open) {
-		_, isForced := forced[idOf(o)]
-		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || h.x.mealOf(o.SlotID) != mealFull {
+		occ := h.occasions[dayOf(o.Date)]
+		again := noCook && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
+		until, isForced := forced[idOf(o)]
+		if again && isForced && plate.Before(until, c, h.order) {
+			isForced = false
+		}
+		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || (h.x.mealOf(o.SlotID) != mealFull && !again) {
 			continue
 		}
-		occ := h.occasions[dayOf(o.Date)]
-		again := (len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0) && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
 		if !again && (occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date))) {
 			continue
 		}
 		for _, f := range h.s.Foods {
-			if h.mainCandidate(f, o) && reaches(f, o, c, h.s.Settings) {
+			if h.mainCandidate(f, o) && reaches(f, o, c, h.s.Settings) && (!noCook || !h.repeatsAt(f, o)) {
 				return o, true
 			}
 		}
 	}
 	return plate.CellKey{}, false
+}
+
+// repeatsAt reports whether a cook of f on o repeats a dish: one eaten within
+// the days the library can keep its mains apart for, or one the plan cooks
+// before o.
+func (h *planner) repeatsAt(f FoodFacts, o plate.CellKey) bool {
+	return h.recent(f.ID, o.Date, h.keptDays()) || slices.ContainsFunc(h.prop.Sessions, func(ss ProposedSession) bool {
+		return h.s.dish(ss.FoodID) == h.s.dish(f.ID) && plate.Before(plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}, o, h.order)
+	})
 }
 
 // lightCooks is the cooking times the walk gave day d's breakfasts and snacks
