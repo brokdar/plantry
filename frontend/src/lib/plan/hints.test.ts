@@ -95,6 +95,7 @@ const SAMPLES: SoftIssue[] = [
     meals: 5,
     max: 3,
   }),
+  soft("dish_repeats_in_day", { food_id: 51, name: "Chili", meals: 3, max: 1 }),
   soft("week_meat_above_dge", { days: 7, meat_g: 466, max_g: 300 }),
   soft("week_fish_above_dge", { days: 7, fish_meals: 5, max_meals: 2 }),
   soft("week_fish_below_dge", { days: 7, fish_meals: 0, min_meals: 1 }),

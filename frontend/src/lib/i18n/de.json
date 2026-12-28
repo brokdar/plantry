@@ -2469,6 +2469,7 @@
       "week_fat_out_of_range_low": "Fett liefert {{pct}} % der Energie der Woche, weniger als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_high": "Fett liefert {{pct}} % der Energie der Woche, mehr als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
       "dish_repeats_exceeded": "{{name}} ist diese Woche bei {{meals}} Mahlzeiten das Hauptgericht; vorgesehen sind höchstens {{max}}.",
+      "dish_repeats_in_day": "{{name}} steht an diesem Tag bei {{meals}} Mahlzeiten auf dem Plan; vorgesehen sind höchstens {{max}}.",
       "week_meat_above_dge": "Fleisch: {{meat_g}} g diese Woche, über der DGE-Grenze von {{max_g}} g.",
       "week_fish_above_dge": "{{fish_meals}} Fischmahlzeiten diese Woche; die DGE empfiehlt ein bis zwei pro Woche.",
       "week_fish_below_dge": "Diese Woche keine Fischmahlzeit; die DGE empfiehlt ein bis zwei pro Woche.",
@@ -2563,6 +2564,7 @@
         "S9": "Beilage über der üblichen Menge",
         "S10": "Mahlzeit über ihrem Anteil am Tag",
         "S11": "Tag über deinen Küchenminuten",
+        "S12": "dasselbe Gericht mehrmals am Tag",
         "other": "passt nicht zum Plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2661,6 +2663,7 @@
       "meal_not_light": "Eine Mahlzeit, die leicht sein soll, enthielte zu viel.",
       "meal_not_hearty": "Eine Mahlzeit, die deftig sein soll, enthielte zu wenig.",
       "dish_repeats_exceeded": "Ein Gericht wäre Hauptgericht von zu vielen Mahlzeiten.",
+      "dish_repeats_in_day": "Ein Gericht stünde an dem Tag bei zu vielen Mahlzeiten auf dem Plan.",
       "meal_outside_slot_band": "Die Mahlzeit hätte mehr oder weniger als ihren Anteil am Tag.",
       "add_on_excess": "Eine Beilage ist größer als üblich oder kommt zu oft vor.",
       "week_meat_above_dge": "Die Woche hätte mehr Fleisch als empfohlen.",

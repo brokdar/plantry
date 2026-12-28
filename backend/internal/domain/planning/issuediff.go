@@ -7,8 +7,8 @@ import "fmt"
 // new one.
 //
 // A warning is the same warning wherever its plate went: an extra is
-// identified by its food and reason, a repeated dish by its food, a light or
-// filling meal by its cell. Plate and batch ids are not part of those, so a
+// identified by its food and reason, a repeated dish by its food (one repeated on a
+// day by its meal and food), a light or filling meal by its cell. Plate and batch ids are not part of those, so a
 // move or an undo (new ids) does not make an old warning new.
 func IssueKey(is Issue) string {
 	switch is.Rule {
@@ -22,6 +22,8 @@ func IssueKey(is Issue) string {
 			slot = *is.SlotID
 		}
 		return fmt.Sprintf("%s|%s|%s|%d", is.Rule, is.Code, is.Date, slot)
+	case "S12":
+		return AcceptKey(is) // the meal and its dish
 	}
 	if is.Code == CodeAllergen || is.Code == CodeNeverFood {
 		// One plate may hold several such foods and allergens.

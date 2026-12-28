@@ -187,6 +187,7 @@ All preferences live in the existing typed settings registry (`domain/settings/s
 | `plan.freezing_enabled` | bool | false | Allows `frozen_portions` and planning from the freezer |
 | `plan.freezer_keep_days` | int | 90 | |
 | `plan.variety_weeks` | int 0–8 | 3 | A recipe eaten within this many weeks is avoided (§6.4) |
+| `plan.max_dish_meals_per_day` | int 1–3 | 3 | A dish is on at most this many meals of one day (soft S12 `dish_repeats_in_day`, ranked below every other preference); 3 is no limit |
 | `plan.explore_per_week` | int 0–3 | 0 | Recipes tagged `explore` that should be included per week |
 | `discovery.daily_enabled` | bool | true (when AI is available) | Daily suggestion popup |
 | `discovery.cuisines` | string list | [] | Exploration targets, e.g. thai, persian |

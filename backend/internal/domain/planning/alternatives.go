@@ -1241,6 +1241,11 @@ func softKeys(issues []Issue) map[string]bool {
 // softKey identifies a soft issue across evaluations: its id plus the food
 // of a per-food issue (S8 has no date).
 func softKey(is Issue) string {
+	if is.Code == CodeDishDayRepeats {
+		// The meal repeats a dish of its day, whichever: a batch swapped for
+		// another dish on the same meals opens nothing new.
+		return issueID(is)
+	}
 	return fmt.Sprintf("%s|%v", issueID(is), is.Params["food_id"])
 }
 
