@@ -237,6 +237,7 @@ type job struct {
 	scope        Scope
 	target       Target
 	rows         plate.RowSet
+	cooked       []int64 // batches cooked before today whose only meal is replaced: hidden from the chooser, kept by the save
 	side         *SideSwap
 	avoid        []int64
 	avoidBatches []int64
@@ -610,7 +611,7 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 			if err != nil {
 				return err
 			}
-			leftover, lerr := s.eatsOnlyLeftovers(ctx, p)
+			batches, lerr := s.leftoverBatches(ctx, p)
 			if lerr != nil {
 				return lerr
 			}
@@ -621,10 +622,21 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 					j.exclude = append(j.exclude, c.FoodID)
 				}
 			}
-			if leftover {
+			if len(batches) > 0 {
 				// A leftover plate goes alone; the batch it ate from shrinks
-				// by D11 when the plate is removed (D6, F6).
+				// by D11 when the plate is removed (D6, F6). A batch without
+				// another meal goes with the plate, so the chooser does not feed
+				// the new plate from it; the save keeps one cooked before today.
 				j.rows, closure = plate.RowSet{PlateIDs: []int64{p.ID}}, []plate.Plate{*p}
+				for _, v := range batches {
+					switch {
+					case slices.ContainsFunc(v.Links, func(l plate.Link) bool { return l.PlateID != p.ID }):
+					case v.CookDate.Before(today):
+						j.cooked = append(j.cooked, v.ID)
+					default:
+						j.rows.SessionIDs = append(j.rows.SessionIDs, v.ID)
+					}
+				}
 				for _, c := range p.Components {
 					if c.IsComposed() {
 						j.avoidBatches = append(j.avoidBatches, c.FoodID)
@@ -684,7 +696,7 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 			}
 			j.eaters = dayEaters(eatersFrom, j.target.Cells)
 		}
-		j.target.PlateIDs, j.target.SessionIDs = j.rows.PlateIDs, j.rows.SessionIDs
+		j.target.PlateIDs, j.target.SessionIDs = j.rows.PlateIDs, slices.Concat(j.rows.SessionIDs, j.cooked)
 		for _, c := range j.target.Cells {
 			if p, ok := occupied[idOf(c)]; ok && p.State == plate.StateConfirmed {
 				j.kept++
@@ -856,24 +868,24 @@ func (s *Service) scopePlate(ctx context.Context, w window.Window, today time.Ti
 	return p, nil
 }
 
-// eatsOnlyLeftovers reports whether p eats only batches cooked elsewhere:
-// it has composed components and none of their sessions cooks at p's cell.
-func (s *Service) eatsOnlyLeftovers(ctx context.Context, p *plate.Plate) (bool, error) {
-	any := false
+// leftoverBatches returns the batches p eats when all of them cook elsewhere;
+// none when p has no composed component or one of its batches cooks at p's cell.
+func (s *Service) leftoverBatches(ctx context.Context, p *plate.Plate) ([]*plate.SessionView, error) {
+	var out []*plate.SessionView
 	for _, c := range p.Components {
 		if c.CookSessionID == nil {
 			continue
 		}
 		v, err := s.d.Plates.Session(ctx, *c.CookSessionID)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if v.CookCell().Equal(p.Cell()) {
-			return false, nil
+			return nil, nil
 		}
-		any = true
+		out = append(out, v)
 	}
-	return any, nil
+	return out, nil
 }
 
 // resolveSide targets a side component's session and every plate eating it;
@@ -1367,7 +1379,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			}
 			moved = res.AlsoChanged
 		case !j.rows.Empty():
-			if _, err := s.d.Plates.RemoveDrafts(ctx, j.rows); err != nil {
+			if _, err := s.d.Plates.RemoveDrafts(ctx, j.rows, j.cooked...); err != nil {
 				return err
 			}
 		}
