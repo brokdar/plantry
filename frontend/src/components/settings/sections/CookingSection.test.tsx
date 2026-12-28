@@ -33,6 +33,7 @@ import { listSettings, setSetting } from "@/lib/api/settings"
 import { listTimeSlots, updateTimeSlot, type TimeSlot } from "@/lib/api/slots"
 import { toastError } from "@/lib/toast"
 
+import { TimeSlotsEditor } from "../TimeSlotsEditor"
 import { CookingSection } from "./CookingSection"
 
 /** A settings "server": GET returns what PUT stored. */
@@ -537,6 +538,56 @@ describe("CookingSection", () => {
       expect(takes("Dinner")).toBeChecked()
       expect(takes("Breakfast")).not.toBeChecked()
       expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it("Undo leaves a meal light that became one after leftovers went off", async () => {
+      const server = withSlots({ 3: 4 })
+      const user = userEvent.setup()
+      renderWithRouter(
+        <TooltipProvider>
+          <CookingSection />
+          <TimeSlotsEditor />
+          <Toaster />
+        </TooltipProvider>
+      )
+      await meal("Dinner")
+      await user.click(takes("Dinner"))
+      await user.click(screen.getByRole("combobox", { name: "Kind of Dinner" }))
+      await user.click(
+        await screen.findByRole("option", { name: "Light meal" })
+      )
+      await waitFor(() => expect(server.stored(3).kind).toBe("light"))
+      await user.click(await screen.findByRole("button", { name: "Undo" }))
+      await waitFor(() => expect(updateTimeSlot).toHaveBeenCalledTimes(3))
+      // The switch is back; a light meal has no days.
+      await waitFor(() =>
+        expect(server.stored(3)).toMatchObject({
+          kind: "light",
+          takes_batch: true,
+          same_dish_days: 0,
+        })
+      )
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it("Undo leaves days chosen after leftovers went off and on again", async () => {
+      const server = withSlots({ 3: 4 })
+      const user = userEvent.setup()
+      renderSection()
+      await meal("Dinner")
+      await user.click(takes("Dinner"))
+      await user.click(takes("Dinner"))
+      await choose(user, "Dinner", "2 days")
+      await waitFor(() => expect(server.stored(3).same_dish_days).toBe(2))
+      await user.click(await screen.findByRole("button", { name: "Undo" }))
+      await waitFor(() => expect(updateTimeSlot).toHaveBeenCalledTimes(4))
+      await waitFor(() =>
+        expect(server.stored(3)).toMatchObject({
+          takes_batch: true,
+          same_dish_days: 2,
+        })
+      )
+      expect(await meal("Dinner")).toHaveTextContent("2 days")
     })
 
     it("days another tab set are named too when leftovers go off here", async () => {
