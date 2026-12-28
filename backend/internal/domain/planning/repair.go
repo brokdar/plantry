@@ -202,11 +202,11 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 	case "H2." + CodeTooManyCookOccasions:
 		return r.describeH2(v)
 	case "H2." + CodeNoCookingDay:
-		return fmt.Sprintf("H2: %s cooks %s, but it is on a day the household does not cook (it cooks on %s only). Fix: let that plate eat leftovers of a batch cooked on a cooking day, or choose a recipe made without heat.",
-			where, foodName(r.s, intParam(v, "food_id")), cookDayNames(r.s))
+		return fmt.Sprintf("H2: %s cooks %s, but it is on a day the household does not cook (it cooks on %s only). Fix: %s.",
+			where, foodName(r.s, intParam(v, "food_id")), cookDayNames(r.s), r.noCookFix(slotOf(v), "a cooking day", ""))
 	case "H2." + CodeTooManyCookDays:
-		return fmt.Sprintf("H2: %s cooks %s, but the week then cooks on %d days and at most %d are allowed. Fix: let that plate eat leftovers of a batch cooked on another cooking day, or choose a recipe made without heat.",
-			where, foodName(r.s, intParam(v, "food_id")), intParam(v, "days"), intParam(v, "limit"))
+		return fmt.Sprintf("H2: %s cooks %s, but the week then cooks on %d days and at most %d are allowed. Fix: %s.",
+			where, foodName(r.s, intParam(v, "food_id")), intParam(v, "days"), intParam(v, "limit"), r.noCookFix(slotOf(v), "another cooking day", ", or let another day cook nothing"))
 	case "H2." + CodeNoBatchMeal:
 		if v.Params["context"] == "light" {
 			return fmt.Sprintf("H2: %s holds %s, a lunch or dinner dish, and the user wants none at this meal. Fix: choose a standalone recipe there; a batch of one is fine.", where, foodName(r.s, intParam(v, "food_id")))
@@ -260,6 +260,19 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 	return line + ". Fix: change the plan so this rule holds."
 }
 
+// noCookFix is how a meal of the slot goes without a cooking time of its day,
+// day being where a batch may come from. A slot that takes no batch gets no
+// lunch or dinner leftovers (State.NoBatch), but the other way out.
+func (r *repairer) noCookFix(slotID int64, day, other string) string {
+	switch {
+	case !r.s.NoBatch[slotID]:
+		return "let that plate eat leftovers of a batch cooked on " + day + ", or choose a recipe made without heat"
+	case r.x.mealOf(slotID) == mealLight:
+		return "let that plate eat a standalone recipe from a batch cooked on " + day + ", or choose a standalone recipe made without heat"
+	}
+	return "choose a recipe made without heat, since no leftovers may feed this meal" + other
+}
+
 func slotOf(v Issue) int64 {
 	if v.SlotID == nil {
 		return 0
@@ -311,11 +324,19 @@ func (r *repairer) describeH2(v Issue) string {
 	}
 	slices.SortFunc(occs, func(a, b occ) int { return plate.Compare(a.cell, b.cell, r.s.SlotOrder) })
 	parts := make([]string, len(occs))
+	var own []string
 	for i, o := range occs {
 		parts[i] = fmt.Sprintf("%s: %s", r.cellLabel(o.cell), strings.Join(o.cooks, ", "))
+		if r.s.NoBatch[o.cell.SlotID] {
+			own = append(own, slotName(r.s, o.cell.SlotID))
+		}
 	}
-	return fmt.Sprintf("H2: %s has %d cooking occasions, at most %d are allowed (an occasion is a distinct cook cell; a component without session_key/session_id cooks fresh and counts too). Cooking on that day: %s. Fix: cook all that day's sessions on one cell (several sessions on one cell are one occasion), and let the other plates eat from a session instead of cooking fresh.",
+	line := fmt.Sprintf("H2: %s has %d cooking occasions, at most %d are allowed (an occasion is a distinct cook cell; a component without session_key/session_id cooks fresh and counts too). Cooking on that day: %s. Fix: cook all that day's sessions on one cell (several sessions on one cell are one occasion), and let the other plates eat from a session instead of cooking fresh.",
 		weekdayDate(d), intParam(v, "count"), intParam(v, "max"), strings.Join(parts, "; "))
+	if len(own) > 0 {
+		line += fmt.Sprintf(" No leftovers of a lunch or dinner dish may feed %s: cook on that very cell, or choose a recipe made without heat there.", joinAnd(own, " and "))
+	}
+	return line
 }
 
 func (r *repairer) sessionLabel(ss Session) string {

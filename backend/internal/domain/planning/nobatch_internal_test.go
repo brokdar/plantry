@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -365,6 +366,54 @@ func TestRenderPrompt_NamesTheMealsWithoutBatches(t *testing.T) {
 	p := RenderPrompt(pwNoBatch(in, pwBreakfast, pwDinner))
 	assert.Contains(t, p, "H2 the user lets no batch of a lunch or dinner dish feed these meals (no_batch_meal): dinner eats no leftovers: ")
 	assert.Contains(t, p, "; breakfast holds standalone recipes only (a batch of one is fine), never a main, neither as leftovers nor cooked there.\n")
+}
+
+// The model is not told to put leftovers on a meal that takes no batch, but on
+// the others.
+func TestRepair_NoLeftoversForTheMealsWithoutBatches(t *testing.T) {
+	mon, tue := pwCell(2, 0).Date, pwCell(3, 0).Date
+	fresh := func(id int64, d time.Time, slotID int64) ProposedPlate {
+		return ProposedPlate{Date: d, SlotID: slotID, Eaters: 1, Components: []ProposedComponent{{FoodID: id, Portions: 1}}}
+	}
+	texts := func(in ChooseInput, plates ...ProposedPlate) string {
+		prop := Proposal{Plates: plates}
+		merged := Merge(in.State, in.Target, prop)
+		r := newRepairer(in, prop)
+		out := cookingHints(in, merged)
+		for _, is := range Check(merged, in.Target) {
+			if is.Rule == "H2" {
+				out = append(out, r.describe(is, map[string]bool{}))
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	for _, noBatch := range []bool{false, true} {
+		in := pwInput(pwLibrary)
+		if noBatch {
+			in = pwNoBatch(in, pwDinner)
+		}
+		in.State.Settings.MaxCookDaysPerWeek = 1
+		over := texts(in, fresh(1, mon, pwDinner), fresh(2, tue, pwDinner))
+		in.State.Settings.MaxCookDaysPerWeek = 0
+		twice := texts(in, fresh(1, mon, pwLunch), fresh(2, mon, pwDinner))
+		in.State.Profile.CookDays = pwSunWed
+		off := texts(in, fresh(1, mon, pwDinner))
+		if !noBatch {
+			for _, s := range []string{over, off} {
+				assert.Contains(t, s, "eat leftovers of a batch cooked on")
+			}
+			assert.NotContains(t, twice, "No leftovers")
+			continue
+		}
+		assert.Contains(t, over, "Fix: choose a recipe made without heat, since no leftovers may feed this meal, or let another day cook nothing.")
+		assert.Contains(t, off, "Fix: choose a recipe made without heat, since no leftovers may feed this meal.")
+		assert.Contains(t, off, "No leftovers of a lunch or dinner dish may feed dinner: choose a dish made without heat there.")
+		for _, s := range []string{over, off} {
+			assert.NotContains(t, strings.ToLower(s), "eat leftovers")
+		}
+		assert.Contains(t, twice, "may feed dinner: choose a dish made without heat there, or cook there and let the other meals eat leftovers.")
+		assert.Contains(t, twice, "may feed dinner: cook on that very cell, or choose a recipe made without heat there.")
+	}
 }
 
 // A day replan that saves nothing says that the setting keeps a batch away and
