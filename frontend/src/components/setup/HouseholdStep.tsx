@@ -14,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-
 import { useRestrictionAllergens } from "@/lib/queries/profile"
 
 import { SetupField } from "./SetupField"

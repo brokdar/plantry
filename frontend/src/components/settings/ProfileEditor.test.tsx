@@ -71,7 +71,7 @@ describe("AllergiesInput", () => {
       "Walnüssechecked as tree nuts",
       "Weizen und Eichecked as egg and gluten",
       "Milkchecked as all dairy",
-      "Lactosechecked as lactose (lactose-free dairy doesn't count)",
+      "Lactosechecked as lactose (lactose-free dairy is fine)",
     ])
     expect(screen.getByRole("status")).toBeEmptyDOMElement()
   })

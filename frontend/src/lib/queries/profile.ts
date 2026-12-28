@@ -17,6 +17,7 @@ import {
 import { toastError } from "@/lib/toast"
 
 import { profileKeys, restrictionAllergensKey } from "./keys"
+import { invalidatePlanViews } from "./plan"
 
 export function useProfile() {
   return useQuery({
@@ -67,17 +68,21 @@ export function usePatchProfile() {
       await cancelled
     },
     onSuccess: (data, patch) => {
-      // Foods are shown by their name in the user's language.
-      if (patch.locale) {
-        void qc.invalidateQueries({
-          predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
-        })
-      }
       // A queued patch is already applied to the cache; writing this
       // response would flash its old value until the patch lands.
       if (qc.isMutating({ mutationKey: PATCH_PROFILE_KEY }) <= 1) {
         qc.setQueryData(profileKeys.detail, data)
       }
+      // Foods are shown by their name in the user's language.
+      if (patch.locale) {
+        void qc.invalidateQueries({
+          predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
+        })
+        return
+      }
+      // The plan check reads nearly every field: diet, allergies, household,
+      // goal, targets and body data.
+      return invalidatePlanViews(qc)
     },
     onError: (err) => {
       toastError(err, t)

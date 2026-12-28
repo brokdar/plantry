@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { mockProfile } from "@/test/fixtures"
-import { createHookWrapper } from "@/test/render"
+import { createHookWrapper, invalidatedBy } from "@/test/render"
 
 vi.mock("@/lib/api/profile", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/profile")>()),
@@ -16,7 +16,13 @@ import { ApiError } from "@/lib/api/client"
 import { updateProfile, type Profile } from "@/lib/api/profile"
 import { toastError } from "@/lib/toast"
 
-import { foodKeys, profileKeys } from "./keys"
+import {
+  foodKeys,
+  planKeys,
+  profileKeys,
+  shoppingKeys,
+  todayKeys,
+} from "./keys"
 import { usePatchProfile } from "./profile"
 
 function setup() {
@@ -42,6 +48,17 @@ describe("usePatchProfile", () => {
     expect(stale()).toBe(false)
     await act(() => result.current.mutateAsync({ locale: "de" }))
     expect(stale()).toBe(true)
+  })
+
+  it("refreshes the plan views, whose check reads the allergy chips", async () => {
+    vi.mocked(updateProfile).mockImplementation(
+      async (input) => ({ ...mockProfile, ...input }) as Profile
+    )
+    expect(
+      await invalidatedBy(usePatchProfile, {
+        dietary_restrictions: ["peanuts"],
+      })
+    ).toEqual([planKeys.all, todayKeys.all, shoppingKeys.all])
   })
 
   it("sends the full profile with the patch on top", async () => {
