@@ -7,8 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
 // What a household must not eat, as the plan check reads it (H5
@@ -100,13 +102,102 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 	return ff
 }
 
+// barred is why an existing batch of f may feed no new meal: a rule of the
+// household as it is now (the batch may be older than the rule) that H5 would
+// report on the meal. "" when it may; an unknown diet class is only a warning.
+func (s State) barred(f FoodFacts) string {
+	t := diet.Class(s.Profile.DietType)
+	limit := s.Profile.MeatDaysPerWeekMax
+	switch {
+	case len(s.Profile.heldAllergens(f)) > 0:
+		return excludeAllergen
+	case f.Never:
+		return excludeNever
+	case t != "" && diet.Valid(f.DietClass) && !diet.Compatible(f.DietClass, t):
+		return excludeDiet
+	case limit != nil && *limit <= 0 && f.DietClass == diet.Omnivore:
+		return excludeMeat
+	}
+	return ""
+}
+
+// barredCells are the open meals that a batch would have fed which feeds none
+// (State.barred).
+func (h *planner) barredCells() []plate.CellKey {
+	var out []plate.CellKey
+	for _, c := range h.open {
+		if slices.ContainsFunc(h.barred, func(sup *supply) bool { return h.feeds(sup, c, h.eaters(c.Date)) }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// barredBatchLines say of each batch whose rest would feed a meal of the run
+// that it is not planned, and why (State.barred).
+func barredBatchLines(in ChooseInput, lang string) []string {
+	if !in.State.Settings.BatchCooking {
+		return nil
+	}
+	h := newPlanner(in)
+	w := noteTexts[lang]
+	var out []string
+	for _, sup := range h.barred {
+		if !slices.ContainsFunc(h.open, func(c plate.CellKey) bool { return h.feeds(sup, c, h.eaters(c.Date)) }) {
+			continue
+		}
+		f := h.s.Foods[sup.food]
+		reason := h.s.barred(f)
+		why := w.why[reason]
+		switch reason {
+		case excludeAllergen:
+			code := h.s.Profile.heldAllergens(f)[0]
+			why = fmt.Sprintf(w.restAllergen, f.Allergens[code], h.s.Profile.Allergens[code])
+		case excludeNever:
+			why = fmt.Sprintf(w.restNever, f.NeverItem)
+		}
+		if line := fmt.Sprintf(w.restBarred, f.Name, why); !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// meatOf reads the window's days with an omnivore dish as index.meatDays
+// does: the meals with one the run did not propose, and the days that have
+// one only from the run's proposal.
+func meatOf(s State, lang string) (kept []string, runDays int) {
+	plates := slices.Clone(s.Plates)
+	slices.SortStableFunc(plates, func(a, b Plate) int { return plate.Compare(a.Cell(), b.Cell(), s.SlotOrder) })
+	run, others := map[int]bool{}, map[int]bool{}
+	for _, p := range plates {
+		for _, c := range p.Components {
+			switch f := s.Foods[c.FoodID]; {
+			case f.DietClass != diet.Omnivore || !s.Window.Contains(p.Date):
+			case c.Proposed:
+				run[dayOf(p.Date)] = true
+			default:
+				others[dayOf(p.Date)] = true
+				kept = append(kept, cellIn(s, p.Date, p.SlotID, lang)+": "+f.Name)
+			}
+		}
+	}
+	for d := range run {
+		if !others[d] {
+			runDays++
+		}
+	}
+	return kept, runDays
+}
+
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
-// plan holds, the allergen, never-food and no-cooking-day breaks on meals the
-// chooser did not plan: a routine plate or a plate the run keeps (a plate the
-// run adds to by plate_id is planned). A no_cooking_day is the user's only on
-// a pinned batch or on such a kept plate the run left alone: one with no row
-// id is a cooking the run proposed. The run cannot change the user's breaks,
-// so they do not stop it; they stay open on the saved plan, where the meal
+// plan holds, the allergen, never-food, diet and no-cooking-day breaks on
+// meals the chooser did not plan: a routine plate or a plate the run keeps (a
+// plate the run adds to by plate_id is planned). A no_cooking_day is the
+// user's only on a pinned batch or on such a kept plate the run left alone:
+// one with no row id is a cooking the run proposed. Too many meat days are the
+// user's when the run adds none (meatOf). The run cannot change the user's
+// breaks, so they do not stop it; they stay open on the saved plan, which
 // shows them with their reason and Keep, and note names each one.
 func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
 	planned := map[string]bool{}
@@ -117,32 +208,42 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 		}
 		planned[fmt.Sprintf("%s|%d", d.Format(time.DateOnly), slot)] = true
 	}
+	lang := noteLang(locale)
+	meat, runMeatDays := meatOf(s, lang)
 	users := func(is Issue) bool {
 		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
 		switch is.Code {
-		case CodeAllergen, CodeNeverFood:
+		case CodeAllergen, CodeNeverFood, CodeDietIncompatible:
 			return unplanned
+		case CodeMeatDaysExceeded:
+			return runMeatDays == 0
 		case CodeNoCookingDay:
 			return is.SessionID != nil || (is.PlateID != nil && unplanned)
 		}
 		return false
 	}
-	w := noteTexts[noteLang(locale)]
+	w := noteTexts[lang]
 	var lines []string
 	for _, is := range still {
 		if !users(is) {
 			rest = append(rest, is)
 			continue
 		}
+		if is.Code == CodeMeatDaysExceeded {
+			lines = append(lines, fmt.Sprintf(w.keptMeat, is.Params["days"], is.Params["max"], strings.Join(meat, ", ")))
+			continue
+		}
 		if is.SlotID == nil {
 			continue // a pinned batch with no cell: its break stays open, unnamed
 		}
-		cell := cellIn(s, dateOf(is.Date), *is.SlotID, noteLang(locale))
+		cell := cellIn(s, dateOf(is.Date), *is.SlotID, lang)
 		switch is.Code {
 		case CodeAllergen:
 			lines = append(lines, fmt.Sprintf(w.keptAllergen, cell, is.Params["name"], is.Params["ingredient"], is.Params["restriction"]))
 		case CodeNeverFood:
 			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
+		case CodeDietIncompatible:
+			lines = append(lines, fmt.Sprintf(w.keptDiet, cell, plainName(s, paramID(is, "food_id"))))
 		default:
 			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}

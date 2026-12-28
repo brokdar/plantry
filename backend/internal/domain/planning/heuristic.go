@@ -113,6 +113,9 @@ type planner struct {
 	open     []plate.CellKey
 	done     map[cellID]bool
 	supplies []*supply
+	// barred are the batches with portions left that the household must not eat
+	// any more (State.barred): they feed no meal, the note names them.
+	barred []*supply
 	// occasions holds each day's cook cells (H2), routine cells excluded.
 	occasions map[int]map[cellID]bool
 	meatDays  map[int]bool
@@ -260,7 +263,11 @@ func newPlanner(in ChooseInput) *planner {
 			free:   ss.Portions - ss.FrozenPortions - (use.Total - use.Frozen),
 			frozen: ss.FrozenPortions - use.Frozen,
 		}
-		if sup.free > epsilon || sup.frozen > epsilon {
+		switch {
+		case sup.free <= epsilon && sup.frozen <= epsilon:
+		case s.barred(f) != "":
+			h.barred = append(h.barred, sup)
+		default:
 			h.supplies = append(h.supplies, sup)
 		}
 	}
@@ -621,26 +628,15 @@ func (h *planner) supplyFor(c plate.CellKey, eaters float64) *supply {
 func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) *supply {
 	var best *supply
 	for _, sup := range h.supplies {
-		k, ok := h.kindAt(sup, c)
-		if !ok || k == plate.KindFresh {
-			continue
-		}
 		if skipAvoided && sup.proposed < 0 && h.avoidBatch[sup.food] {
 			continue
 		}
-		if !h.supplySuits(sup, c) {
+		if !h.feeds(sup, c, eaters) {
 			continue
 		}
 		// An excluded food (a replaced plate) feeds the cell only as the last
 		// resort of eatAnyway: an empty cell (H1) weighs more.
 		if h.supplyOverMeat(sup, c) || (h.exclude[sup.food] && !h.allowMeat) {
-			continue
-		}
-		room := sup.free
-		if k == plate.KindFrozen {
-			room = sup.frozen
-		}
-		if room+epsilon < eaters {
 			continue
 		}
 		if best == nil || (best.proposed >= 0 && sup.proposed < 0) ||
@@ -649,6 +645,20 @@ func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) 
 		}
 	}
 	return best
+}
+
+// feeds reports whether c may eat from sup as a later meal of its batch, with
+// enough portions left for eaters.
+func (h *planner) feeds(sup *supply, c plate.CellKey, eaters float64) bool {
+	k, ok := h.kindAt(sup, c)
+	if !ok || k == plate.KindFresh || !h.supplySuits(sup, c) {
+		return false
+	}
+	room := sup.free
+	if k == plate.KindFrozen {
+		room = sup.frozen
+	}
+	return room+epsilon >= eaters
 }
 
 // cookRepeats reports whether the main a cook on c would pick is a dish the

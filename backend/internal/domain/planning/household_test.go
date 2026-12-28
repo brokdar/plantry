@@ -1,14 +1,18 @@
 package planning_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
@@ -170,6 +174,135 @@ func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
 
 			end = e.runs.end(e.generate(e.req()))
 			assert.NotEqual(t, airun.StatusError, end.Status, "%s %s", end.ErrorKey, end.Notes)
+		})
+	}
+}
+
+// Pinned meals with meat, then a vegetarian household or a lower meat-day
+// limit: the week saves without meat of its own, the break stays open with its
+// Keep, and the note names the meals. Before, nothing was saved
+// (error.plan.hard_rule_open).
+func TestService_KeptMeatAgainstTheDietOrTheMeatDaysSavesAndStaysOpen(t *testing.T) {
+	for _, c := range []struct{ name, set, code, note string }{
+		{
+			"diet", `diet_type = 'vegetarian'`, planning.CodeDietIncompatible,
+			"Mon dinner: Main 05 does not suit your diet. The plan does not change a routine or kept meal",
+		},
+		{
+			"diet, German", `diet_type = 'vegan', locale = 'de'`, planning.CodeDietIncompatible,
+			"Mo Abendessen: Main 05 passt nicht zu deiner Ernährung. Der Plan ändert keine Routine- oder behaltene Mahlzeit",
+		},
+		{
+			"meat days", `meat_days_per_week_max = 1`, planning.CodeMeatDaysExceeded,
+			"Meat days this week: 2, your limit is 1 (Mon dinner: Main 05, Wed dinner: Main 07). The plan does not change a routine or kept meal",
+		},
+		{
+			"no meat days, German", `meat_days_per_week_max = 0, locale = 'de'`, planning.CodeMeatDaysExceeded,
+			"Fleischtage diese Woche: 2, vorgesehen sind höchstens 0 (Mo Abendessen: Main 05, Mi Abendessen: Main 07). Der Plan ändert keine Routine- oder behaltene Mahlzeit",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newSvcEnv(t)
+			e.userPlate(mon, e.dinner, e.mains[4])
+			e.userPlate(wed, e.dinner, e.mains[6])
+			e.exec(`UPDATE user_profile SET ` + c.set + ` WHERE id = 1`)
+			breaks := func() (out []planning.Issue, acc planning.Accepted) {
+				p, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
+				require.NoError(t, err)
+				for _, is := range p.Issues {
+					if is.Rule == "H5" && is.Severity == planning.SeverityViolation {
+						assert.Equal(t, c.code, is.Code)
+						out = append(out, is)
+					}
+				}
+				return out, p.Accepted
+			}
+			end := finished(t, e, e.generate(e.req()))
+			assert.Contains(t, end.Notes, c.note)
+			var meat []string
+			s := e.weekState(0)
+			for _, p := range s.Plates {
+				if s.Window.Contains(p.Date) && slices.ContainsFunc(p.Components, func(c planning.Component) bool { return s.Foods[c.FoodID].DietClass == diet.Omnivore }) {
+					meat = append(meat, p.Date.Format(time.DateOnly))
+				}
+			}
+			assert.ElementsMatch(t, []string{mon, wed}, meat, "the run plans no meat of its own")
+			open, acc := breaks()
+			require.Len(t, open, map[string]int{planning.CodeDietIncompatible: 2, planning.CodeMeatDaysExceeded: 1}[c.code])
+			for _, is := range open {
+				assert.False(t, acc.Covers(is))
+				require.NoError(t, sqlite.NewPlanAcceptRepo(e.db).Put(e.ctx, e.start, planning.Accept(is)))
+			}
+			open, acc = breaks()
+			for _, is := range open {
+				assert.True(t, acc.Covers(is), "kept")
+			}
+			finished(t, e, e.generate(e.req()))
+		})
+	}
+}
+
+// pinnedMeat has pinned dinners with meat on Monday and Wednesday, made
+// without heat, and a model's plan for the other meals without meat but, with
+// ownMeat, on Sunday. No heuristic plan can replace it (PL1b): the run gate
+// decides on the model's.
+func pinnedMeat(t *testing.T, ownMeat bool) (*llmEnv, *jsonPlan) {
+	t.Helper()
+	e := newLLMEnv(t)
+	e.deps.Choosers[airun.ChooserHeuristic] = failingChooser{err: errors.New("no heuristic plan")}
+	e.exec(`UPDATE foods SET prep_minutes = 10, cook_minutes = 0 WHERE id IN (?, ?)`, e.mains[0], e.mains[2])
+	e.exec(`UPDATE food_components SET child_id = (SELECT id FROM foods WHERE name = 'Kichererbsen') WHERE parent_id IN (?, ?)`, e.mains[6], e.mains[8])
+	if !ownMeat {
+		e.exec(`UPDATE food_components SET child_id = (SELECT id FROM foods WHERE name = 'Kichererbsen') WHERE parent_id = ?`, e.mains[4])
+	}
+	e.userPlate(mon, e.dinner, e.mains[0])
+	e.userPlate(wed, e.dinner, e.mains[2])
+	p := e.validPlan()
+	p.Sessions[2]["portions"], p.Sessions[4]["portions"] = 1, 1
+	p.Plates = slices.DeleteFunc(p.Plates, func(pl map[string]any) bool {
+		return (pl["date"] == mon || pl["date"] == wed) && pl["slot_id"] == e.dinner
+	})
+	return e, p
+}
+
+// The model cannot change a pinned meal, so what one breaks is no repair: the
+// first plan is saved, with the break open.
+func TestLLMChooser_KeptMeatIsNotTheModelsToRepair(t *testing.T) {
+	for name, set := range map[string]string{
+		"diet":       `UPDATE user_profile SET diet_type = 'vegetarian' WHERE id = 1`,
+		"meat days":  `UPDATE user_profile SET meat_days_per_week_max = 1 WHERE id = 1`,
+		"never item": `INSERT INTO never_items (food_id) SELECT id FROM foods WHERE name IN ('Main 01', 'Main 03')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, p := pinnedMeat(t, false)
+			e.exec(set)
+			id := e.gen(submit(t, "tu_1", p), submit(t, "tu_2", p), submit(t, "tu_3", p))
+			r := e.run(id)
+			assert.Equal(t, "partial", r.Status, "notes %s", r.Notes)
+			assert.Contains(t, r.Notes, "The plan does not change a routine or kept meal")
+			assert.Zero(t, r.RepairAttempts)
+			assert.Len(t, e.client.Requests(), 1)
+		})
+	}
+}
+
+// A meat day the run itself adds over the limit stops it, also when the
+// pinned meals alone are over it; the repair asks for that day only.
+func TestLLMChooser_MeatTheRunPlansOverTheLimitStopsTheRun(t *testing.T) {
+	for _, limit := range []int{2, 1} {
+		t.Run(fmt.Sprintf("limit %d", limit), func(t *testing.T) {
+			e, p := pinnedMeat(t, true)
+			e.exec(`UPDATE user_profile SET meat_days_per_week_max = ? WHERE id = 1`, limit)
+			before := len(e.window())
+			id := e.gen(submit(t, "tu_1", p), submit(t, "tu_2", p), submit(t, "tu_3", p))
+			r := e.run(id)
+			assert.Equal(t, "error", r.Status, "notes %s", r.Notes)
+			assert.Equal(t, "error.plan.hard_rule_open", r.ErrorKey)
+			assert.Contains(t, r.Notes, "nothing was saved: meat days per week")
+			assert.Len(t, e.window(), before)
+			feedback := toolResult(t, e.client.Requests()[1])
+			assert.Contains(t, feedback, "H5: 3 days of the week have an omnivore recipe")
+			assert.Contains(t, feedback, "replace the omnivore recipes of 1 day(s)")
 		})
 	}
 }

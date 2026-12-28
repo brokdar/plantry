@@ -28,6 +28,8 @@ const (
 	excludeSlotTime    = "over_slot_time"
 	excludeTrial       = "trial_cooked"
 	excludeTokenBudget = "token_budget"
+	// excludeMeat keeps an existing batch out only (State.barred): no meat days.
+	excludeMeat = "no_meat_days"
 )
 
 // excludedFood is a recipe the chooser never saw, and why.

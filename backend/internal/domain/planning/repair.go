@@ -210,8 +210,9 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 		return fmt.Sprintf("H5: %s uses %s (diet class %v) but the diet type is %v. Fix: replace it with a compatible recipe.",
 			where, foodName(r.s, intParam(v, "food_id")), v.Params["diet_class"], v.Params["diet_type"])
 	case "H5." + CodeMeatDaysExceeded:
+		_, runDays := meatOf(r.s, "en") // the days of routine and kept meals are not the model's to change
 		return fmt.Sprintf("H5: %d days of the week have an omnivore recipe, at most %d are allowed. Fix: replace the omnivore recipes of %d day(s) with vegetarian, vegan or pescetarian ones.",
-			intParam(v, "days"), intParam(v, "max"), intParam(v, "days")-intParam(v, "max"))
+			intParam(v, "days"), intParam(v, "max"), min(intParam(v, "days")-intParam(v, "max"), int64(runDays)))
 	case "H8." + CodeVarietyRepeat:
 		return fmt.Sprintf("H8: %s cooks %s again, last eaten or cooked %v (within %d weeks). Fix: choose a different main or standalone recipe there, with last_eaten empty or older.",
 			where, foodName(r.s, intParam(v, "food_id")), v.Params["last_eaten"], r.s.Settings.VarietyWeeks)
