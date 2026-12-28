@@ -466,7 +466,7 @@ Every setting shows its effect in one line ("Plantry plans at most 1 cooking ses
 | Recipe · Ingredient / Rezept · Zutat | Composed and leaf food | "Food", "component" |
 | Chef / Chef | The Settings switch and spend card for the assistant's autonomous work; elsewhere the user meets "the assistant" | "Agent", "AI" |
 | Taste / Geschmack | The Settings page of loves, rather-nots, never, leanings and cuisines | "Preferences", "profile" |
-| Kitchen / Küche | Active time, equipment, skill, basics at home | "Constraints" |
+| Kitchen / Küche | Cooking days and time, equipment, skill, basics at home | "Constraints" |
 | Theme / Thema | A cuisine, ingredient or mood that steers one week | "Campaign" |
 | New dishes per week / Neue Gerichte pro Woche | How many finds a week brings | "Explore quota" |
 | Find a recipe / Rezept suchen | A recipe the assistant looked up, cross-checked and adapted; "Add to my recipes" or "Not for me" | "Result", "suggestion" |
