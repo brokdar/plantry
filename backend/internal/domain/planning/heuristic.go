@@ -191,9 +191,6 @@ type planner struct {
 	// can eat their leftovers; the recipes cooked there must keep that long.
 	stranded []plate.CellKey
 	forced   map[cellID]plate.CellKey
-	// aheadTaken is, per slot with a run, how many of the next week's meals the
-	// window's last runs go on with (runSpan).
-	aheadTaken map[int64]int
 	// relaxLight lets a light cell eat a main's leftover although a standalone
 	// recipe is in the library (no standalone batch could feed it); aheadPick
 	// marks the pick of a standalone recipe that is cooked ahead.
@@ -283,7 +280,6 @@ func newPlanner(in ChooseInput) *planner {
 			h.supplies = append(h.supplies, sup)
 		}
 	}
-	h.aheadTaken = map[int64]int{}
 	h.closeDays()
 	return h
 }
@@ -376,7 +372,6 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		if sup != nil {
 			h.eat(sup, c, eaters, false)
-			h.eatOn(sup, c)
 			continue
 		}
 		// Cook on the day's last open cell (dinner, spec §6.7 step 1): an
@@ -699,9 +694,6 @@ func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) 
 		// resort of eatAnyway: an empty cell (H1) weighs more.
 		if h.supplyOverMeat(sup, c) || (h.exclude[sup.food] && !h.allowMeat) {
 			continue
-		}
-		if h.continues(sup, c) {
-			return sup
 		}
 		if best == nil || (best.proposed >= 0 && sup.proposed < 0) ||
 			(best.proposed >= 0) == (sup.proposed >= 0) && plate.Before(best.cook.CookCell(), sup.cook.CookCell(), h.order) {
@@ -1461,8 +1453,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		runWeak, runKey := 0.0, 0.0
 		if runs {
 			runWeak = max(tooLight, b2f(f.Macros.Protein < runProtein*f.Macros.Kcal))
-			cells, ahead := h.runSpan(f, c, runSlot, h.s.runDays(runSlot))
-			runKey = -float64(len(cells) + ahead)
+			runKey = -float64(len(h.runSpan(f, c, runSlot, h.s.runDays(runSlot))))
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
 			b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,

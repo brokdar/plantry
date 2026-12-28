@@ -187,15 +187,19 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 		return prop
 	}
 	// S8 caps the next week's meals a batch is cooked for, those of a run apart
-	// (runExempt).
-	capped := func(fed []plate.CellKey, c plate.CellKey) bool {
+	// (runExempt): what this week ate of its days is no longer free.
+	capped := func(merged State, dish int64, fed []plate.CellKey, c plate.CellKey) bool {
 		meals := map[int64]int{c.SlotID: 1}
 		for _, o := range fed {
 			meals[o.SlotID]++
 		}
 		n := 0
 		for id, m := range meals {
-			n += max(0, m-s.runDays(id))
+			free := s.runDays(id)
+			if free > 0 {
+				free = max(0, free-inARow(merged.slotMeals(id), s.mealDish(dish), s.Window.End.AddDate(0, 0, 1)))
+			}
+			n += max(0, m-free)
 		}
 		return n > s.Settings.MaxDishMeals()
 	}
@@ -207,7 +211,7 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 		for _, u := range unfed {
 			c, best, kind := u.cell, -1, plate.LinkKind("")
 			for i, ss := range merged.Sessions {
-				if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && ss.Proposed() && (u.run == i || !u.behind) && !capped(fed[i], c) &&
+				if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && ss.Proposed() && (u.run == i || !u.behind) && !capped(merged, ss.FoodID, fed[i], c) &&
 					(u.run == i || best < 0 || plate.Before(merged.Sessions[best].CookCell(), ss.CookCell(), s.SlotOrder)) {
 					if best, kind = i, k; u.run == i {
 						break
@@ -241,48 +245,36 @@ type aheadMeal struct {
 // aheadMeals gives the lunches and dinners of State.Ahead the free portions of
 // the plan s's batches, saved and proposed, as the next week's generation eats
 // them (pickSupply): in order, each from the latest batch that has enough. A
-// meal of a slot with a run eats first from the batch of the meal before it, and
-// the meals after it, also behind State.Ahead, eat on from its batch (eatOn).
-// fed holds the meals per index of s.Sessions, unfed the meals left.
+// meal of a slot with a run without a portion names the batch it would go on
+// with, and one behind State.Ahead is named for that batch only. fed holds the
+// meals per index of s.Sessions, unfed the meals left.
 func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMeal) {
 	x := newIndex(s, t)
 	fed = map[int][]plate.CellKey{}
-	runs, _ := x.runMeals()
-	last := map[int64]int{} // per slot with a run, the batch of its latest meal
-	count := func(i int, slotID int64) int {
-		n := 0
-		for k, m := range runs {
-			if k.slot == slotID && k.batch == s.Sessions[i].ref() {
-				n += m
-			}
-		}
-		for _, c := range fed[i] {
-			n += b2i(c.SlotID == slotID)
-		}
-		return n
-	}
-	// goesOn is the batch whose run c goes on with, -1 without one.
-	goesOn := func(c plate.CellKey) int {
-		want := s.runDays(c.SlotID)
-		if want == 0 {
-			return -1
-		}
-		i, ok := last[c.SlotID]
-		if !ok {
-			i = -1
-			if ref, ok := lastBatch(s, c); ok {
-				if si, known := x.byRef[ref]; known {
-					i = si
+	// runs is, per slot with a run, the batch of its latest meal (-1: none) and
+	// how many meals in a row ate its dish.
+	type run struct{ batch, meals int }
+	runs := map[int64]run{}
+	for id := range s.SameDish {
+		for _, m := range s.slotMeals(id) {
+			if si, ok := x.byRef[m.batch]; !m.date.After(s.Window.End) && s.runDays(id) > 0 {
+				runs[id] = run{-1, m.nth}
+				if ok {
+					runs[id] = run{si, m.nth}
 				}
 			}
 		}
-		if i < 0 || count(i, c.SlotID) >= want {
+	}
+	// goesOn is the batch whose run c goes on with, -1 without one.
+	goesOn := func(c plate.CellKey) int {
+		r, ok := runs[c.SlotID]
+		if !ok || r.batch < 0 || r.meals >= s.runDays(c.SlotID) {
 			return -1
 		}
-		if _, ok := carries(s, s.Sessions[i].FoodID, s.Sessions[i].CookSession, c); !ok {
+		if _, ok := carries(s, s.Sessions[r.batch].FoodID, s.Sessions[r.batch].CookSession, c); !ok {
 			return -1
 		}
-		return i
+		return r.batch
 	}
 	free := map[int]map[plate.LinkKind]float64{}
 	for i, ss := range s.Sessions {
@@ -292,51 +284,31 @@ func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMe
 		}
 	}
 	n := s.Profile.HouseholdPortions
-	eaten := map[cellID]bool{}
-	give := func(i int, c plate.CellKey) bool {
-		k, ok := carries(s, s.Sessions[i].FoodID, s.Sessions[i].CookSession, c)
-		if !ok || free[i][k]+epsilon < n {
-			return false
-		}
-		free[i][k] -= n
-		fed[i] = append(fed[i], c)
-		eaten[idOf(c)], last[c.SlotID] = true, i
-		return true
-	}
-	cells := slices.Concat(s.Ahead, s.AheadRun)
-	for at, c := range cells {
-		if x.mealOf(c.SlotID) != mealFull || eaten[idOf(c)] {
+	for at, c := range slices.Concat(s.Ahead, s.AheadRun) {
+		if x.mealOf(c.SlotID) != mealFull {
 			continue
 		}
-		run, behind := goesOn(c), at >= len(s.Ahead)
-		if run >= 0 && give(run, c) {
-			continue
-		}
-		if behind {
-			if run >= 0 {
-				unfed = append(unfed, aheadMeal{c, run, true})
-			}
-			last[c.SlotID] = -1
-			continue
-		}
-		best := -1
+		best, kind := -1, plate.LinkKind("")
 		for i, ss := range s.Sessions {
 			if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && free[i][k]+epsilon >= n &&
 				(best < 0 || plate.Before(s.Sessions[best].CookCell(), ss.CookCell(), s.SlotOrder)) {
-				best = i
+				best, kind = i, k
 			}
 		}
 		if best < 0 {
-			unfed = append(unfed, aheadMeal{cell: c, run: run})
-			last[c.SlotID] = -1
+			if on, behind := goesOn(c), at >= len(s.Ahead); on >= 0 || !behind {
+				unfed = append(unfed, aheadMeal{c, on, behind})
+			}
+			runs[c.SlotID] = run{batch: -1}
 			continue
 		}
-		give(best, c)
-		for _, o := range cells[at+1:] {
-			if o.SlotID == c.SlotID && s.runDays(c.SlotID) > 0 && (count(best, c.SlotID) >= s.runDays(c.SlotID) || !give(best, o)) {
-				break
-			}
+		free[best][kind] -= n
+		fed[best] = append(fed[best], c)
+		r := runs[c.SlotID]
+		if r.batch < 0 || s.mealDish(s.Sessions[r.batch].FoodID) != s.mealDish(s.Sessions[best].FoodID) {
+			r.meals = 0
 		}
+		runs[c.SlotID] = run{best, r.meals + 1}
 	}
 	return fed, unfed
 }

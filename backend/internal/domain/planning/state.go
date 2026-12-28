@@ -75,6 +75,10 @@ type State struct {
 	// lunch or dinner eats one dish from one batch (slot.TimeSlot.SameDishDays);
 	// nil when the planner decides everywhere. Read it with runDays.
 	SameDish map[int64]int
+	// Around are the plates of those slots beyond the window where Plates holds
+	// the window's only (the board): only slotMeals reads them, for a run that
+	// reaches over the week's end.
+	Around []Plate
 	// SlotShare is each active slot's expected share of the day (SB2: the band
 	// midpoint over the sum of midpoints); empty means an even split.
 	SlotShare map[int64]float64

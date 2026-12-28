@@ -3,50 +3,69 @@
 package spectest
 
 import (
-	"fmt"
+	"maps"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
 
 // s8Counts is S8 (v1.18) over a state: per dish the lunches and dinners of the
-// window that have it as their main, less, per batch that feeds two or more meals
-// of a slot with same_dish_days N, up to N of those the window holds.
+// window that have it as their main, less, per slot with same_dish_days N, the
+// longest run of the dish: two or more of the slot's meals in a row, up to the
+// first N.
 func s8Counts(s planning.State) map[string]int {
-	type run struct {
-		food, slot int64
-		batch      string
+	mains := map[int64]map[string]string{} // per slot: day to dish, "" for an empty meal
+	for _, c := range s.Cells {
+		if c.Mode == availability.ModePlan && s.SlotKind[c.SlotID] != slot.KindLight {
+			if mains[c.SlotID] == nil {
+				mains[c.SlotID] = map[string]string{}
+			}
+			mains[c.SlotID][c.Date.Format(time.DateOnly)] = ""
+		}
 	}
-	out, all, in := map[string]int{}, map[run]int{}, map[run]int{}
+	out := map[string]int{}
 	for _, p := range s.Plates {
 		if s.SlotKind[p.SlotID] == slot.KindLight {
 			continue
 		}
+		if mains[p.SlotID] == nil {
+			mains[p.SlotID] = map[string]string{}
+		}
 		for _, c := range p.Components {
-			f := s.Foods[c.FoodID]
-			if !f.Composed() || f.Role != "main" {
-				continue
-			}
-			inside := s.Window.Contains(p.Date)
-			if inside {
-				out[f.Name]++
-			}
-			if s.SameDish[p.SlotID] > 0 && (c.SessionID != 0 || c.SessionKey != "") {
-				k := run{f.ID, p.SlotID, fmt.Sprintf("%d%s", c.SessionID, c.SessionKey)}
-				all[k]++
-				if inside {
-					in[k]++
+			if f := s.Foods[c.FoodID]; f.Composed() && f.Role == "main" {
+				mains[p.SlotID][p.Date.Format(time.DateOnly)] = f.Name
+				if s.Window.Contains(p.Date) {
+					out[f.Name]++
 				}
 			}
 		}
 	}
-	for k, n := range in {
-		if all[k] > 1 {
-			out[s.Foods[k.food].Name] -= min(n, s.SameDish[k.slot])
+	for id, n := range s.SameDish {
+		free, dish, run, inside := map[string]int{}, "", 0, 0
+		for _, d := range slices.Sorted(maps.Keys(mains[id])) {
+			if mains[id][d] != dish {
+				dish, run, inside = mains[id][d], 0, 0
+			}
+			run++
+			in := d >= s.Window.Start.Format(time.DateOnly) && d <= s.Window.End.Format(time.DateOnly)
+			if in && run <= n {
+				inside++
+			}
+			if run > 1 {
+				free[dish] = max(free[dish], inside)
+			}
+		}
+		for dish, k := range free {
+			if dish != "" {
+				out[dish] -= k
+			}
 		}
 	}
 	return out

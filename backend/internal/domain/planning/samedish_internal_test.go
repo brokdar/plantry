@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
@@ -37,42 +37,40 @@ func pwKeep(in ChooseInput, keep map[int64]int) ChooseInput {
 // pwRuns are the slot's meals of the plan in order, as the number of meals in a
 // row that eat from one batch.
 func pwRuns(in ChooseInput, prop Proposal, slotID int64) []int {
-	s := Merge(in.State, in.Target, prop)
 	var out []int
 	var last sessionRef
-	for _, d := range s.Window.Days() {
-		for _, p := range s.Plates {
-			if p.SlotID != slotID || !p.Date.Equal(d) {
-				continue
-			}
-			k, ok := s.batchMealOf(p)
-			if ok && len(out) > 0 && k.batch == last {
-				out[len(out)-1]++
-			} else {
-				out = append(out, 1)
-			}
-			last = k.batch
+	for _, m := range Merge(in.State, in.Target, prop).slotMeals(slotID) {
+		switch {
+		case m.date.Before(in.State.Window.Start) || m.nth == 0:
+		case len(out) > 0 && m.batch == last && last != sessionRef{}:
+			out[len(out)-1]++
+		default:
+			out = append(out, 1)
 		}
+		last = m.batch
 	}
 	return out
 }
 
 // Every combination of the setting with cooking days, days a week, short
 // minutes, one or two cooking times, batch cooking, a day's dish limit, meals
-// without leftovers and freezing (the days asked for and freezing take turns): no
-// hard rule breaks that does not break without it, no more meals stay empty, no
-// batch comes back after another one, and over all of them the lunches eat longer
-// from one batch.
+// without leftovers, freezing and the meat days of the week (the days asked for,
+// freezing and the meat limit take turns): against the plan without the wish the
+// one a run saves (wishCost) breaks no more hard rules, leaves no more days under
+// the energy floor and no more meals empty, only few plans have to give up the
+// wish for it, a run eats one batch and a batch feeds one run, and over all of
+// them the lunches eat longer from one batch.
 func TestHeuristic_SameDishDaysCostNoMealAndNoRule(t *testing.T) {
-	turn, linksWas, linksWith := 0, 0, 0
+	turn, linksWas, linksWith, dropped := 0, 0, 0, 0
 	for _, noBatch := range [][]int64{nil, {pwDinner}, {pwBreakfast, pwSnack}, {pwBreakfast, pwSnack, pwDinner}} {
 		for _, v := range pwVariants() {
-			days, freeze := []int{4, 5, 2}[turn%3], turn%2 == 1
+			days, freeze, meat := []int{4, 5, 2}[turn%3], turn%2 == 1, []int{7, 2, 1, 3, 7}[turn%5]
 			turn++
-			t.Run(fmt.Sprintf("no batch %v, freezing %v, %d days, %s", noBatch, freeze, days, v.name), func(t *testing.T) {
+			t.Run(fmt.Sprintf("no batch %v, freezing %v, %d meat days, %d days, %s", noBatch, freeze, meat, days, v.name), func(t *testing.T) {
 				input := func() ChooseInput {
 					in := pwNoBatch(v.input(), noBatch...)
 					in.State.Settings.FreezingEnabled = freeze
+					in.State.Profile.MeatDaysPerWeekMax = &meat
 					for id, f := range in.State.Foods {
 						f.Freezable = f.Role == food.RoleMain && id%2 == 0
 						in.State.Foods[id] = f
@@ -80,34 +78,19 @@ func TestHeuristic_SameDishDaysCostNoMealAndNoRule(t *testing.T) {
 					return pwKeep(in, map[int64]int{1: 4, 2: 1, 3: 2, 4: 4, 5: 1, pwSalad: 1})
 				}
 				was, with := input(), pwSameDish(input(), days, pwLunch)
-				p0, e0 := pwPlan(t, was)
-				p1, e1 := pwPlan(t, with)
-				count := func(ev Evaluation) map[string]int {
-					n := map[string]int{}
-					for _, is := range violations(ev.Issues) {
-						n[is.Code]++
-					}
-					return n
+				p0, _ := pwPlan(t, was)
+				p1, _ := pwPlan(t, with)
+				c0, c1 := wishCost(Merge(was.State, was.Target, p0), was.Target), wishCost(Merge(with.State, with.Target, p1), with.Target)
+				if slices.Compare(c0[:], c1[:]) < 0 {
+					dropped++
+					p1 = p0
 				}
-				had := count(e0)
-				for code, n := range count(e1) {
-					assert.LessOrEqual(t, n, had[code], "%s", code)
-				}
-				sum := func(m map[int64]int) (n int) {
-					for _, v := range m {
-						n += v
-					}
-					return n
-				}
-				assert.LessOrEqual(t, sum(pwEmpty(with, p1)), sum(pwEmpty(was, p0)), "empty meals")
-				fed := map[sessionRef]int{}
-				merged := Merge(with.State, with.Target, p1)
-				for _, p := range merged.Plates {
-					if k, ok := merged.batchMealOf(p); ok && p.SlotID == pwLunch {
-						fed[k.batch]++
+				fed, runs := map[sessionRef]int{}, 0
+				for _, m := range Merge(with.State, with.Target, p1).slotMeals(pwLunch) {
+					if m.batch != (sessionRef{}) {
+						fed[m.batch]++
 					}
 				}
-				runs := 0
 				for _, n := range pwRuns(with, p1, pwLunch) {
 					runs += b2i(n > 1)
 					linksWith += n - 1
@@ -123,6 +106,94 @@ func TestHeuristic_SameDishDaysCostNoMealAndNoRule(t *testing.T) {
 		}
 	}
 	assert.Greater(t, linksWith, linksWas*3/2, "the lunches continue a batch far more often")
+	assert.Less(t, dropped, turn/10, "plans that give up the wish")
+}
+
+// A run ends at the week's meat days and fish meals, with those of the meals
+// that are planned already, at a meal another plate holds and when the dish no
+// longer keeps; the freezer carries it further.
+func TestRunSpan(t *testing.T) {
+	const chicken, spaetzle, other = 4, 1, 7
+	keep := func(days, freezer int) func(*ChooseInput) {
+		return func(in *ChooseInput) {
+			*in = pwKeep(*in, map[int64]int{chicken: days, spaetzle: days})
+			in.State.Settings.FreezingEnabled, in.State.Settings.FreezerKeepDays = freezer > 0, freezer
+			for _, id := range []int64{chicken, spaetzle} {
+				f := in.State.Foods[id]
+				f.Freezable = true
+				in.State.Foods[id] = f
+			}
+		}
+	}
+	meatDays := func(n int) func(*ChooseInput) {
+		return func(in *ChooseInput) { in.State.Profile.MeatDaysPerWeekMax = &n }
+	}
+	fish := func(in *ChooseInput) {
+		for _, id := range []int64{spaetzle, other} {
+			f := in.State.Foods[id]
+			f.Groups.FishG = 150
+			in.State.Foods[id] = f
+		}
+	}
+	planned := func(lunches, dinners []int) func(*ChooseInput) {
+		return func(in *ChooseInput) { *in = pwEaten(*in, other, pwCell(-1, pwDinner), lunches, dinners) }
+	}
+	var cook plate.CellKey
+	for _, c := range []struct {
+		name   string
+		dish   int64
+		change []func(*ChooseInput)
+		want   int
+	}{
+		{"as long as asked", chicken, nil, 5},
+		{"as long as it keeps", chicken, []func(*ChooseInput){keep(2, 0)}, 3},
+		{"the freezer carries it on", chicken, []func(*ChooseInput){keep(2, 90)}, 5},
+		{"as long as the freezer keeps it", chicken, []func(*ChooseInput){keep(2, 3)}, 4},
+		{"two meat days", chicken, []func(*ChooseInput){meatDays(2)}, 2},
+		{"a planned dinner has one of them", chicken, []func(*ChooseInput){meatDays(2), planned(nil, []int{6})}, 1},
+		{"on the run's own day", chicken, []func(*ChooseInput){meatDays(2), planned(nil, []int{1})}, 2},
+		{"cooked at the dinner before, which has one too", chicken, []func(*ChooseInput){meatDays(2), func(*ChooseInput) { cook = pwCell(0, pwDinner) }}, 1},
+		{"no meat, no meat limit", spaetzle, []func(*ChooseInput){meatDays(2)}, 5},
+		{"two fish meals", spaetzle, []func(*ChooseInput){fish}, 2},
+		{"a planned dinner has one of them too", spaetzle, []func(*ChooseInput){fish, planned(nil, []int{6})}, 1},
+		{"up to a planned lunch", chicken, []func(*ChooseInput){planned([]int{2}, nil)}, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := pwSameDish(pwInput(pwLibrary), 5, pwLunch)
+			keep(6, 0)(&in)
+			cook = pwCell(0, pwLunch)
+			for _, f := range c.change {
+				f(&in)
+			}
+			assert.Len(t, newPlanner(in).runSpan(in.State.Foods[c.dish], cook, pwLunch, 5), c.want)
+		})
+	}
+}
+
+// Lunch and dinner both ask for a run: a batch that feeds one of them for days does
+// not feed the other for days too.
+func TestHeuristic_LunchAndDinnerRunOnTwoDishes(t *testing.T) {
+	in := pwSameDish(pwKeep(pwInput(pwLibrary), map[int64]int{1: 6, 3: 6, 4: 6}), 3, pwLunch, pwDinner)
+	prop, _ := pwPlan(t, in)
+	s := Merge(in.State, in.Target, prop)
+	assert.Contains(t, pwRuns(in, prop, pwLunch), 3)
+	assert.Contains(t, pwRuns(in, prop, pwDinner), 3)
+	for _, ss := range prop.Sessions {
+		ref := sessionRef{key: ss.Key}
+		assert.LessOrEqual(t, min(fedMeals(s.slotMeals(pwLunch), ref), fedMeals(s.slotMeals(pwDinner), ref)), 1, "%s", in.State.Foods[ss.FoodID].Name)
+	}
+}
+
+// Seven lunches on one dish that could go on for ever: the next batch of the same
+// dish starts no new run, and the week's dish limit shows.
+func TestHeuristic_TheSameDishAgainIsNoNewRun(t *testing.T) {
+	in := pwSameDish(pwKeep(pwInput(pwWithout(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)), map[int64]int{1: 3}), 4, pwLunch)
+	in.State.Settings.MaxDishMealsPerWeek, in.State.Settings.VarietyWeeks = 2, 0
+	prop, ev := pwPlan(t, in)
+	assert.Zero(t, pwEmpty(in, prop)[pwLunch])
+	i := slices.IndexFunc(ev.Issues, func(is Issue) bool { return is.Code == CodeDishRepeats })
+	assert.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, 7-4+7, ev.Issues[i].Params["meals"], "the lunches past the run, and the dinners")
 }
 
 // The lunch of an ordinary week (S8 at its default 3) eats two batches, each
@@ -147,32 +218,31 @@ func TestHeuristic_SameDishRunIsOneBatch(t *testing.T) {
 		assert.NotEqual(t, CodeDishRepeats, is.Code)
 	}
 	s := Merge(in.State, in.Target, prop)
-	x := newIndex(s, in.Target)
 	for _, first := range []int{0, 4} {
-		k, ok := s.batchMealOf(s.Plates[x.byCell[idOf(pwCell(first, pwLunch))][0]])
-		require.True(t, ok)
-		cook := s.Sessions[x.byRef[k.batch]].CookCell()
+		cook := s.Sessions[newIndex(s, in.Target).byRef[s.slotMeals(pwLunch)[first].batch]].CookCell()
 		assert.False(t, cook.Date.Before(pwCell(first-1, 0).Date), "day %d: cooked %v", first, cook)
 	}
 }
 
 // Of the dishes that keep, the run gets one with enough protein for its days,
-// also where a leaner one keeps longer.
+// also where a leaner one keeps longer: at least 0.8 of the day target's grams
+// per kcal.
 func TestHeuristic_SameDishRunHoldsProtein(t *testing.T) {
-	main := func(protein float64) int64 {
+	main := func(share float64) int64 {
 		in := pwSameDish(pwKeep(pwInput(pwWithout(2, 3, 4, 5, 7, 8, 9, 10, 11)), map[int64]int{1: 4, 6: 3}), 5, pwLunch)
 		perKg, weight := 1.6, 70.0
 		in.State.Profile.ProteinGPerKg, in.State.Profile.WeightKg = &perKg, &weight
-		for id, g := range map[int64]float64{1: protein, 6: 60} {
+		perKcal := PolicyOf(in.State.Profile).DayProteinTargetG(1) / *in.State.Profile.KcalTarget
+		for id, of := range map[int64]float64{1: share, 6: 1.2} {
 			f := in.State.Foods[id]
-			f.Macros.Protein = g
+			f.Macros.Protein = of * perKcal * f.Macros.Kcal
 			in.State.Foods[id] = f
 		}
 		prop, _ := pwPlan(t, in)
 		return prop.Sessions[0].FoodID
 	}
-	assert.EqualValues(t, 1, main(60), "it keeps longer")
-	assert.EqualValues(t, 6, main(15), "and is no dish for five days without protein")
+	assert.EqualValues(t, 1, main(0.81), "it keeps longer")
+	assert.EqualValues(t, 6, main(0.79), "and is no dish for five days without protein")
 }
 
 // A side that keeps a day is on the plates it reaches; the later meals of the
@@ -219,35 +289,35 @@ func pwEaten(in ChooseInput, dish int64, cook plate.CellKey, lunches, dinners []
 	return in
 }
 
-// S8 (limit 3): up to the days the slot asks for, the meals of a run do not
-// count, the dinners of the dish and the meals past those days do; meals of one
-// dish from different batches are no run.
+// S8: up to the days the slot asks for, the first meals of a dish in a row do not
+// count, whatever batches they eat; the dinners of the dish, the meals past those
+// days, a lunch on its own and a second run of the dish do.
 func TestCheck_TheMealsOfARunAreNoRepeats(t *testing.T) {
 	sat := pwCell(0, pwLunch)
 	for _, c := range []struct {
 		name string
 		in   ChooseInput
 		days int
-		want int // meals of the issue, 0: none
+		want int // meals that count
 	}{
 		{"five lunches without the setting", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3, 4}, nil), 0, 5},
 		{"five lunches of five", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3, 4}, nil), 5, 0},
-		{"three dinners beside them", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3, 4}, []int{0, 1, 2}), 5, 0},
 		{"four dinners beside them", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3, 4}, []int{0, 1, 2, 3}), 5, 4},
 		{"past the days asked for", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3, 4, 5}, nil), 2, 4},
-		{"a batch each", pwEaten(pwEaten(pwEaten(pwEaten(pwInput(pwLibrary), 1, sat, []int{0}, nil), 1, pwCell(1, pwLunch), []int{1}, nil), 1, pwCell(2, pwLunch), []int{2}, nil), 1, pwCell(3, pwLunch), []int{3}, nil), 5, 4},
+		{"a second batch goes on", pwEaten(pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 2, 3}, nil), 1, pwCell(4, pwLunch), []int{4, 5, 6}, nil), 4, 3},
+		{"a single lunch", pwEaten(pwInput(pwLibrary), 1, sat, []int{0}, []int{0, 1}), 4, 3},
+		{"again after another dish", pwEaten(pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 3, 4, 5}, nil), 3, pwCell(2, pwLunch), []int{2}, nil), 4, 2},
+		{"again after an empty lunch", pwEaten(pwInput(pwLibrary), 1, sat, []int{0, 1, 3, 4, 5}, nil), 4, 2},
+		{"the last lunch of last week's run", pwEaten(pwInput(pwLibrary), 1, pwCell(-3, pwLunch), []int{-3, -2, -1, 0}, []int{0, 1}), 4, 2},
+		{"and one past it", pwEaten(pwInput(pwLibrary), 1, pwCell(-3, pwLunch), []int{-3, -2, -1, 0, 1}, nil), 4, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := c.in
 			if c.days > 0 {
 				in = pwSameDish(in, c.days, pwLunch)
 			}
-			got := 0
-			for _, is := range newIndex(in.State, in.Target).dishIssues() {
-				got = is.Params["meals"].(int)
-			}
-			assert.Equal(t, c.want, got)
-			assert.Equal(t, newIndex(in.State, in.Target).dishMeals()[1], newPlanner(in).dishMeals(1), "the planner counts as the check does")
+			assert.Equal(t, c.want, newIndex(in.State, in.Target).dishMeals()[1])
+			assert.Equal(t, c.want, newPlanner(in).dishMeals(1), "the planner counts as the check does")
 		})
 	}
 }
@@ -331,14 +401,54 @@ func TestSameDishRunLines(t *testing.T) {
 	assert.Equal(t, []string{"Für Mittagessen möchtest du 4 Tage hintereinander dasselbe Gericht. Kürzer diese Woche: Cheese spaetzle bis Mo, 3 Tage (hält nach dem Kochen 2 Tage). Die Hauptgerichte, die länger halten, stehen diese Woche auf dem Plan oder standen in den letzten 3 Wochen darauf."}, line(short, "de"))
 
 	none := draft(pwEaten(pwEaten(week(map[int64]int{1: 2, 3: 2}), 1, pwCell(0, pwLunch), []int{0, 1, 2}, nil), 3, pwCell(2, pwDinner), []int{3, 4}, nil))
-	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Cheese spaetzle until Mon, 3 days (keeps 2 days after cooking). No main in your library keeps longer than 2 days."}, line(none, "en"))
+	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Cheese spaetzle until Mon, 3 days (keeps 2 days after cooking). No main the plan may use keeps longer than 2 days."}, line(none, "en"))
 
 	other := draft(pwEaten(pwEaten(week(map[int64]int{1: 4, 3: 4}), 1, pwCell(0, pwLunch), []int{0, 1}, nil), 3, pwCell(1, pwDinner), []int{2, 3, 4, 5}, nil))
-	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Cheese spaetzle until Sun, 2 days (another rule of the plan came first)."}, line(other, "en"))
+	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Cheese spaetzle until Sun, 2 days."}, line(other, "en"))
+
+	never := draft(pwEaten(pwEaten(week(map[int64]int{1: 2, 3: 2, 6: 5}), 1, pwCell(0, pwLunch), []int{0, 1, 2}, nil), 3, pwCell(2, pwDinner), []int{3, 4}, nil))
+	f := never.State.Foods[6]
+	f.Never = true
+	never.State.Foods[6] = f
+	assert.Contains(t, line(never, "en")[0], "No main the plan may use keeps longer than 2 days.")
+	assert.Contains(t, line(never, "de")[0], "Kein Hauptgericht, das der Plan nehmen darf, hält länger als 2 Tage.")
+
+	gap := draft(pwEaten(pwEaten(week(map[int64]int{1: 6, 3: 6}), 1, pwCell(0, pwLunch), []int{0, 1, 3, 4}, nil), 3, pwCell(2, pwLunch), []int{2}, nil))
+	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Cheese spaetzle until Sun, 2 days; Falafel until Mon, 1 day."}, line(gap, "en"), "the lunches after the gap are no part of the run")
+
+	two := 2
+	meat := week(map[int64]int{4: 2, 3: 4})
+	meat.State.Profile.MeatDaysPerWeekMax, meat.State.Settings.FreezingEnabled = &two, true
+	f = meat.State.Foods[4]
+	f.Freezable = true
+	meat.State.Foods[4] = f
+	meat = draft(pwEaten(pwEaten(meat, 4, pwCell(-2, pwLunch), []int{0, 1}, nil), 3, pwCell(2, pwLunch), []int{2, 3, 4, 5}, nil))
+	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch. Shorter this week: Chicken veg pan until Sun, 2 days (at most 2 meat days a week)."}, line(meat, "en"), "the freezer would have carried it on")
+
+	fish := week(map[int64]int{1: 6, 3: 6})
+	f = fish.State.Foods[1]
+	f.Groups.FishG = 150
+	fish.State.Foods[1] = f
+	fish = draft(pwEaten(pwEaten(fish, 1, pwCell(0, pwLunch), []int{0, 1}, nil), 3, pwCell(2, pwLunch), []int{2, 3, 4, 5}, nil))
+	assert.Contains(t, line(fish, "en")[0], "Cheese spaetzle until Sun, 2 days (at most 2 fish meals a week).")
+
+	one := draft(pwEaten(pwEaten(pwEaten(week(map[int64]int{1: 2, 3: 0, 6: 4}), 1, pwCell(0, pwLunch), []int{0, 1}, nil), 3, pwCell(2, pwLunch), []int{2}, nil), 6, pwCell(3, pwLunch), []int{3, 4, 5, 6}, nil))
+	for i, p := range one.State.Plates {
+		if !p.Date.Equal(pwCell(2, pwLunch).Date) {
+			one.State.Plates[i].ID *= -1 // saved before
+		}
+	}
+	assert.Empty(t, line(one, "en"), "a replanned lunch: the run was cut on request")
 
 	other.State.Settings.BatchCooking = false
 	assert.Equal(t, []string{"You asked for the same dish 4 days in a row for lunch, but batch cooking is off, so no batch feeds several days."}, line(other, "en"))
 	assert.Equal(t, []string{"Für Mittagessen möchtest du 4 Tage hintereinander dasselbe Gericht, aber Vorkochen ist aus, deshalb reicht kein Vorrat für mehrere Tage."}, line(other, "de"))
+	for i := range other.State.Cells {
+		if other.State.Cells[i].SlotID == pwLunch {
+			other.State.Cells[i].Mode = availability.ModeNone
+		}
+	}
+	assert.Empty(t, line(other, "en"), "no lunch is planned")
 }
 
 // The model is told of the wish only when a planned slot has it and batches are

@@ -129,6 +129,22 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 		}
 		st.Plates[i] = planning.StatePlate(p)
 	}
+	if len(st.SameDish) > 0 {
+		// A run may reach over the window's ends (S8, planning.State.Around).
+		around, err := s.d.Plates.ListByDateRange(ctx, in.w.Start.AddDate(0, 0, -slot.MaxSameDishDays), in.w.End.AddDate(0, 0, slot.MaxSameDishDays))
+		if err != nil {
+			return planning.State{}, fmt.Errorf("list plates: %w", err)
+		}
+		for _, p := range around {
+			if st.SameDish[p.SlotID] == 0 || in.w.Contains(p.Date) {
+				continue
+			}
+			for _, pc := range p.Components {
+				need(pc.FoodID)
+			}
+			st.Around = append(st.Around, planning.StatePlate(p))
+		}
+	}
 	for i, v := range in.sessions {
 		drafts = drafts || v.State == plate.StateDraft
 		st.Sessions[i] = planning.StateSession(v.CookSession)

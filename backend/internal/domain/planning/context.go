@@ -227,6 +227,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	if s.Settings.FreezingEnabled {
 		lookback = max(lookback, s.Settings.FreezerKeepDays)
 	}
+	if len(s.SameDish) > 0 {
+		lookback = max(lookback, slot.MaxSameDishDays) // a run of the week before (slotMeals)
+	}
 	if err := b.d.Foods.Derive(ctx, today, ptrs...); err != nil {
 		return State{}, fmt.Errorf("food history: %w", err)
 	}
