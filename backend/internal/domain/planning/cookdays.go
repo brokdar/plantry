@@ -43,7 +43,8 @@ func (h *planner) closeDays() {
 
 // pickCookDays picks the n days of can to cook on. Every choice is tried (at
 // most 35 of seven days), and the best one leaves the fewest open meals out of
-// reach of a cooking day's batch, then has the most kitchen minutes, then the
+// reach of a cooking day's batch (a lunch or dinner no batch may feed is in reach
+// only on a cooking day), then has the most kitchen minutes, then the
 // freshest leftovers (the days spread over the week), then the earliest days.
 func (h *planner) pickCookDays(can []time.Time, n int) []time.Time {
 	limit, _ := h.s.weekCookLimit()
@@ -52,10 +53,15 @@ func (h *planner) pickCookDays(can []time.Time, n int) []time.Time {
 		plates = batchDayPlates
 	}
 	days := h.s.Window.Days()
-	meals, reach := make([]int, len(days)), make([]int, len(days))
+	meals, own, reach := make([]int, len(days)), make([]int, len(days)), make([]int, len(days))
 	for i, d := range days {
 		for _, c := range h.open {
-			if dayOf(c.Date) == dayOf(d) {
+			if dayOf(c.Date) != dayOf(d) {
+				continue
+			}
+			if h.s.NoBatch[c.SlotID] && h.x.mealOf(c.SlotID) == mealFull {
+				own[i]++
+			} else {
 				meals[i]++
 			}
 		}
@@ -72,6 +78,9 @@ func (h *planner) pickCookDays(can []time.Time, n int) []time.Time {
 			}
 			if picked {
 				score[1] -= h.s.KitchenLimit(d, plates)
+			}
+			if last != i {
+				score[0] += own[i]
 			}
 			if last < 0 || i-last > reach[last] {
 				score[0] += meals[i]
@@ -205,7 +214,7 @@ func (h *planner) carryAhead() {
 // freezing is on, the main freezes and c is within the freezer keep days.
 func carries(s State, foodID int64, cook plate.CookSession, c plate.CellKey) (plate.LinkKind, bool) {
 	f := s.Foods[foodID]
-	if !f.Composed() || !isMain(f.Role, mealFull) {
+	if !f.Composed() || !isMain(f.Role, mealFull) || s.refusesBatch(f, c.SlotID) {
 		return "", false
 	}
 	switch k := plate.Classify(c, cook, s.Settings.KeepDays(f.KeepDays)); k {
@@ -292,12 +301,7 @@ func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []str
 		}
 	}
 	w := cookDayWords[lang]
-	var days []string
-	for d := range 7 {
-		if wd := time.Weekday((d + 1) % 7); s.Profile.CookDays.Cooks(wd) {
-			days = append(days, lightWords[lang].weekdays[wd])
-		}
-	}
+	days := cookDayShort(s, lang)
 	and := map[string]string{"en": " and ", "de": " und "}[lang]
 	keep := longestKeep(s)
 	var out []string
@@ -399,13 +403,7 @@ func weekCookLine(s State, t Target, lang string, closed bool, other ...plate.Ce
 		days = append(days, lightWords[lang].weekdays[d.Weekday()])
 	}
 	w := weekCookWords[lang]
-	head, count, why := w[0], w[6], w[3]
-	if s.wishLifts() {
-		head = w[1]
-	}
-	if limit > 1 {
-		count = fmt.Sprintf(w[7], limit)
-	}
+	why := w[3]
 	if !s.Settings.BatchCooking {
 		why = w[4]
 	}
@@ -417,7 +415,21 @@ func weekCookLine(s State, t Target, lang string, closed bool, other ...plate.Ce
 	if len(empty) == 1 {
 		line = cookDayOne[lang].Replace(line)
 	}
-	return fmt.Sprintf(head, count) + line
+	return s.weekCookHead(lang) + line
+}
+
+// weekCookHead names the week's cooking-day limit and where it comes from, the
+// setting or the run's wish.
+func (s State) weekCookHead(lang string) string {
+	w := weekCookWords[lang]
+	head, count := w[0], w[6]
+	if s.wishLifts() {
+		head = w[1]
+	}
+	if limit, _ := s.weekCookLimit(); limit > 1 {
+		count = fmt.Sprintf(w[7], limit)
+	}
+	return fmt.Sprintf(head, count)
 }
 
 // weekWishLine says that the week cooks on more days than the setting because

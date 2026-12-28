@@ -307,6 +307,10 @@ func (h *planner) plan() (Proposal, error) {
 			}
 			continue
 		}
+		// A lunch or dinner that may eat from a batch leaves the day's last
+		// cooking times to the meals that may not (State.NoBatch).
+		yields := h.yields(c)
+		maxed = maxed || yields
 		// later moves c behind its day's other open cells.
 		later := func() {
 			last := i
@@ -388,6 +392,15 @@ func (h *planner) plan() (Proposal, error) {
 			if ok, err := h.cookCold(c); err != nil {
 				return Proposal{}, err
 			} else if ok {
+				continue
+			}
+			if yields && !daysUsed {
+				// Nothing else feeds the meal: it cooks after all, and the rerun
+				// looks for an earlier batch that feeds it (feederFor).
+				h.stranded = append(h.stranded, c)
+				if err := h.cook(c); err != nil {
+					return Proposal{}, err
+				}
 				continue
 			}
 			if daysUsed && !h.s.cookFull(c.Date, len(h.occasions[dayOf(c.Date)])) {
@@ -527,7 +540,7 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (p
 			continue
 		}
 		for _, f := range h.s.Foods {
-			if h.mainCandidate(f, o) && reaches(f, o, c, h.s.Settings) && (!noCook || !h.repeatsAt(f, o)) {
+			if h.mainCandidate(f, o) && !h.s.refusesBatch(f, c.SlotID) && reaches(f, o, c, h.s.Settings) && (!noCook || !h.repeatsAt(f, o)) {
 				return o, true
 			}
 		}
@@ -751,6 +764,9 @@ func (h *planner) growableBatch(c plate.CellKey, once bool) *supply {
 // dinner), unless the last-resort fill of eatAnyway is at work.
 func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
 	role := h.s.Foods[sup.food].Role
+	if h.s.refusesBatch(h.s.Foods[sup.food], c.SlotID) {
+		return false
+	}
 	if h.x.mealOf(c.SlotID) == mealFull {
 		return isMain(role, mealFull)
 	}
@@ -845,7 +861,7 @@ func (h *planner) lightCookFree(c plate.CellKey) bool {
 
 // starves reports whether a cook on the light cell c would leave an open
 // lunch or dinner of its day empty. Without batch cooking each of them needs a
-// cooking time of its own. With it one cooking time feeds them all, and none
+// cooking time of its own, and so does one that takes no batch (ownCooks). With it one cooking time feeds them all, and none
 // is needed where a batch feeds the meal: one it may eat or grow (the last
 // resort of eatAnyway included) or one a forced cook of the rerun brings
 // (feederFor). A light cell that waited for them (late) starves none.
@@ -872,6 +888,11 @@ func (h *planner) starves(c plate.CellKey) bool {
 		}
 		left -= n
 	}
+	if n := h.ownCooks(c); n > 0 {
+		if left -= n; left < 0 {
+			return true
+		}
+	}
 	was := h.allowMeat
 	h.allowMeat = true
 	defer func() { h.allowMeat = was }()
@@ -884,6 +905,9 @@ func (h *planner) starves(c plate.CellKey) bool {
 				return true
 			}
 			continue
+		}
+		if h.s.NoBatch[o.SlotID] {
+			continue // counted above
 		}
 		if left > 0 || h.supplyFor(o, h.eaters(o.Date)) != nil || h.growable(o) != nil {
 			continue
@@ -1234,6 +1258,9 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 		if full && !isMain(h.s.Foods[cook.FoodID].Role, mealFull) {
 			continue // a standalone recipe is no lunch or dinner
 		}
+		if h.s.refusesBatch(h.s.Foods[cook.FoodID], o.SlotID) {
+			continue
+		}
 		if !full && h.s.Foods[cook.FoodID].Role != food.RoleStandalone && h.hasLightRecipe(o) {
 			continue // a breakfast takes the standalone recipe, not last night's dinner
 		}
@@ -1380,7 +1407,7 @@ func (h *planner) mainReach(c plate.CellKey) float64 {
 	}
 	low := 0.0
 	for id, b := range h.s.SlotBand {
-		if id == c.SlotID || (h.s.Settings.BatchCooking && h.x.mealOf(id) == mealFull) {
+		if id == c.SlotID || (h.s.Settings.BatchCooking && h.x.mealOf(id) == mealFull && !h.s.NoBatch[id]) {
 			lo, _ := accounts[0].bandKcal(b, id)
 			low = max(low, lo)
 		}
@@ -1416,7 +1443,7 @@ func (h *planner) wantTheme() bool {
 // A cheap stand-in for cover, which the candidate loop cannot afford.
 func (h *planner) batchPlates(f FoodFacts, c plate.CellKey) int {
 	eaters := h.eaters(c.Date)
-	if !h.s.Settings.BatchCooking || eaters <= 0 {
+	if !h.s.Settings.BatchCooking || eaters <= 0 || !h.s.batchFeeds(f) {
 		return 1
 	}
 	return int((f.ReferencePortions + epsilon) / eaters)
@@ -1456,7 +1483,7 @@ func (s State) slotBlocked(f FoodFacts, c plate.CellKey, plates int) bool {
 // householdPlates is the plates a cook of f feeds at the household's portions
 // (1 without batch cooking): batchPlates for code without a planner.
 func (s State) householdPlates(f FoodFacts) int {
-	if !s.Settings.BatchCooking || s.Profile.HouseholdPortions <= 0 {
+	if !s.Settings.BatchCooking || s.Profile.HouseholdPortions <= 0 || !s.batchFeeds(f) {
 		return 1
 	}
 	return int((f.ReferencePortions + epsilon) / s.Profile.HouseholdPortions)
@@ -1555,8 +1582,7 @@ func (h *planner) mainCandidate(f FoodFacts, c plate.CellKey) bool {
 	if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.slotBlocked(f, c) || h.trialTaken(f) {
 		return false
 	}
-	// A lunch or dinner takes a main; a standalone recipe is a breakfast.
-	return isMain(f.Role, h.x.mealOf(c.SlotID))
+	return h.mealDish(f, c)
 }
 
 // onlyTimeBlocks is the cooking time in minutes the cell allows when a
@@ -1570,7 +1596,7 @@ func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 	}
 	best := 0
 	for _, f := range h.s.Foods {
-		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !isMain(f.Role, h.x.mealOf(c.SlotID)) {
+		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !h.mealDish(f, c) {
 			continue
 		}
 		if !h.slotBlocked(f, c) {

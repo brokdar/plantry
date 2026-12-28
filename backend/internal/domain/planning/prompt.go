@@ -385,6 +385,7 @@ Hard rules (a checker rejects violations):
 	if n, ok := s.weekCookLimit(); ok {
 		fmt.Fprintf(b, "H2 cook on at most %d days of the week (too_many_cook_days), fixed plates and sessions counted; on the other days plates eat leftovers of a batch, or a recipe made without heat.\n", n)
 	}
+	b.WriteString(noBatchRule(s))
 	b.WriteString("H3 no session is eaten beyond its portions (frozen portions only by frozen plates).\n")
 	b.WriteString("H4 leftovers come after the cook cell and within keep days (frozen: freezer keep days).\n")
 	if s.Profile.DietType != "" {

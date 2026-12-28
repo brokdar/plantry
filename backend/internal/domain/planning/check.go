@@ -46,7 +46,11 @@ const (
 	CodeNoCookingDay = "no_cooking_day"
 	// CodeTooManyCookDays: a meal cooks on a day beyond the week's cooking
 	// days (H2, plan.max_cook_days_per_week; params food_id, days, limit).
-	CodeTooManyCookDays       = "too_many_cook_days"
+	CodeTooManyCookDays = "too_many_cook_days"
+	// CodeNoBatchMeal: a meal the household lets no batch feed (State.NoBatch)
+	// eats a lunch or dinner dish from a batch, or is a breakfast or snack with
+	// such a dish (params food_id and, there, context "light": its own text).
+	CodeNoBatchMeal           = "no_batch_meal"
 	CodeMeatDaysExceeded      = "meat_days_exceeded"
 	CodeDietUnknown           = "diet_unknown"
 	CodeConfirmedInTarget     = "confirmed_in_target"
@@ -359,7 +363,8 @@ func (x *index) h1() []Issue {
 // made without heat and a routine cell are no cooking time (addOccasion). The
 // window cooks on at most plan.max_cook_days_per_week days, whatever the target
 // is: its latest cooking days are the ones beyond, and each of their cooking
-// times is a too_many_cook_days issue.
+// times is a too_many_cook_days issue. A meal no batch may feed that a batch
+// feeds is a no_batch_meal (noBatchIssues).
 func (x *index) h2() []Issue {
 	var out []Issue
 	for _, d := range x.days {
@@ -372,6 +377,7 @@ func (x *index) h2() []Issue {
 			out = append(out, issue("H2", CodeTooManyCookOccasions, SeverityViolation).onDate(d).with("count", len(occ)).with("max", limit))
 		}
 	}
+	out = append(out, x.noBatchIssues()...)
 	limit, limited := x.s.weekCookLimit()
 	if !limited {
 		return out

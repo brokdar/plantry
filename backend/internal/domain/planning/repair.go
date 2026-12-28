@@ -207,6 +207,11 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 	case "H2." + CodeTooManyCookDays:
 		return fmt.Sprintf("H2: %s cooks %s, but the week then cooks on %d days and at most %d are allowed. Fix: let that plate eat leftovers of a batch cooked on another cooking day, or choose a recipe made without heat.",
 			where, foodName(r.s, intParam(v, "food_id")), intParam(v, "days"), intParam(v, "limit"))
+	case "H2." + CodeNoBatchMeal:
+		if v.Params["context"] == "light" {
+			return fmt.Sprintf("H2: %s holds %s, a lunch or dinner dish, and the user wants none at this meal. Fix: choose a standalone recipe there; a batch of one is fine.", where, foodName(r.s, intParam(v, "food_id")))
+		}
+		return fmt.Sprintf("H2: %s eats %s from a batch cooked at another meal, and the user lets no batch feed this meal. Fix: cook a recipe on that cell, or choose one made without heat.", where, foodName(r.s, intParam(v, "food_id")))
 	case "H3." + plate.WarnDeficit, "H3." + plate.WarnFrozenDeficit, "H4." + plate.WarnLeftoverBeforeCook, "H4." + plate.WarnPastKeepDays:
 		return r.describeSession(v, seen)
 	case "H5." + CodeDietIncompatible:

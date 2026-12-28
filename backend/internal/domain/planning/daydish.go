@@ -354,7 +354,7 @@ func (x *index) nothingElse(c plate.CellKey, id int64) bool {
 	}
 	return !slices.ContainsFunc(x.s.Sessions, func(ss Session) bool {
 		f := x.s.Foods[ss.FoodID]
-		return ss.Proposed() && x.s.sameDish(ss.FoodID) != x.s.sameDish(id) && isMain(f.Role, x.mealOf(c.SlotID)) &&
+		return ss.Proposed() && x.s.sameDish(ss.FoodID) != x.s.sameDish(id) && isMain(f.Role, x.mealOf(c.SlotID)) && !x.s.refusesBatch(f, c.SlotID) &&
 			plate.Before(ss.CookCell(), c, x.s.SlotOrder) && reaches(f, ss.CookCell(), c, x.s.Settings)
 	})
 }

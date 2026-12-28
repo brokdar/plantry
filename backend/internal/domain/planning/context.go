@@ -187,6 +187,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	s.SlotOrder = make(plate.SlotOrder, len(slots))
 	s.SlotNames = make(map[int64]string, len(slots))
 	s.SlotKind = make(map[int64]slot.Kind, len(slots))
+	s.NoBatch = NoBatchSlots(slots)
 	var bands []slot.Band
 	s.SlotBand = make(map[int64]slot.Band, len(slots))
 	for _, sl := range slots {

@@ -18,6 +18,7 @@ describe("KNOWN_ISSUE_CODES", () => {
         "too_many_cook_occasions",
         "no_cooking_day",
         "too_many_cook_days",
+        "no_batch_meal",
         "diet_incompatible",
         "allergen",
         "never_food",

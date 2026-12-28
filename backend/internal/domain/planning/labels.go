@@ -17,6 +17,7 @@ var issueTexts = map[string]IssueText{
 	CodeTooManyCookOccasions:  {"cooking times per day", "The day has more separate cooking times than allowed."},
 	CodeTooManyCookDays:       {"too many cooking days this week", "The week cooks on more days than the user's limit; leftovers, dishes made without heat or a meal on a day that already cooks are fine."},
 	CodeNoCookingDay:          {"no cooking that day", "A meal is cooked on a day the user does not cook on; leftovers and dishes made without heat are fine."},
+	CodeNoBatchMeal:           {"this meal takes no batch", "The user lets no batch of a lunch or dinner dish feed this meal: a lunch or dinner is cooked for itself or made without heat, a breakfast or snack is no lunch or dinner dish."},
 	CodeDietIncompatible:      {"diet", "A food does not fit the user's diet."},
 	CodeAllergen:              {"allergy", "A food contains an allergen the user listed under allergies and restrictions."},
 	CodeNeverFood:             {"never eaten", "A food is or contains something the user never eats."},

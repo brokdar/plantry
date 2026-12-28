@@ -1,0 +1,280 @@
+package planning
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+)
+
+// Slots that take no batch of a lunch or dinner dish (State.NoBatch, H2
+// no_batch_meal) on the pw week, Saturday 2026-12-19 to Friday.
+
+func pwNoBatch(in ChooseInput, slots ...int64) ChooseInput {
+	in.State.NoBatch = map[int64]bool{}
+	for _, id := range slots {
+		in.State.NoBatch[id] = true
+	}
+	return in
+}
+
+// Every combination of the setting with cooking days, days a week, short
+// minutes, one or two cooking times, batch cooking and a day's dish limit: the
+// run feeds no meal against its setting and breaks no other rule but the empty
+// meals', it leaves no such lunch or dinner empty on a day that still could
+// cook it or with a dish made without heat it never used, and it names the
+// setting and the slot of each one left empty.
+func TestHeuristic_NoBatchMealsNeverEatFromABatch(t *testing.T) {
+	type set struct {
+		name  string
+		slots []int64
+	}
+	sets := []set{
+		{"dinner", []int64{pwDinner}},
+		{"lunch", []int64{pwLunch}},
+		{"breakfast and snack", []int64{pwBreakfast, pwSnack}},
+		{"all but lunch", []int64{pwBreakfast, pwSnack, pwDinner}},
+	}
+	for _, s := range sets {
+		for _, v := range pwVariants() {
+			t.Run(s.name+", "+v.name, func(t *testing.T) {
+				in := pwNoBatch(v.input(), s.slots...)
+				prop, ev := pwPlan(t, in)
+				for _, is := range violations(ev.Issues) {
+					assert.Equal(t, CodeMissingPlate, is.Code, "no rule breaks but the empty meals: %s %s", is.Code, is.Date)
+				}
+				merged := Merge(in.State, in.Target, prop)
+				x := newIndex(merged, in.Target)
+				h := newPlanner(in)
+				notes := strings.Join(savedPlanNotes(in, prop, prop), " ")
+				bowls := slices.ContainsFunc(prop.Sessions, func(ss ProposedSession) bool { return ss.FoodID == pwBowl })
+				for _, c := range noBatchEmpty(merged, in.Target) {
+					full := x.mealOf(c.SlotID) == mealFull
+					if full && merged.Profile.CookDays.Cooks(c.Date.Weekday()) && !x.weekFull(c.Date) && !merged.cookFull(c.Date, len(x.occasions[dayOf(c.Date)])) {
+						assert.False(t, h.canCook(c), "%s %d could be cooked", c.Date.Weekday(), c.SlotID)
+					}
+					_, cold := in.State.Foods[pwBowl]
+					assert.False(t, full && cold && !bowls, "%s %d stays empty beside an unused dish made without heat", c.Date.Weekday(), c.SlotID)
+					assert.Contains(t, notes, "„Isst vom Vorrat“ ist für ")
+					assert.Contains(t, notes, slotWord(merged, c.SlotID, "de"))
+				}
+			})
+		}
+	}
+}
+
+type pwVariant struct {
+	name  string
+	input func() ChooseInput
+}
+
+// pwVariants are the settings that meet in the property test.
+func pwVariants() []pwVariant {
+	var out []pwVariant
+	for _, cooking := range []string{"every day", "Wed and Sun", "3 days a week", "short weekdays"} {
+		for _, times := range []int{1, 2} {
+			for _, o := range []struct {
+				name        string
+				batch, cold bool
+				perDay      int
+			}{{"cold dishes", true, true, 3}, {"cold dishes, a dish once a day", true, true, 1}, {"no cold dish", true, false, 3}, {"no batch cooking", false, false, 3}} {
+				out = append(out, pwVariant{fmt.Sprintf("%s, %d a day, %s", cooking, times, o.name), func() ChooseInput {
+					in := pwWithSnack(pwInput(pwLibrary))
+					if o.cold {
+						in = pwCold(in, true)
+					}
+					s := &in.State
+					s.coldCounts = true
+					s.Settings.BatchCooking, s.Settings.MaxCookOccasionsPerDay, s.Settings.MaxDishMealsPerDay = o.batch, times, o.perDay
+					switch cooking {
+					case "Wed and Sun":
+						s.Profile.CookDays = pwSunWed
+					case "3 days a week":
+						s.Settings.MaxCookDaysPerWeek, in.MaxCookDays = 3, 3
+					case "short weekdays":
+						s.Settings.ChefOn = true
+						s.Profile.MinutesWeekday = 15
+					}
+					return in
+				}})
+			}
+		}
+	}
+	return out
+}
+
+// One issue per meal: a lunch or dinner that eats a main from a batch cooked at
+// another meal (made without heat, or frozen, or that same day), a breakfast or
+// snack with a main whoever cooks it. A dish cooked in its own cell, a side
+// from a batch and a batch of a breakfast recipe are fine.
+func TestCheck_NoBatchMeal(t *testing.T) {
+	const batch, sides, oats = int64(1), int64(2), int64(3)
+	one := 1.0
+	from := func(food, session int64) Component {
+		return Component{FoodID: food, SessionID: session, Portions: &one}
+	}
+	fresh := func(food int64) Component { return Component{FoodID: food, Portions: &one} }
+	for _, c := range []struct {
+		name  string
+		cell  plate.CellKey
+		comps []Component
+		light bool
+		food  int64 // 0: no issue
+	}{
+		{"leftover dinner", pwCell(1, pwDinner), []Component{from(pwBowl, batch), from(pwSalad, sides)}, false, pwBowl},
+		{"dinner of the lunch's batch", pwCell(0, pwDinner), []Component{from(pwBowl, batch)}, false, pwBowl},
+		{"its own cook", pwCell(0, pwLunch), []Component{from(pwBowl, batch)}, false, 0},
+		{"cooked fresh", pwCell(1, pwDinner), []Component{fresh(1)}, false, 0},
+		{"only the side from a batch", pwCell(1, pwDinner), []Component{fresh(1), from(pwSalad, sides)}, false, 0},
+		{"leftover breakfast", pwCell(1, pwBreakfast), []Component{from(pwBowl, batch)}, true, pwBowl},
+		{"dinner dish cooked at breakfast", pwCell(1, pwBreakfast), []Component{fresh(1)}, true, 1},
+		{"oats from a batch", pwCell(1, pwBreakfast), []Component{from(pwOats, oats)}, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := pwNoBatch(pwCold(pwInput(pwLibrary), true), pwBreakfast, pwLunch, pwDinner)
+			s := in.State
+			for id, f := range map[int64]int64{batch: pwBowl, sides: pwSalad, oats: pwOats} {
+				s.Sessions = append(s.Sessions, Session{CookSession: plate.CookSession{ID: id, FoodID: f, CookDate: pwStart, CookSlotID: pwLunch, Portions: 4}})
+			}
+			s.Plates = []Plate{{ID: 7, Date: c.cell.Date, SlotID: c.cell.SlotID, Eaters: 1, Components: c.comps}}
+			var got []Issue
+			for _, is := range Check(s, in.Target) {
+				if is.Code == CodeNoBatchMeal {
+					got = append(got, is)
+				}
+			}
+			if c.food == 0 {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, "H2", got[0].Rule)
+			assert.Equal(t, SeverityViolation, got[0].Severity)
+			assert.Equal(t, int64(7), *got[0].PlateID)
+			want := map[string]any{"food_id": c.food}
+			if c.light {
+				want["context"] = "light"
+			}
+			assert.Equal(t, want, got[0].Params)
+			s.NoBatch = nil
+			for _, is := range Check(s, in.Target) {
+				assert.NotEqual(t, CodeNoBatchMeal, is.Code, "every slot takes batches by default")
+			}
+		})
+	}
+}
+
+// "The big batch is for lunches": with two cooking times a day every meal is
+// planned, every lunch but the first eats a batch, and with one the lunch
+// leaves the day's cooking time to the dinner.
+func TestHeuristic_NoBatchLunchesEatTheBatches(t *testing.T) {
+	for _, times := range []int{1, 2} {
+		in := pwNoBatch(pwCold(pwInput(pwLibrary), false), pwBreakfast, pwDinner)
+		in.State.Settings.MaxCookOccasionsPerDay = times
+		prop, _ := pwPlan(t, in)
+		fresh := map[int64]int{}
+		for _, p := range prop.Plates {
+			if p.SlotID == pwBreakfast {
+				continue
+			}
+			if i := slices.IndexFunc(prop.Sessions, func(ss ProposedSession) bool { return ss.Key == p.Components[0].SessionKey }); i < 0 ||
+				(prop.Sessions[i].CookDate.Equal(p.Date) && prop.Sessions[i].CookSlotID == p.SlotID) {
+				fresh[p.SlotID]++
+			}
+		}
+		empty := pwEmpty(in, prop)
+		assert.Zero(t, empty[pwLunch])
+		assert.Equal(t, 2-times, empty[pwDinner], "Saturday's lunch has no batch before it")
+		assert.Equal(t, 7-empty[pwDinner], fresh[pwDinner], "every dinner is cooked for itself")
+		assert.LessOrEqual(t, fresh[pwLunch], times, "the lunches eat batches")
+	}
+}
+
+// The week's cooking days go to the days whose dinner no batch may feed.
+func TestHeuristic_NoBatchDinnersTakeTheWeeksCookingDays(t *testing.T) {
+	var none []plate.CellKey
+	for i := range 7 {
+		if i != 3 && i != 5 { // dinners on Tuesday and Thursday only
+			none = append(none, pwCell(i, pwDinner))
+		}
+	}
+	in := pwInput(pwLibrary, none...)
+	in.State.Settings.MaxCookDaysPerWeek, in.MaxCookDays = 3, 3
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, []string{"Sat", "Mon", "Wed"}, pwCookDays(in, prop))
+	in = pwNoBatch(in, pwDinner)
+	prop, _ = pwPlan(t, in)
+	assert.Equal(t, []string{"Sat", "Tue", "Thu"}, pwCookDays(in, prop))
+	assert.Zero(t, pwEmpty(in, prop)[pwDinner])
+}
+
+// A batch for the days before next week's first cooking day counts only the
+// meals it may feed.
+func TestCarryAhead_NoBatchMealsAddNoPortions(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Profile.CookDays, in.State.Settings.MaxDishMealsPerWeek = pwSunWed, 5
+	for i := range 2 {
+		in.State.Ahead = append(in.State.Ahead, pwCell(6+i, pwLunch), pwCell(6+i, pwDinner))
+	}
+	left := func(in ChooseInput) (float64, string) {
+		h := newPlanner(in)
+		h.prop.Sessions = []ProposedSession{{Key: "s1", FoodID: 1, CookDate: pwCell(4, pwDinner).Date, CookSlotID: pwDinner, Portions: 1}}
+		h.carryAhead()
+		return h.prop.Sessions[0].Portions - 1, strings.Join(carryLines(Merge(in.State, in.Target, h.prop), in.Target, "en"), " ")
+	}
+	n, line := left(in)
+	assert.InDelta(t, 4, n, 0)
+	assert.Contains(t, line, "dinner")
+	n, line = left(pwNoBatch(in, pwDinner))
+	assert.InDelta(t, 2, n, 0)
+	assert.Contains(t, line, "Fri lunch and Sat lunch")
+	assert.NotContains(t, line, "Fri dinner")
+}
+
+// Where no planned slot takes a batch, a cook feeds one meal: it gets the
+// minutes of its day, not those of a batch cooking day.
+func TestNoBatch_ACookThatFeedsNoOtherMealIsNoBatchDay(t *testing.T) {
+	in := pwInput(pwLibrary)
+	f := in.State.Foods[1] // a batch of four
+	assert.Equal(t, 4, in.State.householdPlates(f))
+	assert.Equal(t, 4, newPlanner(in).batchPlates(f, pwCell(2, pwDinner)))
+	in = pwNoBatch(in, pwDinner)
+	assert.Equal(t, 4, in.State.householdPlates(f), "the lunches still eat it")
+	in = pwNoBatch(in, pwBreakfast, pwLunch, pwDinner)
+	assert.Equal(t, 1, in.State.householdPlates(f))
+	assert.Equal(t, 1, newPlanner(in).batchPlates(f, pwCell(2, pwDinner)))
+	oats := in.State.Foods[pwOats]
+	oats.ReferencePortions = 3
+	assert.Equal(t, 3, in.State.householdPlates(oats), "a batch of oats still feeds breakfasts")
+	assert.Equal(t, 1, newIndex(in.State, in.Target).cookPlates(cookEvent{foodID: 1, cell: pwCell(2, pwDinner), session: -1}))
+}
+
+// The model is told of the slots only when one takes no batch.
+func TestRenderPrompt_NamesTheMealsWithoutBatches(t *testing.T) {
+	in := pwInput(pwLibrary)
+	assert.NotContains(t, RenderPrompt(in), "no_batch_meal")
+	p := RenderPrompt(pwNoBatch(in, pwBreakfast, pwDinner))
+	assert.Contains(t, p, "H2 the user lets no batch of a lunch or dinner dish feed these meals (no_batch_meal): dinner eats no leftovers: ")
+	assert.Contains(t, p, "; breakfast holds standalone recipes only (a batch of one is fine), never a main, neither as leftovers nor cooked there.\n")
+}
+
+// A day replan that saves nothing says that the setting keeps a batch away and
+// what else is missing, and no longer that no batch reaches the day.
+func TestEmptyDayMeals_NamesTheMealWithoutBatches(t *testing.T) {
+	in := pwNoBatch(pwInput(pwLibrary), pwDinner)
+	in.State.Profile.CookDays = pwSunWed
+	mon := pwCell(2, pwDinner)
+	for i, c := range in.State.Cells {
+		if !c.Key().Equal(mon) {
+			in.State.Cells[i].Mode = availability.ModeNone
+		}
+	}
+	assert.Equal(t, `Monday dinner would stay empty ("Eats from batches" is off for it and you do not cook on this day)`,
+		emptyDayMeals(in.State, Target{Cells: []plate.CellKey{mon}}, mon.Date, nil, false))
+}

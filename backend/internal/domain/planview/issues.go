@@ -93,7 +93,7 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 		Profile:  planning.StateProfile(in.profile),
 	}
 	st.SlotNames = make(map[int64]string, len(in.env.active))
-	st.SlotKind = in.env.kinds
+	st.SlotKind, st.NoBatch = in.env.kinds, in.env.noBatch
 	var bands []slot.Band
 	st.SlotBand = make(map[int64]slot.Band, len(in.env.active))
 	for _, sl := range in.env.active {

@@ -554,6 +554,12 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 			out = append(out, fmt.Sprintf("%s: %d would be cooked on a day you do not cook on; leftovers of a batch cooked earlier or a dish made without heat fit", PlainText(CodeNoCookingDay).Label, n))
 		case "H2." + CodeTooManyCookDays:
 			out = append(out, fmt.Sprintf("%s: %d would make it %.0f cooking days, the limit is %.0f; leftovers of a batch cooked earlier or a dish made without heat fit", PlainText(CodeTooManyCookDays).Label, n, num(is, "days"), num(is, "limit")))
+		case "H2." + CodeNoBatchMeal:
+			fits := "a dish cooked for this meal or made without heat fits"
+			if is.Params["context"] == "light" {
+				fits = "a breakfast or snack recipe fits, no lunch or dinner dish"
+			}
+			out = append(out, fmt.Sprintf("%s: %d dropped; %s", PlainText(CodeNoBatchMeal).Label, n, fits))
 		case "S6." + CodeMealNotLight:
 			out = append(out, fmt.Sprintf("light: %d would keep the meal over its cap of %.0f kcal; the lightest plate is %.0f kcal", n, lightMax, lightBest))
 		case "S6b." + CodeMealNotHearty:
