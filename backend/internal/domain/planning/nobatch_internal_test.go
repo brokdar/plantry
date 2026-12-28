@@ -223,10 +223,8 @@ func TestCarryAhead_NoBatchMealsAddNoPortions(t *testing.T) {
 		in.State.Ahead = append(in.State.Ahead, pwCell(6+i, pwLunch), pwCell(6+i, pwDinner))
 	}
 	left := func(in ChooseInput) (float64, string) {
-		h := newPlanner(in)
-		h.prop.Sessions = []ProposedSession{{Key: "s1", FoodID: 1, CookDate: pwCell(4, pwDinner).Date, CookSlotID: pwDinner, Portions: 1}}
-		h.carryAhead()
-		return h.prop.Sessions[0].Portions - 1, strings.Join(carryLines(Merge(in.State, in.Target, h.prop), in.Target, "en"), " ")
+		prop := carryAhead(in.State, Proposal{Sessions: []ProposedSession{{Key: "s1", FoodID: 1, CookDate: pwCell(4, pwDinner).Date, CookSlotID: pwDinner, Portions: 1}}})
+		return prop.Sessions[0].Portions - 1, strings.Join(carryLines(Merge(in.State, in.Target, prop), in.Target, "en"), " ")
 	}
 	n, line := left(in)
 	assert.InDelta(t, 4, n, 0)
@@ -277,4 +275,22 @@ func TestEmptyDayMeals_NamesTheMealWithoutBatches(t *testing.T) {
 	}
 	assert.Equal(t, `Monday dinner would stay empty ("Eats from batches" is off for it and you do not cook on this day)`,
 		emptyDayMeals(in.State, Target{Cells: []plate.CellKey{mon}}, mon.Date, nil, false))
+}
+
+// Saturday's lunch eats last week's batch and its dinner needs the day's one
+// cooking time: the breakfast, which may eat batches, cooks no dish then (it
+// would feed neither) and is made without heat.
+func TestHeuristic_ABreakfastLeavesTheCookToTheNoBatchDinner(t *testing.T) {
+	in := pwNoBatch(pwInput(pwLibrary), pwDinner)
+	in.State.Settings.MaxCookOccasionsPerDay = 1
+	in.State.coldCounts = true
+	oats := in.State.Foods[pwOats]
+	oats.NoHeat = true
+	oneP := 1.0
+	in.State.Foods[pwOats] = oats
+	in.State.Sessions = []Session{{CookSession: plate.CookSession{ID: 1, FoodID: 6, CookDate: pwStart.AddDate(0, 0, -1), CookSlotID: pwDinner, Portions: 2}}}
+	in.State.Plates = append(in.State.Plates, Plate{ID: 1, Date: pwStart.AddDate(0, 0, -1), SlotID: pwDinner, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &oneP, SessionID: 1}}})
+	prop, ev := pwPlan(t, in)
+	assert.Empty(t, violations(ev.Issues))
+	assert.Empty(t, pwEmpty(in, prop), "every meal is planned")
 }

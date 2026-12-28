@@ -140,3 +140,42 @@ func TestService_NoBatchDinnersOnDaysWithoutCookingAreNamed(t *testing.T) {
 	assert.Contains(t, end.Notes, `stay empty: "Eats from batches" is off for dinner, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible. You cook on Wed and Sun only.`)
 	assert.Empty(t, e.openNoBatch())
 }
+
+// One cooking a day and dinners cooked for themselves: the dinner takes the
+// day's cooking time, so the first lunch of a week eats a batch of the week
+// before (breakfast is a full meal here). Its last dinner cooks for them, the note names the batch as it is
+// saved, and only the very first week has a dinner nothing could cook.
+func TestService_NoBatchDinnersCookTheNextWeeksFirstLunch(t *testing.T) {
+	e := newDayEnv(t)
+	e.noBatch(e.dinner)
+	first := e.start
+	for n := range 4 {
+		e.start = first.AddDate(0, 0, 7*n)
+		end := finished(t, e, e.generate(e.req()))
+		week := e.window()
+		assert.Empty(t, e.openNoBatch())
+		day1 := e.start.Format(time.DateOnly)
+		_, planned := week[key(day1, e.dinner)]
+		assert.Equal(t, n > 0, planned, "week %d: the first dinner", n+1)
+		assert.Len(t, week, map[bool]int{true: 21, false: 20}[n > 0], "week %d", n+1)
+		if n > 0 {
+			ss, err := e.plates.Session(e.ctx, *week[key(day1, e.lunch)].Components[0].CookSessionID)
+			require.NoError(t, err)
+			assert.True(t, ss.CookDate.Before(e.start), "week %d: the first lunch eats last week's batch", n+1)
+		}
+		last := week[key(e.start.AddDate(0, 0, 6).Format(time.DateOnly), e.dinner)]
+		name := fmt.Sprintf("Main %02d", slices.Index(e.mains, last.Components[0].FoodID)+1)
+		assert.Contains(t, end.Notes, name+" cooked on Fri dinner is enough for next week's Sat breakfast and Sat lunch too: next week's plan eats it first.")
+	}
+
+	// Replanning the day that cooks for the next week leaves that week alone:
+	// its first day would else cook twice.
+	e.start = first
+	finished(t, e, e.regenerate(planning.Scope{Kind: planning.ScopeDay, Date: first.AddDate(0, 0, 6)}))
+	next := first.AddDate(0, 0, 7)
+	p, err := testsvc.PlanView(e.db).Plan(e.ctx, &next, day(svcToday))
+	require.NoError(t, err)
+	for _, is := range p.Issues {
+		assert.NotEqual(t, planning.SeverityViolation, is.Severity, "%s %s", is.Code, is.Date)
+	}
+}

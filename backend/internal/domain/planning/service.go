@@ -806,16 +806,23 @@ func (s *Service) keepCooks(ctx context.Context, res plate.MealResult, w window.
 	if !slices.ContainsFunc(res.AlsoChanged, func(m plate.AlsoChanged) bool { return m.What == plate.AlsoCookMoved }) {
 		return res, nil
 	}
-	st, err := s.d.Builder.Build(ctx, w, today, w.Start, w.End)
-	if err != nil {
-		return res, err
+	weeks := []window.Window{w}
+	if last := w.End.Format(time.DateOnly); slices.ContainsFunc(res.AlsoChanged, func(m plate.AlsoChanged) bool { return m.What == plate.AlsoCookMoved && m.Date > last }) {
+		// The batch feeds the week after too (carryAhead): its days are judged like the window's.
+		weeks = append(weeks, window.Window{Start: w.Start.AddDate(0, 0, window.Length), End: w.End.AddDate(0, 0, window.Length)})
 	}
 	full := map[string]bool{}
-	for _, is := range movedCookH2(st, res.AlsoChanged) {
-		full[is.Date] = true
-	}
-	for _, day := range movedOpenings(st, res.AlsoChanged) {
-		full[day] = true
+	for _, wk := range weeks {
+		st, err := s.d.Builder.Build(ctx, wk, today, wk.Start, wk.End)
+		if err != nil {
+			return res, err
+		}
+		for _, is := range movedCookH2(st, res.AlsoChanged) {
+			full[is.Date] = true
+		}
+		for _, day := range movedOpenings(st, res.AlsoChanged) {
+			full[day] = true
+		}
 	}
 	if len(full) == 0 {
 		return res, nil
@@ -1294,6 +1301,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 					prop, fitNotes = fitWeek(cin, prop)
 					finishNotes = append(finishNotes, fitNotes...)
 				}
+				prop = carryAhead(base, prop)
 			} else {
 				prop, finishNotes = finishProposal(cin, prop)
 			}

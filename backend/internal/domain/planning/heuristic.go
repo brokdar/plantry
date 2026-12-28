@@ -301,7 +301,7 @@ func (h *planner) plan() (Proposal, error) {
 		maxed = maxed || daysUsed
 		// A forced cell cooks unless earlier cooks of the rerun used its
 		// day's cap meanwhile.
-		if _, ok := h.forced[idOf(c)]; ok && (!maxed || h.occasions[dayOf(c.Date)][idOf(c)]) {
+		if _, ok := h.forced[idOf(c)]; ok && (!maxed || h.occasions[dayOf(c.Date)][idOf(c)]) && !h.feedsNoMeal(c) {
 			if err := h.cook(c); err != nil {
 				return Proposal{}, err
 			}
@@ -327,7 +327,7 @@ func (h *planner) plan() (Proposal, error) {
 			if h.x.mealOf(c.SlotID) != mealLight || !h.starves(c) {
 				return false
 			}
-			if h.s.Settings.BatchCooking {
+			if h.s.Settings.BatchCooking && !h.feedsNoMeal(c) {
 				if _, shared := h.pickMain(c); shared {
 					return false
 				}
@@ -441,7 +441,6 @@ func (h *planner) plan() (Proposal, error) {
 			return Proposal{}, err
 		}
 	}
-	h.carryAhead()
 	// Without leftovers every meal needs a cooking time of its own: say why
 	// meals stay empty (a short run names each, emptyMealLines). Not where a
 	// breakfast or snack cooks beside an empty lunch or dinner (one that was
@@ -770,7 +769,7 @@ func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
 	if h.x.mealOf(c.SlotID) == mealFull {
 		return isMain(role, mealFull)
 	}
-	if sup.proposed < 0 && role != food.RoleStandalone && h.s.someDays() && h.hasLightRecipe(c) {
+	if sup.proposed < 0 && role != food.RoleStandalone && (h.s.someDays() || len(h.s.NoBatch) > 0) && h.hasLightRecipe(c) {
 		return false // a batch of the week before is cooked for lunches and dinners (carryAhead)
 	}
 	return role == food.RoleStandalone || sup.proposed < 0 || h.allowMeat || h.relaxLight || !h.hasLightRecipe(c)
@@ -861,10 +860,10 @@ func (h *planner) lightCookFree(c plate.CellKey) bool {
 
 // starves reports whether a cook on the light cell c would leave an open
 // lunch or dinner of its day empty. Without batch cooking each of them needs a
-// cooking time of its own, and so does one that takes no batch (ownCooks). With it one cooking time feeds them all, and none
-// is needed where a batch feeds the meal: one it may eat or grow (the last
-// resort of eatAnyway included) or one a forced cook of the rerun brings
-// (feederFor). A light cell that waited for them (late) starves none.
+// cooking time of its own, and so does one that takes no batch (ownCooks). With
+// it one cooking time feeds them all, and none is needed where a batch feeds the
+// meal: one it may eat or grow (the last resort of eatAnyway included) or one a
+// forced cook of the rerun brings (feederFor). A light cell that waited for them (late) starves none.
 func (h *planner) starves(c plate.CellKey) bool {
 	limit, limited := h.s.cookLimit(c.Date)
 	if !limited || h.late[idOf(c)] {

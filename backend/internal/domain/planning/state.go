@@ -51,8 +51,10 @@ type State struct {
 	Cells []Cell
 	// Ahead are the plan cells of the days after the window before the
 	// household's next cooking day, on a household that cooks on some days
-	// only (Profile.CookDays) and while the next week holds no plate: the
-	// window's latest batches may cook for them too (carryAhead). Nil otherwise.
+	// only (Profile.CookDays) and while the next week holds no plate, and the
+	// cells of that cooking day itself when its meals that take no batch need
+	// all of its cooking times (fedAhead): the window's latest batches may cook
+	// for them too (carryAhead). Nil otherwise.
 	Ahead []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder

@@ -113,6 +113,41 @@ func (h *planner) yields(c plate.CellKey) bool {
 	return n > 0 && len(occ)+1+n > limit
 }
 
+// fedAhead leaves of the next week's cells those the window's batches may cook
+// for (State.Ahead): the ones up to last, the day before its first cooking day,
+// and those of that cooking day when its lunches and dinners that take no batch
+// need all of its cooking times, so that the others would find neither a batch
+// nor a time to cook.
+func (s State) fedAhead(cells []availability.Cell, last time.Time) []availability.Cell {
+	own := 0
+	for _, c := range cells {
+		if c.Date.After(last) && c.Mode == availability.ModePlan && s.NoBatch[c.SlotID] && s.SlotKind[c.SlotID] != slot.KindLight {
+			own++
+		}
+	}
+	if limit, limited := s.cookLimit(last.AddDate(0, 0, 1)); s.Settings.BatchCooking && limited && own >= limit {
+		return cells
+	}
+	return slices.DeleteFunc(cells, func(c availability.Cell) bool { return c.Date.After(last) })
+}
+
+// feedsNoMeal reports whether a cook on the breakfast or snack c would take the
+// cooking time its day's lunch or dinner needs (starves) without feeding one: c
+// holds no lunch or dinner dish, or a batch feeds every meal of the day that may
+// eat one. It then waits for what lunch and dinner leave.
+func (h *planner) feedsNoMeal(c plate.CellKey) bool {
+	if h.x.mealOf(c.SlotID) != mealLight || !h.starves(c) {
+		return false
+	}
+	if h.s.NoBatch[c.SlotID] {
+		return true
+	}
+	return h.ownCooks(c) > 0 && !slices.ContainsFunc(h.open, func(o plate.CellKey) bool {
+		return dayOf(o.Date) == dayOf(c.Date) && !h.done[idOf(o)] && !h.s.NoBatch[o.SlotID] && h.x.mealOf(o.SlotID) == mealFull &&
+			h.supplyFor(o, h.eaters(o.Date)) == nil && h.growable(o) == nil
+	})
+}
+
 // noBatchWords are the notes of the meals left empty in slots that take no
 // batch: [0] lunches and dinners, [1] breakfasts and snacks, then what limits
 // the cooking there: [2] the household's cooking days, [3] the cooking times a

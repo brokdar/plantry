@@ -171,29 +171,32 @@ func (h *planner) tooShort() []plate.CellKey {
 	return slices.DeleteFunc(slices.Clone(h.open), func(c plate.CellKey) bool { return h.canCook(c) || h.onlyTimeBlocks(c) == 0 })
 }
 
-// carryAhead cooks the window's batches for the lunches and dinners of the
-// next week before its first cooking day too (State.Ahead): each such meal
-// adds its portions to the latest batch of a main that still feeds it within
-// its keep days (or frozen, when freezing is on and the main freezes). The
-// portions stay on the batch, with no plate: the next week's generation reads
-// the batch as an earlier session with free portions and eats it first
-// (pickSupply). A saved week is never changed by a later one. A plate of the
-// next week eats a portion of the main per eater and no side of it (an
+// carryAhead cooks prop's batches for the lunches and dinners of the next week
+// before its first cooking day too (State.Ahead): each such meal adds its
+// portions to the latest batch of a main that still feeds it within its keep
+// days (or frozen, when freezing is on and the main freezes). It runs on the
+// finished plan: a dish swapped later would leave the portions without their
+// batch. The portions stay on the batch, with no plate: the next week's
+// generation reads the batch as an earlier session with free portions and eats
+// it first (pickSupply). A saved week is never changed by a later one. A plate
+// of the next week eats a portion of the main per eater and no side of it (an
 // earlier batch feeds its main only), so only the main grows.
-func (h *planner) carryAhead() {
-	if !h.s.Settings.BatchCooking {
-		return
+func carryAhead(s State, prop Proposal) Proposal {
+	if !s.Settings.BatchCooking || len(s.Ahead) == 0 {
+		return prop
 	}
+	prop.Sessions = slices.Clone(prop.Sessions)
 	cell := func(ps ProposedSession) plate.CellKey { return plate.CellKey{Date: ps.CookDate, SlotID: ps.CookSlotID} }
+	x := index{s: s}
 	meals := map[int]int{} // the next week's meals each batch is cooked for (S8 caps them)
-	for _, c := range h.s.Ahead {
-		if h.x.mealOf(c.SlotID) != mealFull {
+	for _, c := range s.Ahead {
+		if x.mealOf(c.SlotID) != mealFull {
 			continue
 		}
 		best, kind := -1, plate.LinkKind("")
-		for i, ps := range h.prop.Sessions {
+		for i, ps := range prop.Sessions {
 			cook := plate.CookSession{FoodID: ps.FoodID, CookDate: ps.CookDate, CookSlotID: ps.CookSlotID}
-			if k, ok := carries(h.s, ps.FoodID, cook, c); ok && meals[i] < h.s.Settings.MaxDishMeals() && (best < 0 || plate.Before(cell(h.prop.Sessions[best]), cell(ps), h.order)) {
+			if k, ok := carries(s, ps.FoodID, cook, c); ok && meals[i] < s.Settings.MaxDishMeals() && (best < 0 || plate.Before(cell(prop.Sessions[best]), cell(ps), s.SlotOrder)) {
 				best, kind = i, k
 			}
 		}
@@ -201,12 +204,13 @@ func (h *planner) carryAhead() {
 			continue
 		}
 		meals[best]++
-		n := h.s.Profile.HouseholdPortions
-		h.prop.Sessions[best].Portions += n
+		n := s.Profile.HouseholdPortions
+		prop.Sessions[best].Portions += n
 		if kind == plate.KindFrozen {
-			h.prop.Sessions[best].FrozenPortions += n
+			prop.Sessions[best].FrozenPortions += n
 		}
 	}
+	return prop
 }
 
 // carries reports how a batch of food cooked as cook may feed the meal c of
@@ -280,11 +284,11 @@ var cookDayOne = map[string]*strings.Replacer{
 // not cook on, and why: the setting, and what is missing. The meals before the
 // week's first cooking day are named apart: only a batch of the week before
 // can feed them (carryAhead). A last line names the batches cooked for the
-// next week too. barred are the meals a batch would have fed that the
+// next week too, also where the household cooks every day (fedAhead). barred are the meals a batch would have fed that the
 // household must not eat (planner.barredCells).
 func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []string {
 	if !s.someDays() {
-		return nil
+		return carryLines(s, t, lang)
 	}
 	first := s.Window.Start
 	for !s.Profile.CookDays.Cooks(first.Weekday()) && !first.After(s.Window.End) {
@@ -472,8 +476,7 @@ func carryLines(s State, t Target, lang string) []string {
 			continue
 		}
 		best := -1
-		for i := range free {
-			ss := s.Sessions[i]
+		for i, ss := range s.Sessions {
 			if _, ok := carries(s, ss.FoodID, ss.CookSession, c); !ok || free[i]+epsilon < n {
 				continue
 			}
