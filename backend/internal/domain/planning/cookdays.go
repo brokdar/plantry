@@ -186,13 +186,18 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 	if !s.Settings.BatchCooking || len(s.Ahead) == 0 {
 		return prop
 	}
-	// S8 caps the next week's meals a batch is cooked for, those of a run apart.
-	capped := func(fed []plate.CellKey) bool {
-		n := 0
-		for _, c := range fed {
-			n += b2i(s.runDays(c.SlotID) == 0)
+	// S8 caps the next week's meals a batch is cooked for, those of a run apart
+	// (runExempt).
+	capped := func(fed []plate.CellKey, c plate.CellKey) bool {
+		meals := map[int64]int{c.SlotID: 1}
+		for _, o := range fed {
+			meals[o.SlotID]++
 		}
-		return n >= s.Settings.MaxDishMeals()
+		n := 0
+		for id, m := range meals {
+			n += max(0, m-s.runDays(id))
+		}
+		return n > s.Settings.MaxDishMeals()
 	}
 	prop.Sessions = slices.Clone(prop.Sessions)
 	for grew := true; grew; {
@@ -202,7 +207,7 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 		for _, u := range unfed {
 			c, best, kind := u.cell, -1, plate.LinkKind("")
 			for i, ss := range merged.Sessions {
-				if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && ss.Proposed() && (u.run == i || !u.behind) && (s.runDays(c.SlotID) > 0 || !capped(fed[i])) &&
+				if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && ss.Proposed() && (u.run == i || !u.behind) && !capped(fed[i], c) &&
 					(u.run == i || best < 0 || plate.Before(merged.Sessions[best].CookCell(), ss.CookCell(), s.SlotOrder)) {
 					if best, kind = i, k; u.run == i {
 						break
@@ -282,11 +287,8 @@ func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMe
 	free := map[int]map[plate.LinkKind]float64{}
 	for i, ss := range s.Sessions {
 		if s.barred(s.Foods[ss.FoodID]) == "" {
-			use := x.usage(ss)
-			free[i] = map[plate.LinkKind]float64{
-				plate.KindLeftover: ss.Portions - ss.FrozenPortions - (use.Total - use.Frozen),
-				plate.KindFrozen:   ss.FrozenPortions - use.Frozen,
-			}
+			left, frozen := x.spare(ss)
+			free[i] = map[plate.LinkKind]float64{plate.KindLeftover: left, plate.KindFrozen: frozen}
 		}
 	}
 	n := s.Profile.HouseholdPortions

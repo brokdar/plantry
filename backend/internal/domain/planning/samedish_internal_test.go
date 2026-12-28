@@ -269,6 +269,24 @@ func TestCarryAhead_ARunGoesOn(t *testing.T) {
 	assert.InDelta(t, 0, portions(5, 4, 1), 0, "an earlier batch has the first meal: the run is that one's")
 }
 
+// S8 holds for the next week's meals beyond the days asked for: cooking on
+// Sundays only, a batch that keeps for all of them is cooked for the run and as
+// many more meals as the limit allows.
+func TestCarryAhead_PastTheRunTheDishLimitHolds(t *testing.T) {
+	fri := pwCell(6, pwDinner)
+	for days, want := range map[int]float64{0: 3, 2: 5, 4: 7} {
+		in := pwSameDish(pwKeep(pwInput(pwLibrary), map[int64]int{1: 9}), days, pwLunch)
+		for i := range 7 {
+			in.State.Ahead = append(in.State.Ahead, pwCell(7+i, pwLunch))
+		}
+		prop := carryAhead(in.State, in.Target, Proposal{
+			Sessions: []ProposedSession{{Key: "s1", FoodID: 1, CookDate: fri.Date, CookSlotID: fri.SlotID, Portions: 1}},
+			Plates:   []ProposedPlate{{Date: fri.Date, SlotID: fri.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 1, Portions: 1, SessionKey: "s1"}}}},
+		})
+		assert.InDelta(t, want, prop.Sessions[0].Portions-1, 0, "%d days", days)
+	}
+}
+
 // The note names each run that is shorter than asked with the reason that ended
 // it, and nothing when none is.
 func TestSameDishRunLines(t *testing.T) {
