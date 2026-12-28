@@ -7,8 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
 // What a household must not eat, as the plan check reads it (H5
@@ -98,6 +100,55 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 	}
 	ff.Never = ff.NeverItem != "" || len(p.heldAllergens(ff)) > 0
 	return ff
+}
+
+// barred is why an existing batch of f may feed no new meal: a rule of the
+// household as it is now (the batch may be older than the rule) that H5 would
+// report on the meal. "" when it may; an unknown diet class is only a warning.
+func (s State) barred(f FoodFacts) string {
+	t := diet.Class(s.Profile.DietType)
+	limit := s.Profile.MeatDaysPerWeekMax
+	switch {
+	case len(s.Profile.heldAllergens(f)) > 0:
+		return excludeAllergen
+	case f.Never:
+		return excludeNever
+	case t != "" && diet.Valid(f.DietClass) && !diet.Compatible(f.DietClass, t):
+		return excludeDiet
+	case limit != nil && *limit <= 0 && f.DietClass == diet.Omnivore:
+		return excludeMeat
+	}
+	return ""
+}
+
+// barredBatchLines say of each batch whose rest would feed a meal of the run
+// that it is not planned, and why (State.barred).
+func barredBatchLines(in ChooseInput, lang string) []string {
+	if !in.State.Settings.BatchCooking {
+		return nil
+	}
+	h := newPlanner(in)
+	w := noteTexts[lang]
+	var out []string
+	for _, sup := range h.barred {
+		if !slices.ContainsFunc(h.open, func(c plate.CellKey) bool { return h.feeds(sup, c, h.eaters(c.Date)) }) {
+			continue
+		}
+		f := h.s.Foods[sup.food]
+		reason := h.s.barred(f)
+		why := w.why[reason]
+		switch reason {
+		case excludeAllergen:
+			code := h.s.Profile.heldAllergens(f)[0]
+			why = fmt.Sprintf(w.restAllergen, f.Allergens[code], h.s.Profile.Allergens[code])
+		case excludeNever:
+			why = fmt.Sprintf(w.restNever, f.NeverItem)
+		}
+		if line := fmt.Sprintf(w.restBarred, f.Name, why); !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // unplannedHouseholdBreaks splits from still, the hard issues a finished

@@ -578,12 +578,13 @@ func fixedPlate(s State, p Plate) string {
 }
 
 // writeSessions lists the fixed sessions with portions left: leftovers the
-// plan may eat by session_id (spec §6.2).
+// plan may eat by session_id (spec §6.2), without those the household must
+// not eat.
 func writeSessions(b *strings.Builder, x *index) {
 	s := x.s
 	var lines []string
 	for _, ss := range s.Sessions {
-		if ss.Proposed() {
+		if ss.Proposed() || s.barred(s.Foods[ss.FoodID]) != "" {
 			continue
 		}
 		use := x.usage(ss)

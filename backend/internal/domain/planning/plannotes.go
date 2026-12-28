@@ -31,6 +31,7 @@ type noteWords struct {
 	newDish, newDishNoRoom, sameDish       string
 	emptyMeal                              string
 	keptAllergen, keptNever, keptCookDay   string
+	restBarred, restAllergen, restNever    string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
 	notLight, notHearty, mealPart          string
@@ -52,7 +53,8 @@ var noteTexts = map[string]noteWords{
 		keptAllergen: "%s: %s holds %s, which your allergies list (%s). The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptCookDay:  "%s: %s is cooked on a day you do not cook on. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
-		belowTarget:  "Below target: ", belowPart: "%s −%s kcal",
+		restBarred:   "The rest of %s is not planned: %s.", restAllergen: "it holds %s, which your allergies list (%s)", restNever: "it is or holds %s, which you never eat",
+		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
 		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
 		notLight: "Not light: ", notHearty: "Not hearty: ", mealPart: "%s %s %s kcal", maxP: "%s (max %s)", minP: "%s (min %s)",
@@ -60,6 +62,7 @@ var noteTexts = map[string]noteWords{
 			excludeNever:    "it holds something you never eat",
 			excludeAllergen: "it holds something you listed under allergies",
 			excludeDiet:     "it does not suit your diet",
+			excludeMeat:     "it holds meat, and you plan no meat days",
 			excludeReplaced: "you asked for something else in its place",
 			excludeSlotTime: "it takes longer than any meal this week has time for",
 			excludeTrial:    "you already cook it on trial",
@@ -77,7 +80,8 @@ var noteTexts = map[string]noteWords{
 		keptAllergen: "%s: %s enthält %s, das bei deinen Allergien steht (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptNever:    "%s: %s ist oder enthält %s, das du nie isst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptCookDay:  "%s: %s wird an einem Tag gekocht, an dem du nicht kochst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
-		belowTarget:  "Unter dem Ziel: ", belowPart: "%s −%s kcal",
+		restBarred:   "Der Rest des Gerichts %s ist nicht eingeplant: %s.", restAllergen: "es enthält %s, das bei deinen Allergien steht (%s)", restNever: "es ist oder enthält %s, das du nie isst",
+		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
 		notLight: "Nicht leicht: ", notHearty: "Nicht deftig: ", mealPart: "%s %s %s kcal", maxP: "%s (höchstens %s)", minP: "%s (mindestens %s)",
@@ -85,6 +89,7 @@ var noteTexts = map[string]noteWords{
 			excludeNever:    "es enthält etwas, das du nie isst",
 			excludeAllergen: "es enthält etwas, das du bei den Allergien angegeben hast",
 			excludeDiet:     "es passt nicht zu deiner Ernährung",
+			excludeMeat:     "es enthält Fleisch, und du planst keine Fleischtage",
 			excludeReplaced: "du hast darum gebeten, es zu ersetzen",
 			excludeSlotTime: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",
 			excludeTrial:    "du kochst es schon zur Probe",
@@ -167,6 +172,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(sameDishLines(x, merged, lang)...)
 	add(emptyMealLines(merged, in.Target, lang)...)
 	add(cookDayLines(merged, in.Target, lang)...)
+	add(barredBatchLines(in, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
 	return out
