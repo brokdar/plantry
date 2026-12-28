@@ -23,7 +23,7 @@ import {
 } from "@/lib/api/taste"
 import { toastError } from "@/lib/toast"
 
-import { tasteKeys } from "./keys"
+import { profileKeys, tasteKeys } from "./keys"
 import { invalidatePlanViews, useUndoToast } from "./plan"
 
 function refresh(qc: QueryClient) {
@@ -99,9 +99,19 @@ export function useConfirmStatement() {
   return useMutation({
     mutationFn: (v: { statement: Statement; scope: "always" | "window" }) =>
       confirmStatement(v.statement, v.scope),
-    // A health statement becomes a never item or an allergy chip.
+    // A health statement becomes a never item or an allergy chip. The profile
+    // is refetched even when nobody shows it: the next profile save sends
+    // the cached one whole and would drop the new chip.
     onSuccess: (_, v) =>
-      v.statement.kind === "health" ? refreshNever(qc) : refresh(qc),
+      v.statement.kind === "health"
+        ? Promise.all([
+            refreshNever(qc),
+            qc.invalidateQueries({
+              queryKey: profileKeys.detail,
+              refetchType: "all",
+            }),
+          ])
+        : refresh(qc),
     onError: (err) => toastError(err, t),
   })
 }

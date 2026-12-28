@@ -299,7 +299,7 @@
         "nuts": "tree nuts",
         "peanut": "peanuts",
         "dairy": "all dairy",
-        "lactose": "lactose (lactose-free dairy is fine)",
+        "lactose": "lactose (lactose-free dairy not included)",
         "egg": "egg",
         "gluten": "gluten",
         "fish": "fish",
