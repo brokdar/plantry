@@ -314,7 +314,10 @@ func planWithinMinutes(in ChooseInput, h *planner, prop Proposal) (*planner, Pro
 			break
 		}
 		ran = next
-		if n := over(again); n < was && len(again.Plates) >= len(prop.Plates) && len(next.stranded) <= len(h.stranded) {
+		if next.empty = next.stranded; in.State.fewDays() {
+			next.empty, next.crowded = next.unfed(again)
+		}
+		if n := over(again); n < was && len(again.Plates) >= len(prop.Plates) && len(next.empty) <= len(h.empty) {
 			h, prop, was = next, again, n
 		}
 	}
