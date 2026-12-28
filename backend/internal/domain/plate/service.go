@@ -1678,8 +1678,8 @@ func emptySnapshot() PlanSnapshot {
 // re-anchored (RemovePlates' explicit moves win); restore makes a meal
 // before the cook pull the cook back to it (Apply with Restore), and so does
 // pullBack for its sessions (the ones an Apply snapshot links by id, such as
-// an overwrite's undo). moves
-// collects every re-anchor settle made.
+// an overwrite's undo). A session in keep is not deleted when it has no links
+// left. moves collects every re-anchor settle made.
 type tracker struct {
 	before   map[int64]float64
 	prior    map[int64]batchBefore
@@ -1688,6 +1688,7 @@ type tracker struct {
 	noMove   map[int64]bool
 	restore  bool
 	pullBack map[int64]bool
+	keep     map[int64]bool
 	moves    []AlsoChanged
 	j        *journal
 }
@@ -1727,9 +1728,9 @@ func (s *Service) track(ctx context.Context, t *tracker, id int64) error {
 	return nil
 }
 
-// settle applies D11 to every tracked session: one without links is deleted;
-// the others get Sync'd portions and then the R1 re-anchor (reanchorSession).
-// Then it unifies the closures of t.unify.
+// settle applies D11 to every tracked session: one without links is deleted
+// unless t.keep holds it; the others get Sync'd portions and then the R1
+// re-anchor (reanchorSession). Then it unifies the closures of t.unify.
 func (s *Service) settle(ctx context.Context, t *tracker) error {
 	var e *env
 	for _, id := range t.ids {
@@ -1746,6 +1747,9 @@ func (s *Service) settle(ctx context.Context, t *tracker) error {
 		}
 		t.j.touchSession(*sess)
 		if len(links) == 0 {
+			if t.keep[id] {
+				continue
+			}
 			if err := s.sessions.DeleteSession(ctx, id); err != nil {
 				return err
 			}

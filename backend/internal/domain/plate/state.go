@@ -175,9 +175,10 @@ func closurePlates(c RowSet, rows closureRows) []Plate {
 // the generator's replace (D10): every plate of rows.PlateIDs, and every
 // component eating from a session of rows.SessionIDs, so the session goes
 // too while a plate keeping other components stays. A row that is gone or
-// pinned fails with ErrStateMismatch and nothing is removed. It returns
-// the snapshot that restores what it removed.
-func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, error) {
+// pinned fails with ErrStateMismatch and nothing is removed. A session of
+// keep survives even without links (a batch that is already cooked). It
+// returns the snapshot that restores what it removed.
+func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet, keep ...int64) (PlanSnapshot, error) {
 	rows = uniqueRows(rows)
 	var snap PlanSnapshot
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
@@ -230,7 +231,15 @@ func (s *Service) RemoveDrafts(ctx context.Context, rows RowSet) (PlanSnapshot, 
 			return whole[pc.PlateID] || pc.CookSessionID != nil && dropSession[*pc.CookSessionID]
 		}
 		j := newJournal()
-		if snap, err = s.remove(ctx, plates, pick, true, &refAlloc{}, nil, nil, j); err != nil {
+		t := newTracker(j)
+		t.keep = make(map[int64]bool, len(keep))
+		for _, id := range keep {
+			t.keep[id] = true
+		}
+		if snap, err = s.remove(ctx, plates, pick, true, &refAlloc{}, t, t.keep, j); err != nil {
+			return err
+		}
+		if err := s.settle(ctx, t); err != nil {
 			return err
 		}
 		return s.commit(ctx, j)

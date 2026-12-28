@@ -102,6 +102,7 @@ type Foods interface {
 type FoodRows interface {
 	LookupByIDs(ctx context.Context, ids []int64) (map[int64]*food.Food, error)
 	CountComposedFoods(ctx context.Context) (int64, error)
+	Siblings(ctx context.Context, variantGroupID int64, excludeID int64) ([]food.Food, error)
 }
 
 // Nutrition resolves per-portion (composed) and per-100 g (leaf) macros.
@@ -174,7 +175,7 @@ type PlateService interface {
 	Session(ctx context.Context, id int64) (*plate.SessionView, error)
 	DraftClosure(ctx context.Context, from, to time.Time) (plate.RowSet, []plate.Plate, error)
 	PlateClosure(ctx context.Context, plateID int64) (plate.RowSet, []plate.Plate, error)
-	RemoveDrafts(ctx context.Context, rows plate.RowSet) (plate.PlanSnapshot, error)
+	RemoveDrafts(ctx context.Context, rows plate.RowSet, keep ...int64) (plate.PlanSnapshot, error)
 	RemoveMeals(ctx context.Context, ids []int64) (plate.MealResult, error)
 	MoveCook(ctx context.Context, sessionID int64, to plate.CellKey) (plate.MealResult, error)
 	Recorded(ctx context.Context, fn func(ctx context.Context) error) (plate.Undo, error)
