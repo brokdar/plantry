@@ -101,27 +101,50 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 }
 
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
-// plan holds, the allergen and never-food breaks on meals the chooser did not
-// plan: a routine plate or a plate the run keeps. The run cannot change them,
+// plan holds, the allergen, never-food and no-cooking-day breaks on meals the
+// chooser did not plan: a routine plate or a plate the run keeps (a plate the
+// run adds to by plate_id is planned). A no_cooking_day is the user's only on
+// a pinned batch or on such a kept plate the run left alone: one with no row
+// id is a cooking the run proposed. The run cannot change the user's breaks,
 // so they do not stop it; they stay open on the saved plan, where the meal
 // shows them with their reason and Keep, and note names each one.
 func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
 	planned := map[string]bool{}
 	for _, p := range prop.Plates {
-		planned[fmt.Sprintf("%s|%d", p.Date.Format(time.DateOnly), p.SlotID)] = true
+		d, slot := p.Date, p.SlotID
+		if i := slices.IndexFunc(s.Plates, func(h Plate) bool { return p.PlateID != 0 && h.ID == p.PlateID }); i >= 0 {
+			d, slot = s.Plates[i].Date, s.Plates[i].SlotID
+		}
+		planned[fmt.Sprintf("%s|%d", d.Format(time.DateOnly), slot)] = true
+	}
+	users := func(is Issue) bool {
+		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
+		switch is.Code {
+		case CodeAllergen, CodeNeverFood:
+			return unplanned
+		case CodeNoCookingDay:
+			return is.SessionID != nil || (is.PlateID != nil && unplanned)
+		}
+		return false
 	}
 	w := noteTexts[noteLang(locale)]
 	var lines []string
 	for _, is := range still {
-		if (is.Code != CodeAllergen && is.Code != CodeNeverFood) || is.SlotID == nil || planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)] {
+		if !users(is) {
 			rest = append(rest, is)
 			continue
 		}
+		if is.SlotID == nil {
+			continue // a pinned batch with no cell: its break stays open, unnamed
+		}
 		cell := cellIn(s, dateOf(is.Date), *is.SlotID, noteLang(locale))
-		if is.Code == CodeAllergen {
+		switch is.Code {
+		case CodeAllergen:
 			lines = append(lines, fmt.Sprintf(w.keptAllergen, cell, is.Params["name"], is.Params["ingredient"], is.Params["restriction"]))
-		} else {
+		case CodeNeverFood:
 			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
+		default:
+			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}
 	}
 	return rest, strings.Join(slices.Compact(lines), " ")

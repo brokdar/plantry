@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"slices"
@@ -39,7 +40,10 @@ const (
 	CodeAllergen = "allergen"
 	// CodeNeverFood: a food is or holds a never item (H5; params food_id,
 	// name, never).
-	CodeNeverFood             = "never_food"
+	CodeNeverFood = "never_food"
+	// CodeNoCookingDay: a meal cooks on a day the household does not cook on
+	// (H2, Profile.CookDays).
+	CodeNoCookingDay          = "no_cooking_day"
 	CodeMeatDaysExceeded      = "meat_days_exceeded"
 	CodeDietUnknown           = "diet_unknown"
 	CodeConfirmedInTarget     = "confirmed_in_target"
@@ -342,19 +346,89 @@ func (x *index) h1() []Issue {
 	return out
 }
 
-// h2: cooking occasions per target day stay within the setting.
+// h2: cooking occasions per target day stay within the setting, and a day the
+// household does not cook on (Profile.CookDays) holds none: each of its
+// cooking times is a no_cooking_day issue on the meal that cooks (its batch or
+// plate) with the dish. Leftovers of a batch cooked on another day, a recipe
+// made without heat and a routine cell are no cooking time (addOccasion).
 func (x *index) h2() []Issue {
-	limit := x.s.Settings.MaxCookOccasionsPerDay
-	if limit <= 0 {
-		return nil
-	}
 	var out []Issue
 	for _, d := range x.days {
-		if n := len(x.occasions[dayOf(d)]); n > limit {
-			out = append(out, issue("H2", CodeTooManyCookOccasions, SeverityViolation).onDate(d).with("count", n).with("max", limit))
+		occ := x.occasions[dayOf(d)]
+		if !x.s.Profile.CookDays.Cooks(d.Weekday()) {
+			out = append(out, x.noCookingDay(occ)...)
+			continue
+		}
+		if limit := x.s.Settings.MaxCookOccasionsPerDay; limit > 0 && len(occ) > limit {
+			out = append(out, issue("H2", CodeTooManyCookOccasions, SeverityViolation).onDate(d).with("count", len(occ)).with("max", limit))
 		}
 	}
 	return out
+}
+
+// noCookingDay is one issue per cooking time of occ (one day's occasions), in
+// slot order: on the first cook of the cell (a session before a fresh
+// component), else on the confirmed plate that cooks there.
+func (x *index) noCookingDay(occ map[cellID]bool) []Issue {
+	cells := slices.SortedFunc(maps.Keys(occ), func(a, b cellID) int { return cmp.Compare(x.s.SlotOrder[a.slot], x.s.SlotOrder[b.slot]) })
+	var out []Issue
+	for _, c := range cells {
+		is := issue("H2", CodeNoCookingDay, SeverityViolation)
+		placed := false
+		for _, ev := range x.cooks {
+			if idOf(ev.cell) == c && !x.coldCook(ev) {
+				out, placed = append(out, x.onCookMeal(is, ev).with("food_id", ev.foodID)), true
+				break
+			}
+		}
+		if placed {
+			continue
+		}
+		for _, pi := range x.byCell[c] {
+			p := x.s.Plates[pi]
+			if i := slices.IndexFunc(p.Components, func(cp Component) bool {
+				_, linked := refOf(cp)
+				return !linked && cp.Portions != nil && !x.s.Foods[cp.FoodID].NoHeat
+			}); i >= 0 {
+				out, placed = append(out, is.onPlate(p).with("food_id", p.Components[i].FoodID)), true
+				break
+			}
+		}
+		if !placed && len(x.byCell[c]) > 0 {
+			out = append(out, is.onPlate(x.s.Plates[x.byCell[c][0]]))
+		}
+	}
+	return out
+}
+
+// onCookMeal places is on the meal that cooks ev: the plate in the cook's
+// cell that eats from it, so a saved batch and the same cook still proposed
+// on that plate (a list of alternatives) give one issue; else on the cook.
+func (x *index) onCookMeal(is Issue, ev cookEvent) Issue {
+	if ev.session >= 0 {
+		ss := x.s.Sessions[ev.session]
+		for _, l := range x.links[ss.ref()] {
+			if idOf(l.Cell) == idOf(ev.cell) {
+				if pi, ok := x.byPlate[l.PlateID]; ok {
+					return is.onPlate(x.s.Plates[pi])
+				}
+			}
+		}
+	}
+	return x.onCook(is, ev)
+}
+
+// coldCook reports whether a cook takes no cooking time (addOccasion): made
+// without heat, unless a generation counts the proposal's own.
+func (x *index) coldCook(ev cookEvent) bool {
+	if !x.s.Foods[ev.foodID].NoHeat {
+		return false
+	}
+	added := ev.proposed
+	if ev.session >= 0 {
+		added = added && !x.s.Sessions[ev.session].coldFill
+	}
+	return !added || !x.s.coldCounts
 }
 
 // h3h4: the target's sessions are not over-consumed (H3) and their leftover
@@ -989,7 +1063,8 @@ func isWeekend(d time.Time) bool {
 }
 
 // weekendCookCap is the most cooks the window's Saturday and Sunday can hold:
-// per day its lunch and dinner plan cells, at most max_cook_occasions_per_day.
+// per day its lunch and dinner plan cells, at most the day's cooking limit
+// (cookLimit: none on a day the household does not cook).
 func (x *index) weekendCookCap() int {
 	perDay := map[time.Time]int{}
 	for _, c := range x.s.Cells {
@@ -997,10 +1072,9 @@ func (x *index) weekendCookCap() int {
 			perDay[c.Date]++
 		}
 	}
-	limit := x.s.Settings.MaxCookOccasionsPerDay
 	total := 0
-	for _, n := range perDay {
-		if limit > 0 {
+	for d, n := range perDay {
+		if limit, ok := x.s.cookLimit(d); ok {
 			n = min(n, limit)
 		}
 		total += n

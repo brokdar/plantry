@@ -140,6 +140,7 @@ func hardWhyL(is planning.Issue) (en, de string) {
 // hardLabelDE is the plain label of a hard issue in German.
 var hardLabelDE = map[string]string{
 	planning.CodeTooManyCookOccasions:  "mehr getrennte Kochzeiten an einem Tag als erlaubt",
+	planning.CodeNoCookingDay:          "an diesem Tag wird nicht gekocht",
 	planning.CodeMeatDaysExceeded:      "mehr Fleischtage in der Woche als erlaubt",
 	planning.CodeDietIncompatible:      "ein Lebensmittel passt nicht zur Ernährungsweise",
 	planning.CodeAllergen:              "ein Lebensmittel enthält etwas, das bei den Allergien steht",

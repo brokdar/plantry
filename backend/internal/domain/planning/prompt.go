@@ -20,7 +20,7 @@ import (
 
 // PromptVersion is the run log's prompt_version of LLM runs: bump it on
 // every change to the prompt or the submit_plan schema.
-const PromptVersion = "p31"
+const PromptVersion = "p32"
 
 // PromptTokenBudget caps the estimated input tokens of the system prompt
 // (D18): candidates beyond it are left out.
@@ -378,6 +378,9 @@ Hard rules (a checker rejects violations):
 	fmt.Fprintf(b, "H1 every fill cell gets exactly one plate; no plate on any other cell.\n")
 	if n := s.Settings.MaxCookOccasionsPerDay; n > 0 {
 		fmt.Fprintf(b, "H2 at most %d cooking occasion(s) per day: distinct cook cells of sessions and of fresh components (routine plates don't count).\n", n)
+	}
+	if s.someDays() {
+		fmt.Fprintf(b, "H2 cook only on %s (no_cooking_day): no cook cell and no fresh component on any other day; there plates eat leftovers of a batch cooked on a cooking day, or a recipe made without heat.\n", cookDayNames(s))
 	}
 	b.WriteString("H3 no session is eaten beyond its portions (frozen portions only by frozen plates).\n")
 	b.WriteString("H4 leftovers come after the cook cell and within keep days (frozen: freezer keep days).\n")

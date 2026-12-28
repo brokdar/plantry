@@ -62,6 +62,7 @@ var sentinelStatus = map[error]int{
 	domain.ErrInvalidGoal:               http.StatusBadRequest,
 	domain.ErrInvalidBodyData:           http.StatusBadRequest,
 	domain.ErrInvalidKitchen:            http.StatusBadRequest,
+	domain.ErrNoCookDay:                 http.StatusBadRequest,
 	domain.ErrKcalBelowFloor:            http.StatusBadRequest,
 	domain.ErrCellHasPlate:              http.StatusConflict,
 	domain.ErrPresetRequired:            http.StatusBadRequest,

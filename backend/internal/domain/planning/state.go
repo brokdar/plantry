@@ -49,6 +49,11 @@ type State struct {
 	Themes []theme.Theme
 	// Cells are the window's resolved cells in (date, slot order) order.
 	Cells []Cell
+	// Ahead are the plan cells of the days after the window before the
+	// household's next cooking day, on a household that cooks on some days
+	// only (Profile.CookDays) and while the next week holds no plate: the
+	// window's latest batches may cook for them too (carryAhead). Nil otherwise.
+	Ahead []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder
 	// SlotNames maps slot ids to their name key (the LLM prompt's labels).
@@ -331,6 +336,9 @@ type Profile struct {
 	// MinutesCount is which of a recipe's times they count; "" reads as
 	// preparation only (see State.KitchenMinutes).
 	MinutesCount profile.MinutesCount
+	// CookDays are the days of the week the household cooks on (H2
+	// no_cooking_day); 0 (a hand-built State) is every day.
+	CookDays profile.CookDays
 	// Locale is the language of the chooser's reasons and notes.
 	Locale string
 	// Restrictions and Notes (the user's notes to the assistant) are free
@@ -357,6 +365,30 @@ type Target struct {
 	Cells      []plate.CellKey
 	PlateIDs   []int64
 	SessionIDs []int64
+}
+
+// cookLimit is the most cooking times day d may hold and whether a limit
+// applies: none on a day the household does not cook (Profile.CookDays), else
+// max_cook_occasions_per_day (no limit when it is 0).
+func (s *State) cookLimit(d time.Time) (int, bool) {
+	if !s.Profile.CookDays.Cooks(d.Weekday()) {
+		return 0, true
+	}
+	n := s.Settings.MaxCookOccasionsPerDay
+	return n, n > 0
+}
+
+// someDays reports whether the household cooks on some days of the week only
+// (Profile.CookDays).
+func (s *State) someDays() bool {
+	return s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay
+}
+
+// cookFull reports whether day d holds as many cooking times as it may
+// (cookLimit) with n of them.
+func (s *State) cookFull(d time.Time, n int) bool {
+	limit, ok := s.cookLimit(d)
+	return ok && n >= limit
 }
 
 // TrialCooked reports whether a cook session of the window cooks food id: a

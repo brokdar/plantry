@@ -29,7 +29,8 @@ UPDATE user_profile
 SET minutes_weekday = ?,
     minutes_weekend = ?,
     minutes_count   = ?,
-    skill           = ?,
+    cook_days       = ?,
+    skill          = ?,
     equipment       = ?,
     heat            = ?,
     updated_at      = datetime('now')

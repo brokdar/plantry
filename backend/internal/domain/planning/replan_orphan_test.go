@@ -86,6 +86,28 @@ func TestReplan_OrphanMovesWhenTheDayHasRoom(t *testing.T) {
 	assert.NotContains(t, boardIssues(t, e), planning.CodeTooManyCookOccasions)
 }
 
+// The household cooks on Thursday only: moving the cook to Friday lunch would
+// be a hidden H2 no_cooking_day, so the batch goes, although Friday is free.
+func TestReplan_OrphanOnADayWithoutCookingIsDropped(t *testing.T) {
+	e, cook, q := orphanEnv(t)
+	e.exec(`UPDATE user_profile SET cook_days = 8 WHERE id = 1`)
+	sid := *cook.Components[0].CookSessionID
+	friLunch := e.window()[key(fri, e.lunch)]
+
+	pv, err := e.svc.PreviewReplan(e.ctx, q)
+
+	require.NoError(t, err)
+	assert.Empty(t, pv.Moved)
+	assert.Equal(t, []planning.DroppedPlate{{
+		SessionID: sid, FoodName: "Main 05", PlateID: friLunch.ID, Date: day(fri), SlotID: e.lunch, Confirmed: true,
+	}}, pv.Dropped)
+	_, err = e.svc.Replan(e.ctx, planning.ReplanRequest{ReplanQuery: q, UnlockConfirmed: true, Spare: planning.SpareKeep})
+	require.NoError(t, err)
+	_, err = e.plates.Session(e.ctx, sid)
+	assert.ErrorIs(t, err, domain.ErrNotFound, "the batch is gone")
+	assert.NotContains(t, boardIssues(t, e), planning.CodeNoCookingDay)
+}
+
 // A batch made without heat needs no cooking time where it moves: it moves
 // to a day that already cooks, and the day stays within its limit.
 func TestReplan_OrphanMadeWithoutHeatMovesToABusyDay(t *testing.T) {

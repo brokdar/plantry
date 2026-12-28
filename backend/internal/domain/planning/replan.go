@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/settings"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/setup"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
@@ -559,8 +560,9 @@ func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells [
 }
 
 // settleOrphan moves or drops an uncooked batch that loses its cook plate
-// (see scanBatches) and records it in the preview. cold: the batch is made
-// without heat, so it needs no cooking occasion where it moves.
+// (see scanBatches) and records it in the preview. It moves only to a day the
+// household cooks on (H2 no_cooking_day) with a free cooking occasion. cold:
+// the batch is made without heat, so it needs neither where it moves.
 func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.SessionView, gonePlate map[int64]bool, from, to time.Time, occ occasions, cold bool) error {
 	var rest []plate.Link
 	for _, l := range v.Links {
@@ -576,7 +578,12 @@ func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.Ses
 	if err != nil {
 		return err
 	}
-	if movable && (cold || occ.free(first, maxCook)) {
+	prof, err := s.d.Builder.d.Profile.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("read profile: %w", err)
+	}
+	cooks := profile.CookDaysOf(prof.Kitchen.CookDays).Cooks(first.Date.Weekday())
+	if movable && (cold || (cooks && occ.free(first, maxCook))) {
 		if !cold {
 			occ.add(first)
 		}

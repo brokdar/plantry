@@ -14,8 +14,7 @@ import (
 // a batch stays, and so does which meals are leftovers: that is a choice of
 // dishes and days, and the model's (cookingHints tell it which days cook twice).
 func fixCookLimit(in ChooseInput, prop Proposal) (Proposal, []string) {
-	limit := in.State.Settings.MaxCookOccasionsPerDay
-	if limit <= 0 {
+	if in.State.Settings.MaxCookOccasionsPerDay <= 0 && !in.State.someDays() {
 		return prop, nil
 	}
 	var notes []string
@@ -28,8 +27,13 @@ func fixCookLimit(in ChooseInput, prop Proposal) (Proposal, []string) {
 	days:
 		for _, d := range x.days {
 			occ := len(x.occasions[dayOf(d)])
-			if occ <= limit {
+			limit, ok := in.State.cookLimit(d)
+			if !ok || occ <= limit {
 				continue
+			}
+			why := "it needed a second cooking on the day"
+			if limit == 0 {
+				why = "the household does not cook on that day"
 			}
 			for pi := len(prop.Plates) - 1; pi >= 0; pi-- {
 				pl := prop.Plates[pi]
@@ -49,7 +53,7 @@ func fixCookLimit(in ChooseInput, prop Proposal) (Proposal, []string) {
 						continue
 					}
 					prop, moved = next, true
-					notes = append(notes, fmt.Sprintf("Cooking limit: %s: %s dropped from %s (it needed a second cooking on the day).", d.Weekday(), f.Name, cellShort(merged, pl.Date, pl.SlotID)))
+					notes = append(notes, fmt.Sprintf("Cooking limit: %s: %s dropped from %s (%s).", d.Weekday(), f.Name, cellShort(merged, pl.Date, pl.SlotID), why))
 					break days
 				}
 			}
@@ -64,15 +68,15 @@ func fixCookLimit(in ChooseInput, prop Proposal) (Proposal, []string) {
 // cookingHints name, for each day still over the cooking limit, where it cooks
 // and a batch whose leftovers the model can put on one of those meals instead.
 func cookingHints(in ChooseInput, merged State) []string {
-	limit := in.State.Settings.MaxCookOccasionsPerDay
-	if limit <= 0 {
+	if in.State.Settings.MaxCookOccasionsPerDay <= 0 && !in.State.someDays() {
 		return nil
 	}
 	x := newIndex(merged, in.Target)
 	var out []string
 	for _, d := range x.days {
 		cells := x.occasions[dayOf(d)]
-		if len(cells) <= limit {
+		limit, ok := in.State.cookLimit(d)
+		if !ok || len(cells) <= limit {
 			continue
 		}
 		var names []string
@@ -86,6 +90,9 @@ func cookingHints(in ChooseInput, merged State) []string {
 		}
 		slices.Sort(names)
 		hint := fmt.Sprintf("%s cooks %d times (%s); the limit is %d.", d.Weekday(), len(cells), strings.Join(names, ", "), limit)
+		if limit == 0 {
+			hint = fmt.Sprintf("%s cooks (%s), but the household does not cook on %s.", d.Weekday(), strings.Join(names, ", "), d.Weekday())
+		}
 		var best *Session
 		for i := range merged.Sessions {
 			ss := &merged.Sessions[i]
@@ -96,9 +103,16 @@ func cookingHints(in ChooseInput, merged State) []string {
 				best = ss
 			}
 		}
-		if best != nil {
-			hint += fmt.Sprintf(" Eat leftovers of %s (cooked %s) at one of those meals so only one of them cooks.", plainName(merged, best.FoodID), cellShort(merged, best.CookDate, best.CookSlotID))
-		} else {
+		goal := "at one of those meals so only one of them cooks"
+		if limit == 0 {
+			goal = "there so nothing cooks that day"
+		}
+		switch {
+		case best != nil:
+			hint += fmt.Sprintf(" Eat leftovers of %s (cooked %s) %s.", plainName(merged, best.FoodID), cellShort(merged, best.CookDate, best.CookSlotID), goal)
+		case limit == 0:
+			hint += " Let those meals eat leftovers of a batch cooked on an earlier day so nothing cooks that day."
+		default:
 			hint += " Let one of those meals eat leftovers of a batch cooked on an earlier day so only one of them cooks."
 		}
 		out = append(out, hint)

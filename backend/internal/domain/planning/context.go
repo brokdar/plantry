@@ -239,6 +239,24 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	for i, c := range cells {
 		s.Cells[i] = StateCell(c)
 	}
+	// The days after the window up to the next cooking day (State.Ahead),
+	// while the next week holds no plate: a planned week is not cooked for.
+	aheadTo := w.End
+	for s.someDays() && !s.Profile.CookDays.Cooks(aheadTo.AddDate(0, 0, 1).Weekday()) {
+		aheadTo = aheadTo.AddDate(0, 0, 1)
+	}
+	var ahead []availability.Cell
+	if aheadTo.After(w.End) {
+		next, err := b.d.Plates.ListByDateRange(ctx, w.End.AddDate(0, 0, 1), w.End.AddDate(0, 0, 7))
+		if err != nil {
+			return State{}, fmt.Errorf("list plates: %w", err)
+		}
+		if len(next) == 0 {
+			if ahead, err = b.d.Cells.Resolve(ctx, w.End.AddDate(0, 0, 1), aheadTo); err != nil {
+				return State{}, fmt.Errorf("resolve availability: %w", err)
+			}
+		}
+	}
 
 	lo, hi := from.AddDate(0, 0, -lookback), to.AddDate(0, 0, lookback)
 	histFrom := minDate(w.Start, today).AddDate(0, 0, -timesEatenIn)
@@ -280,6 +298,11 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 		s.Plates = append(s.Plates, StatePlate(p))
 		for _, c := range p.Components {
 			referenced[c.FoodID] = true
+		}
+	}
+	for _, c := range ahead {
+		if c.Mode == availability.ModePlan {
+			s.Ahead = append(s.Ahead, plate.CellKey{Date: c.Date, SlotID: c.SlotID})
 		}
 	}
 	if s.Settings.PlateFit { // behind the plate-fit kill switch (PLATE-9): off is the planner without it
@@ -530,6 +553,7 @@ func StateProfile(p *profile.Profile) Profile {
 		Locale: p.Locale, Restrictions: p.DietaryRestrictions, Allergens: listedAllergens(p.DietaryRestrictions),
 		Goal: p.Goal, Sex: p.Sex, WeightKg: p.WeightKg, BirthYear: p.BirthYear, ProteinGPerKg: p.ProteinGPerKg,
 		MinutesWeekday: p.Kitchen.MinutesWeekday, MinutesWeekend: p.Kitchen.MinutesWeekend, MinutesCount: p.Kitchen.MinutesCount,
+		CookDays: profile.CookDaysOf(p.Kitchen.CookDays),
 	}
 	if p.SystemPrompt != nil {
 		out.Notes = *p.SystemPrompt

@@ -28,14 +28,29 @@ func TestKitchenSettings_DefaultsAndRoundTrip(t *testing.T) {
 	p, err := svc.Get(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, profile.Kitchen{
-		MinutesWeekday: 30, MinutesWeekend: 60, MinutesCount: profile.CountPreparation, Equipment: []string{"oven", "stovetop"},
+		MinutesWeekday: 30, MinutesWeekend: 60, MinutesCount: profile.CountPreparation, CookDays: []int{0, 1, 2, 3, 4, 5, 6},
+		Equipment: []string{"oven", "stovetop"},
 	}, p.Kitchen)
 
 	want := profile.Kitchen{
-		MinutesWeekday: 25, MinutesWeekend: 90, MinutesCount: profile.CountTotal, Skill: profile.SkillConfident,
+		MinutesWeekday: 25, MinutesWeekend: 90, MinutesCount: profile.CountTotal, CookDays: []int{2, 6}, Skill: profile.SkillConfident,
 		Equipment: []string{"oven", "wok"}, Heat: profile.HeatHot,
 	}
 	got, err := svc.UpdateKitchen(ctx, want)
+	require.NoError(t, err)
+	assert.Equal(t, want, got.Kitchen)
+
+	// A save without the cooking days keeps them; the order sent does not matter.
+	keep := want
+	keep.CookDays = nil
+	got, err = svc.UpdateKitchen(ctx, keep)
+	require.NoError(t, err)
+	assert.Equal(t, []int{2, 6}, got.Kitchen.CookDays)
+	keep.CookDays = []int{6, 0}
+	got, err = svc.UpdateKitchen(ctx, keep)
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 6}, got.Kitchen.CookDays)
+	got, err = svc.UpdateKitchen(ctx, want)
 	require.NoError(t, err)
 	assert.Equal(t, want, got.Kitchen)
 
@@ -58,6 +73,10 @@ func TestKitchenSettings_Validation(t *testing.T) {
 		"heat":          func(k *profile.Kitchen) { k.Heat = "lava" },
 		"unknown tool":  func(k *profile.Kitchen) { k.Equipment = []string{"deep_fryer"} },
 		"repeated tool": func(k *profile.Kitchen) { k.Equipment = []string{"oven", "oven"} },
+		"no cook day":   func(k *profile.Kitchen) { k.CookDays = []int{} },
+		"unknown day":   func(k *profile.Kitchen) { k.CookDays = []int{7} },
+		"negative day":  func(k *profile.Kitchen) { k.CookDays = []int{-1} },
+		"repeated day":  func(k *profile.Kitchen) { k.CookDays = []int{2, 2} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := ok

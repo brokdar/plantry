@@ -16,6 +16,7 @@ describe("KNOWN_ISSUE_CODES", () => {
         "missing_plate",
         "plate_in_none_cell",
         "too_many_cook_occasions",
+        "no_cooking_day",
         "diet_incompatible",
         "allergen",
         "never_food",

@@ -85,7 +85,10 @@ var (
 	ErrInvalidGoal              = errors.New("invalid goal")
 	ErrInvalidBodyData          = errors.New("invalid body data")
 	ErrInvalidKitchen           = errors.New("invalid kitchen data")
-	ErrKcalBelowFloor           = errors.New("kcal target below the safety floor")
+	// ErrNoCookDay: a kitchen save without a single cooking day (it wraps
+	// ErrInvalidKitchen too).
+	ErrNoCookDay      = errors.New("at least one cooking day is needed")
+	ErrKcalBelowFloor = errors.New("kcal target below the safety floor")
 
 	// Availability errors.
 	ErrCellHasPlate     = errors.New("cell has a plate")
@@ -236,6 +239,7 @@ var messageKeys = []struct {
 	{ErrInvalidHouseholdPortions, "error.profile.invalid_household_portions"},
 	{ErrInvalidGoal, "error.profile.invalid_goal"},
 	{ErrInvalidBodyData, "error.profile.invalid_body_data"},
+	{ErrNoCookDay, "error.profile.no_cook_day"},
 	{ErrInvalidKitchen, "error.profile.invalid_kitchen"},
 	{ErrKcalBelowFloor, "error.profile.kcal_below_floor"},
 	{ErrCellHasPlate, "error.availability.cell_has_plate"},
