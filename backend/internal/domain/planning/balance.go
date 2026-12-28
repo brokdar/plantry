@@ -41,9 +41,7 @@ func balancePlan(in ChooseInput, prop Proposal) (Proposal, []string) {
 		// A model's plan gets sides that fit the plate, by the rule the chat uses (addOnFits).
 		h.s.PairAddOns = pairInPlanner
 		h.prop = cloneProposal(prop)
-		if trim {
-			h.trimAddOns()
-		}
+		trimmed := trim && h.trimAddOns()
 		// One pass leaves what its caps and order hid (a day lifted early can
 		// free room for another); repeat while the week still gains.
 		for range maxBalanceRounds {
@@ -57,14 +55,13 @@ func balancePlan(in ChooseInput, prop Proposal) (Proposal, []string) {
 		after := evaluateLean(Merge(in.State, in.Target, h.prop), in.Target)
 		if k := newHard(hard, after); k != "" {
 			dropped = "Balancing was dropped: it would have added a hard-rule issue (" + k + ")."
-			continue
-		}
-		if cookDays(after) > cookDays(before) {
+		} else if cookDays(after) > cookDays(before) {
 			dropped = "Balancing was dropped: it would have added cooking days."
-			continue
-		}
-		if best == nil || balanceScore(after) > balanceScore(bestEv) {
+		} else if best == nil || balanceScore(after) > balanceScore(bestEv) {
 			best, bestEv = h, after
+		}
+		if trim && !trimmed {
+			break // nothing was flagged: lifting only is the same pass again
 		}
 	}
 	if best == nil {
@@ -185,8 +182,9 @@ func anyF(v any) float64 {
 }
 
 // trimAddOns removes or shrinks the add-ons the add-on excess rule (S9) flags
-// on the proposal's plates; the lifts that follow make up for the energy.
-func (h *planner) trimAddOns() {
+// on the proposal's plates and reports whether it did; the lifts that follow
+// make up for the energy.
+func (h *planner) trimAddOns() (trimmed bool) {
 	y := newIndex(Merge(h.s, h.in.Target, h.prop), h.in.Target)
 	for _, is := range y.addOnIssues() {
 		if is.PlateID != nil { // a persisted plate: not the run's
@@ -209,9 +207,11 @@ func (h *planner) trimAddOns() {
 			} else {
 				p.Components = slices.Delete(p.Components, ci, ci+1)
 			}
+			trimmed = true
 			break
 		}
 	}
+	return trimmed
 }
 
 // meatFull reports whether the plan already holds the week's meat budget: a
