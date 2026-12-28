@@ -833,6 +833,27 @@ func TestMoveCook_DoesNotFreezeSilently(t *testing.T) {
 	assert.Equal(t, before, e.week())
 }
 
+// A removal moved the cook of a batch that also feeds a frozen meal: a move
+// back would freeze that meal silently, putting the cook back does not.
+func TestPutCookBack_KeepsTheFrozenMeal(t *testing.T) {
+	e := newEnv(t)
+	sunPlate, sid := e.batch()
+	e.freezableChili()
+	one := composed(e.chili, 1)
+	one.CookSessionID = &sid
+	e.create(tue, e.dinner, nil, one)
+	_, err := e.svc.RemoveMeals(e.ctx, []int64{sunPlate.ID})
+	require.NoError(t, err)
+	require.Equal(t, mon, e.session(sid).CookDate.Format("2006-01-02"), "the cook moved to the next meal")
+
+	_, err = e.svc.MoveCook(e.ctx, sid, cell(sun, e.dinner))
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	_, err = e.svc.PutCookBack(e.ctx, sid, cell(sun, e.dinner))
+	require.NoError(t, err)
+	assert.Equal(t, sun, e.session(sid).CookDate.Format("2006-01-02"))
+	assert.Equal(t, plate.KindFrozen, e.session(sid).Links[2].Kind)
+}
+
 func TestReplaceComponent_FromASessionDoesNotFreezeSilently(t *testing.T) {
 	e := newEnv(t)
 	e.freezableChili()

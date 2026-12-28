@@ -832,7 +832,7 @@ func (s *Service) keepCooks(ctx context.Context, res plate.MealResult, w window.
 		if m.What == plate.AlsoCookMoved && full[m.Date] {
 			from, err := time.Parse(time.DateOnly, m.FromDate)
 			if err == nil {
-				if _, err := s.d.Plates.MoveCook(ctx, m.SessionID, plate.CellKey{Date: from, SlotID: m.FromSlotID}); err == nil {
+				if _, err := s.d.Plates.PutCookBack(ctx, m.SessionID, plate.CellKey{Date: from, SlotID: m.FromSlotID}); err == nil {
 					continue
 				}
 			}

@@ -270,11 +270,10 @@ func newPlanner(in ChooseInput) *planner {
 		if !ok || !varietyRole(f.Role) || !f.Composed() {
 			continue
 		}
-		use := h.x.usage(ss)
+		free, frozen := h.x.spare(ss)
 		sup := &supply{
 			id: ss.ID, proposed: -1, side: -1, food: ss.FoodID, cook: ss.CookSession, keep: h.x.keepDays(ss.FoodID),
-			free:   ss.Portions - ss.FrozenPortions - (use.Total - use.Frozen),
-			frozen: ss.FrozenPortions - use.Frozen,
+			free: free, frozen: frozen,
 		}
 		switch {
 		case sup.free <= epsilon && sup.frozen <= epsilon:

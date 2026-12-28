@@ -663,6 +663,16 @@ func (s *Service) cookAt(ctx context.Context, t *tracker, p *Plate, pc *PlateCom
 // past, and every meal must come on or after to and within the keeping time
 // from it; otherwise domain.ErrInvalidInput names the blocking meals.
 func (s *Service) MoveCook(ctx context.Context, sessionID int64, to CellKey) (MealResult, error) {
+	return s.moveCook(ctx, sessionID, to, false)
+}
+
+// PutCookBack is MoveCook to the cell a removal just moved the cook from (R1):
+// the meals that relied on the freezer from there do so again.
+func (s *Service) PutCookBack(ctx context.Context, sessionID int64, to CellKey) (MealResult, error) {
+	return s.moveCook(ctx, sessionID, to, true)
+}
+
+func (s *Service) moveCook(ctx context.Context, sessionID int64, to CellKey, back bool) (MealResult, error) {
 	var res MealResult
 	undo, err := s.Recorded(ctx, func(ctx context.Context) error {
 		sess, err := s.sessions.GetSession(ctx, sessionID)
@@ -706,7 +716,7 @@ func (s *Service) MoveCook(ctx context.Context, sessionID int64, to CellKey) (Me
 			// A move never freezes a meal: only one frozen before may still
 			// rely on the freezer.
 			set := e.set
-			if Classify(l.Cell, *sess, keep) != KindFrozen {
+			if !back && Classify(l.Cell, *sess, keep) != KindFrozen {
 				set.FreezingEnabled = false
 			}
 			where := fmt.Sprintf("plate %d (%s slot %d)", l.PlateID, l.Cell.Date.Format(dateLayout), l.Cell.SlotID)
