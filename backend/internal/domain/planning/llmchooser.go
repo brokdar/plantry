@@ -252,7 +252,8 @@ func (c *LLMChooser) Choose(ctx context.Context, in ChooseInput) (Proposal, erro
 			var fixes []string
 			prop, fixes = autofix(in, prop)
 			merged := Merge(in.State, in.Target, prop)
-			violations := violationsOf(Check(merged, in.Target))
+			// What a routine or kept meal breaks is not the model's to repair.
+			violations, _ := unplannedHouseholdBreaks(merged, prop, violationsOf(Check(merged, in.Target)), in.Locale)
 			rep := newRepairer(in, prop)
 			advice := rep.advisories()
 			// A plate-fit clash sends the plan back but is never a note or a

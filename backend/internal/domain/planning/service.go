@@ -1315,9 +1315,9 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	})
 	// A break the user accepted, on rows the run keeps, never stops it.
 	still = s.withoutAccepted(ctx, j.w.Start, startOpen, still)
-	// An allergen, a never item or a cook on a day without cooking on a
-	// routine or kept meal is the user's choice there, not the run's: it stays
-	// open on that meal, and the notes name it.
+	// An allergen, a never item, a dish outside the diet, meat over the week's
+	// limit or a cook on a day without cooking on a routine or kept meal is the
+	// user's choice there, not the run's: it stays open, and the notes name it.
 	still, keptNote := unplannedHouseholdBreaks(Merge(base, j.target, prop), prop, still, base.Profile.Locale)
 	if keptNote != "" {
 		prop.Notes = joinNotes(prop.Notes, keptNote)

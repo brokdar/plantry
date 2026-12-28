@@ -31,6 +31,7 @@ type noteWords struct {
 	newDish, newDishNoRoom, sameDish       string
 	emptyMeal                              string
 	keptAllergen, keptNever, keptCookDay   string
+	keptDiet, keptMeat                     string
 	restBarred, restAllergen, restNever    string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
@@ -53,6 +54,8 @@ var noteTexts = map[string]noteWords{
 		keptAllergen: "%s: %s holds %s, which your allergies list (%s). The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptCookDay:  "%s: %s is cooked on a day you do not cook on. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptDiet:     "%s: %s does not suit your diet. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptMeat:     "Meat days this week: %d, your limit is %d (%s). The plan does not change a routine or kept meal, so the week shows it: change one or keep it.",
 		restBarred:   "The rest of %s is not planned: %s.", restAllergen: "it holds %s, which your allergies list (%s)", restNever: "it is or holds %s, which you never eat",
 		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
@@ -80,6 +83,8 @@ var noteTexts = map[string]noteWords{
 		keptAllergen: "%s: %s enthält %s, das bei deinen Allergien steht (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptNever:    "%s: %s ist oder enthält %s, das du nie isst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptCookDay:  "%s: %s wird an einem Tag gekocht, an dem du nicht kochst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptDiet:     "%s: %s passt nicht zu deiner Ernährung. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptMeat:     "Fleischtage diese Woche: %d, vorgesehen sind höchstens %d (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Woche es an: ändere eine oder behalte es so.",
 		restBarred:   "Der Rest des Gerichts %s ist nicht eingeplant: %s.", restAllergen: "es enthält %s, das bei deinen Allergien steht (%s)", restNever: "es ist oder enthält %s, das du nie isst",
 		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",

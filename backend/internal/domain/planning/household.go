@@ -163,13 +163,41 @@ func barredBatchLines(in ChooseInput, lang string) []string {
 	return out
 }
 
+// meatOf reads the window's days with an omnivore dish as index.meatDays
+// does: the meals with one the run did not propose, and the days that have
+// one only from the run's proposal.
+func meatOf(s State, lang string) (kept []string, runDays int) {
+	plates := slices.Clone(s.Plates)
+	slices.SortStableFunc(plates, func(a, b Plate) int { return plate.Compare(a.Cell(), b.Cell(), s.SlotOrder) })
+	run, others := map[int]bool{}, map[int]bool{}
+	for _, p := range plates {
+		for _, c := range p.Components {
+			switch f := s.Foods[c.FoodID]; {
+			case f.DietClass != diet.Omnivore || !s.Window.Contains(p.Date):
+			case c.Proposed:
+				run[dayOf(p.Date)] = true
+			default:
+				others[dayOf(p.Date)] = true
+				kept = append(kept, cellIn(s, p.Date, p.SlotID, lang)+": "+f.Name)
+			}
+		}
+	}
+	for d := range run {
+		if !others[d] {
+			runDays++
+		}
+	}
+	return kept, runDays
+}
+
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
-// plan holds, the allergen, never-food and no-cooking-day breaks on meals the
-// chooser did not plan: a routine plate or a plate the run keeps (a plate the
-// run adds to by plate_id is planned). A no_cooking_day is the user's only on
-// a pinned batch or on such a kept plate the run left alone: one with no row
-// id is a cooking the run proposed. The run cannot change the user's breaks,
-// so they do not stop it; they stay open on the saved plan, where the meal
+// plan holds, the allergen, never-food, diet and no-cooking-day breaks on
+// meals the chooser did not plan: a routine plate or a plate the run keeps (a
+// plate the run adds to by plate_id is planned). A no_cooking_day is the
+// user's only on a pinned batch or on such a kept plate the run left alone:
+// one with no row id is a cooking the run proposed. Too many meat days are the
+// user's when the run adds none (meatOf). The run cannot change the user's
+// breaks, so they do not stop it; they stay open on the saved plan, which
 // shows them with their reason and Keep, and note names each one.
 func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
 	planned := map[string]bool{}
@@ -180,32 +208,42 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 		}
 		planned[fmt.Sprintf("%s|%d", d.Format(time.DateOnly), slot)] = true
 	}
+	lang := noteLang(locale)
+	meat, runMeatDays := meatOf(s, lang)
 	users := func(is Issue) bool {
 		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
 		switch is.Code {
-		case CodeAllergen, CodeNeverFood:
+		case CodeAllergen, CodeNeverFood, CodeDietIncompatible:
 			return unplanned
+		case CodeMeatDaysExceeded:
+			return runMeatDays == 0
 		case CodeNoCookingDay:
 			return is.SessionID != nil || (is.PlateID != nil && unplanned)
 		}
 		return false
 	}
-	w := noteTexts[noteLang(locale)]
+	w := noteTexts[lang]
 	var lines []string
 	for _, is := range still {
 		if !users(is) {
 			rest = append(rest, is)
 			continue
 		}
+		if is.Code == CodeMeatDaysExceeded {
+			lines = append(lines, fmt.Sprintf(w.keptMeat, is.Params["days"], is.Params["max"], strings.Join(meat, ", ")))
+			continue
+		}
 		if is.SlotID == nil {
 			continue // a pinned batch with no cell: its break stays open, unnamed
 		}
-		cell := cellIn(s, dateOf(is.Date), *is.SlotID, noteLang(locale))
+		cell := cellIn(s, dateOf(is.Date), *is.SlotID, lang)
 		switch is.Code {
 		case CodeAllergen:
 			lines = append(lines, fmt.Sprintf(w.keptAllergen, cell, is.Params["name"], is.Params["ingredient"], is.Params["restriction"]))
 		case CodeNeverFood:
 			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
+		case CodeDietIncompatible:
+			lines = append(lines, fmt.Sprintf(w.keptDiet, cell, plainName(s, paramID(is, "food_id"))))
 		default:
 			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}
