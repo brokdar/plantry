@@ -294,9 +294,22 @@ describe("CookingSection", () => {
     expect(screen.queryByTestId("batch-conflict")).toBeNull()
     await user.click(batch)
     expect(await screen.findByTestId("batch-conflict")).toHaveTextContent(
-      "You cook on 2 of 7 days and batch cooking is off, so there are no leftovers for the other days."
+      "Batch cooking is off and you cook on 2 of 7 days, so there are no leftovers for the other days."
     )
     expect(batch).not.toBeChecked()
+  })
+
+  it("says when leftovers don't last until the next cooking day, until freezing is on", async () => {
+    cookOn([5, 6])
+    const user = userEvent.setup()
+    renderSection()
+    expect(await screen.findByTestId("freezing-conflict")).toHaveTextContent(
+      "You don't cook on 5 days in a row, but leftovers keep for 3 days. Meals at the end of such a stretch can stay empty."
+    )
+    await user.click(screen.getByLabelText("Freezing"))
+    await waitFor(() =>
+      expect(screen.queryByTestId("freezing-conflict")).toBeNull()
+    )
   })
 
   it("the same dish on one day is a choice of three", async () => {
@@ -339,6 +352,35 @@ describe("CookingSection", () => {
       await waitFor(() => expect(updateTimeSlot).toHaveBeenCalledTimes(3))
       for (const s of within(group).getAllByRole("switch"))
         expect(s).not.toBeChecked()
+    })
+
+    it("says that the one cooking session of a day goes to the fresh meal", async () => {
+      cookOn([2, 6])
+      const user = userEvent.setup()
+      renderSection()
+      await user.click(await screen.findByRole("switch", { name: "Dinner" }))
+      expect(await screen.findByTestId("sessions-conflict")).toHaveTextContent(
+        '"Cooking sessions per day" is 1, and on a cooking day that one goes to Dinner. Lunch can stay empty.'
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: "Increase Cooking sessions per day",
+        })
+      )
+      await waitFor(() =>
+        expect(screen.queryByTestId("sessions-conflict")).toBeNull()
+      )
+    })
+
+    it("names the weekly limit when that keeps days from cooking", async () => {
+      withValues({ "plan.max_cook_days_per_week": "3" })
+      const user = userEvent.setup()
+      renderSection()
+      await user.click(await screen.findByRole("switch", { name: "Dinner" }))
+      const note = await screen.findByTestId("takes-leftovers-conflict")
+      expect(note).toHaveTextContent('but "Cooking days per week" is 3.')
+      // The limit is on this page.
+      expect(within(note).queryByRole("link")).toBeNull()
     })
 
     it("sends the slot as the server has it, with this one field changed", async () => {

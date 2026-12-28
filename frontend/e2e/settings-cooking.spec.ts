@@ -92,7 +92,7 @@ test("every cooking preference is kept, and the open plan follows without a relo
     await takes.click()
     await fresh
     await expect(page.getByTestId("takes-leftovers-conflict")).toContainText(
-      "but you cook on 3 of 7 days"
+      'but "Cooking days per week" is 3'
     )
 
     // Settings → Kitchen: every day but the plates' one and three others.

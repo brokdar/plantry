@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import type { KitchenSettings } from "@/lib/api/kitchen"
 import type { SettingItem } from "@/lib/api/settings"
-import { usePatchKitchen } from "@/lib/queries/kitchen"
+import { usePatchKitchen, type KitchenPatch } from "@/lib/queries/kitchen"
 import {
   useClearSetting,
   useSetSetting,
@@ -30,8 +29,13 @@ export function useKitchenRow() {
   const { saved, markSaved } = useSavedNote()
   return {
     saved,
-    save: (input: Partial<KitchenSettings>) =>
-      patch.mutate(input, { onSuccess: markSaved }),
+    save: (input: KitchenPatch, onSaved?: () => void) =>
+      patch.mutate(input, {
+        onSuccess: () => {
+          markSaved()
+          onSaved?.()
+        },
+      }),
   }
 }
 

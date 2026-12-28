@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { mockKitchen, mockSettingsList, mockTimeSlots } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
@@ -20,7 +21,10 @@ vi.mock("@/lib/api/foods", async (orig) => ({
 
 vi.mock("@/lib/api/settings", () => ({ listSettings: vi.fn() }))
 vi.mock("@/lib/api/slots", () => ({ listTimeSlots: vi.fn() }))
-vi.mock("@/lib/toast", () => ({ toastError: vi.fn() }))
+vi.mock("@/lib/toast", async (orig) => ({
+  ...(await orig<typeof import("@/lib/toast")>()),
+  toastError: vi.fn(),
+}))
 
 import { listFoods } from "@/lib/api/foods"
 import {
@@ -66,6 +70,7 @@ function renderSection() {
   return renderWithRouter(
     <TooltipProvider>
       <KitchenSection />
+      <Toaster />
     </TooltipProvider>
   )
 }
@@ -215,6 +220,30 @@ describe("KitchenSection", () => {
       )
     })
 
+    it("keeps a day another tab switched off since", async () => {
+      const server = serve()
+      const u = userEvent.setup()
+      renderSection()
+      const tuesday = await day("Tuesday")
+      server.set({ cook_days: [1, 2, 3, 4, 5, 6] })
+      await u.click(tuesday)
+      await waitFor(() =>
+        expect(server.stored().cook_days).toEqual([2, 3, 4, 5, 6])
+      )
+      await waitFor(async () => expect(await day("Monday")).not.toBeChecked())
+    })
+
+    it("switching off a day another tab switched off leaves it off", async () => {
+      const server = serve()
+      const u = userEvent.setup()
+      renderSection()
+      const monday = await day("Monday")
+      server.set({ cook_days: [1, 2, 3, 4, 5, 6] })
+      await u.click(monday)
+      await waitFor(() => expect(updateKitchen).toHaveBeenCalled())
+      expect(server.stored().cook_days).toEqual([1, 2, 3, 4, 5, 6])
+    })
+
     it("a failed save toasts and the day comes back", async () => {
       serve()
       vi.mocked(updateKitchen).mockRejectedValue(new Error("down"))
@@ -250,7 +279,7 @@ describe("KitchenSection", () => {
         "batch cooking is off",
         { key: "plan.batch_cooking", value: "false" },
         true,
-        "You cook on 2 of 7 days and batch cooking is off, so there are no leftovers for the other days.",
+        "Batch cooking is off and you cook on 2 of 7 days, so there are no leftovers for the other days.",
       ],
       [
         "the dinner takes no leftovers",
@@ -269,10 +298,40 @@ describe("KitchenSection", () => {
       renderSection()
       const note = await screen.findByTestId("cook-days-conflict")
       expect(note).toHaveTextContent(text)
+      // Once, under the last note.
       expect(
-        within(note).getByRole("link", { name: "Open Cooking & variety" })
+        screen.getByRole("link", { name: "Open Cooking & variety" })
       ).toBeInTheDocument()
     })
+  })
+
+  it("names the weekly limit when that keeps days from cooking", async () => {
+    serve()
+    vi.mocked(listSettings).mockResolvedValue(
+      mockSettingsList([{ key: "plan.max_cook_days_per_week", value: "3" }])
+    )
+    vi.mocked(listTimeSlots).mockResolvedValue({
+      items: mockTimeSlots.map((s) => ({ ...s, takes_batch: s.id !== 3 })),
+    })
+    renderSection()
+    expect(await screen.findByTestId("cook-days-conflict")).toHaveTextContent(
+      'Dinner takes no leftovers, but "Cooking days per week" is 3.'
+    )
+  })
+
+  it("shows at most two notes, the one with the most empty meals first", async () => {
+    serve({ cook_days: [6] })
+    vi.mocked(listTimeSlots).mockResolvedValue({
+      items: mockTimeSlots.map((s) => ({ ...s, takes_batch: s.id !== 3 })),
+    })
+    renderSection()
+    expect(await screen.findByTestId("cook-days-conflict")).toHaveTextContent(
+      "Dinner takes no leftovers"
+    )
+    expect(screen.getByTestId("cook-days-conflict-2")).toHaveTextContent(
+      "You don't cook on 6 days in a row, but leftovers keep for 3 days."
+    )
+    expect(screen.queryByText(/Cooking sessions per day/)).toBeNull()
   })
 
   describe("cooking time", () => {
@@ -306,6 +365,43 @@ describe("KitchenSection", () => {
       )
       await waitFor(() => expect(server.stored().minutes_by_day).toEqual([]))
       expect(screen.getByLabelText("Weekend")).toHaveTextContent("60 min")
+    })
+
+    it("changes one day's time over what another tab stored", async () => {
+      const server = serve({ minutes_by_day: [15, 15, 15, 15, 15, 60, 60] })
+      const u = userEvent.setup()
+      renderSection()
+      const monday = await screen.findByRole("combobox", { name: "Monday" })
+      server.set({ minutes_by_day: [15, 15, 15, 15, 15, 60, 120] })
+      await u.click(monday)
+      await u.click(await screen.findByRole("option", { name: "90 min" }))
+      await waitFor(() =>
+        expect(server.stored().minutes_by_day).toEqual([
+          90, 15, 15, 15, 15, 60, 120,
+        ])
+      )
+    })
+
+    it("going back can be undone, with the times as they were stored", async () => {
+      const server = serve({ minutes_by_day: [15, 15, 15, 15, 15, 60, 60] })
+      const u = userEvent.setup()
+      renderSection()
+      const back = await screen.findByRole("button", {
+        name: "Back to weekdays and weekend",
+      })
+      server.set({ minutes_by_day: [15, 15, 15, 15, 15, 60, 120] })
+      await u.click(back)
+      await waitFor(() => expect(server.stored().minutes_by_day).toEqual([]))
+      // jsdom has no pointer capture, which the toast uses on a pointer press.
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+      await waitFor(() =>
+        expect(server.stored().minutes_by_day).toEqual([
+          15, 15, 15, 15, 15, 60, 120,
+        ])
+      )
+      expect(
+        await screen.findByRole("combobox", { name: "Sunday" })
+      ).toHaveTextContent("120 min")
     })
 
     it("is open when the household gave the days their own time", async () => {

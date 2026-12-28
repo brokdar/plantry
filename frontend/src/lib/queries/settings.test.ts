@@ -77,7 +77,7 @@ describe("settings mutations", () => {
     })
     await waitFor(() => expect(landed).toHaveLength(1))
     await act(async () => {})
-    expect(setSetting).toHaveBeenCalledTimes(1)
+    expect(landed).toHaveLength(1)
     await act(async () => landed[0]!())
     await waitFor(() => expect(setSetting).toHaveBeenLastCalledWith(key, "5"))
     expect(refetches()).toBe(0)

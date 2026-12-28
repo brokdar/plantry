@@ -7,7 +7,7 @@ import {
   cookingConflicts,
   cooksOnWeekdays,
   minutesOfWeek,
-  toggleCookDay,
+  setCookDay,
   WEEK,
 } from "./cooking-days"
 
@@ -21,12 +21,14 @@ const fresh = (s: TimeSlot): TimeSlot => ({ ...s, takes_batch: false })
 
 describe("cooking days", () => {
   it("switches a day off and on, Monday first", () => {
-    expect(toggleCookDay(every, 3)).toEqual([0, 1, 2, 4, 5, 6])
-    expect(toggleCookDay([2, 6], 0)).toEqual([0, 2, 6])
+    expect(setCookDay(every, 3, false)).toEqual([0, 1, 2, 4, 5, 6])
+    expect(setCookDay([2, 6], 0, true)).toEqual([0, 2, 6])
+    // Another tab did it already: it stays as meant.
+    expect(setCookDay([2, 6], 0, false)).toEqual([2, 6])
   })
 
   it("keeps the last day", () => {
-    expect(toggleCookDay([6], 6)).toEqual([6])
+    expect(setCookDay([6], 6, false)).toEqual([6])
   })
 
   it("tells whether a weekday cooks", () => {
@@ -51,7 +53,10 @@ describe("cookingConflicts", () => {
     cookingConflicts({
       days: every,
       limit: 7,
+      sessions: 1,
       batch: true,
+      keepDays: 3,
+      freezing: false,
       slots: [breakfast, lunch, dinner],
       ...input,
     })
@@ -59,8 +64,11 @@ describe("cookingConflicts", () => {
   it("finds none at the defaults, nor in fresh meals cooked every day", () => {
     expect(of({ slots: mockTimeSlots.map(fresh) })).toEqual({
       cookDays: 7,
+      limited: false,
       noLeftovers: false,
       freshMeals: [],
+      tooLongBreak: 0,
+      waitingMeals: [],
       limitWithoutEffect: false,
     })
     expect(of({ batch: false }).noLeftovers).toBe(false)
@@ -89,6 +97,43 @@ describe("cookingConflicts", () => {
     expect(
       names({ days: [2, 6], slots: [{ ...fresh(dinner), active: false }] })
     ).toEqual([])
+  })
+
+  it.each([
+    ["Wednesday and Sunday", { days: [2, 6] }, 0],
+    ["a weekend, around the week's end", { days: [5, 6] }, 5],
+    ["one day", { days: [3] }, 6],
+    ["days next to each other at the week's end", { days: [0, 6] }, 5],
+    ["a limit Plantry can spread", { limit: 2 }, 0],
+    ["a limit it can't", { limit: 1 }, 6],
+    ["a limit on days that lie together", { days: [0, 1, 2], limit: 2 }, 4],
+    ["leftovers that keep long enough", { days: [5, 6], keepDays: 5 }, 0],
+    ["freezing on", { days: [5, 6], freezing: true }, 0],
+    ["batch cooking off", { days: [5, 6], batch: false }, 0],
+    [
+      "no meal that eats leftovers",
+      { days: [5, 6], slots: [breakfast, fresh(lunch), fresh(dinner)] },
+      0,
+    ],
+  ])("days without cooking too long for leftovers: %s", (_, input, want) => {
+    expect(of(input).tooLongBreak).toBe(want)
+  })
+
+  it.each([
+    ["a fresh dinner", {}, ["slot.lunch"]],
+    ["two sessions", { sessions: 2 }, []],
+    ["cooking every day", { days: every }, []],
+    ["a weekly limit", { days: every, limit: 3 }, ["slot.lunch"]],
+    // The dinner eats what the lunch cooked the same day.
+    ["a fresh lunch", { slots: [breakfast, fresh(lunch), dinner] }, []],
+    ["both fresh", { slots: [breakfast, fresh(lunch), fresh(dinner)] }, []],
+  ])("the meals the one session leaves waiting: %s", (_, input, want) => {
+    const got = of({
+      days: [2, 6],
+      slots: [breakfast, lunch, fresh(dinner)],
+      ...input,
+    })
+    expect(got.waitingMeals.map((s) => s.name_key)).toEqual(want)
   })
 
   it.each([

@@ -14,9 +14,9 @@ const FEW_COOK_DAYS = 3
 
 const isWeekend = (day: number) => day >= 5
 
-/** The cooking days with `day` switched; the last one stays. */
-export function toggleCookDay(days: number[], day: number): number[] {
-  const next = WEEK.filter((d) => (d === day) !== days.includes(d))
+/** The cooking days with `day` on or off; the last one stays. */
+export function setCookDay(days: number[], day: number, cooks: boolean) {
+  const next = WEEK.filter((d) => (d === day ? cooks : days.includes(d)))
   return next.length > 0 ? next : days
 }
 
@@ -39,14 +39,40 @@ export function cookDaysText(t: TFunction, effect: string, days: number) {
     : effect
 }
 
+/** The most days in a row without cooking, around the week's end too. */
+function longestBreak(days: number[]): number {
+  return Math.max(...days.map((d, i) => (days[i + 1] ?? days[0]! + 7) - d - 1))
+}
+
+/** The same when only `limit` of the days cook: at best, as Plantry picks. */
+function shortestBreak(days: number[], limit: number): number {
+  if (days.length <= limit) return longestBreak(days)
+  return Math.min(
+    ...days.map((day) =>
+      shortestBreak(
+        days.filter((d) => d !== day),
+        limit
+      )
+    )
+  )
+}
+
 export interface CookingConflicts {
   /** How many days of a week cook at most. */
   cookDays: number
+  /** The weekly limit keeps more days from cooking than the kitchen does. */
+  limited: boolean
   /** Some days don't cook, and batch cooking is off: nothing to eat there. */
   noLeftovers: boolean
   /** The lunches and dinners that take no leftovers while some days don't
    *  cook: on those days nothing can be cooked for them. */
   freshMeals: TimeSlot[]
+  /** The most days in a row without cooking when leftovers don't keep that
+   *  long, else 0. */
+  tooLongBreak: number
+  /** With one cooking session a day the fresh meals take it: these meals,
+   *  earlier in the day, wait for leftovers of another day. */
+  waitingMeals: TimeSlot[]
   /** The limit is not below the number of cooking days. */
   limitWithoutEffect: boolean
 }
@@ -56,24 +82,40 @@ export interface CookingConflicts {
 export function cookingConflicts({
   days,
   limit,
+  sessions,
   batch,
+  keepDays,
+  freezing,
   slots,
 }: {
   days: number[]
   limit: number
+  sessions: number
   batch: boolean
+  keepDays: number
+  freezing: boolean
   slots: TimeSlot[]
 }): CookingConflicts {
   const cookDays = Math.min(days.length, limit)
   const idle = cookDays < WEEK.length
+  // Without batch cooking no meal has leftovers, whatever its setting.
+  const meals =
+    idle && batch ? slots.filter((s) => s.active && s.kind === "meal") : []
+  const freshMeals = meals.filter((s) => s.takes_batch === false)
+  const eaters = meals.filter((s) => s.takes_batch !== false)
+  const pause = shortestBreak(days, limit)
   return {
     cookDays,
+    limited: limit < days.length,
     noLeftovers: idle && !batch,
-    // Without batch cooking no meal has leftovers, whatever its setting.
-    freshMeals:
-      idle && batch
-        ? slots.filter(
-            (s) => s.active && s.kind === "meal" && s.takes_batch === false
+    freshMeals,
+    tooLongBreak:
+      eaters.length > 0 && !freezing && pause > keepDays ? pause : 0,
+    // A later meal eats what the fresh one cooked the same day.
+    waitingMeals:
+      sessions === 1
+        ? eaters.filter((e) =>
+            freshMeals.some((f) => e.sort_order < f.sort_order)
           )
         : [],
     limitWithoutEffect: limit < NO_DAY_LIMIT && limit >= days.length,

@@ -93,7 +93,13 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
         >
           <EquipmentChecklist
             value={kitchen.equipment}
-            onChange={(next) => equipment.save({ equipment: next })}
+            onChange={(tool, present) =>
+              equipment.save((stored) => ({
+                equipment: EQUIPMENT_TOOLS.filter((x) =>
+                  x === tool ? present : stored.equipment.includes(x)
+                ),
+              }))
+            }
           />
         </SettingRow>
         <SettingRow
@@ -128,7 +134,7 @@ function EquipmentChecklist({
   onChange,
 }: {
   value: EquipmentTool[]
-  onChange: (next: EquipmentTool[]) => void
+  onChange: (tool: EquipmentTool, present: boolean) => void
 }) {
   const { t } = useTranslation()
   return (
@@ -150,13 +156,7 @@ function EquipmentChecklist({
                   id={id}
                   type="checkbox"
                   checked={present}
-                  onChange={() =>
-                    onChange(
-                      EQUIPMENT_TOOLS.filter((x) =>
-                        x === tool ? !present : value.includes(x)
-                      )
-                    )
-                  }
+                  onChange={() => onChange(tool, !present)}
                   className="size-5 cursor-pointer accent-accent dark:scheme-dark"
                 />
                 {t(`settings_page.kitchen.tool.${tool}`)}

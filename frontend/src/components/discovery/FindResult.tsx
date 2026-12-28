@@ -230,9 +230,9 @@ function Question({ question }: { question: string }) {
     if (!yes) return
     if (kind === "skill") patch.mutate({ skill: "confident" })
     else
-      patch.mutate({
-        equipment: [...kitchen.data!.equipment, tool as EquipmentTool],
-      })
+      patch.mutate(({ equipment }) => ({
+        equipment: [...equipment, tool as EquipmentTool],
+      }))
   }
   return (
     <div

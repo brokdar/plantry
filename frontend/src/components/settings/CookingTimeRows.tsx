@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import type { Kitchen } from "@/lib/api/kitchen"
+import { useUndoToast } from "@/lib/queries/plan"
 import { cn } from "@/lib/utils"
 
 import { SettingNote } from "./controls"
@@ -10,7 +11,7 @@ import {
   cookDaysText,
   cooksOnWeekdays,
   minutesOfWeek,
-  toggleCookDay,
+  setCookDay,
   WEEK,
 } from "./cooking-days"
 import { MinutesPicker } from "./KitchenFields"
@@ -18,11 +19,25 @@ import { useKitchenRow } from "./setting-field"
 import { SettingRow } from "./SettingRow"
 import { useCookingConflicts } from "./use-cooking-conflicts"
 
+/** More notes than this under one setting are not read. */
+const MAX_NOTES = 2
+
 /** The days the household cooks on, as seven toggles in one line. */
 export function CookDaysRow({ days }: { days: number[] }) {
   const { t } = useTranslation()
   const { saved, save } = useKitchenRow()
   const conflicts = useCookingConflicts()
+  // In the order of the meals they leave empty, counted on planned weeks: a
+  // fresh meal on every day without cooking, the leftover meals at the end of
+  // a long break, and least what a second cooking session would add to those.
+  const notes = [
+    conflicts.noLeftovers,
+    conflicts.freshMeals,
+    conflicts.tooLongBreak,
+    conflicts.waitingMeals,
+  ]
+    .filter((note) => note !== null)
+    .slice(0, MAX_NOTES)
   const lastId = useId()
   const onlyOne = days.length === 1
   return (
@@ -66,7 +81,10 @@ export function CookDaysRow({ days }: { days: number[] }) {
                   aria-disabled={stays || undefined}
                   aria-describedby={stays ? lastId : undefined}
                   onChange={() => {
-                    if (!stays) save({ cook_days: toggleCookDay(days, day) })
+                    if (stays) return
+                    save((k) => ({
+                      cook_days: setCookDay(k.cook_days, day, !cooks),
+                    }))
                   }}
                   // Covers the day, so a finger exploring with a screen
                   // reader finds it at its full size.
@@ -87,8 +105,14 @@ export function CookDaysRow({ days }: { days: number[] }) {
           })}
         </p>
       )}
-      <SettingNote link="cooking" testId="cook-days-conflict">
-        {conflicts.noLeftovers ?? conflicts.freshMeals}
+      <SettingNote
+        link={notes.length === 1 ? "cooking" : undefined}
+        testId="cook-days-conflict"
+      >
+        {notes[0]}
+      </SettingNote>
+      <SettingNote link="cooking" testId="cook-days-conflict-2">
+        {notes[1]}
       </SettingNote>
     </SettingRow>
   )
@@ -99,8 +123,25 @@ export function CookDaysRow({ days }: { days: number[] }) {
 export function CookTimeRow({ kitchen }: { kitchen: Kitchen }) {
   const { t } = useTranslation()
   const { saved, save } = useKitchenRow()
+  const offerUndo = useUndoToast()
   const byDay = kitchen.minutes_by_day.length > 0
   const minutes = minutesOfWeek(kitchen)
+
+  function backToWeek() {
+    let dropped = kitchen.minutes_by_day
+    save(
+      (k) => {
+        // Last called with the stored kitchen: the times that really go.
+        dropped = k.minutes_by_day
+        return { minutes_by_day: [] }
+      },
+      () =>
+        offerUndo(t("settings_page.kitchen.time_dropped"), () =>
+          save({ minutes_by_day: dropped })
+        )
+    )
+  }
+
   return (
     <SettingRow
       label={t("settings_page.kitchen.time_label")}
@@ -124,11 +165,11 @@ export function CookTimeRow({ kitchen }: { kitchen: Kitchen }) {
                 label={t(`availability.weekday_long.${day}`)}
                 value={minutes[day]!}
                 onChange={(next) =>
-                  save({
-                    minutes_by_day: minutes.map((m, d) =>
+                  save((k) => ({
+                    minutes_by_day: minutesOfWeek(k).map((m, d) =>
                       d === day ? next : m
                     ),
-                  })
+                  }))
                 }
               />
             ))
@@ -158,7 +199,11 @@ export function CookTimeRow({ kitchen }: { kitchen: Kitchen }) {
         variant="link"
         className="self-start px-0 text-accent pointer-coarse:h-11"
         data-testid="kitchen-minutes-mode"
-        onClick={() => save({ minutes_by_day: byDay ? [] : minutes })}
+        onClick={
+          byDay
+            ? backToWeek
+            : () => save((k) => ({ minutes_by_day: minutesOfWeek(k) }))
+        }
       >
         {t(
           byDay

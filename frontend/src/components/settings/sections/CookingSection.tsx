@@ -90,9 +90,11 @@ function CookingFields() {
 
   const { data: kitchen } = useKitchen()
   const conflicts = useCookingConflicts()
-  // The kitchen is worth the way only when the days are chosen there.
+  // The kitchen is worth the way only when its days are the reason.
   const kitchenLink =
-    kitchen && kitchen.cook_days.length < WEEK.length ? "kitchen" : undefined
+    kitchen && kitchen.cook_days.length < WEEK.length && !conflicts.limited
+      ? "kitchen"
+      : undefined
   const weekLimit = Number(weekDays.value)
 
   const days = (count: number) => t("settings_page.days", { count })
@@ -208,6 +210,9 @@ function CookingFields() {
           <SettingNote link={kitchenLink} testId="takes-leftovers-conflict">
             {conflicts.freshMeals}
           </SettingNote>
+          <SettingNote testId="sessions-conflict">
+            {conflicts.waitingMeals}
+          </SettingNote>
         </TakesLeftoversRow>
         <SettingRow
           label={t("settings_page.cooking.freezing_label")}
@@ -226,6 +231,9 @@ function CookingFields() {
             checked={freezingOn}
             onChange={(next) => freezing.save(String(next))}
           />
+          <SettingNote link={kitchenLink} testId="freezing-conflict">
+            {conflicts.tooLongBreak}
+          </SettingNote>
         </SettingRow>
         {freezingOn && (
           <SettingRow

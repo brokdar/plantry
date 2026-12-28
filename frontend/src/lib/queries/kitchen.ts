@@ -20,14 +20,22 @@ export function useKitchen() {
 
 const PATCH_KITCHEN_KEY = ["kitchen", "patch"] as const
 
+/** The settings to change, or what makes them from the kitchen as it is. A
+ *  change inside a list (one cooking day, one tool) must be a function: a list
+ *  built from the cached kitchen would replace the stored one. */
+export type KitchenPatch =
+  | Partial<KitchenSettings>
+  | ((kitchen: Kitchen) => Partial<KitchenSettings>)
+
+const patchOf = (patch: KitchenPatch, kitchen: Kitchen) =>
+  typeof patch === "function" ? patch(kitchen) : patch
+
 /**
  * Saves some kitchen settings. `PUT /api/kitchen` replaces every setting, so
- * the patch is merged into the kitchen read from the server just before: a
- * cached copy would write back what another place has changed since, or what
- * failed to save here. Unlike `usePatchProfile` the cache changes in the call
- * itself, not in `onMutate` (which waits its turn in the serial queue): its
- * lists are edited from the cached value, so a second click right after the
- * first must already see it. A failure toasts and refetches.
+ * the patch is applied to the kitchen read from the server just before: the
+ * cached one may miss what another place has changed since, or hold what
+ * failed to save here. The cache changes in the call itself, so a second click
+ * right after the first already sees it. A failure toasts and refetches.
  */
 export function usePatchKitchen() {
   const qc = useQueryClient()
@@ -36,7 +44,7 @@ export function usePatchKitchen() {
   const m = useMutation({
     mutationKey: PATCH_KITCHEN_KEY,
     scope: { id: "kitchen" },
-    mutationFn: async (patch: Partial<KitchenSettings>) => {
+    mutationFn: async (patch: KitchenPatch) => {
       const stored = await getKitchen()
       return updateKitchen({
         minutes_weekday: stored.minutes_weekday,
@@ -45,7 +53,7 @@ export function usePatchKitchen() {
         skill: stored.skill,
         equipment: stored.equipment,
         heat: stored.heat,
-        ...patch,
+        ...patchOf(patch, stored),
       })
     },
     // The plan check reads the cooking days, the minutes and the equipment.
@@ -62,21 +70,18 @@ export function usePatchKitchen() {
       }
     },
   })
-  const apply = (patch: Partial<KitchenSettings>) => {
+  const apply = (patch: KitchenPatch) => {
     void qc.cancelQueries({ queryKey: kitchenKeys.detail })
     qc.setQueryData<Kitchen>(kitchenKeys.detail, (prev) =>
-      prev ? { ...prev, ...patch } : prev
+      prev ? { ...prev, ...patchOf(patch, prev) } : prev
     )
   }
   return {
-    mutate: (
-      patch: Partial<KitchenSettings>,
-      options?: Parameters<typeof m.mutate>[1]
-    ) => {
+    mutate: (patch: KitchenPatch, options?: Parameters<typeof m.mutate>[1]) => {
       apply(patch)
       m.mutate(patch, options)
     },
-    mutateAsync: (patch: Partial<KitchenSettings>) => {
+    mutateAsync: (patch: KitchenPatch) => {
       apply(patch)
       return m.mutateAsync(patch)
     },
