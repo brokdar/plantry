@@ -193,6 +193,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(weekCookLine(merged, in.Target, lang, len(h.s.closed) > 0, slices.Concat(own, h.tooShort())...))
 	add(weekWishLine(merged, lang))
 	add(barredBatchLines(in, lang)...)
+	add(sameDishRunLines(merged, in.Target, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
 	return out

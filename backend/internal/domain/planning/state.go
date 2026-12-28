@@ -56,6 +56,10 @@ type State struct {
 	// all of its cooking times (fedAhead): the window's latest batches may cook
 	// for them too (carryAhead). Nil otherwise.
 	Ahead []plate.CellKey
+	// AheadRun are the later meals of the next week in the slots with a run
+	// (SameDish), behind Ahead and nil without it: a batch feeds one only where
+	// it goes on with the run of the meal before.
+	AheadRun []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder
 	// SlotNames maps slot ids to their name key (the LLM prompt's labels).
@@ -67,6 +71,10 @@ type State struct {
 	// (slot.TimeSlot.TakesBatch, H2 no_batch_meal); nil when every slot takes
 	// batches.
 	NoBatch map[int64]bool
+	// SameDish holds, per slot that asks for it, for how many days in a row its
+	// lunch or dinner eats one dish from one batch (slot.TimeSlot.SameDishDays);
+	// nil when the planner decides everywhere. Read it with runDays.
+	SameDish map[int64]int
 	// SlotShare is each active slot's expected share of the day (SB2: the band
 	// midpoint over the sum of midpoints); empty means an even split.
 	SlotShare map[int64]float64

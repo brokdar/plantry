@@ -331,6 +331,7 @@ type env struct {
 	order       plate.SlotOrder
 	kinds       map[int64]slot.Kind // every slot, inactive ones too
 	noBatch     map[int64]bool      // planning.State.NoBatch
+	sameDish    map[int64]int       // planning.State.SameDish
 	active      []slot.TimeSlot
 }
 
@@ -349,7 +350,7 @@ func (s *Service) loadEnv(ctx context.Context) (env, error) {
 	}
 	e.order = make(plate.SlotOrder, len(all))
 	e.kinds = make(map[int64]slot.Kind, len(all))
-	e.noBatch = planning.NoBatchSlots(all)
+	e.noBatch, e.sameDish = planning.NoBatchSlots(all), planning.SameDishSlots(all)
 	e.active = []slot.TimeSlot{}
 	for _, sl := range all {
 		e.order[sl.ID] = sl.SortOrder

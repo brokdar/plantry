@@ -406,6 +406,7 @@ Hard rules (a checker rejects violations):
 		}
 		b.WriteString(" (kcal_below_floor).\n\n" + pol.Describe() + "\n")
 	}
+	b.WriteString(sameDishRule(s))
 }
 
 // writeMeatBudget states the week's meat budget as a number (MeatBudgetOf):
