@@ -29,6 +29,7 @@ func (r *SlotRepo) Create(ctx context.Context, s *slot.TimeSlot) error {
 		Active:     boolToInt(s.Active),
 		Kind:       kindOrMeal(s.Kind),
 		BandMinPct: nullFloat(s.BandMinPct), BandMaxPct: nullFloat(s.BandMaxPct),
+		TakesBatch: boolToInt(s.AllowsBatch()),
 	})
 	if err != nil {
 		return err
@@ -59,6 +60,7 @@ func (r *SlotRepo) Update(ctx context.Context, s *slot.TimeSlot) error {
 		Active:     boolToInt(s.Active),
 		Kind:       kindOrMeal(s.Kind),
 		BandMinPct: nullFloat(s.BandMinPct), BandMaxPct: nullFloat(s.BandMaxPct),
+		TakesBatch: boolToInt(s.AllowsBatch()),
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -131,6 +133,8 @@ func mapTimeSlotToDomain(row *sqlcgen.TimeSlot, s *slot.TimeSlot) {
 	s.Active = row.Active != 0
 	s.Kind = slot.Kind(row.Kind)
 	s.BandMinPct, s.BandMaxPct = floatPtr(row.BandMinPct), floatPtr(row.BandMaxPct)
+	takesBatch := row.TakesBatch != 0
+	s.TakesBatch = &takesBatch
 }
 
 func nullFloat(p *float64) sql.NullFloat64 {

@@ -28,6 +28,9 @@ type slotRequest struct {
 	SortOrder int    `json:"sort_order"`
 	Active    bool   `json:"active"`
 	Kind      string `json:"kind"`
+	// TakesBatch says whether a batch of a lunch or dinner dish may feed this
+	// meal; a client that does not send it keeps the stored value (yes on create).
+	TakesBatch *bool `json:"takes_batch"`
 }
 
 type slotResponse struct {
@@ -37,6 +40,8 @@ type slotResponse struct {
 	SortOrder int    `json:"sort_order"`
 	Active    bool   `json:"active"`
 	Kind      string `json:"kind"`
+	// TakesBatch: a batch of a lunch or dinner dish may feed this meal.
+	TakesBatch bool `json:"takes_batch"`
 	// BandMinPct and BandMaxPct are the slot's effective energy band, in percent
 	// of the day's energy; BandCustom says the user set it (else it is the
 	// default of the slot's name or kind).
@@ -49,7 +54,7 @@ func toSlotResponse(s *slot.TimeSlot) slotResponse {
 	b := s.Effective()
 	return slotResponse{
 		ID: s.ID, NameKey: s.NameKey, Icon: s.Icon,
-		SortOrder: s.SortOrder, Active: s.Active, Kind: string(s.Kind),
+		SortOrder: s.SortOrder, Active: s.Active, Kind: string(s.Kind), TakesBatch: s.AllowsBatch(),
 		BandMinPct: b.MinPct, BandMaxPct: b.MaxPct, BandCustom: s.BandMinPct != nil && s.BandMaxPct != nil,
 	}
 }
@@ -166,7 +171,7 @@ func (h *SlotHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	s := &slot.TimeSlot{
 		NameKey: req.NameKey, Icon: req.Icon,
-		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind),
+		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind), TakesBatch: req.TakesBatch,
 	}
 	if err := h.svc.Create(r.Context(), s); err != nil {
 		status, key := slotError(w, err)
@@ -190,7 +195,7 @@ func (h *SlotHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	s := &slot.TimeSlot{
 		ID: id, NameKey: req.NameKey, Icon: req.Icon,
-		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind),
+		SortOrder: req.SortOrder, Active: req.Active, Kind: slot.Kind(req.Kind), TakesBatch: req.TakesBatch,
 	}
 	if err := h.svc.Update(r.Context(), s); err != nil {
 		status, key := slotError(w, err)

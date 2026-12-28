@@ -46,7 +46,11 @@ const (
 	CodeNoCookingDay = "no_cooking_day"
 	// CodeTooManyCookDays: a meal cooks on a day beyond the week's cooking
 	// days (H2, plan.max_cook_days_per_week; params food_id, days, limit).
-	CodeTooManyCookDays       = "too_many_cook_days"
+	CodeTooManyCookDays = "too_many_cook_days"
+	// CodeNoBatchMeal: a meal the household lets no batch feed (State.NoBatch)
+	// eats a lunch or dinner dish from a batch, or is a breakfast or snack with
+	// such a dish (params food_id and, there, context "light": its own text).
+	CodeNoBatchMeal           = "no_batch_meal"
 	CodeMeatDaysExceeded      = "meat_days_exceeded"
 	CodeDietUnknown           = "diet_unknown"
 	CodeConfirmedInTarget     = "confirmed_in_target"
@@ -359,7 +363,8 @@ func (x *index) h1() []Issue {
 // made without heat and a routine cell are no cooking time (addOccasion). The
 // window cooks on at most plan.max_cook_days_per_week days, whatever the target
 // is: its latest cooking days are the ones beyond, and each of their cooking
-// times is a too_many_cook_days issue.
+// times is a too_many_cook_days issue. A meal no batch may feed that a batch
+// feeds is a no_batch_meal (noBatchIssues).
 func (x *index) h2() []Issue {
 	var out []Issue
 	for _, d := range x.days {
@@ -372,6 +377,7 @@ func (x *index) h2() []Issue {
 			out = append(out, issue("H2", CodeTooManyCookOccasions, SeverityViolation).onDate(d).with("count", len(occ)).with("max", limit))
 		}
 	}
+	out = append(out, x.noBatchIssues()...)
 	limit, limited := x.s.weekCookLimit()
 	if !limited {
 		return out
@@ -701,7 +707,7 @@ func (x *index) h8() []Issue {
 	}
 	span := 7 * weeks
 	var subject []int
-	needed, neededLight, neededMain := 0, 0, 0
+	needed, neededLight, neededCold, neededMain := 0, 0, 0, 0
 	for i, ev := range x.cooks {
 		f, ok := x.food(ev.foodID)
 		if ev.confirmed || !ok || !f.Composed() || !varietyRole(f.Role) || x.routine(ev.cell) {
@@ -711,6 +717,9 @@ func (x *index) h8() []Issue {
 			needed++
 			if x.lightCook(ev) {
 				neededLight++
+				if f.NoHeat {
+					neededCold++
+				}
 			}
 			if x.mainCook(ev) {
 				neededMain++
@@ -744,6 +753,12 @@ func (x *index) h8() []Issue {
 	// relaxed on their own, whatever the mains have (lunch and dinner keep
 	// the rule above).
 	lightRelaxed := neededLight > x.eligibleStandalone(weeks)
+	// Where a slot takes no batch, a breakfast or snack often has only a recipe
+	// made without heat: no lunch or dinner dish may feed it, or the day's
+	// cooking time went to a dinner that needs its own. On a day that may not
+	// cook with heat again those recipes alone are counted against the light
+	// cooks that take one.
+	coldRelaxed := len(x.s.NoBatch) > 0 && neededCold > x.eligible(span, coldCand)
 	var out []Issue
 	for _, i := range subject {
 		ev := x.cooks[i]
@@ -761,7 +776,8 @@ func (x *index) h8() []Issue {
 				code, sev = CodeVarietyRelaxed, SeverityWarning
 			}
 		}
-		if lightRelaxed && x.lightCook(ev) {
+		cold := coldRelaxed && x.s.Foods[ev.foodID].NoHeat && !x.heatLeft(ev.cell.Date)
+		if (lightRelaxed || cold) && x.lightCook(ev) {
 			code, sev = CodeVarietyRelaxed, SeverityWarning
 		}
 		if !x.merged && code == CodeVarietyRepeat && x.s.Window.Contains(prev) {
@@ -1033,12 +1049,13 @@ func (x *index) eligible(days int, only func(eligCand) bool) int {
 // day it was eaten (LastEaten) or its dish cooked before the window (the
 // state's cooks and EarlierMeals), zero when never.
 type eligCand struct {
-	dish                            int64
-	last                            time.Time
-	standalone, main, blocked, meat bool
+	dish                                    int64
+	last                                    time.Time
+	standalone, main, noHeat, blocked, meat bool
 }
 
 func standaloneCand(c eligCand) bool { return c.standalone }
+func coldCand(c eligCand) bool       { return c.standalone && c.noHeat }
 func mainCand(c eligCand) bool       { return c.main }
 
 // eligibleCands lists them by food id, once per index: keptDays asks for the
@@ -1085,7 +1102,7 @@ func (x *index) eligibleCands() []eligCand {
 		if blocked && (weekend == nil || x.s.slotBlocked(f, *weekend, x.s.householdPlates(f))) {
 			continue // GATE-2 blocks it in every cell
 		}
-		c := eligCand{dish: x.s.dish(f.ID), last: cooked[x.s.dish(f.ID)], standalone: f.Role == food.RoleStandalone, main: isMain(f.Role, mealFull), blocked: blocked, meat: f.DietClass == diet.Omnivore}
+		c := eligCand{dish: x.s.dish(f.ID), last: cooked[x.s.dish(f.ID)], standalone: f.Role == food.RoleStandalone, main: isMain(f.Role, mealFull), noHeat: f.NoHeat, blocked: blocked, meat: f.DietClass == diet.Omnivore}
 		if f.LastEaten != nil && f.LastEaten.After(c.last) {
 			c.last = *f.LastEaten
 		}

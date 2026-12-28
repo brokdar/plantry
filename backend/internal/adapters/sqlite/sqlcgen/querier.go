@@ -314,7 +314,8 @@ type Querier interface {
 	ListUndoneAIChangesAfter(ctx context.Context, firstEventID sql.NullInt64) ([]AiChange, error)
 	// Recipes no plate dated in [since, today] holds: FoodHistory's
 	// last_eaten is before since, or there is none. A hidden substitution variant counts as its base recipe. The
-	// variety rule H8 counts them (D21). The eaten set is one
+	// variety rule H8 counts them (D21). no_heat is planning.NoHeat ("needs no
+	// cooking", else a cooking time of 0). The eaten set is one
 	// uncorrelated scan of the date range (ix_plates_date).
 	ListUneatenRecipes(ctx context.Context, arg ListUneatenRecipesParams) ([]ListUneatenRecipesRow, error)
 	// Composed foods with at least one ingredient whose stored attributes hold

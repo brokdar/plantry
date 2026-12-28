@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
 // The note a saved plan carries (E028) is the chooser's own words plus lines
@@ -32,6 +34,7 @@ type noteWords struct {
 	emptyMeal                              string
 	keptAllergen, keptNever, keptCookDay   string
 	keptDiet, keptMeat, keptWeekCook       string
+	keptNoBatch, keptNoMain                string
 	restBarred, restAllergen, restNever    string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
@@ -57,6 +60,8 @@ var noteTexts = map[string]noteWords{
 		keptDiet:     "%s: %s does not suit your diet. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptWeekCook: "Cooking days this week: %d, the limit is %d. The plan does not change a routine or kept meal, so the latest ones show it (%s): change one or keep it.",
 		keptMeat:     "Meat days this week: %d, your limit is %d (%s). The plan does not change a routine or kept meal, so the week shows it: change one or keep it.",
+		keptNoBatch:  "%s has leftovers of %s, although \"Takes leftovers\" is off for this meal. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptNoMain:   "%s holds %s, a lunch or dinner dish, although \"Takes leftovers\" is off for this meal. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		restBarred:   "The rest of %s is not planned: %s.", restAllergen: "it holds %s, which your allergies list (%s)", restNever: "it is or holds %s, which you never eat",
 		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
@@ -87,6 +92,8 @@ var noteTexts = map[string]noteWords{
 		keptDiet:     "%s: %s passt nicht zu deiner Ernährung. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptWeekCook: "Kochtage diese Woche: %d, vorgesehen sind höchstens %d. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigen es die spätesten an (%s): ändere eine oder behalte es so.",
 		keptMeat:     "Fleischtage diese Woche: %d, vorgesehen sind höchstens %d (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Woche es an: ändere eine oder behalte es so.",
+		keptNoBatch:  "%s: Hier stehen Reste von %s, obwohl „Reste erlaubt“ für diese Mahlzeit aus ist. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptNoMain:   "%s: %s ist ein Mittag- oder Abendgericht, obwohl „Reste erlaubt“ für diese Mahlzeit aus ist. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		restBarred:   "Der Rest des Gerichts %s ist nicht eingeplant: %s.", restAllergen: "es enthält %s, das bei deinen Allergien steht (%s)", restNever: "es ist oder enthält %s, das du nie isst",
 		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
@@ -177,10 +184,13 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(sidesLine(merged, orig, final, lang))
 	add(dayGapLines(in, ev, final, lang)...)
 	add(sameDishLines(x, merged, lang)...)
-	add(emptyMealLines(merged, in.Target, lang)...)
 	h := newPlanner(in)
-	add(cookDayLines(merged, in.Target, lang, h.barredCells()...)...)
-	add(weekCookLine(merged, in.Target, lang, len(h.s.closed) > 0, h.tooShort()...))
+	own := noBatchEmpty(merged, in.Target)
+	add(emptyMealLines(merged, in.Target, lang, own...)...)
+	add(h.noBatchLines(merged, in.Target, own, lang)...)
+	rest := Target{Cells: slices.DeleteFunc(slices.Clone(in.Target.Cells), func(c plate.CellKey) bool { return slices.ContainsFunc(own, c.Equal) })}
+	add(cookDayLines(merged, rest, lang, h.barredCells()...)...)
+	add(weekCookLine(merged, in.Target, lang, len(h.s.closed) > 0, slices.Concat(own, h.tooShort())...))
 	add(weekWishLine(merged, lang))
 	add(barredBatchLines(in, lang)...)
 	add(newDishLines(in, merged, lang)...)
@@ -416,15 +426,16 @@ func sameDishLines(x *index, merged State, lang string) []string {
 
 // emptyMealLines name the meals a short run leaves empty because their day's
 // cooking times are used and no fallback fits (fillEmptyMeals): the cell is
-// never left without a word. A meal no recipe suits has the chooser's own line.
-func emptyMealLines(merged State, t Target, lang string) []string {
+// never left without a word. A meal no recipe suits has the chooser's own line,
+// and a meal of other its own reason.
+func emptyMealLines(merged State, t Target, lang string, other ...plate.CellKey) []string {
 	if distinctDays(t) >= minDGEDays {
 		return nil
 	}
 	var out []string
 	for _, c := range emptyMeals(merged, t) {
 		// A day that may not cook has its own line (cookDayLines, weekCookLine).
-		if capUsed(merged, t, c.Date) && merged.Profile.CookDays.Cooks(c.Date.Weekday()) && !newIndex(merged, t).weekFull(c.Date) {
+		if capUsed(merged, t, c.Date) && merged.Profile.CookDays.Cooks(c.Date.Weekday()) && !newIndex(merged, t).weekFull(c.Date) && !slices.ContainsFunc(other, c.Equal) {
 			out = append(out, fmt.Sprintf(noteTexts[lang].emptyMeal, cellIn(merged, c.Date, c.SlotID, lang)))
 		}
 	}

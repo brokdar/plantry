@@ -139,3 +139,38 @@ func TestSlotHandler_Bands(t *testing.T) {
 	_, out = slotReq(t, r, http.MethodGet, "/api/settings/slots/bands", "")
 	assert.Equal(t, 35.0, out["items"].([]any)[2].(map[string]any)["min_pct"], "an update of the slot keeps its band")
 }
+
+// Whether a batch may feed the slot's meal: yes unless the user says no, and a
+// client that does not send the field keeps the stored value.
+func TestSlotHandler_TakesBatch(t *testing.T) {
+	r := setupSlotRouter(t)
+	const lunch = `"name_key":"slot.lunch","icon":"Sun","sort_order":2,"active":true`
+	read := func(id int64) any {
+		_, out := slotReq(t, r, http.MethodGet, "/api/settings/slots", "")
+		for _, it := range out["items"].([]any) {
+			if s := it.(map[string]any); int64(s["id"].(float64)) == id {
+				return s["takes_batch"]
+			}
+		}
+		return nil
+	}
+	code, out := slotReq(t, r, http.MethodPost, "/api/settings/slots", `{"takes_batch":false,`+lunch+`}`)
+	require.Equal(t, http.StatusCreated, code)
+	assert.Equal(t, false, out["takes_batch"])
+	assert.Equal(t, false, read(int64(out["id"].(float64))))
+
+	id := createSlot(t, r, "slot.dinner", "Moon", 3, true)
+	assert.Equal(t, true, read(id), "a new slot takes batches")
+	put := fmt.Sprintf("/api/settings/slots/%d", id)
+	for _, step := range []struct {
+		field string
+		want  bool
+	}{{`"takes_batch":false,`, false}, {"", false}, {`"takes_batch":true,`, true}, {"", true}} {
+		code, out = slotReq(t, r, http.MethodPut, put, `{`+step.field+lunch+`}`)
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, step.want, out["takes_batch"], "sent %q", step.field)
+		assert.Equal(t, step.want, read(id), "sent %q", step.field)
+	}
+	code, _ = slotReq(t, r, http.MethodPut, put, `{"takes_batch":"no",`+lunch+`}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+}

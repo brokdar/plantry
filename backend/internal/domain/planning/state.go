@@ -51,8 +51,10 @@ type State struct {
 	Cells []Cell
 	// Ahead are the plan cells of the days after the window before the
 	// household's next cooking day, on a household that cooks on some days
-	// only (Profile.CookDays) and while the next week holds no plate: the
-	// window's latest batches may cook for them too (carryAhead). Nil otherwise.
+	// only (Profile.CookDays) and while the next week holds no plate, and the
+	// cells of that cooking day itself when its meals that take no batch need
+	// all of its cooking times (fedAhead): the window's latest batches may cook
+	// for them too (carryAhead). Nil otherwise.
 	Ahead []plate.CellKey
 	// SlotOrder maps slot ids to their sort_order (D12).
 	SlotOrder plate.SlotOrder
@@ -61,6 +63,10 @@ type State struct {
 	// SlotKind maps slot ids to their kind (light or meal); a slot without
 	// an entry is a full meal.
 	SlotKind map[int64]slot.Kind
+	// NoBatch are the slots no batch of a lunch or dinner dish may feed
+	// (slot.TimeSlot.TakesBatch, H2 no_batch_meal); nil when every slot takes
+	// batches.
+	NoBatch map[int64]bool
 	// SlotShare is each active slot's expected share of the day (SB2: the band
 	// midpoint over the sum of midpoints); empty means an even split.
 	SlotShare map[int64]float64

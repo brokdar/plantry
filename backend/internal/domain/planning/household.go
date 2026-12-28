@@ -216,7 +216,7 @@ func runCookDays(s State) int {
 }
 
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
-// plan holds, the allergen, never-food, diet and no-cooking-day breaks on
+// plan holds, the allergen, never-food, diet, no-cooking-day and no-batch breaks on
 // meals the chooser did not plan: a routine plate or a plate the run keeps (a
 // plate the run adds to by plate_id is planned). A no_cooking_day is the
 // user's only on a pinned batch or on such a kept plate the run left alone:
@@ -240,7 +240,7 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 	users := func(is Issue) bool {
 		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
 		switch is.Code {
-		case CodeAllergen, CodeNeverFood, CodeDietIncompatible:
+		case CodeAllergen, CodeNeverFood, CodeDietIncompatible, CodeNoBatchMeal:
 			return unplanned
 		case CodeMeatDaysExceeded:
 			return runMeatDays == 0
@@ -282,6 +282,12 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
 		case CodeDietIncompatible:
 			lines = append(lines, fmt.Sprintf(w.keptDiet, cell, plainName(s, paramID(is, "food_id"))))
+		case CodeNoBatchMeal:
+			text := w.keptNoBatch
+			if is.Params["context"] == "light" {
+				text = w.keptNoMain
+			}
+			lines = append(lines, fmt.Sprintf(text, cell, plainName(s, paramID(is, "food_id"))))
 		default:
 			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}

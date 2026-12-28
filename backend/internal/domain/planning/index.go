@@ -107,6 +107,9 @@ type index struct {
 	// cells of sessions and of fresh components without a session, routine
 	// cells and recipes made without heat excluded.
 	occasions map[int]map[cellID]bool
+	// heat are the occasions that cook with heat: what is left of them when a
+	// generation counts its cooks without heat too (State.coldCounts).
+	heat map[int]map[cellID]bool
 	// repick re-picks the side of a swapped main (guardWeek, plate fit on).
 	repick sidePicker
 }
@@ -123,6 +126,7 @@ func newIndex(s State, t Target) *index {
 		byRef:     make(map[sessionRef]int, len(s.Sessions)),
 		links:     make(map[sessionRef][]plate.Link, len(s.Sessions)),
 		occasions: map[int]map[cellID]bool{},
+		heat:      map[int]map[cellID]bool{},
 	}
 	for _, c := range s.Cells {
 		x.cells[idOf(c.Key())] = c
@@ -208,14 +212,40 @@ func (x *index) routineFoods() map[int64]bool {
 // While a plan is generated (State.coldCounts) a cook the proposal adds
 // without heat (added) counts all the same.
 func (x *index) addOccasion(c plate.CellKey, food int64, added bool) {
-	cid := idOf(c)
-	if x.routine(c) || (x.s.Foods[food].NoHeat && (!added || !x.s.coldCounts)) {
+	if x.routine(c) {
 		return
 	}
-	if x.occasions[cid.day] == nil {
-		x.occasions[cid.day] = map[cellID]bool{}
+	cid, cold := idOf(c), x.s.Foods[food].NoHeat
+	add := func(days map[int]map[cellID]bool) {
+		if days[cid.day] == nil {
+			days[cid.day] = map[cellID]bool{}
+		}
+		days[cid.day][cid] = true
 	}
-	x.occasions[cid.day][cid] = true
+	if !cold {
+		add(x.heat)
+	}
+	if !cold || (added && x.s.coldCounts) {
+		add(x.occasions)
+	}
+}
+
+// heatLeft reports whether day d may still cook with heat: a cooking day of the
+// household with a cooking time left, and the week with a cooking day left. A
+// run and the saved plan give the same answer.
+func (x *index) heatLeft(d time.Time) bool {
+	n, limit := len(x.heat[dayOf(d)]), x.s.Settings.MaxCookOccasionsPerDay
+	if !x.s.Profile.CookDays.Cooks(d.Weekday()) || (limit > 0 && n >= limit) {
+		return false
+	}
+	week, limited := x.s.weekCookLimit()
+	days := 0
+	for _, o := range x.s.Window.Days() {
+		if len(x.heat[dayOf(o)]) > 0 {
+			days++
+		}
+	}
+	return !limited || n > 0 || days < week
 }
 
 func (x *index) inTarget(c plate.CellKey) bool { return x.target[idOf(c)] }

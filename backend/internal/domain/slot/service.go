@@ -65,6 +65,9 @@ func (s *Service) Update(ctx context.Context, t *TimeSlot) error {
 		return err
 	}
 	t.BandMinPct, t.BandMaxPct = old.BandMinPct, old.BandMaxPct
+	if t.TakesBatch == nil {
+		t.TakesBatch = old.TakesBatch
+	}
 	return s.repo.Update(ctx, t)
 }
 

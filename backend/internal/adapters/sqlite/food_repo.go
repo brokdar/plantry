@@ -559,7 +559,7 @@ func (r *FoodRepo) UneatenRecipes(ctx context.Context, since, today time.Time) (
 	}
 	out := make([]food.RecipeRole, len(rows))
 	for i, row := range rows {
-		out[i] = food.RecipeRole{ID: row.ID}
+		out[i] = food.RecipeRole{ID: row.ID, NoHeat: row.NoHeat}
 		if row.Role.Valid {
 			role := food.Role(row.Role.String)
 			out[i].Role = &role

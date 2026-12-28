@@ -1029,7 +1029,7 @@ func (q *Queries) ListSiblingFoods(ctx context.Context, arg ListSiblingFoodsPara
 }
 
 const listUneatenRecipes = `-- name: ListUneatenRecipes :many
-SELECT f.id, f.role
+SELECT f.id, f.role, CAST(COALESCE(f.no_cook, f.cook_minutes = 0, 0) AS BOOLEAN) AS no_heat
 FROM foods f
 WHERE f.kind = 'composed' AND f.archived = 0
   AND f.id NOT IN (
@@ -1048,13 +1048,15 @@ type ListUneatenRecipesParams struct {
 }
 
 type ListUneatenRecipesRow struct {
-	ID   int64
-	Role sql.NullString
+	ID     int64
+	Role   sql.NullString
+	NoHeat bool
 }
 
 // Recipes no plate dated in [since, today] holds: FoodHistory's
 // last_eaten is before since, or there is none. A hidden substitution variant counts as its base recipe. The
-// variety rule H8 counts them (D21). The eaten set is one
+// variety rule H8 counts them (D21). no_heat is planning.NoHeat ("needs no
+// cooking", else a cooking time of 0). The eaten set is one
 // uncorrelated scan of the date range (ix_plates_date).
 func (q *Queries) ListUneatenRecipes(ctx context.Context, arg ListUneatenRecipesParams) ([]ListUneatenRecipesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUneatenRecipes, arg.Since, arg.Today)
@@ -1065,7 +1067,7 @@ func (q *Queries) ListUneatenRecipes(ctx context.Context, arg ListUneatenRecipes
 	items := []ListUneatenRecipesRow{}
 	for rows.Next() {
 		var i ListUneatenRecipesRow
-		if err := rows.Scan(&i.ID, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.Role, &i.NoHeat); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

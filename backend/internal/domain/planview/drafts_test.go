@@ -1,6 +1,7 @@
 package planview
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,9 +9,11 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
 
 // The AC-1 window runs Sat 2026-10-31 … Fri 2026-11-06.
@@ -215,6 +218,72 @@ func TestPlan_Issues(t *testing.T) {
 		assert.ElementsMatch(t, [][2]string{{"H5", planning.CodeMeatDaysExceeded}, {"H8", planning.CodeVarietyRelaxed}}, rulesAndCodes(p.Issues),
 			"the unrepeated omelette has meat and the week allows no meat day, so it was no pick")
 	})
+
+	t.Run("a repeat relaxes when the other main is planned for the week before", func(t *testing.T) {
+		f := newFixture()
+		eaten := f.session(chiliID, "2026-10-25", dinner, 2)
+		f.composed("2026-10-25", dinner, chiliID, eaten)
+		planned := f.draftSession(omeletID, "2026-10-30", dinner, 2, 5)
+		f.draft(f.composed("2026-10-30", dinner, omeletID, planned), 5)
+		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
+		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
+		f.fill()
+		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-28"))
+		require.NoError(t, err)
+		assert.Equal(t, [][2]string{{"H8", planning.CodeVarietyRelaxed}}, rulesAndCodes(p.Issues),
+			"the omelette is planned after today and before this week, so it was no pick")
+	})
+
+	t.Run("a main planned for the week before is no pick although the window holds it too", func(t *testing.T) {
+		f := newFixture()
+		main := food.RoleMain
+		f.foods[77] = &food.Food{ID: 77, Name: "Soup", Kind: food.KindComposed, Role: &main}
+		eaten := f.session(chiliID, "2026-10-25", dinner, 2)
+		f.composed("2026-10-25", dinner, chiliID, eaten)
+		planned := f.draftSession(omeletID, "2026-10-30", dinner, 2, 5)
+		f.draft(f.composed("2026-10-30", dinner, omeletID, planned), 5)
+		sid := f.draftSession(chiliID, "2026-11-01", dinner, 2, 7)
+		f.draft(f.composed("2026-11-01", dinner, chiliID, sid), 7)
+		again := f.draftSession(omeletID, "2026-11-03", dinner, 2, 7)
+		f.draft(f.composed("2026-11-03", dinner, omeletID, again), 7)
+		f.fill()
+		p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-28"))
+		require.NoError(t, err)
+		assert.Equal(t, [][2]string{{"H8", planning.CodeVarietyRelaxed}, {"H8", planning.CodeVarietyRelaxed}}, rulesAndCodes(p.Issues),
+			"two cooks and one unrepeated main, the soup")
+	})
+
+	// Monday is no cooking day and its breakfast takes no lunch or dinner dish:
+	// only a recipe made without heat fits. The muesli comes again when it is
+	// the only one, not beside an unrepeated other one.
+	for _, other := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a breakfast made without heat repeats, another such recipe: %v", other), func(t *testing.T) {
+			f := newFixture()
+			f.slots[0].Kind, f.slots[0].TakesBatch = slot.KindLight, ptr(false)
+			f.profile.p.Kitchen.CookDays = []int{2, 6}
+			standalone := food.RoleStandalone
+			recipe := func(id int64, name string, cook int) {
+				f.foods[id] = &food.Food{ID: id, Name: name, Kind: food.KindComposed, Role: &standalone, PrepMinutes: ptr(5), CookMinutes: ptr(cook)}
+				f.nutrition[id] = f.nutrition[omeletID]
+			}
+			recipe(70, "Muesli", 0)
+			recipe(71, "Porridge", 10)
+			if other {
+				recipe(72, "Quark", 0)
+			}
+			f.composed("2026-10-25", breakfast, 70, f.session(70, "2026-10-25", breakfast, 2))
+			f.draft(f.composed("2026-11-02", breakfast, 70, f.draftSession(70, "2026-11-02", breakfast, 2, 7)), 7)
+			f.fill()
+			p, err := f.service().Plan(ctx, &ac1Start, date("2026-10-30"))
+			require.NoError(t, err)
+			want := planning.CodeVarietyRelaxed
+			if other {
+				want = planning.CodeVarietyRepeat
+			}
+			got := rulesAndCodes(p.Issues)
+			assert.Contains(t, got, [2]string{"H8", want})
+		})
+	}
 
 	t.Run("a past unpinned plate counts as eaten", func(t *testing.T) {
 		f := newFixture()

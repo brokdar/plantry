@@ -209,7 +209,7 @@ func (s *store) UneatenRecipes(ctx context.Context, since, today time.Time) ([]f
 	out := []food.RecipeRole{}
 	for id, f := range s.foods {
 		if f.Kind == food.KindComposed && !eaten[id] {
-			out = append(out, food.RecipeRole{ID: id, Role: f.Role})
+			out = append(out, food.RecipeRole{ID: id, Role: f.Role, NoHeat: planning.NoHeat(f)})
 		}
 	}
 	return out, nil

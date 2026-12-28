@@ -142,6 +142,7 @@ var hardLabelDE = map[string]string{
 	planning.CodeTooManyCookOccasions:  "mehr getrennte Kochzeiten an einem Tag als erlaubt",
 	planning.CodeNoCookingDay:          "an diesem Tag wird nicht gekocht",
 	planning.CodeTooManyCookDays:       "mehr Kochtage in der Woche als erlaubt",
+	planning.CodeNoBatchMeal:           "die Einstellung dieser Mahlzeit erlaubt das Gericht nicht",
 	planning.CodeMeatDaysExceeded:      "mehr Fleischtage in der Woche als erlaubt",
 	planning.CodeDietIncompatible:      "ein Lebensmittel passt nicht zur Ernährungsweise",
 	planning.CodeAllergen:              "ein Lebensmittel enthält etwas, das bei den Allergien steht",
@@ -897,6 +898,11 @@ func hardFigures(is planning.Issue) (en, de string) {
 		return fmt.Sprintf(" (%.0f cooking times, at most %.0f)", n("count"), n("max")), fmt.Sprintf(" (%.0f Kochzeiten, höchstens %.0f)", n("count"), n("max"))
 	case planning.CodeTooManyCookDays:
 		return fmt.Sprintf(" (%.0f cooking days, at most %.0f)", n("days"), n("limit")), fmt.Sprintf(" (%.0f Kochtage, höchstens %.0f)", n("days"), n("limit"))
+	case planning.CodeNoBatchMeal:
+		if is.Params["context"] == "light" {
+			return " (no lunch or dinner dish belongs here; a breakfast or snack recipe fits)", " (hier gehört kein Mittag- oder Abendgericht hin; ein Frühstücks- oder Snackrezept passt)"
+		}
+		return " (no leftovers here; a dish made for this meal or without cooking fits)", " (hier sind keine Reste erlaubt; ein Gericht, das für diese Mahlzeit oder ohne Kochen gemacht wird, passt)"
 	case planning.CodeAllergen:
 		return fmt.Sprintf(" (%v contains %v; listed under allergies: %v)", is.Params["name"], is.Params["ingredient"], is.Params["restriction"]),
 			fmt.Sprintf(" (%v enthält %v; bei den Allergien steht: %v)", is.Params["name"], is.Params["ingredient"], is.Params["restriction"])

@@ -187,6 +187,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	s.SlotOrder = make(plate.SlotOrder, len(slots))
 	s.SlotNames = make(map[int64]string, len(slots))
 	s.SlotKind = make(map[int64]slot.Kind, len(slots))
+	s.NoBatch = NoBatchSlots(slots)
 	var bands []slot.Band
 	s.SlotBand = make(map[int64]slot.Band, len(slots))
 	for _, sl := range slots {
@@ -245,6 +246,12 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	for s.someDays() && !s.Profile.CookDays.Cooks(aheadTo.AddDate(0, 0, 1).Weekday()) {
 		aheadTo = aheadTo.AddDate(0, 0, 1)
 	}
+	// Where some meals take no batch, that cooking day's lunches and dinners
+	// that do may need one too (fedAhead).
+	cookDay := aheadTo
+	if len(s.NoBatch) > 0 {
+		aheadTo = aheadTo.AddDate(0, 0, 1)
+	}
 	var ahead []availability.Cell
 	if aheadTo.After(w.End) {
 		next, err := b.d.Plates.ListByDateRange(ctx, w.End.AddDate(0, 0, 1), w.End.AddDate(0, 0, 7))
@@ -255,6 +262,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 			if ahead, err = b.d.Cells.Resolve(ctx, w.End.AddDate(0, 0, 1), aheadTo); err != nil {
 				return State{}, fmt.Errorf("resolve availability: %w", err)
 			}
+			ahead = s.fedAhead(ahead, cookDay)
 		}
 	}
 

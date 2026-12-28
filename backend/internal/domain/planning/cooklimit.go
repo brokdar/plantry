@@ -79,19 +79,31 @@ func cookingHints(in ChooseInput, merged State) []string {
 		if !ok || len(cells) <= limit {
 			continue
 		}
-		var names []string
+		var names, own []string // own: the meals no leftovers may feed (State.NoBatch)
 		for c := range cells {
 			for _, p := range merged.Plates {
 				if dayOf(p.Date) == c.day && p.SlotID == c.slot {
 					names = append(names, slotName(merged, p.SlotID))
+					if merged.NoBatch[p.SlotID] {
+						own = append(own, slotName(merged, p.SlotID))
+					}
 					break
 				}
 			}
 		}
 		slices.Sort(names)
+		slices.Sort(own)
 		hint := fmt.Sprintf("%s cooks %d times (%s); the limit is %d.", d.Weekday(), len(cells), strings.Join(names, ", "), limit)
 		if limit == 0 {
 			hint = fmt.Sprintf("%s cooks (%s), but the household does not cook on %s.", d.Weekday(), strings.Join(names, ", "), d.Weekday())
+		}
+		if len(own) > 0 {
+			hint += fmt.Sprintf(" No leftovers of a lunch or dinner dish may feed %s: choose a dish made without heat there", joinAnd(own, " and "))
+			if limit > 0 && len(own) < len(cells) {
+				hint += ", or cook there and let the other meals eat leftovers"
+			}
+			out = append(out, hint+".")
+			continue
 		}
 		var best *Session
 		for i := range merged.Sessions {

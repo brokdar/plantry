@@ -53,7 +53,7 @@ func (x *index) cookPlates(ev cookEvent) int {
 	if ev.session >= 0 {
 		n = max(n, len(x.links[x.s.Sessions[ev.session].ref()]))
 	}
-	if !x.s.Settings.BatchCooking {
+	if !x.s.Settings.BatchCooking || !x.s.batchFeeds(f) {
 		return n
 	}
 	for _, pi := range x.byCell[idOf(ev.cell)] {

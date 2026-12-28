@@ -71,3 +71,31 @@ func TestApplyChanges_RefusesACookBeyondTheWeeksCookingDays(t *testing.T) {
 	assert.Nil(t, ch, "a refused change is no change")
 	assert.Equal(t, before, e.dbCounts())
 }
+
+// The dinner takes no batch: apply_changes refuses leftovers there, says why
+// and what fits, and saves a dish cooked for the dinner.
+func TestApplyChanges_RefusesLeftoversOnAMealWithoutBatches(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	monday := planStart.AddDate(0, 0, 9) // Mon 16 Nov, an empty day
+	dinner, food := e.slotID("dinner"), e.unusedFood("main")
+	e.sql(`UPDATE time_slots SET takes_batch = 0 WHERE id = ?`, dinner)
+	res := e.mustExec("apply_changes", fmt.Sprintf(`{"ops":[{"op":"add","date":%q,"slot_id":%d,"food_id":%d,"portions":1}]}`, monday.Format("2006-01-02"), dinner, food))
+	require.Equal(t, true, res["saved"], "%v", res)
+	var session int64
+	require.NoError(t, e.db.QueryRow(`SELECT id FROM cook_sessions WHERE food_id = ? AND cook_date = ?`, food, monday.Format("2006-01-02")).Scan(&session))
+	ctx, _ := e.chat()
+
+	out, _, ch, err := e.ts.Execute(ctx, "apply_changes", json.RawMessage(fmt.Sprintf(
+		`{"ops":[{"op":"add","date":%q,"slot_id":%d,"food_id":%d,"session_id":%d,"portions":1}]}`, monday.AddDate(0, 0, 1).Format("2006-01-02"), dinner, food, session)))
+	require.NoError(t, err)
+	res = nil
+	require.NoError(t, json.Unmarshal(out, &res))
+	assert.Equal(t, false, res["saved"], "%v", res["status"])
+	why, _ := res["refused"].(string)
+	assert.Contains(t, why, "the setting of this meal does not allow the dish (no leftovers here; a dish made for this meal or without cooking fits)")
+	skipped, _ := res["skipped"].([]any)
+	require.Len(t, skipped, 1)
+	assert.Contains(t, skipped[0].(map[string]any)["why_de"], "die Einstellung dieser Mahlzeit erlaubt das Gericht nicht (hier sind keine Reste erlaubt; ein Gericht, das für diese Mahlzeit")
+	assert.Nil(t, ch, "a refused change is no change")
+}

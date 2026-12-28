@@ -305,9 +305,13 @@ func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool)
 			why := "no dish fits that meal (diet or library)"
 			if capUsed(s, t, date) {
 				why = "no cooking time is left that day"
+				noBatch := is.SlotID != nil && s.emptyForNoBatch(*is.SlotID)
 				switch {
 				case !s.Profile.CookDays.Cooks(date.Weekday()):
-					why = "you do not cook on this day and no batch of a cooking day keeps until then"
+					why = "you do not cook on this day"
+					if !noBatch {
+						why += " and no batch of a cooking day keeps until then"
+					}
 				case newIndex(s, t).weekFull(date):
 					limit, _ := s.weekCookLimit()
 					from := `"Cooking days per week"`
@@ -315,6 +319,12 @@ func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool)
 						from = "your wish"
 					}
 					why = fmt.Sprintf(`%s allows %d, the week already cooks on that many days, and no batch feeds this one`, from, limit)
+					if noBatch {
+						why = fmt.Sprintf("%s allows %d and the week already cooks on that many days", from, limit)
+					}
+				}
+				if noBatch {
+					why = `"Takes leftovers" is off for it and ` + why
 				}
 				if tried {
 					why += ", and neither a cold plate nor a second serving of the day's dish fits"

@@ -157,21 +157,23 @@ func TestHeuristic_CookDaysTheLastBatchCooksForTheNextWeek(t *testing.T) {
 		}
 	}
 	after, _ := pwPlan(t, in)
+	after = carryAhead(in.State, in.Target, after)
 	require.Equal(t, len(before.Plates), len(after.Plates), "the window's meals are the same")
 	spare := 0.0
 	for i, ss := range after.Sessions {
 		spare += ss.Portions - before.Sessions[i].Portions
 		if ss.Portions != before.Sessions[i].Portions {
-			assert.Equal(t, 25, ss.CookDate.Day(), "the batch of Friday, the last cooking day, grows")
+			assert.Equal(t, 25, ss.CookDate.Day(), "the batches of Friday, the last cooking day, grow")
 		}
 	}
 	require.Equal(t, 3, in.State.Settings.MaxDishMeals())
-	assert.InDelta(t, 3, spare, epsilon, "a portion for each lunch and dinner of the next Saturday and Sunday up to the dish's 3 meals a week (S8), none for breakfast")
+	assert.InDelta(t, 4, spare, epsilon, "a portion for each lunch and dinner of the next Saturday and Sunday, none for breakfast")
 
 	lines := cookDayLines(Merge(in.State, in.Target, after), in.Target, "en")
-	require.Len(t, lines, 2)
+	require.Len(t, lines, 3)
 	assert.Contains(t, lines[0], "Sat lunch, Sat dinner, Sun lunch and Sun dinner stay empty. These days come before this week's first cooking day, and nothing cooked last week is left for them.")
-	assert.Contains(t, lines[1], "is enough for next week's Sat lunch, Sat dinner and Sun lunch too: next week's plan eats it first.")
+	assert.Contains(t, lines[1], "is enough for next week's Sat lunch, Sat dinner and Sun lunch too: next week's plan eats it first.", "one dish feeds 3 meals a week (S8)")
+	assert.Contains(t, lines[2], "is enough for next week's Sun dinner too: next week's plan eats it first.")
 }
 
 // The next week eats a batch cooked for it first: lunch and dinner before its

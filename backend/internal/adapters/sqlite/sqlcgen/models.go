@@ -627,6 +627,7 @@ type TimeSlot struct {
 	Kind       string
 	BandMinPct sql.NullFloat64
 	BandMaxPct sql.NullFloat64
+	TakesBatch int64
 }
 
 type UserProfile struct {
