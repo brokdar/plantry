@@ -1,3 +1,15 @@
+# Plantry assistant: behaviour spec v1.19 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
+
+v1.19 is a copy of v1.18 with the rows below. A household that cooks on Sunday and Wednesday, or on Sunday only, got many empty lunches and dinners although the dish it cooked would have kept, or a dish that keeps was in its library. Everything not listed below is v1.18 unchanged; where a row below and the v1.18 text disagree, the row below wins.
+
+## Changelog v1.18 -> v1.19
+
+| ID | Change |
+|---|---|
+| PL (planner), KR1, S8 | Where the household cooks on set days of the week only (`cook_days`), a run leaves a lunch or dinner empty only when no batch can feed it. The week's dish limit (S8) gives way before a meal stays empty, in the week and for the next week's meals before its first cooking day; such a meal has its usual hint. A dish goes past the limit only there, and the meals are shared out among the dishes that keep. The cooking days cook the dishes the days after them need: one that keeps until the next cooking day, also in the next week, comes before one the household likes better. A side that keeps shorter ends no batch: the later meals eat the dish without it. With freezing on, frozen portions feed those meals too. Of last week's batches the one that spoils first is eaten first. No later step of the run swaps a dish the next week's first days need. Walls stay walls: the cooking days, the cooking times a day, the keep days, allergens, never items, the diet, the meat days, the variety weeks and slots that take no batch; a meal only such a batch could feed stays empty. Households without set cooking days plan as before. PRED: in the plan of a run, no lunch or dinner is empty, and none of the next week before its first cooking day is without a portion, that a batch the plan cooks could feed within these rules. |
+| PL (notes) | A meal of a day without cooking that stays empty has one note with the reason that is true of the plan, and meals with the same reason share it: batch cooking is off; nothing cooked last week is left (nothing was cooked, or a dish that keeps would have been free and what was cooked is eaten; never because of the dish limit); leftovers would have to keep more days than any main of the library keeps; every main that keeps that long is on the plan already or was within the variety weeks; those that keep that long would go over the meat days; a cooking day cooks one dish. The note names one setting that helps, a second cooking session a day (only where the run plans that cooking day), freezing or another cooking day, and only when a recipe of the library would then feed the meal within the other rules. |
+
+---
 # Plantry assistant: behaviour spec v1.18 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
 
 v1.18 is a copy of v1.17 with the rows below. "One big batch on Sunday, for lunch until Thursday" could not be said: with dinners cooked fresh each lunch was the dinner of the day before, a new dish almost every day. Everything not listed below is v1.17 unchanged; where a row below and the v1.17 text disagree, the row below wins.
