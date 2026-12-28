@@ -156,6 +156,25 @@ func TestHeuristic_SameDishRunIsOneBatch(t *testing.T) {
 	}
 }
 
+// Of the dishes that keep, the run gets one with enough protein for its days,
+// also where a leaner one keeps longer.
+func TestHeuristic_SameDishRunHoldsProtein(t *testing.T) {
+	main := func(protein float64) int64 {
+		in := pwSameDish(pwKeep(pwInput(pwWithout(2, 3, 4, 5, 7, 8, 9, 10, 11)), map[int64]int{1: 4, 6: 3}), 5, pwLunch)
+		perKg, weight := 1.6, 70.0
+		in.State.Profile.ProteinGPerKg, in.State.Profile.WeightKg = &perKg, &weight
+		for id, g := range map[int64]float64{1: protein, 6: 60} {
+			f := in.State.Foods[id]
+			f.Macros.Protein = g
+			in.State.Foods[id] = f
+		}
+		prop, _ := pwPlan(t, in)
+		return prop.Sessions[0].FoodID
+	}
+	assert.EqualValues(t, 1, main(60), "it keeps longer")
+	assert.EqualValues(t, 6, main(15), "and is no dish for five days without protein")
+}
+
 // A side that keeps a day is on the plates it reaches; the later meals of the
 // run eat the dish without it, and nothing is cooked that no meal eats.
 func TestHeuristic_SameDishRunOutlastsItsSide(t *testing.T) {

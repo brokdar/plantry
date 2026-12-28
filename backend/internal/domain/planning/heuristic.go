@@ -1395,6 +1395,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	dge := h.dgeState()
 	expo := h.exposureAt(c)
 	runSlot, runs := h.runAt(c)
+	runProtein := h.s.runProteinPerKcal()
 	wantTheme := h.wantTheme()
 	reach := h.mainReach(c)
 	// KIT-1: a cook that takes its day over the kitchen minutes comes after
@@ -1455,15 +1456,16 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		}
 		tooLight := b2f(f.Macros.Kcal*MaxDishPortions < reach)
 		// The dish that lasts for the run of a slot (State.SameDish) comes before
-		// what the household likes better, but not one too light for its meals.
-		runLight, runKey := 0.0, 0.0
+		// what the household likes better, but not one too light or with too
+		// little protein for its days: it is on that many of them.
+		runWeak, runKey := 0.0, 0.0
 		if runs {
-			runLight = tooLight
+			runWeak = max(tooLight, b2f(f.Macros.Protein < runProtein*f.Macros.Kcal))
 			cells, ahead := h.runSpan(f, c, runSlot, h.s.runDays(runSlot))
 			runKey = -float64(len(cells) + ahead)
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
-			b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runLight, runKey,
+			b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), tooLight, last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}

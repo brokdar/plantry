@@ -42,6 +42,19 @@ func (s State) runDays(slotID int64) int {
 	return s.SameDish[slotID]
 }
 
+// runProteinShare is how much of the day target's protein per kcal the dish of a
+// run holds at least where another dish does: under it the other meals of the
+// days cannot make up for it.
+const runProteinShare = 0.8
+
+// runProteinPerKcal is runProteinShare in grams per kcal, 0 without both targets.
+func (s State) runProteinPerKcal() float64 {
+	if k := s.Profile.KcalTarget; k != nil && *k > 0 {
+		return runProteinShare * PolicyOf(s.Profile).DayProteinTargetG(1) / *k
+	}
+	return 0
+}
+
 // batchMeal is a meal of a slot with a run, by the dish and the batch of its main.
 type batchMeal struct {
 	dish  int64
