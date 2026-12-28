@@ -1301,7 +1301,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 					prop, fitNotes = fitWeek(cin, prop)
 					finishNotes = append(finishNotes, fitNotes...)
 				}
-				prop = carryAhead(base, prop)
+				prop = carryAhead(base, j.target, prop)
 			} else {
 				prop, finishNotes = finishProposal(cin, prop)
 			}

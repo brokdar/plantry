@@ -223,7 +223,11 @@ func TestCarryAhead_NoBatchMealsAddNoPortions(t *testing.T) {
 		in.State.Ahead = append(in.State.Ahead, pwCell(6+i, pwLunch), pwCell(6+i, pwDinner))
 	}
 	left := func(in ChooseInput) (float64, string) {
-		prop := carryAhead(in.State, Proposal{Sessions: []ProposedSession{{Key: "s1", FoodID: 1, CookDate: pwCell(4, pwDinner).Date, CookSlotID: pwDinner, Portions: 1}}})
+		wed := pwCell(4, pwDinner)
+		prop := carryAhead(in.State, in.Target, Proposal{
+			Sessions: []ProposedSession{{Key: "s1", FoodID: 1, CookDate: wed.Date, CookSlotID: wed.SlotID, Portions: 1}},
+			Plates:   []ProposedPlate{{Date: wed.Date, SlotID: wed.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 1, Portions: 1, SessionKey: "s1"}}}},
+		})
 		return prop.Sessions[0].Portions - 1, strings.Join(carryLines(Merge(in.State, in.Target, prop), in.Target, "en"), " ")
 	}
 	n, line := left(in)
@@ -233,6 +237,30 @@ func TestCarryAhead_NoBatchMealsAddNoPortions(t *testing.T) {
 	assert.InDelta(t, 2, n, 0)
 	assert.Contains(t, line, "Fri lunch and Sat lunch")
 	assert.NotContains(t, line, "Fri dinner")
+}
+
+// A day planned again cooks nothing for next week's meals that a saved batch
+// already has portions for.
+func TestCarryAhead_SavedPortionsFeedTheNextWeekFirst(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Profile.CookDays = pwSunWed
+	in.State.Ahead = []plate.CellKey{pwCell(7, pwLunch), pwCell(7, pwDinner)}
+	fri := pwCell(6, pwDinner)
+	plan := func(saved float64) (float64, string) {
+		thu := pwCell(5, pwDinner)
+		in.State.Sessions = []Session{{CookSession: plate.CookSession{ID: 1, FoodID: 6, CookDate: thu.Date, CookSlotID: thu.SlotID, Portions: saved}}}
+		prop := carryAhead(in.State, in.Target, Proposal{
+			Sessions: []ProposedSession{{Key: "s1", FoodID: 1, CookDate: fri.Date, CookSlotID: fri.SlotID, Portions: 1}},
+			Plates:   []ProposedPlate{{Date: fri.Date, SlotID: fri.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 1, Portions: 1, SessionKey: "s1"}}}},
+		})
+		return prop.Sessions[0].Portions - 1, strings.Join(carryLines(Merge(in.State, in.Target, prop), in.Target, "en"), " ")
+	}
+	n, line := plan(2)
+	assert.Zero(t, n, "Thursday's batch has both meals")
+	assert.Empty(t, line)
+	n, line = plan(1)
+	assert.InDelta(t, 1, n, 0)
+	assert.Contains(t, line, "is enough for next week's Sat lunch too", "the latest batch feeds the first meal, Thursday's the next")
 }
 
 // Where no planned slot takes a batch, a cook feeds one meal: it gets the

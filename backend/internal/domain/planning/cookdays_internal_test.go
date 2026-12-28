@@ -157,7 +157,7 @@ func TestHeuristic_CookDaysTheLastBatchCooksForTheNextWeek(t *testing.T) {
 		}
 	}
 	after, _ := pwPlan(t, in)
-	after = carryAhead(in.State, after)
+	after = carryAhead(in.State, in.Target, after)
 	require.Equal(t, len(before.Plates), len(after.Plates), "the window's meals are the same")
 	spare := 0.0
 	for i, ss := range after.Sessions {
