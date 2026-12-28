@@ -8,26 +8,15 @@ import {
   SKILLS,
   type EquipmentTool,
   type Kitchen,
-  type KitchenSettings,
 } from "@/lib/api/kitchen"
-import { useKitchen, usePatchKitchen, useSetBasic } from "@/lib/queries/kitchen"
+import { useKitchen, useSetBasic } from "@/lib/queries/kitchen"
 
 import { OptionCards, SettingsGroup } from "../controls"
+import { CookDaysRow, CookTimeRow } from "../CookingTimeRows"
 import { FoodPicker } from "../FoodPicker"
-import { HeatPicker, MinutesPicker } from "../KitchenFields"
-import { useSavedNote } from "../setting-field"
+import { HeatPicker } from "../KitchenFields"
+import { useKitchenRow } from "../setting-field"
 import { SettingRow } from "../SettingRow"
-
-/** Saves a kitchen patch and flashes this row's "Saved" note. */
-function useKitchenRow() {
-  const patch = usePatchKitchen()
-  const { saved, markSaved } = useSavedNote()
-  return {
-    saved,
-    save: (input: Partial<KitchenSettings>) =>
-      patch.mutate(input, { onSuccess: markSaved }),
-  }
-}
 
 export function KitchenSection() {
   const { data: kitchen } = useKitchen()
@@ -45,8 +34,6 @@ export function KitchenSection() {
 
 function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
   const { t } = useTranslation()
-  const weekday = useKitchenRow()
-  const weekend = useKitchenRow()
   const count = useKitchenRow()
   const skill = useKitchenRow()
   const equipment = useKitchenRow()
@@ -55,34 +42,8 @@ function KitchenFields({ kitchen }: { kitchen: Kitchen }) {
   return (
     <div className="flex flex-col gap-8">
       <SettingsGroup title={t("settings_page.kitchen.time_group")}>
-        <SettingRow
-          label={t("settings_page.kitchen.weekday_label")}
-          description={t("settings_page.kitchen.weekday_effect", {
-            count: kitchen.minutes_weekday,
-          })}
-          saved={weekday.saved}
-          htmlFor="kitchen-minutes-weekday"
-        >
-          <MinutesPicker
-            id="kitchen-minutes-weekday"
-            value={kitchen.minutes_weekday}
-            onChange={(minutes_weekday) => weekday.save({ minutes_weekday })}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t("settings_page.kitchen.weekend_label")}
-          description={t("settings_page.kitchen.weekend_effect", {
-            count: kitchen.minutes_weekend,
-          })}
-          saved={weekend.saved}
-          htmlFor="kitchen-minutes-weekend"
-        >
-          <MinutesPicker
-            id="kitchen-minutes-weekend"
-            value={kitchen.minutes_weekend}
-            onChange={(minutes_weekend) => weekend.save({ minutes_weekend })}
-          />
-        </SettingRow>
+        <CookDaysRow days={kitchen.cook_days} />
+        <CookTimeRow kitchen={kitchen} />
         <SettingRow
           label={t("settings_page.kitchen.count_label")}
           description={t(

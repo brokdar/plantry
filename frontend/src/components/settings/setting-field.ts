@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import type { KitchenSettings } from "@/lib/api/kitchen"
 import type { SettingItem } from "@/lib/api/settings"
+import { usePatchKitchen } from "@/lib/queries/kitchen"
 import {
   useClearSetting,
   useSetSetting,
@@ -20,6 +22,17 @@ export function useSavedNote() {
     timer.current = window.setTimeout(() => setSaved(false), SAVED_NOTE_MS)
   }, [])
   return { saved, markSaved }
+}
+
+/** Saves a kitchen patch and flashes this row's "Saved" note. */
+export function useKitchenRow() {
+  const patch = usePatchKitchen()
+  const { saved, markSaved } = useSavedNote()
+  return {
+    saved,
+    save: (input: Partial<KitchenSettings>) =>
+      patch.mutate(input, { onSuccess: markSaved }),
+  }
 }
 
 export interface SettingField {

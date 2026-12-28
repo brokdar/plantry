@@ -33,7 +33,7 @@ export function MinutesPicker({
     <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
       <SelectTrigger
         id={id}
-        className="w-full max-w-48 pointer-coarse:h-11"
+        className="w-full max-w-48 pointer-coarse:data-[size=default]:h-11"
         data-testid={id}
       >
         <SelectValue />
