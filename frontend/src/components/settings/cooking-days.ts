@@ -75,6 +75,12 @@ export interface CookingConflicts {
   waitingMeals: TimeSlot[]
   /** The limit is not below the number of cooking days. */
   limitWithoutEffect: boolean
+  /** A meal asks for the same dish for several days, and batch cooking is off:
+   *  no batch feeds it. */
+  sameDishWithoutEffect: boolean
+  /** The meals that ask for more days than leftovers keep, the cooking day
+   *  included. */
+  sameDishTooLong: TimeSlot[]
 }
 
 /** Where the cooking preferences work against each other. Each is said beside
@@ -104,6 +110,9 @@ export function cookingConflicts({
   const freshMeals = meals.filter((s) => s.takes_batch === false)
   const eaters = meals.filter((s) => s.takes_batch !== false)
   const pause = shortestBreak(days, limit)
+  const runs = slots.filter(
+    (s) => s.active && s.kind === "meal" && s.same_dish_days
+  )
   return {
     cookDays,
     limited: limit < days.length,
@@ -119,5 +128,10 @@ export function cookingConflicts({
           )
         : [],
     limitWithoutEffect: limit < NO_DAY_LIMIT && limit >= days.length,
+    sameDishWithoutEffect: runs.length > 0 && !batch,
+    sameDishTooLong:
+      batch && !freezing
+        ? runs.filter((s) => s.same_dish_days! > keepDays + 1)
+        : [],
   }
 }

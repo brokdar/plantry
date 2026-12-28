@@ -70,6 +70,8 @@ describe("cookingConflicts", () => {
       tooLongBreak: 0,
       waitingMeals: [],
       limitWithoutEffect: false,
+      sameDishWithoutEffect: false,
+      sameDishTooLong: [],
     })
     expect(of({ batch: false }).noLeftovers).toBe(false)
   })
@@ -144,5 +146,37 @@ describe("cookingConflicts", () => {
     [every, 6, false],
   ])("days %j with a limit of %i: without effect %s", (days, limit, want) => {
     expect(of({ days, limit }).limitWithoutEffect).toBe(want)
+  })
+
+  const run = (s: TimeSlot, same_dish_days: number) => ({
+    ...s,
+    same_dish_days,
+  })
+
+  it.each([
+    ["batch cooking on", {}, false],
+    ["batch cooking off", { batch: false }, true],
+    ["no meal with days", { batch: false, slots: [run(lunch, 0)] }, false],
+    [
+      "a meal that is not planned",
+      { batch: false, slots: [{ ...run(lunch, 3), active: false }] },
+      false,
+    ],
+  ])("the same dish for days without effect: %s", (_, input, want) => {
+    const got = of({ slots: [run(lunch, 5), dinner], ...input })
+    expect(got.sameDishWithoutEffect).toBe(want)
+  })
+
+  it.each([
+    // Cooked at the first of the meals, it lasts for the days after it too.
+    ["4 days on leftovers of 3", {}, ["slot.dinner"]],
+    ["leftovers of 4 days", { keepDays: 4 }, []],
+    ["leftovers of 2 days", { keepDays: 2 }, ["slot.lunch", "slot.dinner"]],
+    ["freezing on", { keepDays: 2, freezing: true }, []],
+    // Said once: without batch cooking the days do nothing.
+    ["batch cooking off", { keepDays: 2, batch: false }, []],
+  ])("the same dish for longer than it keeps: %s", (_, input, want) => {
+    const got = of({ slots: [run(lunch, 4), run(dinner, 5)], ...input })
+    expect(got.sameDishTooLong.map((s) => s.name_key)).toEqual(want)
   })
 })

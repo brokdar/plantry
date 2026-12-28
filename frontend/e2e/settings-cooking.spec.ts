@@ -15,8 +15,8 @@ import {
 } from "./helpers"
 
 // The cooking preferences: the days a household cooks on and the minutes of
-// each, cooking days per week, how often a dish may be on one day, and which
-// meals take leftovers. They change the plan check of every window, so the
+// each, cooking days per week, how often a dish may be on one day, which meals
+// take leftovers and which eat one dish for several days. They change the plan check of every window, so the
 // spec runs in `global-settings`.
 
 const DAYS = [
@@ -88,6 +88,30 @@ test("every cooking preference is kept, and the open plan follows without a relo
       await three.getByRole("button", { name: /^Decrease/ }).click()
     await expect(three).toContainText("3")
     const takes = page.locator(`#takes-leftovers-${dinner.id}`)
+    const lunchDays = page.getByTestId(`same-dish-days-${lunch.id}`)
+    const dinnerDays = page.getByTestId(`same-dish-days-${dinner.id}`)
+    for (const [slot, days, option] of [
+      [lunch, lunchDays, "4 days"],
+      [dinner, dinnerDays, "3 days"],
+    ] as const) {
+      const run = saved(`/api/settings/slots/${slot.id}`)
+      await days.click()
+      await page.getByRole("option", { name: option }).click()
+      await run
+    }
+    // Without leftovers the dinner's days go too: said, and undone together.
+    const off = saved(`/api/settings/slots/${dinner.id}`)
+    await takes.click()
+    await off
+    const gone = page.getByText(/: no longer the same dish 3 days in a row/)
+    await expect(gone).toBeVisible()
+    await expect(dinnerDays).toBeDisabled()
+    await expect(dinnerDays).toContainText("Plantry decides")
+    const back = saved(`/api/settings/slots/${dinner.id}`)
+    await page.getByRole("button", { name: "Undo" }).click()
+    await back
+    await expect(takes).toBeChecked()
+    await expect(dinnerDays).toContainText("3 days")
     const fresh = saved(`/api/settings/slots/${dinner.id}`)
     await takes.click()
     await fresh
@@ -131,6 +155,8 @@ test("every cooking preference is kept, and the open plan follows without a relo
     await expect(three).toContainText("3")
     await expect(page.getByRole("radio", { name: "Once" })).toBeChecked()
     await expect(takes).not.toBeChecked()
+    await expect(lunchDays).toContainText("4 days")
+    await expect(dinnerDays).toBeDisabled()
     // Three days are left to cook on, so the limit of three does nothing.
     await expect(page.getByTestId("week-days-conflict")).toContainText(
       "You only have 3 cooking days anyway"

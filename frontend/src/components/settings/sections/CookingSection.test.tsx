@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { mockKitchen, mockSettingsList, mockTimeSlots } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
@@ -22,11 +23,14 @@ vi.mock("@/lib/api/slots", () => ({
   listTimeSlots: vi.fn(),
   updateTimeSlot: vi.fn(),
 }))
-vi.mock("@/lib/toast", () => ({ toastError: vi.fn() }))
+vi.mock("@/lib/toast", async (orig) => ({
+  ...(await orig<typeof import("@/lib/toast")>()),
+  toastError: vi.fn(),
+}))
 
 import { getKitchen } from "@/lib/api/kitchen"
 import { listSettings, setSetting } from "@/lib/api/settings"
-import { listTimeSlots, updateTimeSlot } from "@/lib/api/slots"
+import { listTimeSlots, updateTimeSlot, type TimeSlot } from "@/lib/api/slots"
 import { toastError } from "@/lib/toast"
 
 import { CookingSection } from "./CookingSection"
@@ -48,22 +52,35 @@ function withValues(values: Record<string, string> = {}) {
   })
 }
 
-/** A slots "server": GET returns what PUT stored. */
-function withSlots() {
-  let slots = mockTimeSlots.map((s) => ({ ...s, takes_batch: true }))
+/** A slots "server": GET returns what PUT stored, and days in a row are
+ *  refused where the real one refuses them. */
+function withSlots(days: Record<number, number> = {}) {
+  let slots: TimeSlot[] = mockTimeSlots.map((s) => ({
+    ...s,
+    takes_batch: true,
+    same_dish_days: days[s.id] ?? 0,
+  }))
   vi.mocked(listTimeSlots).mockImplementation(async () => ({ items: slots }))
   vi.mocked(updateTimeSlot).mockImplementation(async (id, input) => {
-    slots = slots.map((s) =>
-      s.id === id
-        ? { ...s, ...input, takes_batch: input.takes_batch ?? s.takes_batch }
-        : s
-    )
-    return slots.find((s) => s.id === id)!
+    const old = slots.find((s) => s.id === id)!
+    const next = {
+      ...old,
+      ...input,
+      takes_batch: input.takes_batch ?? old.takes_batch,
+      same_dish_days: input.same_dish_days ?? old.same_dish_days,
+    }
+    if (next.same_dish_days && (!next.takes_batch || next.kind !== "meal"))
+      throw new Error("error.slot.invalid_same_dish")
+    slots = slots.map((s) => (s.id === id ? next : s))
+    return next
   })
+  const set = (id: number, change: Partial<TimeSlot>) => {
+    slots = slots.map((s) => (s.id === id ? { ...s, ...change } : s))
+  }
   return {
-    rename: (id: number, name_key: string) => {
-      slots = slots.map((s) => (s.id === id ? { ...s, name_key } : s))
-    },
+    set,
+    rename: (id: number, name_key: string) => set(id, { name_key }),
+    stored: (id: number) => slots.find((s) => s.id === id)!,
   }
 }
 
@@ -74,6 +91,7 @@ function renderSection() {
   return renderWithRouter(
     <TooltipProvider>
       <CookingSection />
+      <Toaster />
     </TooltipProvider>
   )
 }
@@ -411,6 +429,160 @@ describe("CookingSection", () => {
       await user.click(dinner)
       await waitFor(() => expect(toastError).toHaveBeenCalled())
       await waitFor(() => expect(dinner).toBeChecked())
+    })
+  })
+
+  describe("the same dish several days in a row", () => {
+    const LABEL = "The same dish several days in a row"
+    const meal = async (name: string) =>
+      within(await screen.findByRole("group", { name: LABEL })).getByRole(
+        "combobox",
+        { name }
+      )
+    const takes = (name: string) => screen.getByRole("switch", { name })
+    const choose = async (
+      user: ReturnType<typeof userEvent.setup>,
+      name: string,
+      option: string
+    ) => {
+      await user.click(await meal(name))
+      await user.click(await screen.findByRole("option", { name: option }))
+    }
+
+    it("is a choice per lunch and dinner, saved over what the server has", async () => {
+      const server = withSlots({ 3: 2 })
+      const user = userEvent.setup()
+      renderSection()
+      expect(await meal("Lunch")).toHaveTextContent("Plantry decides")
+      expect(await meal("Dinner")).toHaveTextContent("2 days")
+      expect(
+        within(screen.getByRole("group", { name: LABEL })).getAllByRole(
+          "combobox"
+        )
+      ).toHaveLength(2)
+      // Another tab renamed the lunch and took the dinner's days away.
+      server.rename(2, "slot.supper")
+      server.set(3, { same_dish_days: 0 })
+      await choose(user, "Lunch", "4 days")
+      expect(await within(row(LABEL)).findByText("Saved")).toBeInTheDocument()
+      expect(server.stored(2)).toMatchObject({
+        name_key: "slot.supper",
+        same_dish_days: 4,
+      })
+      expect(server.stored(3).same_dish_days).toBe(0)
+      expect(await meal("Dinner")).toHaveTextContent("Plantry decides")
+    })
+
+    it("two quick choices for one meal: the last one stays", async () => {
+      const server = withSlots()
+      const save = vi.mocked(updateTimeSlot).getMockImplementation()!
+      let release = () => {}
+      vi.mocked(updateTimeSlot).mockImplementationOnce(async (...args) => {
+        await new Promise<void>((done) => (release = done))
+        return save(...args)
+      })
+      const user = userEvent.setup()
+      renderSection()
+      await choose(user, "Lunch", "5 days")
+      await choose(user, "Lunch", "3 days")
+      await waitFor(() => expect(updateTimeSlot).toHaveBeenCalledTimes(1))
+      release()
+      await waitFor(() => expect(updateTimeSlot).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(server.stored(2).same_dish_days).toBe(3))
+      expect(await meal("Lunch")).toHaveTextContent("3 days")
+    })
+
+    it("a meal that takes no leftovers can't choose, and says why", async () => {
+      const user = userEvent.setup()
+      renderSection()
+      expect(await meal("Dinner")).toBeEnabled()
+      await user.click(takes("Dinner"))
+      const dinner = await meal("Dinner")
+      expect(dinner).toBeDisabled()
+      expect(dinner).toHaveAccessibleDescription(
+        'Dinner: not available while "Takes leftovers" is off.'
+      )
+      expect(await meal("Lunch")).toBeEnabled()
+      // It had no days, so none are gone.
+      await waitFor(() => expect(updateTimeSlot).toHaveBeenCalled())
+      expect(screen.queryByText(/no longer the same dish/)).toBeNull()
+    })
+
+    it("switching leftovers off ends the days in the same save, says so and undoes both", async () => {
+      const server = withSlots({ 3: 4 })
+      const user = userEvent.setup()
+      renderSection()
+      expect(await meal("Dinner")).toHaveTextContent("4 days")
+      await user.click(takes("Dinner"))
+      expect(await meal("Dinner")).toHaveTextContent("Plantry decides")
+      // The next change right after must not swallow the message.
+      await user.click(takes("Breakfast"))
+      expect(
+        await screen.findByText(
+          "Dinner: no longer the same dish 4 days in a row"
+        )
+      ).toBeInTheDocument()
+      expect(server.stored(3)).toMatchObject({
+        takes_batch: false,
+        same_dish_days: 0,
+      })
+      await user.click(screen.getByRole("button", { name: "Undo" }))
+      await waitFor(() =>
+        expect(server.stored(3)).toMatchObject({
+          takes_batch: true,
+          same_dish_days: 4,
+        })
+      )
+      expect(await meal("Dinner")).toHaveTextContent("4 days")
+      expect(takes("Dinner")).toBeChecked()
+      expect(takes("Breakfast")).not.toBeChecked()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it("days another tab set are named too when leftovers go off here", async () => {
+      const server = withSlots()
+      const user = userEvent.setup()
+      renderSection()
+      await meal("Dinner")
+      server.set(3, { same_dish_days: 3 })
+      await user.click(takes("Dinner"))
+      expect(
+        await screen.findByText(
+          "Dinner: no longer the same dish 3 days in a row"
+        )
+      ).toBeInTheDocument()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it("days for a meal another tab took the leftovers from: the reason, no error", async () => {
+      const server = withSlots()
+      const user = userEvent.setup()
+      renderSection()
+      await meal("Dinner")
+      server.set(3, { takes_batch: false })
+      await choose(user, "Dinner", "3 days")
+      await waitFor(async () => expect(await meal("Dinner")).toBeDisabled())
+      expect(await meal("Dinner")).toHaveTextContent("Plantry decides")
+      expect(within(row(LABEL)).queryByText("Saved")).toBeNull()
+      expect(server.stored(3).takes_batch).toBe(false)
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it("says when batch cooking is off and when leftovers don't keep that long", async () => {
+      withSlots({ 2: 4 })
+      withValues({ "plan.default_keep_days": "2" })
+      const user = userEvent.setup()
+      renderSection()
+      expect(
+        await screen.findByTestId("same-dish-keep-conflict")
+      ).toHaveTextContent(
+        "Lunch: leftovers keep for 2 days, so a dish lasts for at most 3 days in a row unless its recipe says that it keeps longer."
+      )
+      await user.click(screen.getByLabelText("Batch cooking"))
+      expect(
+        await screen.findByTestId("same-dish-batch-conflict")
+      ).toHaveTextContent("Batch cooking is off, so this has no effect.")
+      expect(screen.queryByTestId("same-dish-keep-conflict")).toBeNull()
     })
   })
 
