@@ -38,7 +38,7 @@ type noteWords struct {
 	notLight, notHearty, mealPart          string
 	maxP, minP                             string
 	why                                    map[string]string
-	sameWhy                                [5]string
+	sameWhy                                [6]string
 	slots                                  map[string]string
 }
 
@@ -55,7 +55,7 @@ var noteTexts = map[string]noteWords{
 		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptCookDay:  "%s: %s is cooked on a day you do not cook on. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptDiet:     "%s: %s does not suit your diet. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
-		keptWeekCook: "Cooking days this week: %d, your limit is %d. The plan does not change a routine or kept meal, so the latest ones show it (%s): change one or keep it.",
+		keptWeekCook: "Cooking days this week: %d, the limit is %d. The plan does not change a routine or kept meal, so the latest ones show it (%s): change one or keep it.",
 		keptMeat:     "Meat days this week: %d, your limit is %d (%s). The plan does not change a routine or kept meal, so the week shows it: change one or keep it.",
 		restBarred:   "The rest of %s is not planned: %s.", restAllergen: "it holds %s, which your allergies list (%s)", restNever: "it is or holds %s, which you never eat",
 		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
@@ -71,7 +71,7 @@ var noteTexts = map[string]noteWords{
 			excludeSlotTime: "it takes longer than any meal this week has time for",
 			excludeTrial:    "you already cook it on trial",
 		},
-		sameWhy: [5]string{"every batch of the week is full", "no main is a no-cook dish", "another dish would mean cooking more than %s a day", "there are no suitable no-cook foods for a cold plate", "once|%d times"},
+		sameWhy: [6]string{"every batch of the week is full", "no main is a no-cook dish", "another dish would mean cooking more than %s a day", "there are no suitable no-cook foods for a cold plate", "once|%d times", "the week may not cook on another day"},
 	},
 	"de": {
 		lightDays: "Leichte Tage (weniger Essen als geplant): %s.", heavyDays: "Tage mit mehr Essen als geplant: %s.",
@@ -101,7 +101,7 @@ var noteTexts = map[string]noteWords{
 			excludeSlotTime: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",
 			excludeTrial:    "du kochst es schon zur Probe",
 		},
-		sameWhy: [5]string{"jeder Vorrat der Woche ist voll", "jedes Hauptgericht muss gekocht werden", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal"},
+		sameWhy: [6]string{"jeder Vorrat der Woche ist voll", "jedes Hauptgericht muss gekocht werden", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal", "die Woche darf an keinem weiteren Tag kochen"},
 		slots:   map[string]string{"breakfast": "Frühstück", "lunch": "Mittagessen", "dinner": "Abendessen", "snack": "Snack"},
 	},
 }
@@ -178,8 +178,10 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(dayGapLines(in, ev, final, lang)...)
 	add(sameDishLines(x, merged, lang)...)
 	add(emptyMealLines(merged, in.Target, lang)...)
-	add(cookDayLines(merged, in.Target, lang, newPlanner(in).barredCells()...)...)
-	add(weekCookLine(merged, in.Target, lang))
+	h := newPlanner(in)
+	add(cookDayLines(merged, in.Target, lang, h.barredCells()...)...)
+	add(weekCookLine(merged, in.Target, lang, len(h.s.closed) > 0, h.tooShort()...))
+	add(weekWishLine(merged, lang))
 	add(barredBatchLines(in, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
@@ -404,7 +406,7 @@ func sameDishLines(x *index, merged State, lang string) []string {
 			for _, b := range cells[i+1:] {
 				ma, mb := a.Components[x.mainIndex(a)].FoodID, b.Components[x.mainIndex(b)].FoodID
 				if ma == mb {
-					out = append(out, fmt.Sprintf(noteTexts[lang].sameDish, weekdays[lang][d.Weekday()], slotWord(merged, a.SlotID, lang), slotWord(merged, b.SlotID, lang), plainName(merged, ma), x.kitchenSameDishReason(lang)))
+					out = append(out, fmt.Sprintf(noteTexts[lang].sameDish, weekdays[lang][d.Weekday()], slotWord(merged, a.SlotID, lang), slotWord(merged, b.SlotID, lang), plainName(merged, ma), x.kitchenSameDishReason(d, lang)))
 				}
 			}
 		}
@@ -430,10 +432,12 @@ func emptyMealLines(merged State, t Target, lang string) []string {
 }
 
 // kitchenSameDishReason says in kitchen words why a day keeps one dish twice.
-func (x *index) kitchenSameDishReason(lang string) string {
+func (x *index) kitchenSameDishReason(d time.Time, lang string) string {
 	r := noteTexts[lang].sameWhy
 	why := []string{r[0], r[1]}
-	if n := x.s.Settings.MaxCookOccasionsPerDay; n > 0 {
+	if x.weekFull(d) {
+		why = append(why, r[5])
+	} else if n := x.s.Settings.MaxCookOccasionsPerDay; n > 0 {
 		once, times, _ := strings.Cut(r[4], "|")
 		why = append(why, fmt.Sprintf(r[2], map[bool]string{true: once, false: fmt.Sprintf(times, n)}[n == 1]))
 	}

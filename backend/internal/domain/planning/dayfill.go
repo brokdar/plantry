@@ -309,7 +309,12 @@ func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool)
 				case !s.Profile.CookDays.Cooks(date.Weekday()):
 					why = "you do not cook on this day and no batch of a cooking day keeps until then"
 				case newIndex(s, t).weekFull(date):
-					why = fmt.Sprintf(`"Cooking days per week" is %d, the week already cooks on that many days, and no batch feeds this one`, s.Settings.MaxCookDaysPerWeek)
+					limit, _ := s.weekCookLimit()
+					from := `"Cooking days per week"`
+					if s.wishLifts() {
+						from = "your wish"
+					}
+					why = fmt.Sprintf(`%s allows %d, the week already cooks on that many days, and no batch feeds this one`, from, limit)
 				}
 				if tried {
 					why += ", and neither a cold plate nor a second serving of the day's dish fits"

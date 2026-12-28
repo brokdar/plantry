@@ -50,12 +50,16 @@ func TestHeuristic_WeekCookDaysStaysWithinTheLimit(t *testing.T) {
 					assert.Equal(t, CodeMissingPlate, is.Code, "no rule breaks but the empty meals: %s %s", is.Code, is.Date)
 				}
 				merged := Merge(in.State, in.Target, prop)
-				empty, line := emptyMeals(merged, in.Target), weekCookLine(merged, in.Target, "en")
+				empty, line := emptyMeals(merged, in.Target), weekCookLine(merged, in.Target, "en", len(newPlanner(in).s.closed) > 0)
 				if len(empty) == 0 {
 					assert.Empty(t, line)
 					return
 				}
-				assert.Contains(t, line, fmt.Sprintf(`at most %d days a week ("Cooking days per week")`, limit), "the empty meals name the setting")
+				want := fmt.Sprintf(`You cook on at most %d days a week ("Cooking days per week").`, limit)
+				if limit == 1 {
+					want = `You cook on at most 1 day a week ("Cooking days per week").`
+				}
+				assert.Contains(t, line, want, "the empty meals name the setting")
 				assert.NotContains(t, prop.Notes, "beyond your limit", "no cooking day beyond the limit is claimed")
 			})
 		}
@@ -123,15 +127,187 @@ func TestHeuristic_WeekCookDaysCountsTheKeptCooks(t *testing.T) {
 	assert.Equal(t, []string{"Sun", "Tue", "Thu"}, pwCookDays(in, prop))
 }
 
+// pwMinutes gives the pw week the kitchen minutes of each day, Monday first,
+// with the Chef on: a recipe takes 30 minutes, so none can be cooked on a day
+// under that. monday moves the week to a Monday start.
+func pwMinutes(minutes []int, monday bool, limit int) ChooseInput {
+	in := pwInput(pwLibrary)
+	s := &in.State
+	if monday {
+		s.Window.Start, s.Window.End, s.Today = s.Window.Start.AddDate(0, 0, 2), s.Window.End.AddDate(0, 0, 2), s.Today.AddDate(0, 0, 2)
+		for i := range s.Cells {
+			s.Cells[i].Date = s.Cells[i].Date.AddDate(0, 0, 2)
+			in.Target.Cells[i].Date = in.Target.Cells[i].Date.AddDate(0, 0, 2)
+		}
+	}
+	s.Profile.MinutesByDay, s.Settings.ChefOn, s.coldCounts = minutes, true, true
+	s.Settings.MaxCookDaysPerWeek = limit
+	if limit < 7 {
+		in.MaxCookDays = limit
+	}
+	return in
+}
+
+// Every limit with every shape of the kitchen's minutes: the week keeps to it,
+// and one more cooking day never leaves more meals empty.
+func TestHeuristic_WeekCookDaysAndMinutesByDay(t *testing.T) {
+	short, long := 1, 4
+	for _, minutes := range [][]int{
+		{60, 60, 60, 60, 60, 60, 60}, {15, 60, 15, 60, 60, 60, 60}, {15, 15, 90, 15, 15, 60, 90}, {25, 25, 25, 25, 25, 60, 60},
+	} {
+		for i := range 8 {
+			monday, batch, mixedKeep := i&1 > 0, i&2 > 0, i&4 > 0
+			t.Run(fmt.Sprintf("%v monday %t batch %t mixed keep days %t", minutes, monday, batch, mixedKeep), func(t *testing.T) {
+				t.Parallel()
+				before := -1
+				for limit := 1; limit <= 7; limit++ {
+					in := pwMinutes(minutes, monday, limit)
+					in.State.Settings.BatchCooking = batch
+					for id, f := range in.State.Foods {
+						if f.KeepDays = &long; id%2 == 0 {
+							f.KeepDays = &short
+						}
+						if mixedKeep {
+							in.State.Foods[id] = f
+						}
+					}
+					prop, _ := pwPlan(t, in)
+					days, empty := pwCookDays(in, prop), len(emptyMeals(Merge(in.State, in.Target, prop), in.Target))
+					assert.LessOrEqual(t, len(days), limit, "%v", days)
+					if before >= 0 {
+						assert.LessOrEqual(t, empty, before, "limit %d (%v) against %d", limit, days, limit-1)
+					}
+					before = empty
+				}
+			})
+		}
+	}
+}
+
+// Mondays and Wednesdays are too short for every recipe: neither takes one of
+// the three cooking days, and the week has every meal.
+func TestHeuristic_WeekCookDaysSkipADayNothingCanBeCookedOn(t *testing.T) {
+	in := pwMinutes([]int{15, 60, 15, 60, 60, 60, 60}, false, 3)
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, []string{"Sat", "Tue", "Thu"}, pwCookDays(in, prop))
+	assert.Empty(t, emptyMeals(Merge(in.State, in.Target, prop), in.Target))
+
+	in = pwMinutes([]int{25, 25, 25, 25, 25, 60, 60}, false, 3)
+	in.State.Settings.BatchCooking = false
+	prop, _ = pwPlan(t, in)
+	assert.Equal(t, []string{"Sat", "Sun"}, pwCookDays(in, prop), "both days with time cook")
+}
+
+// A day too short for every recipe eats a batch of another day, also with no
+// limit: before, it stayed empty beside a batch that could have cooked more.
+func TestHeuristic_ADayTooShortToCookEatsABatch(t *testing.T) {
+	in := pwMinutes([]int{15, 15, 90, 15, 15, 60, 90}, false, 7)
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, []string{"Sat", "Sun", "Wed"}, pwCookDays(in, prop))
+	assert.Empty(t, emptyMeals(Merge(in.State, in.Target, prop), in.Target))
+}
+
+// Of the picks that feed the week the days with the most minutes cook, and the
+// days that cook already count first.
+func TestCloseDays_PrefersTheDaysWithTime(t *testing.T) {
+	minutes := []int{15, 15, 90, 15, 15, 60, 90}
+	one := 1.0
+	pin := func(day int) func(*ChooseInput) {
+		return func(in *ChooseInput) {
+			c := pwCell(day, pwDinner)
+			in.State.Plates = append(in.State.Plates, Plate{ID: 1, Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}})
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		limit int
+		edit  func(*ChooseInput)
+		want  []string
+	}{
+		{"three days", 3, func(*ChooseInput) {}, []string{"Sat", "Sun", "Wed"}},
+		{"two days", 2, func(*ChooseInput) {}, []string{"Sat", "Wed"}},
+		{"Tuesday is kept", 3, pin(3), []string{"Sat", "Tue", "Wed"}},
+		{"even without minutes", 3, func(in *ChooseInput) { in.State.Profile.MinutesByDay = nil }, []string{"Sat", "Mon", "Wed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := pwMinutes(minutes, false, tc.limit)
+			in.State.Settings.ChefOn = false // every day may cook, the short ones over their time
+			tc.edit(&in)
+			prop, _ := pwPlan(t, in)
+			assert.Equal(t, tc.want, pwCookDays(in, prop))
+		})
+	}
+}
+
+// Two days cook under a limit of three, the third was not needed or could not
+// cook: the note still explains the meals of the days the limit closed, and
+// leaves the ones the minutes stop to their own note.
+func TestWeekCookLine_UnderTheLimit(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Settings.MaxCookDaysPerWeek = 3
+	one := 1.0
+	for i, day := range []int{0, 1} {
+		c := pwCell(day, pwDinner)
+		in.State.Plates = append(in.State.Plates, Plate{ID: int64(i + 1), Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: int64(6 + i), Portions: &one}}})
+	}
+	thu, fri := pwCell(5, pwDinner), pwCell(6, pwDinner)
+	line := weekCookLine(in.State, Target{Cells: []plate.CellKey{thu, fri}}, "en", true, thu)
+	assert.Contains(t, line, "The week cooks on Sat and Sun: Fri dinner stays empty.")
+
+	in = pwMinutes([]int{15, 15, 90, 15, 15, 60, 90}, true, 2)
+	prop, _ := pwPlan(t, in)
+	notes := strings.Join(savedPlanNotes(in, prop, prop), "\n")
+	assert.NotContains(t, notes, "Kochtage pro Woche", "Monday is empty for its 15 minutes, no other limit would feed it")
+	assert.Contains(t, prop.Notes, "Kein Rezept für Montag Mittagessen passt in deine 15 Minuten Kochzeit")
+}
+
+// The wish's five days are not the setting's three: the note names the wish,
+// and one line says why the week cooks on more days than the setting.
+func TestWeekCookNotes_AWishOverTheSetting(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.State.Settings.MaxCookDaysPerWeek, in.State.WishCookDays = 1, 2
+	one := 1.0
+	for i, day := range []int{0, 1} {
+		c := pwCell(day, pwDinner)
+		in.State.Plates = append(in.State.Plates, Plate{ID: int64(i + 1), Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: int64(6 + i), Portions: &one}}})
+	}
+	last := Target{Cells: []plate.CellKey{pwCell(6, pwDinner)}}
+	assert.True(t, strings.HasPrefix(weekCookLine(in.State, last, "en", false), "Your wish allows at most 2 days this week. The week cooks on Sat and Sun: "))
+	assert.True(t, strings.HasPrefix(weekCookLine(in.State, last, "de", false), "Dein Wunsch erlaubt diese Woche Kochen an höchstens 2 Tagen. "))
+	assert.Equal(t, `The week cooks on 2 days because your wish allows up to 2; your setting "Cooking days per week" is 1, so the plan marks the meals beyond it.`, weekWishLine(in.State, "en"))
+	assert.Contains(t, weekWishLine(in.State, "de"), "Diese Woche wird an 2 Tagen gekocht, weil dein Wunsch bis zu 2 erlaubt")
+	in.State.Settings.MaxCookDaysPerWeek = 3
+	assert.Empty(t, weekWishLine(in.State, "en"), "a wish under the setting lifts nothing")
+}
+
+// A dish repeats because the week may cook on no other day: the note does not
+// blame the day's cooking sessions.
+func TestSameDishReason_TheWeeksLimit(t *testing.T) {
+	in := pwInput(pwLibrary)
+	one := 1.0
+	c := pwCell(0, pwDinner)
+	in.State.Plates = []Plate{{ID: 1, Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}}}
+	in.State.Settings.MaxCookDaysPerWeek, in.State.Settings.MaxCookOccasionsPerDay = 1, 1
+	x := newIndex(in.State, in.Target)
+	sun := pwCell(1, pwDinner).Date
+	assert.Contains(t, x.kitchenSameDishReason(sun, "en"), "the week may not cook on another day")
+	assert.NotContains(t, x.kitchenSameDishReason(sun, "en"), "once")
+	assert.Contains(t, x.kitchenSameDishReason(sun, "de"), "die Woche darf an keinem weiteren Tag kochen")
+	assert.Contains(t, x.noDistinctReason(sun, 1), "the week may not cook on another day")
+	assert.NotContains(t, x.kitchenSameDishReason(c.Date, "en"), "another day", "Saturday cooks already: its sessions are the reason")
+}
+
 func TestWeekCookLine_German(t *testing.T) {
 	in := pwInput(pwLibrary)
 	in.State.Settings.MaxCookDaysPerWeek = 1
 	one := 1.0
 	c := pwCell(0, pwDinner)
 	in.State.Plates = []Plate{{ID: 1, Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}}}
-	line := weekCookLine(in.State, Target{Cells: []plate.CellKey{pwCell(6, pwDinner)}}, "de")
-	assert.True(t, strings.HasPrefix(line, "Du kochst höchstens an 1 Tagen pro Woche („Kochtage pro Woche“), und das sind schon Sa: "), line)
-	assert.Contains(t, line, " bleibt leer.")
+	line := weekCookLine(in.State, Target{Cells: []plate.CellKey{pwCell(6, pwDinner)}}, "de", false)
+	assert.True(t, strings.HasPrefix(line, "Du kochst an höchstens einem Tag pro Woche („Kochtage pro Woche“). Gekocht wird am Sa: Fr Abendessen bleibt leer."), line)
+	in.State.Settings.MaxCookDaysPerWeek = 2
+	line = weekCookLine(in.State, Target{Cells: []plate.CellKey{pwCell(6, pwDinner)}}, "de", true)
+	assert.True(t, strings.HasPrefix(line, "Du kochst an höchstens 2 Tagen pro Woche"), line)
 }
 
 // Friday's kept dinner uses the day's one cooking time, and the week may not
@@ -150,11 +326,11 @@ func TestWeekCookLine_AnEmptyMealOnACookingDay(t *testing.T) {
 		}
 	}
 	in = pwCold(in, false)
-	line := weekCookLine(in.State, in.Target, "en")
-	assert.Contains(t, line, "Fri already do: Fri lunch stays empty. No batch cooked before could feed it")
+	line := weekCookLine(in.State, in.Target, "en", false)
+	assert.Contains(t, line, "The week cooks on Fri: Fri lunch stays empty. No batch cooked before could feed it")
 	assert.Contains(t, line, `"Cooking sessions per day" is 1`)
 	in.State.Settings.MaxCookDaysPerWeek = 2
-	assert.Empty(t, weekCookLine(in.State, in.Target, "en"), "the limit leaves a cooking day")
+	assert.Empty(t, weekCookLine(in.State, in.Target, "en", false), "the limit leaves a cooking day")
 }
 
 func TestCheck_TooManyCookDays(t *testing.T) {

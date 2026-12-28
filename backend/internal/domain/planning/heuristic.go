@@ -384,7 +384,9 @@ func (h *planner) plan() (Proposal, error) {
 				if waits() {
 					continue
 				}
-				h.notes = append(h.notes, fmt.Sprintf(h.text(textCookDays), h.weekday(c.Date), h.in.MaxCookDays))
+				if h.canCook(c) {
+					h.notes = append(h.notes, fmt.Sprintf(h.text(textCookDays), h.weekday(c.Date), h.in.MaxCookDays))
+				}
 				if err := h.cook(c); err != nil {
 					return Proposal{}, err
 				}
@@ -492,8 +494,8 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 // for which a main exists whose leftovers reach c within its keep days. On a
 // household that cooks on some days only, the walk's breakfast and snack
 // cooks leave the occasion to it (lightCooks). Under the week's cooking-day
-// limit a cell the walk cooked on may be forced as well: it then takes a main
-// that keeps until c.
+// limit, and for a day too short for every recipe, a cell the walk cooked on
+// may be forced as well: it then takes a main that keeps until c.
 func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
 	for _, o := range slices.Backward(h.open) {
 		_, isForced := forced[idOf(o)]
@@ -501,7 +503,7 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (p
 			continue
 		}
 		occ := h.occasions[dayOf(o.Date)]
-		again := len(h.s.closed) > 0 && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
+		again := (len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0) && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
 		if !again && (occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date))) {
 			continue
 		}
@@ -935,6 +937,14 @@ func (h *planner) cook(c plate.CellKey) error {
 		// diet that rules the mains out, or every recipe over the slot's
 		// time allowance, GATE-2): the library has recipes, so the plan is
 		// not refused; the cell stays empty and the checker reports it (H1).
+		// A day too short for every recipe is fed like one that may not cook:
+		// by a batch that can grow, else by the rerun's (feederFor).
+		if h.s.Settings.BatchCooking && h.onlyTimeBlocks(c) > 0 {
+			if h.eatAnyway(c, h.eaters(c.Date)) {
+				return nil
+			}
+			h.stranded = append(h.stranded, c)
+		}
 		day, meal := h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())
 		switch mins := h.onlyTimeBlocks(c); {
 		case mins > 0:

@@ -80,13 +80,13 @@ func TestService_WeekCookDaysPinnedCooksBeyondTheLimitDoNotStopTheRun(t *testing
 	assert.Equal(t, pinned, e.cookingDays(), "the run cooks on no other day")
 	assert.Greater(t, len(e.window()), len(pinned), "the week is planned around them")
 	assert.Equal(t, []string{fri}, e.openCookDays(), "the break stays open on the latest cooking day")
-	assert.Contains(t, end.Notes, "Cooking days this week: 4, your limit is 3.")
+	assert.Contains(t, end.Notes, "Cooking days this week: 4, the limit is 3.")
 	assert.Contains(t, end.Notes, "Fri dinner: Main 07")
 }
 
 // A wish for five cooking days wins over the setting of three in its run.
 func TestService_WeekCookDaysAWishWinsOverTheSetting(t *testing.T) {
-	run := func(wish int) []string {
+	run := func(wish int) (cooks, open []string, notes string) {
 		e := newSvcEnv(t)
 		e.maxCookDays("3")
 		e.deps.Extractor = &fakeExtractor{c: planning.Constraints{MaxCookDays: wish}}
@@ -96,12 +96,17 @@ func TestService_WeekCookDaysAWishWinsOverTheSetting(t *testing.T) {
 		req.Chooser, req.Instruction = airun.ChooserLLM, "up to five cooking days are fine this week"
 		end := e.runs.end(e.generate(req))
 		require.NotEqual(t, airun.StatusError, end.Status, "%s %s", end.ErrorKey, end.Notes)
-		return e.cookingDays()
+		return e.cookingDays(), e.openCookDays(), end.Notes
 	}
-	five := len(run(5))
-	assert.Greater(t, five, 3, "the wish lifts the setting's limit")
-	assert.LessOrEqual(t, five, 5)
-	assert.LessOrEqual(t, len(run(0)), 3, "a wish that states no limit leaves the setting")
+	five, open, notes := run(5)
+	assert.Greater(t, len(five), 3, "the wish lifts the setting's limit")
+	assert.LessOrEqual(t, len(five), 5)
+	assert.Equal(t, five[3:], slices.Compact(open), "the setting stays: the board marks the days beyond it")
+	assert.Contains(t, notes, `because your wish allows up to 5; your setting "Cooking days per week" is 3`)
+	none, open, notes := run(0)
+	assert.LessOrEqual(t, len(none), 3, "a wish that states no limit leaves the setting")
+	assert.Empty(t, open)
+	assert.NotContains(t, notes, "your wish allows")
 }
 
 // Replanning a day of a week that cooks on all the days it may keeps the

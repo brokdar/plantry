@@ -151,14 +151,16 @@ func (x *index) distinctMain(base State, t Target, in Proposal, merged State, pi
 		how := map[int]string{0: "leftovers of a batch the week already has", 1: "a no-cook dish", 2: "a fresh main within the day's cooking limit"}[pref(sw)]
 		return next, fmt.Sprintf("Day variety: %s: %s replaced the repeated %s (%s).", x.cellLabel(p), food.Quote(sw.c.food.Name), food.Quote(foodName(merged, other)), how), true
 	}
-	return in, fmt.Sprintf("Day variety: %s: kept, no other main fits (%s).", label, x.noDistinctReason(len(sws))), false
+	return in, fmt.Sprintf("Day variety: %s: kept, no other main fits (%s).", label, x.noDistinctReason(p.Date, len(sws))), false
 }
 
 // noDistinctReason says why no replacement was found. verified is the number
 // of options that passed the candidate check and then failed the plan check.
-func (x *index) noDistinctReason(verified int) string {
+func (x *index) noDistinctReason(d time.Time, verified int) string {
 	why := []string{"no batch of the week has a spare portion for the meal", "no main is a no-cook dish"}
-	if n := x.s.Settings.MaxCookOccasionsPerDay; n > 0 {
+	if x.weekFull(d) {
+		why = append(why, "the week may not cook on another day")
+	} else if n := x.s.Settings.MaxCookOccasionsPerDay; n > 0 {
 		why = append(why, fmt.Sprintf("another dish would need a second cooking occasion on a day limited to %d", n))
 	}
 	if verified > 0 {

@@ -97,6 +97,9 @@ type State struct {
 	// the variety weeks still keeps its mains apart for the days it has
 	// mains for (h8, keptDays). Chat edits and a model's plan leave it off.
 	keepApart bool
+	// WishCookDays is the cooking days the run's wish allows (0: none stated).
+	// More of them than the setting stand for it in that run (weekCookLimit).
+	WishCookDays int
 	// coldCounts is set while a plan is generated: a proposed cook made
 	// without heat then takes its day's cooking time as any other cook does,
 	// unless the planner made it to fill a meal nothing else
@@ -385,10 +388,20 @@ func (s *State) cooksOn(d time.Time) bool {
 	return s.Profile.CookDays.Cooks(d.Weekday()) && !s.closed[dayOf(d)]
 }
 
+// wishLifts reports whether the run's wish allows more cooking days than the
+// setting's limit.
+func (s *State) wishLifts() bool {
+	n := s.Settings.MaxCookDaysPerWeek
+	return n > 0 && n < window.Length && s.WishCookDays > n
+}
+
 // weekCookLimit is the most days of the window that may cook and whether that
-// is a limit (plan.max_cook_days_per_week under 7).
+// is a limit: plan.max_cook_days_per_week under 7, or the wish that lifts it.
 func (s *State) weekCookLimit() (int, bool) {
 	n := s.Settings.MaxCookDaysPerWeek
+	if s.wishLifts() {
+		n = s.WishCookDays
+	}
 	return n, n > 0 && n < window.Length
 }
 
