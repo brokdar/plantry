@@ -126,7 +126,8 @@ var registry = []Spec{
 	},
 	{
 		// S12: a dish is on at most this many meals of one day (soft); 3 is
-		// no limit.
+		// no limit. Breakfast and snack recipes may come round sooner than the
+		// variety weeks for it, nothing else gives way.
 		Key:      KeyPlanMaxDishMealsPerDay,
 		Kind:     KindInt,
 		Default:  "3",

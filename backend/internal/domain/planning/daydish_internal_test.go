@@ -131,7 +131,7 @@ func pwDayLimit(t *testing.T, in ChooseInput, limit int) (Proposal, dayCost) {
 	prop, err := Heuristic{}.Choose(context.Background(), in)
 	require.NoError(t, err)
 	in.State.Settings.MaxDishMealsPerDay = 1
-	return prop, dayCostOf(in, prop)
+	return prop, dayCostOf(in, prop, true)
 }
 
 func TestHeuristic_DayLimitThreePlansAsBefore(t *testing.T) {
@@ -163,7 +163,6 @@ func TestHeuristic_DayLimitSpreadsADishAtNoCost(t *testing.T) {
 					if limit == 1 {
 						assert.Less(t, got.repeats, free.repeats)
 					}
-					got.goals, free.goals = 0, 0 // set by the finishing steps
 					assert.Empty(t, got.lost(free))
 					assert.Empty(t, pwEmpty(in, prop))
 				})
@@ -237,22 +236,50 @@ func TestHeuristic_DayLimitCountsAKeptMeal(t *testing.T) {
 	}
 }
 
+// Any figure that rises is a loss, on one day and by one gram too: another good
+// day or a dish less elsewhere never pays for it.
 func TestDayCost_HoldsOnlyWithoutALoss(t *testing.T) {
-	base := dayCost{repeats: 3, breaks: 1, cooks: 5, minutes: 1, week: 1, goals: 1}
-	less := func(f func(*dayCost)) dayCost { c := base; c.repeats = 1; f(&c); return c }
-	assert.False(t, base.holds(base), "as many repeats")
-	assert.True(t, less(func(*dayCost) {}).holds(base))
-	for name, f := range map[string]func(*dayCost){
-		"hard_rules_or_variety": func(c *dayCost) { c.breaks++ },
-		"cooking_times":         func(c *dayCost) { c.cooks++ },
-		"kitchen_minutes":       func(c *dayCost) { c.minutes++ },
-		"dish_meals_per_week":   func(c *dayCost) { c.week++ },
-		"nutrition_goals":       func(c *dayCost) { c.goals++ },
-	} {
-		c := less(f)
-		assert.False(t, c.holds(base), name)
-		assert.Equal(t, []string{name}, c.lost(base))
+	low := func(code, date string, short float64) Issue {
+		rule, open, edge := "S2", "kcal", "band_low_kcal"
+		if code == CodeProteinLow {
+			rule, open, edge = "S3", "protein_g", "min_g"
+		}
+		return Issue{Rule: rule, Code: code, Date: date, Params: map[string]any{open: 100.0, edge: 100 + short}}
 	}
+	cost := func(repeats int) dayCost {
+		return dayCost{repeats: repeats, costs: map[[2]string]float64{
+			{"variety", ""}: 1, {"cooking_times", ""}: 5, {"meat_fish_legumes", "over"}: 40,
+		}, goals: []Issue{low(CodeProteinLow, "2027-01-04", 20), low(CodeKcalBelowBand, "2027-01-05", 60)}}
+	}
+	base := cost(3)
+	assert.False(t, base.holds(base), "as many repeats")
+	assert.True(t, cost(1).holds(base))
+	for name, tc := range map[string]struct {
+		change func(*dayCost)
+		why    string
+	}{
+		"one main repeat more":      {func(c *dayCost) { c.costs[[2]string{"variety", ""}]++ }, "variety"},
+		"a new figure":              {func(c *dayCost) { c.costs[[2]string{"kitchen_minutes", "days"}] = 1 }, "kitchen_minutes"},
+		"4 g more meat":             {func(c *dayCost) { c.costs[[2]string{"meat_fish_legumes", "over"}] += 4 }, "meat_fish_legumes"},
+		"another day short":         {func(c *dayCost) { c.goals[0].Date = "2027-01-06" }, "nutrition_goals"},
+		"energy traded for grams":   {func(c *dayCost) { c.goals[1] = low(CodeProteinLow, "2027-01-05", 20) }, "nutrition_goals"},
+		"the same day much shorter": {func(c *dayCost) { c.goals[0] = low(CodeProteinLow, "2027-01-04", 30) }, "nutrition_goals"},
+	} {
+		c := cost(1)
+		tc.change(&c)
+		assert.False(t, c.holds(base), name)
+		assert.Equal(t, []string{tc.why}, c.lost(base), name)
+	}
+}
+
+// A refused walk with as many repeats as the one taken explains none of them.
+func TestWalksLost_OnlyFromWalksWithFewerRepeats(t *testing.T) {
+	cost := func(repeats int, why string) dayCost {
+		return dayCost{repeats: repeats, costs: map[[2]string]float64{{why, ""}: 1}}
+	}
+	refused := []dayCost{cost(1, "cooking_times"), cost(2, "kitchen_minutes"), cost(3, "variety")}
+	assert.Equal(t, []string{"cooking_times"}, walksLost(dayCost{repeats: 5}, dayCost{repeats: 2}, refused))
+	assert.Empty(t, walksLost(dayCost{repeats: 5}, dayCost{repeats: 1}, refused))
 }
 
 // The run log names why a day still repeats a dish.

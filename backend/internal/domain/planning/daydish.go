@@ -175,84 +175,115 @@ func spreadDishes(in ChooseInput, h *planner, prop Proposal, err error) (*planne
 	if _, limited := in.State.Settings.dayDishLimit(); !limited || err != nil {
 		return h, prop
 	}
-	plain := dayCostOf(in, prop)
-	// The walk's quantities are set by the finishing steps: the goals are
-	// judged on the finished plan (Service.generate).
-	plain.goals = 0
+	plain := dayCostOf(in, prop, true)
 	if plain.repeats == 0 {
 		return h, prop
 	}
-	var lost []string
+	taken := plain
+	var refused []dayCost
 	for n := len(in.State.Window.Days()) + 1; n > 0; n-- {
 		in.spread = n
 		sh, sp, err := walkWeek(in)
 		if err != nil {
 			continue
 		}
-		c := dayCostOf(in, sp)
-		c.goals = 0
+		c := dayCostOf(in, sp, true)
 		if c.holds(plain) {
-			h, prop = sh, sp
+			h, prop, taken = sh, sp, c
 			break
 		}
-		if c.repeats < plain.repeats {
+		refused = append(refused, c)
+	}
+	prop.dayLost = walksLost(plain, taken, refused)
+	return h, prop
+}
+
+// walksLost names what the refused walks give up against the plain one: those
+// with fewer repeats than the walk taken, as the others explain none that stays.
+func walksLost(plain, taken dayCost, refused []dayCost) []string {
+	var lost []string
+	for _, c := range refused {
+		if c.repeats < taken.repeats {
 			lost = append(lost, c.lost(plain)...)
 		}
 	}
 	slices.Sort(lost)
-	prop.dayLost = slices.Compact(lost)
-	return h, prop
+	return slices.Compact(lost)
 }
 
 // dayCost is what a plan costs the household in everything ranked above the
-// day's dish limit, and its meals beyond that limit (repeats).
+// day's dish limit, and its meals beyond that limit (repeats). A figure of
+// costs is kept per reason the run log gives when it rises and per rule under
+// it; goals are the open energy, protein, carbs and fat issues.
 type dayCost struct {
-	repeats, breaks, cooks, minutes, week, goals int
+	repeats int
+	costs   map[[2]string]float64
+	goals   []Issue
 }
 
-func dayCostOf(in ChooseInput, p Proposal) dayCost {
-	ev := evaluateLean(Merge(in.State, in.Target, p), in.Target)
-	c := dayCost{}
+// dayCostOf is the cost of p. The finishing steps set the quantities of a walk
+// (walk): its nutrition says nothing yet.
+func dayCostOf(in ChooseInput, p Proposal, walk bool) dayCost {
+	s := Merge(in.State, in.Target, p)
+	ev := evaluateLean(s, in.Target)
+	c := dayCost{costs: map[[2]string]float64{}}
+	add := func(why, what string, n float64) { c.costs[[2]string{why, what}] += n }
 	for _, is := range ev.Issues {
-		switch {
-		// Two different breakfast dishes a day come round sooner in a library
-		// with too few of them for the variety weeks: no break, unlike a main's.
-		case is.Severity == SeverityViolation, is.Rule == "H8" && in.State.Foods[paramID(is, "food_id")].Role != food.RoleStandalone:
-			c.breaks++
-		case is.Code == CodeDishDayRepeats:
+		if is.Severity == SeverityViolation {
+			add("hard_rules", is.Code, 1)
+		}
+		over, _ := Badness(is)
+		switch is.Rule {
+		case "H8":
+			// The same breakfast on several days is normal, a lunch dish at
+			// breakfast is not: only a main's repeat over the weeks is a loss.
+			if in.State.Foods[paramID(is, "food_id")].Role != food.RoleStandalone {
+				add("variety", "", 1)
+			}
+		case "S12":
 			c.repeats++
-		case is.Code == CodeKitchenMinutes:
-			c.minutes++
-		case is.Code == CodeDishRepeats:
-			c.week++
-		case is.Rule == "S2", is.Rule == "S3", is.Rule == "S4", is.Rule == "S5":
-			c.goals++
+		case "S8":
+			add("dish_meals_per_week", "dishes", 1)
+			add("dish_meals_per_week", "over", over)
+		case "S11":
+			add("kitchen_minutes", "days", 1)
+			add("kitchen_minutes", "over", over)
+		case "S7":
+			if !walk {
+				fish, _ := is.Params["fish_meals"].(int) // no Badness: more meals over its limit
+				add("meat_fish_legumes", is.Code, 1)
+				add("meat_fish_legumes", is.Code+" over", over+float64(fish))
+			}
+		case "S2", "S3", "S4", "S5":
+			if !walk {
+				c.goals = append(c.goals, is)
+			}
 		}
 	}
+	if !walk {
+		c.goals = append(c.goals, OpenDayIssues(s, ev)...) // S2 judges no day with an empty meal
+	}
 	for _, d := range ev.Days {
-		c.cooks += d.CookOccasions
+		add("cooking_times", "", float64(d.CookOccasions))
 	}
 	return c
 }
 
-// lost names what a plan of cost c gives up against one of cost o.
+// lost names what a plan of cost c gives up against one of cost o: any figure
+// that rises, and any goal missed on a day, or in the week, that o reaches or
+// misses by less (DiffIssues).
 func (c dayCost) lost(o dayCost) []string {
 	var out []string
-	for _, l := range []struct {
-		name string
-		more bool
-	}{
-		{"hard_rules_or_variety", c.breaks > o.breaks},
-		{"cooking_times", c.cooks > o.cooks},
-		{"kitchen_minutes", c.minutes > o.minutes},
-		{"dish_meals_per_week", c.week > o.week},
-		{"nutrition_goals", c.goals > o.goals},
-	} {
-		if l.more {
-			out = append(out, l.name)
+	for k, n := range c.costs {
+		if n > o.costs[k] {
+			out = append(out, k[0])
 		}
 	}
-	return out
+	if d := DiffIssues(o.goals, c.goals); len(d.New)+len(d.Worsened) > 0 {
+		out = append(out, "nutrition_goals")
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // holds reports whether a plan of cost c repeats fewer dishes on a day than one
