@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -27,6 +29,7 @@ func setupProfileRouter(t *testing.T) http.Handler {
 	r.Route("/api/profile", func(r chi.Router) {
 		r.Get("/", h.Get)
 		r.Put("/", h.Update)
+		r.Get("/restriction-allergens", h.RestrictionAllergens)
 	})
 	return r
 }
@@ -242,4 +245,41 @@ func TestProfileHandler_SaysWhichChipsNameAnAllergen(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"peanuts": []any{"peanut"}, "Milch": []any{"dairy"}, "no pork": []any{},
 	}, body["restriction_allergens"])
+}
+
+// The wizard asks for chips it has not saved: the same answer as the profile's.
+func TestProfileHandler_RestrictionAllergens(t *testing.T) {
+	r := setupProfileRouter(t)
+	get := func(chips ...string) (int, map[string]any) {
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, httptest.NewRequest(http.MethodGet,
+			"/api/profile/restriction-allergens?"+url.Values{"chip": chips}.Encode(), nil))
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+		return resp.Code, body
+	}
+
+	code, body := get("peanuts", "Milch", "Lactose", "Weizen und Ei", "no pork", "Lachs")
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, map[string]any{
+		"peanuts": []any{"peanut"}, "Milch": []any{"dairy"}, "Lactose": []any{"lactose"},
+		"Weizen und Ei": []any{"egg", "gluten"}, "no pork": []any{}, "Lachs": []any{},
+	}, body)
+
+	code, body = get()
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Empty(t, body)
+
+	// The bound counts characters, not bytes.
+	code, _ = get(strings.Repeat("ü", 200))
+	assert.Equal(t, http.StatusOK, code)
+	code, body = get(strings.Repeat("ü", 201))
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, "error.invalid_query", body["message_key"])
+
+	code, _ = get(strings.Split(strings.Repeat("x", 50), "")...)
+	assert.Equal(t, http.StatusOK, code)
+	code, body = get(strings.Split(strings.Repeat("x", 51), "")...)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, "error.invalid_query", body["message_key"])
 }

@@ -11,15 +11,18 @@ vi.mock("@/lib/api/taste", async (orig) => ({
   setCuisine: vi.fn(),
   removeItem: vi.fn(),
   makeItemNever: vi.fn(),
+  addNever: vi.fn(),
   removeNever: vi.fn(),
 }))
 vi.mock("@/lib/api/foods", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/foods")>()),
+  listFoods: vi.fn(),
   revertFoodChange: vi.fn(),
 }))
 
-import { revertFoodChange } from "@/lib/api/foods"
+import { listFoods, revertFoodChange } from "@/lib/api/foods"
 import {
+  addNever,
   getTaste,
   makeItemNever,
   removeItem,
@@ -58,6 +61,7 @@ describe("TasteSection", () => {
     vi.mocked(setCuisine).mockResolvedValue({ undo })
     vi.mocked(makeItemNever).mockResolvedValue(undefined)
     vi.mocked(revertFoodChange).mockResolvedValue({})
+    vi.mocked(listFoods).mockResolvedValue({ items: [], total: 0 } as never)
   })
 
   it("lists every group in plain sentences, each item with its source", async () => {
@@ -250,6 +254,41 @@ describe("TasteSection", () => {
       screen.getByRole("button", { name: "Remove coriander" })
     )
     await waitFor(() => expect(removeItem).toHaveBeenCalledWith(1))
+  })
+
+  it("adds a found ingredient to Never, and offers none that is on it", async () => {
+    let never = [{ id: 8, name: "Lachsforelle" }]
+    vi.mocked(getTaste).mockImplementation(async () => taste({ never }))
+    vi.mocked(addNever).mockImplementation(async (id) => {
+      never = [...never, { id, name: "Lachs" }]
+    })
+    vi.mocked(listFoods).mockImplementation(
+      async (params) =>
+        ({
+          items: params?.search
+            ? [
+                { id: 8, name: "Lachsforelle", kind: "leaf" },
+                { id: 9, name: "Lachs", kind: "leaf" },
+              ]
+            : [],
+          total: 2,
+        }) as never
+    )
+    const user = userEvent.setup()
+    renderWithRouter(<TasteSection />)
+    const search = await screen.findByLabelText("Add a food")
+    await user.type(search, "lac")
+    const add = await screen.findByRole("button", {
+      name: "Add Lachs to Never",
+    })
+    expect(
+      screen.queryByRole("button", { name: "Add Lachsforelle to Never" })
+    ).toBeNull()
+    await user.click(add)
+    await waitFor(() => expect(addNever).toHaveBeenCalledWith(9))
+    expect(await screen.findByText("You never eat Lachs.")).toBeVisible()
+    expect(search).toHaveValue("")
+    expect(search).toHaveFocus()
   })
 
   it("Undo of a recently learned item reverts its event", async () => {

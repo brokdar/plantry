@@ -1,9 +1,6 @@
-import { Plus, X } from "lucide-react"
-import { useDeferredValue, useState } from "react"
+import { X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   EQUIPMENT_TOOLS,
@@ -13,10 +10,10 @@ import {
   type Kitchen,
   type KitchenSettings,
 } from "@/lib/api/kitchen"
-import { useFoods } from "@/lib/queries/foods"
 import { useKitchen, usePatchKitchen, useSetBasic } from "@/lib/queries/kitchen"
 
 import { OptionCards, SettingsGroup } from "../controls"
+import { FoodPicker } from "../FoodPicker"
 import { HeatPicker, MinutesPicker } from "../KitchenFields"
 import { useSavedNote } from "../setting-field"
 import { SettingRow } from "../SettingRow"
@@ -214,14 +211,6 @@ function EquipmentChecklist({
 function BasicsList({ basics }: { basics: Kitchen["basics"] }) {
   const { t } = useTranslation()
   const setBasic = useSetBasic()
-  const [search, setSearch] = useState("")
-  const query = useDeferredValue(search.trim())
-  const found = useFoods(
-    { kind: "leaf", search: query, limit: 8 },
-    { staleTime: 30_000 }
-  )
-  const atHome = new Set(basics.map((b) => b.id))
-  const matches = (found.data?.items ?? []).filter((f) => !atHome.has(f.id))
 
   return (
     <div className="flex flex-col gap-3">
@@ -251,48 +240,11 @@ function BasicsList({ basics }: { basics: Kitchen["basics"] }) {
           ))}
         </ul>
       )}
-      <Input
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder={t("settings_page.kitchen.basics_search_placeholder")}
-        aria-label={t("settings_page.kitchen.basics_search_label")}
-        className="max-w-xs pointer-coarse:h-11"
+      <FoodPicker
+        listed={basics}
+        addLabel={(name) => t("settings_page.kitchen.basics_add", { name })}
+        onAdd={(id) => setBasic.mutate({ id, atHome: true })}
       />
-      {query !== "" &&
-        (matches.length === 0 ? (
-          !found.isPending && (
-            <p className="text-small text-ink-muted">
-              {t("settings_page.kitchen.basics_no_match")}
-            </p>
-          )
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {matches.map((f) => (
-              <li key={f.id}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setBasic.mutate({ id: f.id, atHome: true })
-                    setSearch("")
-                  }}
-                  aria-label={t("settings_page.kitchen.basics_add", {
-                    name: f.name,
-                  })}
-                  className="pointer-coarse:h-11"
-                >
-                  <Plus
-                    data-icon="inline-start"
-                    strokeWidth={1.5}
-                    aria-hidden
-                  />
-                  {f.name}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ))}
     </div>
   )
 }

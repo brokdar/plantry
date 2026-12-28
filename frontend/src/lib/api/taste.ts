@@ -74,6 +74,10 @@ export function makeItemNever(id: number): Promise<void> {
   return apiFetch(`/taste/items/${id}/never`, { method: "POST" })
 }
 
+export function addNever(foodId: number): Promise<void> {
+  return apiFetch(`/taste/never/${foodId}`, { method: "PUT" })
+}
+
 export function removeNever(foodId: number): Promise<void> {
   return apiFetch(`/taste/never/${foodId}`, { method: "DELETE" })
 }

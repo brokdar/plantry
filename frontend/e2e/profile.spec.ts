@@ -149,10 +149,11 @@ test.describe("Profile settings (You & household)", () => {
     await page.goto("/settings/household")
 
     const added = page.waitForResponse(isProfilePut)
-    await page.getByPlaceholder(/vegetarian/i).fill("peanuts")
+    await page.getByPlaceholder(/peanuts/i).fill("peanuts")
     await page.keyboard.press("Enter")
     await added
     await expect(page.getByText("peanuts", { exact: true })).toBeVisible()
+    await expect(page.getByText("checked as peanuts")).toBeVisible()
     expect((await getProfile()).dietary_restrictions).toEqual(["peanuts"])
 
     const removed = page.waitForResponse(isProfilePut)
@@ -160,6 +161,49 @@ test.describe("Profile settings (You & household)", () => {
     await removed
     await expect(page.getByText("peanuts", { exact: true })).toHaveCount(0)
   })
+
+  test("a chip naming no allergen says plans are not checked for it, and Never takes the food", async ({
+    page,
+  }) => {
+    const food = await seedLeafFood({
+      name: `Lachs ${uid()}`,
+      kcal_100g: 200,
+      protein_100g: 20,
+      fat_100g: 13,
+      carbs_100g: 0,
+    })
+    try {
+      await page.goto("/settings/household")
+      const added = page.waitForResponse(isProfilePut)
+      await page.getByLabel("Allergies and restrictions").fill("Lachs")
+      await page.keyboard.press("Enter")
+      await added
+      const notice = page.getByTestId("allergies-unchecked")
+      await expect(notice).toContainText(
+        "“Lachs” names no allergen Plantry knows, so plans are not checked for it."
+      )
+      await expect(page.getByText(/checked as/)).toHaveCount(0)
+
+      await notice.getByRole("link", { name: /add it to Never/ }).click()
+      await expect(page).toHaveURL(/\/settings\/taste$/)
+      const saved = page.waitForResponse(
+        (r) =>
+          r.url().endsWith(`/api/taste/never/${food.id}`) &&
+          r.request().method() === "PUT"
+      )
+      await page.getByLabel("Add a food").fill(food.name)
+      await page
+        .getByRole("button", { name: `Add ${food.name} to Never` })
+        .click()
+      expect((await saved).ok()).toBe(true)
+      await expect(
+        page.getByText(`You never eat ${food.name}.`, { exact: true })
+      ).toBeVisible()
+    } finally {
+      await cleanupFood(food.id)
+    }
+  })
+
   // Z5 §17.5: a household of 3.5 buys 3.5 times the amounts, while the
   // daily kcal stay what one person eats.
   test("household_portions 3.5 scales the shopping amounts, not the daily kcal", async () => {

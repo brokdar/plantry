@@ -491,6 +491,7 @@ POST   /api/presets/{id}/apply                      builds a snapshot and applie
 ```
 GET    /api/profile                                 read singleton
 PUT    /api/profile                                 update (targets, restrictions, system_prompt, locale, diet, household portions)
+GET    /api/profile/restriction-allergens?chip=     allergen codes each restriction chip names, for unsaved chips
 
 GET    /api/settings/slots                          time slots
 POST   /api/settings/slots                          create

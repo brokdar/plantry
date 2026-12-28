@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next"
 import type { FoodEventUndo } from "@/lib/api/foods"
 import { revertFoodChange } from "@/lib/api/foods"
 import {
+  addNever,
   confirmStatement,
   getTaste,
   makeItemNever,
@@ -22,11 +23,16 @@ import {
 } from "@/lib/api/taste"
 import { toastError } from "@/lib/toast"
 
-import { tasteKeys } from "./keys"
-import { useUndoToast } from "./plan"
+import { profileKeys, tasteKeys } from "./keys"
+import { invalidatePlanViews, useUndoToast } from "./plan"
 
 function refresh(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: tasteKeys.all })
+}
+
+/** The plan check reads the never list, so the plan views change with it. */
+function refreshNever(qc: QueryClient) {
+  return Promise.all([refresh(qc), invalidatePlanViews(qc)])
 }
 
 export function useTaste() {
@@ -69,12 +75,17 @@ export function useTasteEdits() {
     }),
     makeNever: useMutation({
       mutationFn: (id: number) => makeItemNever(id),
-      onSuccess: () => refresh(qc),
+      onSuccess: () => refreshNever(qc),
+      onError,
+    }),
+    addNever: useMutation({
+      mutationFn: (foodId: number) => addNever(foodId),
+      onSuccess: () => refreshNever(qc),
       onError,
     }),
     removeNever: useMutation({
       mutationFn: (foodId: number) => removeNever(foodId),
-      onSuccess: () => refresh(qc),
+      onSuccess: () => refreshNever(qc),
       onError,
     }),
     undo,
@@ -88,7 +99,19 @@ export function useConfirmStatement() {
   return useMutation({
     mutationFn: (v: { statement: Statement; scope: "always" | "window" }) =>
       confirmStatement(v.statement, v.scope),
-    onSuccess: () => refresh(qc),
+    // A health statement becomes a never item or an allergy chip. The profile
+    // is refetched even when nobody shows it: the next profile save sends
+    // the cached one whole and would drop the new chip.
+    onSuccess: (_, v) =>
+      v.statement.kind === "health"
+        ? Promise.all([
+            refreshNever(qc),
+            qc.invalidateQueries({
+              queryKey: profileKeys.detail,
+              refetchType: "all",
+            }),
+          ])
+        : refresh(qc),
     onError: (err) => toastError(err, t),
   })
 }

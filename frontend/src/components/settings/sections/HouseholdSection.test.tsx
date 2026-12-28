@@ -36,13 +36,13 @@ describe("HouseholdSection", () => {
     renderWithRouter(<HouseholdSection />)
     expect(await screen.findByRole("radio", { name: "Omnivore" })).toBeChecked()
     expect(
-      screen.getByText("Plantry plans from all your recipes.")
+      screen.getByText("Your diet rules out no recipes.")
     ).toBeInTheDocument()
     expect(
       screen.getByText(/Each plate is planned for 1 portion\./)
     ).toBeInTheDocument()
     expect(
-      screen.getByText("None set. Plantry plans from all your recipes.")
+      screen.getByText("None set. Plantry doesn't check recipes for allergens.")
     ).toBeInTheDocument()
     expect(screen.getByTestId("meat-days-select")).toHaveTextContent("No limit")
     expect(
@@ -114,6 +114,24 @@ describe("HouseholdSection", () => {
     expect(
       await screen.findByRole("button", { name: "Remove peanuts" })
     ).toBeInTheDocument()
+  })
+
+  it("sends a chip that names no allergen to Never", async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...mockProfile,
+      dietary_restrictions: ["Milch", "Lachs"],
+      restriction_allergens: { Milch: ["dairy"], Lachs: [] },
+    })
+    renderWithRouter(<HouseholdSection />)
+    expect(await screen.findByText("checked as all dairy")).toBeInTheDocument()
+    expect(screen.getByTestId("allergies-unchecked")).toHaveTextContent(
+      /^“Lachs” names no allergen Plantry knows, so plans are not checked for it\./
+    )
+    expect(
+      screen.getByRole("link", {
+        name: "To rule out one food, add it to Never.",
+      })
+    ).toHaveAttribute("href", "/settings/taste")
   })
 
   it("saves the goal with the full profile", async () => {

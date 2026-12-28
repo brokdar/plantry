@@ -279,7 +279,7 @@
         "vegan": "Plantry plans only plant-based recipes.",
         "vegetarian": "Plantry plans no meat or fish.",
         "pescetarian": "Plantry plans fish but no meat.",
-        "omnivore": "Plantry plans from all your recipes."
+        "omnivore": "Your diet rules out no recipes."
       },
       "household_label": "Household",
       "adults": "Adults",
@@ -288,8 +288,28 @@
       "household_effect_one": "Each plate is planned for {{portions}} portion.",
       "household_effect_other": "Each plate is planned for {{portions}} portions.",
       "allergies_label": "Allergies and restrictions",
-      "allergies_effect_none": "None set. Plantry plans from all your recipes.",
-      "allergies_effect": "Plantry leaves out recipes with these.",
+      "allergies_effect_none": "None set. Plantry doesn't check recipes for allergens.",
+      "allergies_effect": "Plantry never picks a recipe when an ingredient's name points to one of these allergens. It can't see traces or what is inside a bought product, so check the label.",
+      "allergies_checked_as": "checked as {{groups}}",
+      "allergies_quoted": "“{{name}}”",
+      "allergies_unchecked_one": "{{names}} names no allergen Plantry knows, so plans are not checked for it. Only the assistant reads it.",
+      "allergies_unchecked_other": "{{names}} name no allergen Plantry knows, so plans are not checked for them. Only the assistant reads them.",
+      "allergies_unchecked_link": "To rule out one food, add it to Never.",
+      "allergen": {
+        "nuts": "tree nuts",
+        "peanut": "peanuts",
+        "dairy": "all dairy",
+        "lactose": "lactose (lactose-free dairy not included)",
+        "egg": "egg",
+        "gluten": "gluten",
+        "fish": "fish",
+        "shellfish": "shellfish",
+        "soy": "soy",
+        "celery": "celery",
+        "mustard": "mustard",
+        "sesame": "sesame",
+        "lupin": "lupin"
+      },
       "meat_days_label": "Meat days per week",
       "meat_days_none": "No limit",
       "meat_days_effect_none": "Plantry puts no limit on meat days.",
@@ -739,17 +759,20 @@
       "basics_effect": "Foods you always have. On the shopping list they sit in a collapsed group, Probably at home.",
       "basics_empty": "No basics yet.",
       "basics_remove": "Remove {{name}} from the basics",
-      "basics_search_label": "Add a food",
-      "basics_search_placeholder": "Search your ingredients",
-      "basics_add": "Add {{name}} to the basics",
-      "basics_no_match": "No ingredient found."
+      "basics_add": "Add {{name}} to the basics"
+    },
+    "food_picker": {
+      "label": "Add a food",
+      "placeholder": "Search your ingredients",
+      "no_match": "No ingredient found."
     },
     "taste": {
       "never": {
         "title": "Never",
-        "effect": "These foods never end up in a plan, whatever else is going on.",
+        "effect": "Plantry never picks these foods or a recipe that lists one of them as an ingredient. A similar food needs its own entry. A meal you place yourself is flagged, not blocked.",
         "empty": "Nothing is on the never list.",
-        "line": "You never eat {{name}}."
+        "line": "You never eat {{name}}.",
+        "add": "Add {{name}} to Never"
       },
       "love": {
         "title": "You love",
@@ -758,7 +781,7 @@
       },
       "rather_not": {
         "title": "You'd rather not",
-        "effect": "The plan ranks these later. Nothing is ruled out except by Never.",
+        "effect": "The plan ranks these later but can still pick them. To rule out a food, add it to Never.",
         "empty": "Nothing yet."
       },
       "leanings": {
@@ -1302,7 +1325,7 @@
     "protein_pct": "Protein %",
     "fat_pct": "Fat %",
     "carbs_pct": "Carbs %",
-    "restriction_placeholder": "e.g. vegetarian, gluten-free",
+    "restriction_placeholder": "e.g. peanuts, milk, gluten",
     "system_prompt": "Custom AI instructions",
     "locale": "Language",
     "kcal_target_placeholder": "e.g. 2000",
@@ -2007,10 +2030,11 @@
     },
     "household": {
       "title": "You & household",
-      "why": "Plantry sizes every plate for your household and leaves out what you don't eat.",
+      "why": "Plantry sizes every plate for your household. Your diet and allergies decide which recipes it can pick.",
       "portions_one": "= {{portions}} portion per plate",
       "portions_other": "= {{portions}} portions per plate",
-      "allergies_why": "Plantry leaves out recipes with these ingredients.",
+      "allergies_why": "Plantry never picks a recipe when an ingredient's name points to an allergen you add here. It can't see traces or what is inside a bought product, so check the label.",
+      "allergies_unchecked_hint": "After the setup you can rule out single foods in the settings, under Taste.",
       "meat_days_optional": "Optional. Plantry keeps meat to this many days a week."
     },
     "nutrition": {

@@ -1,8 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 
 import {
   getProfile,
+  getRestrictionAllergens,
   profileToInput,
   updateProfile,
   type Profile,
@@ -10,12 +16,25 @@ import {
 } from "@/lib/api/profile"
 import { toastError } from "@/lib/toast"
 
-import { profileKeys } from "./keys"
+import { profileKeys, restrictionAllergensKey } from "./keys"
+import { invalidatePlanViews } from "./plan"
 
 export function useProfile() {
   return useQuery({
     queryKey: profileKeys.detail,
     queryFn: getProfile,
+  })
+}
+
+/** What the plan check reads each unsaved chip as. While a new chip's answer
+ *  is on its way the map still holds the other chips, not the new one. */
+export function useRestrictionAllergens(chips: string[]) {
+  return useQuery({
+    queryKey: restrictionAllergensKey(chips),
+    queryFn: () => getRestrictionAllergens(chips),
+    enabled: chips.length > 0,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -49,17 +68,21 @@ export function usePatchProfile() {
       await cancelled
     },
     onSuccess: (data, patch) => {
-      // Foods are shown by their name in the user's language.
-      if (patch.locale) {
-        void qc.invalidateQueries({
-          predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
-        })
-      }
       // A queued patch is already applied to the cache; writing this
       // response would flash its old value until the patch lands.
       if (qc.isMutating({ mutationKey: PATCH_PROFILE_KEY }) <= 1) {
         qc.setQueryData(profileKeys.detail, data)
       }
+      // Foods are shown by their name in the user's language.
+      if (patch.locale) {
+        void qc.invalidateQueries({
+          predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
+        })
+        return
+      }
+      // The plan check reads nearly every field: diet, allergies, household,
+      // goal, targets and body data.
+      return invalidatePlanViews(qc)
     },
     onError: (err) => {
       toastError(err, t)

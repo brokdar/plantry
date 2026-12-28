@@ -289,6 +289,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 			api.Route("/profile", func(r chi.Router) {
 				r.Get("/", h.Profile.Get)
 				r.Put("/", h.Profile.Update)
+				r.Get("/restriction-allergens", h.Profile.RestrictionAllergens)
 			})
 		}
 
