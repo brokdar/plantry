@@ -31,7 +31,7 @@ type noteWords struct {
 	newDish, newDishNoRoom, sameDish       string
 	emptyMeal                              string
 	keptAllergen, keptNever, keptCookDay   string
-	keptDiet, keptMeat                     string
+	keptDiet, keptMeat, keptWeekCook       string
 	restBarred, restAllergen, restNever    string
 	belowTarget, belowPart, floor, floorP  string
 	protein, proteinP                      string
@@ -55,6 +55,7 @@ var noteTexts = map[string]noteWords{
 		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptCookDay:  "%s: %s is cooked on a day you do not cook on. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptDiet:     "%s: %s does not suit your diet. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptWeekCook: "Cooking days this week: %d, your limit is %d. The plan does not change a routine or kept meal, so the latest ones show it (%s): change one or keep it.",
 		keptMeat:     "Meat days this week: %d, your limit is %d (%s). The plan does not change a routine or kept meal, so the week shows it: change one or keep it.",
 		restBarred:   "The rest of %s is not planned: %s.", restAllergen: "it holds %s, which your allergies list (%s)", restNever: "it is or holds %s, which you never eat",
 		belowTarget: "Below target: ", belowPart: "%s −%s kcal",
@@ -84,6 +85,7 @@ var noteTexts = map[string]noteWords{
 		keptNever:    "%s: %s ist oder enthält %s, das du nie isst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptCookDay:  "%s: %s wird an einem Tag gekocht, an dem du nicht kochst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptDiet:     "%s: %s passt nicht zu deiner Ernährung. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptWeekCook: "Kochtage diese Woche: %d, vorgesehen sind höchstens %d. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigen es die spätesten an (%s): ändere eine oder behalte es so.",
 		keptMeat:     "Fleischtage diese Woche: %d, vorgesehen sind höchstens %d (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Woche es an: ändere eine oder behalte es so.",
 		restBarred:   "Der Rest des Gerichts %s ist nicht eingeplant: %s.", restAllergen: "es enthält %s, das bei deinen Allergien steht (%s)", restNever: "es ist oder enthält %s, das du nie isst",
 		belowTarget: "Unter dem Ziel: ", belowPart: "%s −%s kcal",
@@ -177,6 +179,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	add(sameDishLines(x, merged, lang)...)
 	add(emptyMealLines(merged, in.Target, lang)...)
 	add(cookDayLines(merged, in.Target, lang, newPlanner(in).barredCells()...)...)
+	add(weekCookLine(merged, in.Target, lang))
 	add(barredBatchLines(in, lang)...)
 	add(newDishLines(in, merged, lang)...)
 	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
@@ -418,8 +421,8 @@ func emptyMealLines(merged State, t Target, lang string) []string {
 	}
 	var out []string
 	for _, c := range emptyMeals(merged, t) {
-		// A day the household does not cook on has its own line (cookDayLines).
-		if capUsed(merged, t, c.Date) && merged.Profile.CookDays.Cooks(c.Date.Weekday()) {
+		// A day that may not cook has its own line (cookDayLines, weekCookLine).
+		if capUsed(merged, t, c.Date) && merged.Profile.CookDays.Cooks(c.Date.Weekday()) && !newIndex(merged, t).weekFull(c.Date) {
 			out = append(out, fmt.Sprintf(noteTexts[lang].emptyMeal, cellIn(merged, c.Date, c.SlotID, lang)))
 		}
 	}

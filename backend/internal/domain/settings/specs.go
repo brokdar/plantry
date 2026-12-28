@@ -72,6 +72,15 @@ var registry = []Spec{
 		Max:      3,
 	},
 	{
+		// 7 is no limit.
+		Key:      KeyPlanMaxCookDaysPerWeek,
+		Kind:     KindInt,
+		Default:  "7",
+		HasRange: true,
+		Min:      1,
+		Max:      7,
+	},
+	{
 		Key:     KeyPlanBatchCooking,
 		Kind:    KindBool,
 		Default: "true",

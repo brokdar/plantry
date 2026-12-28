@@ -1,12 +1,13 @@
 # Plantry assistant: behaviour spec v1.15 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
 
-v1.15 is a copy of v1.14 with the row below. Made-up households with 15 minutes on one weekday and 90 on another could not say so: the kitchen knew one time for weekdays and one for the weekend. Everything not listed below is v1.14 unchanged; where the row below and the v1.14 text disagree, the row below wins.
+v1.15 is a copy of v1.14 with the rows below. Made-up households with 15 minutes on one weekday and 90 on another could not say so (the kitchen knew one time for weekdays and one for the weekend), nor could one that wants to cook on three days, whichever they are. Everything not listed below is v1.14 unchanged; where a row below and the v1.14 text disagree, the row below wins.
 
 ## Changelog v1.14 -> v1.15
 
 | ID | Change |
 |---|---|
 | KIT-1 (CHEF_SPEC), S11 | The kitchen may give each day of the week its own minutes (`minutes_by_day`, none by default). With them a day has exactly its own minutes, for every cook of that day: a batch gets no more, because the household said what the day allows. Without them everything stays as it was (weekday and weekend minutes, a batch cook day gets the weekend ones). The minutes stay a preference: the planner keeps each day within its own wherever the library allows, a meal is filled all the same where it does not, and that day gets its hint. A day without cooking is said with `cook_days`, never with 0 minutes. |
+| KR1, H2 | The week may cook on at most a set number of days (`plan.max_cook_days_per_week`, 1 to 7, 7 by default: no limit). A day counts when it has a cooking time as H2 counts them: a dish made without heat and a routine meal are none, a kept meal's cook is one. Beyond the limit each meal that cooks on the week's latest cooking days is the hard break H2 `too_many_cook_days`, with the dish, the week's cooking days and the limit, whichever meal was changed last. It is reported, shown, kept and refused like `no_cooking_day` (v1.14). A run opens no cooking day beyond the limit: it spreads the days that may cook over the open days, the others eat batches or dishes made without heat, and a meal nothing feeds stays empty with a note that names the setting. More cooking days than the limit that come from kept or routine meals alone do not stop a run: the break stays open on the meals and the notes name it. A limit stated in a run's wish wins for that run: more days than the setting lift the limit, fewer are aimed at as before (KR1's cooking-day wish). A re-plan moves no batch's cook onto one more cooking day. `cook_days` still says which days may cook at all. PRED: the week's cooking days are at most the limit, or the days beyond it hold a `too_many_cook_days` on every meal that cooks. |
 
 ---
 # Plantry assistant: behaviour spec v1.14 (DECIDED by the orchestrator 2026-12-27; not signed by the owner)

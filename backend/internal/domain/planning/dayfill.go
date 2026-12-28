@@ -63,8 +63,11 @@ func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal,
 		capped := capUsed(merged, in.Target, c.Date)
 		if capped {
 			why = "no cooking time is left that day"
-			if !merged.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			switch {
+			case !merged.Profile.CookDays.Cooks(c.Date.Weekday()):
 				why = "no cooking on this day"
+			case x.weekFull(c.Date):
+				why = "the week's cooking days are used"
 			}
 		}
 		// A breakfast or snack is filled only when the cooking cap emptied it
@@ -96,10 +99,11 @@ func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal,
 }
 
 // capUsed reports whether the day's cooking times are all used
-// (plan.max_cook_occasions_per_day, any value above 0), or the household does
-// not cook that day.
+// (plan.max_cook_occasions_per_day, any value above 0), the household does not
+// cook that day, or the week already cooks on as many days as it may.
 func capUsed(s State, t Target, date time.Time) bool {
-	return s.cookFull(date, len(newIndex(s, t).occasions[dayOf(date)]))
+	x := newIndex(s, t)
+	return s.cookFull(date, len(x.occasions[dayOf(date)])) || x.weekFull(date)
 }
 
 // emptyMeals are the target's planned cells (not routine, not away) that hold
@@ -301,8 +305,11 @@ func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool)
 			why := "no dish fits that meal (diet or library)"
 			if capUsed(s, t, date) {
 				why = "no cooking time is left that day"
-				if !s.Profile.CookDays.Cooks(date.Weekday()) {
+				switch {
+				case !s.Profile.CookDays.Cooks(date.Weekday()):
 					why = "you do not cook on this day and no batch of a cooking day keeps until then"
+				case newIndex(s, t).weekFull(date):
+					why = fmt.Sprintf(`"Cooking days per week" is %d, the week already cooks on that many days, and no batch feeds this one`, s.Settings.MaxCookDaysPerWeek)
 				}
 				if tried {
 					why += ", and neither a cold plate nor a second serving of the day's dish fits"

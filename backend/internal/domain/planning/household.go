@@ -190,13 +190,39 @@ func meatOf(s State, lang string) (kept []string, runDays int) {
 	return kept, runDays
 }
 
+// runCookDays counts the window's days that cook only because the run does:
+// each of their cooking times is a cook the run proposed.
+func runCookDays(s State) int {
+	x := newIndex(s, Target{})
+	n := 0
+	for _, d := range x.cookDays() {
+		run := map[cellID]bool{}
+		for _, ev := range x.cooks {
+			if c := idOf(ev.cell); c.day == dayOf(d) && !x.coldCook(ev) {
+				if was, seen := run[c]; !seen || was {
+					run[c] = ev.proposed
+				}
+			}
+		}
+		added := true
+		for c := range x.occasions[dayOf(d)] {
+			added = added && run[c]
+		}
+		if added {
+			n++
+		}
+	}
+	return n
+}
+
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
 // plan holds, the allergen, never-food, diet and no-cooking-day breaks on
 // meals the chooser did not plan: a routine plate or a plate the run keeps (a
 // plate the run adds to by plate_id is planned). A no_cooking_day is the
 // user's only on a pinned batch or on such a kept plate the run left alone:
 // one with no row id is a cooking the run proposed. Too many meat days are the
-// user's when the run adds none (meatOf). The run cannot change the user's
+// user's when the run adds none (meatOf), and so are too many cooking days
+// (runCookDays). The run cannot change the user's
 // breaks, so they do not stop it; they stay open on the saved plan, which
 // shows them with their reason and Keep, and note names each one.
 func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale string) (rest []Issue, note string) {
@@ -210,6 +236,7 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 	}
 	lang := noteLang(locale)
 	meat, runMeatDays := meatOf(s, lang)
+	addedCookDays := -1
 	users := func(is Issue) bool {
 		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
 		switch is.Code {
@@ -217,13 +244,19 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 			return unplanned
 		case CodeMeatDaysExceeded:
 			return runMeatDays == 0
+		case CodeTooManyCookDays:
+			if addedCookDays < 0 {
+				addedCookDays = runCookDays(s)
+			}
+			return addedCookDays == 0
 		case CodeNoCookingDay:
 			return is.SessionID != nil || (is.PlateID != nil && unplanned)
 		}
 		return false
 	}
 	w := noteTexts[lang]
-	var lines []string
+	var lines, beyond []string
+	var over Issue // the last of too many cooking days: they share the figures
 	for _, is := range still {
 		if !users(is) {
 			rest = append(rest, is)
@@ -231,6 +264,11 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 		}
 		if is.Code == CodeMeatDaysExceeded {
 			lines = append(lines, fmt.Sprintf(w.keptMeat, is.Params["days"], is.Params["max"], strings.Join(meat, ", ")))
+			continue
+		}
+		if is.Code == CodeTooManyCookDays {
+			over = is
+			beyond = append(beyond, cellIn(s, dateOf(is.Date), *is.SlotID, lang)+": "+plainName(s, paramID(is, "food_id")))
 			continue
 		}
 		if is.SlotID == nil {
@@ -247,6 +285,9 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 		default:
 			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}
+	}
+	if len(beyond) > 0 {
+		lines = append(lines, fmt.Sprintf(w.keptWeekCook, over.Params["days"], over.Params["limit"], strings.Join(slices.Compact(beyond), ", ")))
 	}
 	return rest, strings.Join(slices.Compact(lines), " ")
 }

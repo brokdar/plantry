@@ -17,6 +17,50 @@ import (
 // every pick that respects max_cook_occasions_per_day respects the cooking
 // days too.
 
+// closeDays keeps the window within the week's cooking days
+// (plan.max_cook_days_per_week, H2 too_many_cook_days): of the open days that
+// do not cook yet, as many as the limit leaves may cook, spread evenly from the
+// first on so that batches reach the days between, and the others are closed
+// (State.closed): they have no cooking time, like a day the household does not
+// cook on. Without a limit, or with one no day passes, nothing is closed.
+func (h *planner) closeDays() {
+	limit, limited := h.s.weekCookLimit()
+	if !limited {
+		return
+	}
+	days, n := h.freeDays(), max(limit-h.cookDays(), 0)
+	if len(days) <= n {
+		return
+	}
+	h.s.closed = map[int]bool{}
+	for _, d := range days {
+		h.s.closed[d] = true
+	}
+	for i := range n {
+		delete(h.s.closed, days[i*len(days)/n])
+	}
+}
+
+// reopenDay opens the closed day d when the days that cook and the ones that
+// still may leave the week's limit a cooking day: a day meant to cook was fed
+// by batches.
+func (h *planner) reopenDay(d time.Time) {
+	if limit, _ := h.s.weekCookLimit(); h.s.closed[dayOf(d)] && h.cookDays()+len(h.freeDays()) < limit {
+		delete(h.s.closed, dayOf(d))
+	}
+}
+
+// freeDays are the days with a meal left to plan that may cook and do not yet.
+func (h *planner) freeDays() []int {
+	var out []int
+	for _, c := range h.open {
+		if d := dayOf(c.Date); !h.done[idOf(c)] && len(h.occasions[d]) == 0 && h.s.cooksOn(c.Date) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // carryAhead cooks the window's batches for the lunches and dinners of the
 // next week before its first cooking day too (State.Ahead): each such meal
 // adds its portions to the latest batch of a main that still feeds it within
@@ -166,9 +210,7 @@ func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []str
 			empty = append(empty, cellIn(s, c.Date, c.SlotID, lang))
 			gap = max(gap, daysSinceCooking(s, c.Date))
 		}
-		if n := len(empty) - maxCookDayMeals; n > 0 {
-			empty = append(empty[:maxCookDayMeals], fmt.Sprintf(map[string]string{"en": "%d more meals", "de": "%d weitere Mahlzeiten"}[lang], n))
-		}
+		empty = moreMeals(empty, lang)
 		line := fmt.Sprintf(w[0], joinAnd(days, and), joinAnd(empty, and))
 		if len(out) > 0 {
 			line = fmt.Sprintf(w[4], joinAnd(empty, and))
@@ -198,6 +240,79 @@ func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []str
 		out = append(out, line)
 	}
 	return append(out, carryLines(s, t, lang)...)
+}
+
+// weekCookWords are the note of the meals the week's cooking-day limit leaves
+// empty: [0] the limit and the meals, [1] why with batch cooking, [2] why
+// without it, [3] one meal instead of several in [1].
+var weekCookWords = map[string][4]string{
+	"en": {
+		`You cook on at most %d days a week ("Cooking days per week"), and %s already do: %s stay empty.`,
+		" No batch cooked before could feed them and no dish made without heat fits.",
+		" Batch cooking is off, so on the other days only dishes made without heat can be planned, and none fits.",
+		" No batch cooked before could feed it and no dish made without heat fits.",
+	},
+	"de": {
+		"Du kochst höchstens an %d Tagen pro Woche („Kochtage pro Woche“), und das sind schon %s: %s bleiben leer.",
+		" Kein Vorrat der Tage davor reicht dafür, und kein Gericht ohne Kochen passt.",
+		" Vorkochen ist aus, deshalb gehen an den anderen Tagen nur Gerichte ohne Kochen, und keines passt.",
+		" Kein Vorrat der Tage davor reicht dafür, und kein Gericht ohne Kochen passt.",
+	},
+}
+
+// weekCookLine says which planned meals stay empty because the week already
+// cooks on as many days as it may, and names the setting; "" for none. With
+// batch cooking a meal of a cooking day whose cooking times are used is one of
+// them too: another cooking day could have fed it (a short run names it in
+// emptyMealLines).
+func weekCookLine(s State, t Target, lang string) string {
+	x := newIndex(s, t)
+	limit, limited := s.weekCookLimit()
+	if !limited || len(x.cookDays()) < limit {
+		return ""
+	}
+	var empty, days []string
+	used := false
+	for _, c := range emptyMeals(s, t) {
+		n := len(x.occasions[dayOf(c.Date)])
+		full := n > 0 && s.Settings.BatchCooking && distinctDays(t) >= minDGEDays && s.cookFull(c.Date, n)
+		if (n > 0 && !full) || !s.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			continue
+		}
+		used = used || full
+		empty = append(empty, cellIn(s, c.Date, c.SlotID, lang))
+	}
+	if len(empty) == 0 {
+		return ""
+	}
+	for _, d := range x.cookDays() {
+		days = append(days, lightWords[lang].weekdays[d.Weekday()])
+	}
+	w, why := weekCookWords[lang], 1
+	switch {
+	case !s.Settings.BatchCooking:
+		why = 2
+	case len(empty) == 1:
+		why = 3
+	}
+	and := map[string]string{"en": " and ", "de": " und "}[lang]
+	line := fmt.Sprintf(w[0], limit, joinAnd(days, and), joinAnd(moreMeals(empty, lang), and)) + w[why]
+	if used && s.Settings.MaxCookOccasionsPerDay == 1 {
+		line += cookDayWords[lang][6]
+	}
+	if len(empty) == 1 {
+		line = cookDayOne[lang].Replace(line)
+	}
+	return line
+}
+
+// moreMeals shortens a list of meals to maxCookDayMeals and how many more.
+func moreMeals(cells []string, lang string) []string {
+	n := len(cells) - maxCookDayMeals
+	if n <= 0 {
+		return cells
+	}
+	return append(cells[:maxCookDayMeals:maxCookDayMeals], fmt.Sprintf(map[string]string{"en": "%d more meals", "de": "%d weitere Mahlzeiten"}[lang], n))
 }
 
 // carryLines name the window's batches that are cooked for the next week's

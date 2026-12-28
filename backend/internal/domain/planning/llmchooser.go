@@ -473,6 +473,9 @@ func parseProposal(input json.RawMessage, in ChooseInput) (Proposal, error) {
 		return Proposal{}, err
 	}
 	p := Proposal{Notes: strings.TrimSpace(sp.Notes), Own: strings.TrimSpace(sp.Notes), OwnSet: true, Light: light, MaxCookDays: max(sp.MaxCookDays, 0)}
+	if p.MaxCookDays == 0 {
+		p.MaxCookDays = in.MaxCookDays // the week's limit of the settings
+	}
 	for i, s := range sp.Sessions {
 		if strings.TrimSpace(s.Key) == "" {
 			return Proposal{}, fmt.Errorf("sessions[%d].key is required", i)

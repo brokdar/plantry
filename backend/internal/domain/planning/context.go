@@ -610,6 +610,10 @@ func ReadSettings(ctx context.Context, r SettingsReader) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	maxCookDays, err := plate.IntSetting(ctx, r, settings.KeyPlanMaxCookDaysPerWeek)
+	if err != nil {
+		return Settings{}, err
+	}
 	variety, err := plate.IntSetting(ctx, r, settings.KeyPlanVarietyWeeks)
 	if err != nil {
 		return Settings{}, err
@@ -650,7 +654,7 @@ func ReadSettings(ctx context.Context, r SettingsReader) (Settings, error) {
 	if err != nil {
 		return Settings{}, fmt.Errorf("parse %s: %w", settings.KeyChefEnabled, err)
 	}
-	return Settings{ChefOn: chefOn, BatchSettings: batch, MaxCookOccasionsPerDay: maxCook, VarietyWeeks: variety, BatchCooking: batchCooking, MaxDishMealsPerWeek: maxDish, PlateFit: plateFit, BatchVariation: batchVariation}, nil
+	return Settings{ChefOn: chefOn, BatchSettings: batch, MaxCookOccasionsPerDay: maxCook, MaxCookDaysPerWeek: maxCookDays, VarietyWeeks: variety, BatchCooking: batchCooking, MaxDishMealsPerWeek: maxDish, PlateFit: plateFit, BatchVariation: batchVariation}, nil
 }
 
 // routineBase is the id of the first routine plate in a state (D8): they

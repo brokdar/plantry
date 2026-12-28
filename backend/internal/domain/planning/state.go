@@ -105,6 +105,10 @@ type State struct {
 	// empty. The saved plan is checked without it: there H2 counts no cook
 	// made without heat.
 	coldCounts bool
+	// closed are the days (dayOf) the planner may not cook on in this run: the
+	// week has no cooking day left for them (planner.closeDays). Only the
+	// planner's own copy of the state holds any; the rules read the limit.
+	closed map[int]bool
 	// Corrections are the user's recipe swaps of the 4 weeks before the
 	// window (D21): what the generator proposed and the user replaced.
 	Corrections []Replacement
@@ -299,7 +303,10 @@ func (f FoodFacts) Composed() bool { return f.Kind == food.KindComposed }
 type Settings struct {
 	plate.BatchSettings
 	MaxCookOccasionsPerDay int
-	VarietyWeeks           int
+	// MaxCookDaysPerWeek is the most days of the window that cook (H2
+	// too_many_cook_days); 7 and 0 (a hand-built State) are no limit.
+	MaxCookDaysPerWeek int
+	VarietyWeeks       int
 	// BatchCooking false keeps every session to its own cell.
 	BatchCooking bool
 	// MaxDishMealsPerWeek is plan.max_dish_meals_per_week (S8); 0 reads
@@ -372,11 +379,24 @@ type Target struct {
 	SessionIDs []int64
 }
 
+// cooksOn reports whether day d may cook: a cooking day of the household
+// (Profile.CookDays) the planner keeps no closed day of the week's limit.
+func (s *State) cooksOn(d time.Time) bool {
+	return s.Profile.CookDays.Cooks(d.Weekday()) && !s.closed[dayOf(d)]
+}
+
+// weekCookLimit is the most days of the window that may cook and whether that
+// is a limit (plan.max_cook_days_per_week under 7).
+func (s *State) weekCookLimit() (int, bool) {
+	n := s.Settings.MaxCookDaysPerWeek
+	return n, n > 0 && n < window.Length
+}
+
 // cookLimit is the most cooking times day d may hold and whether a limit
-// applies: none on a day the household does not cook (Profile.CookDays), else
+// applies: none on a day that may not cook (cooksOn), else
 // max_cook_occasions_per_day (no limit when it is 0).
 func (s *State) cookLimit(d time.Time) (int, bool) {
-	if !s.Profile.CookDays.Cooks(d.Weekday()) {
+	if !s.cooksOn(d) {
 		return 0, true
 	}
 	n := s.Settings.MaxCookOccasionsPerDay
@@ -384,9 +404,9 @@ func (s *State) cookLimit(d time.Time) (int, bool) {
 }
 
 // someDays reports whether the household cooks on some days of the week only
-// (Profile.CookDays).
+// (Profile.CookDays, or the days the planner closed for the week's limit).
 func (s *State) someDays() bool {
-	return s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay
+	return (s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay) || len(s.closed) > 0
 }
 
 // cookFull reports whether day d holds as many cooking times as it may

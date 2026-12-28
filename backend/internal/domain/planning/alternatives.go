@@ -552,6 +552,8 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 			out = append(out, fmt.Sprintf("%s: %d would add a cooking time to a day that already has its maximum (%.0f of %.0f)", PlainText(CodeTooManyCookOccasions).Label, n, num(is, "count"), num(is, "max")))
 		case "H2." + CodeNoCookingDay:
 			out = append(out, fmt.Sprintf("%s: %d would be cooked on a day you do not cook on; leftovers of a batch cooked earlier or a dish made without heat fit", PlainText(CodeNoCookingDay).Label, n))
+		case "H2." + CodeTooManyCookDays:
+			out = append(out, fmt.Sprintf("%s: %d would make it %.0f cooking days, the limit is %.0f; leftovers of a batch cooked earlier or a dish made without heat fit", PlainText(CodeTooManyCookDays).Label, n, num(is, "days"), num(is, "limit")))
 		case "S6." + CodeMealNotLight:
 			out = append(out, fmt.Sprintf("light: %d would keep the meal over its cap of %.0f kcal; the lightest plate is %.0f kcal", n, lightMax, lightBest))
 		case "S6b." + CodeMealNotHearty:
@@ -818,8 +820,8 @@ func (s State) cookAtCell(x *index, p Plate, foodID int64) (plate.CellKey, bool)
 			continue
 		}
 		d := dayOf(c.Date)
-		if !s.Profile.CookDays.Cooks(c.Date.Weekday()) {
-			continue // a day the household does not cook on takes no cook
+		if !s.Profile.CookDays.Cooks(c.Date.Weekday()) || x.weekFull(c.Date) {
+			continue // a day that may not cook takes no cook
 		}
 		limit, limited := s.cookLimit(c.Date)
 		switch {

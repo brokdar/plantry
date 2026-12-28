@@ -391,17 +391,18 @@ func (s *Service) scanReplan(ctx context.Context, q ReplanQuery) (*replanScan, e
 	if len(asked) > 0 {
 		return nil, fmt.Errorf("%w: a No-plate cell is outside [from, to] or its slot inactive", domain.ErrInvalidInput)
 	}
-	return sc, s.scanBatches(ctx, sc, removed, from, to, cells)
+	return sc, s.scanBatches(ctx, sc, removed, from, to, window.Containing(from, sd))
 }
 
 // scanBatches settles the batches the removed plates ate from. An uncooked
 // batch that loses its cook plate but keeps plates moves its cook to the
 // earliest of them only when they all lie in [from, to], none eats from the
 // freezer and that day has a free cooking occasion
-// (plan.max_cook_occasions_per_day, D21 H2); otherwise the batch is dropped
+// (plan.max_cook_occasions_per_day, D21 H2) and is no further cooking day of a
+// week that has all it may (plan.max_cook_days_per_week); otherwise the batch is dropped
 // with every component eating it, in or outside the range. The batches that
 // keep links and would cook more than those links eat have spare.
-func (s *Service) scanBatches(ctx context.Context, sc *replanScan, removed []plate.Plate, from, to time.Time, cells []availability.Cell) error {
+func (s *Service) scanBatches(ctx context.Context, sc *replanScan, removed []plate.Plate, from, to time.Time, week window.Window) error {
 	gone := map[int64]float64{}
 	links := map[int64]int{}
 	var order []int64
@@ -452,7 +453,7 @@ func (s *Service) scanBatches(ctx context.Context, sc *replanScan, removed []pla
 		views = append(views, v)
 	}
 	if len(orphans) > 0 {
-		occ, cold, err := s.cookOccasions(ctx, from, to, cells, leaving, orphans)
+		occ, cold, err := s.cookOccasions(ctx, week, leaving, orphans)
 		if err != nil {
 			return err
 		}
@@ -511,18 +512,26 @@ func (o occasions) add(c plate.CellKey) {
 }
 
 // free reports whether a batch can cook at c without exceeding max
-// occasions that day: c already is one, or the day has room.
-func (o occasions) free(c plate.CellKey, max int) bool {
+// occasions that day (c already is one, or the day has room) and maxDays
+// cooking days (the day cooks already, or the week has room for one more).
+func (o occasions) free(c plate.CellKey, max, maxDays int) bool {
 	day := o[c.Date.Format(time.DateOnly)]
+	if len(day) == 0 && len(o) >= maxDays {
+		return false
+	}
 	return day[idOf(c)] || max <= 0 || len(day) < max
 }
 
-// cookOccasions counts the occasions of [from, to] the batches keep: every
+// cookOccasions counts the occasions of the week the batches keep: every
 // session cooking there except those that stop cooking where they cook and
 // those of a recipe made without heat (NoHeat). cold holds the food ids of
 // such recipes among the sessions and the orphans.
-func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells []availability.Cell, leaving map[int64]bool, orphans []*plate.SessionView) (occ occasions, cold map[int64]bool, err error) {
-	sessions, _, err := s.d.Sessions.ListInRange(ctx, from, to)
+func (s *Service) cookOccasions(ctx context.Context, w window.Window, leaving map[int64]bool, orphans []*plate.SessionView) (occ occasions, cold map[int64]bool, err error) {
+	cells, err := s.d.Cells.Resolve(ctx, w.Start, w.End)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessions, _, err := s.d.Sessions.ListInRange(ctx, w.Start, w.End)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -551,7 +560,7 @@ func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells [
 	occ = occasions{}
 	for _, cs := range sessions {
 		c := cs.CookCell()
-		if leaving[cs.ID] || c.Date.Before(from) || c.Date.After(to) || routine[idOf(c)] || cold[cs.FoodID] {
+		if leaving[cs.ID] || !w.Contains(c.Date) || routine[idOf(c)] || cold[cs.FoodID] {
 			continue
 		}
 		occ.add(c)
@@ -561,7 +570,8 @@ func (s *Service) cookOccasions(ctx context.Context, from, to time.Time, cells [
 
 // settleOrphan moves or drops an uncooked batch that loses its cook plate
 // (see scanBatches) and records it in the preview. It moves only to a day the
-// household cooks on (H2 no_cooking_day) with a free cooking occasion. cold:
+// household cooks on (H2 no_cooking_day) with a free cooking occasion, in a
+// week with a cooking day left (too_many_cook_days). cold:
 // the batch is made without heat, so it needs neither where it moves.
 func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.SessionView, gonePlate map[int64]bool, from, to time.Time, occ occasions, cold bool) error {
 	var rest []plate.Link
@@ -578,12 +588,16 @@ func (s *Service) settleOrphan(ctx context.Context, sc *replanScan, v *plate.Ses
 	if err != nil {
 		return err
 	}
+	maxCookDays, err := plate.IntSetting(ctx, s.d.Settings, settings.KeyPlanMaxCookDaysPerWeek)
+	if err != nil {
+		return err
+	}
 	prof, err := s.d.Builder.d.Profile.Get(ctx)
 	if err != nil {
 		return fmt.Errorf("read profile: %w", err)
 	}
 	cooks := profile.CookDaysOf(prof.Kitchen.CookDays).Cooks(first.Date.Weekday())
-	if movable && (cold || (cooks && occ.free(first, maxCook))) {
+	if movable && (cold || (cooks && occ.free(first, maxCook, maxCookDays))) {
 		if !cold {
 			occ.add(first)
 		}
