@@ -2,6 +2,7 @@ package planning
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,8 +89,9 @@ func cookDayNames(s State) string {
 // main does not keep that long, [3] why without batch cooking, [4] the meals
 // after the week's first cooking day when [0] named the ones before it, [5]
 // why for the meals before it, [6] why when a cooking day may cook once, [7]
-// a batch cooked for the next week too.
-var cookDayWords = map[string][8]string{
+// a batch cooked for the next week too, [8] is [5] when a batch of last week
+// is left that they must not eat (barredBatchLines names it).
+var cookDayWords = map[string][9]string{
 	"en": {
 		"You cook on %s only: %s stay empty.",
 		" No batch of a cooking day could feed them and no dish made without heat fits.",
@@ -99,6 +101,7 @@ var cookDayWords = map[string][8]string{
 		" These days come before this week's first cooking day, and nothing cooked last week is left for them.",
 		` "Cooking sessions per day" is 1, so a cooking day cooks one dish: at 2 it can cook a second dish for them.`,
 		"%s cooked on %s is enough for next week's %s too: next week's plan eats it first.",
+		" These days come before this week's first cooking day.",
 	},
 	"de": {
 		"Du kochst nur %s: %s bleiben leer.",
@@ -109,6 +112,7 @@ var cookDayWords = map[string][8]string{
 		" Diese Tage liegen vor dem ersten Kochtag dieser Woche, und von letzter Woche ist nichts Gekochtes für sie übrig.",
 		` „Kochtermine pro Tag“ steht auf 1, deshalb kocht ein Kochtag ein Gericht: bei 2 kann er ein zweites für sie kochen.`,
 		"%s (gekocht %s) reicht auch für %s der nächsten Woche: der Plan der nächsten Woche isst es zuerst.",
+		" Diese Tage liegen vor dem ersten Kochtag dieser Woche.",
 	},
 }
 
@@ -122,8 +126,9 @@ var cookDayOne = map[string]*strings.Replacer{
 // not cook on, and why: the setting, and what is missing. The meals before the
 // week's first cooking day are named apart: only a batch of the week before
 // can feed them (carryAhead). A last line names the batches cooked for the
-// next week too.
-func cookDayLines(s State, t Target, lang string) []string {
+// next week too. barred are the meals a batch would have fed that the
+// household must not eat (planner.barredCells).
+func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []string {
 	if !s.someDays() {
 		return nil
 	}
@@ -172,7 +177,11 @@ func cookDayLines(s State, t Target, lang string) []string {
 		case !s.Settings.BatchCooking:
 			line += w[3]
 		case i == 0:
-			line += w[5]
+			if slices.ContainsFunc(cells, func(c plate.CellKey) bool { return slices.Contains(barred, c) }) {
+				line += w[8]
+			} else {
+				line += w[5]
+			}
 			if keep < gap {
 				line += fmt.Sprintf(w[2], gap, keep)
 			}

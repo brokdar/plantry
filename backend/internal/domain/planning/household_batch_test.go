@@ -2,6 +2,7 @@ package planning_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,6 +125,33 @@ func TestService_ADayReplanLeavesOutABatchTheHouseholdMustNotEat(t *testing.T) {
 	end := finished(t, e, e.regenerate(planning.Scope{Kind: planning.ScopeDay, Date: day(sat)}))
 	assert.Empty(t, e.mealsOf(batch))
 	assert.Contains(t, end.Notes, "The rest of Main 04 is not planned")
+}
+
+// Cooking on Wednesday and Sunday, the week cooks for the next Saturday too.
+// When that dish goes on the never list, the next week's note does not also say
+// that nothing cooked last week is left: the batch is there, and named.
+func TestService_CookDaysNoteWithABatchTheHouseholdMustNotEat(t *testing.T) {
+	for locale, want := range map[string]struct{ days, none, rest string }{
+		"en": {"stay empty. These days come before this week's first cooking day.", "nothing cooked last week is left", " is not planned: it is or holds "},
+		"de": {"bleiben leer. Diese Tage liegen vor dem ersten Kochtag dieser Woche.", "nichts Gekochtes", " ist nicht eingeplant: es ist oder enthält "},
+	} {
+		t.Run(locale, func(t *testing.T) {
+			e := newSvcEnv(t)
+			e.exec(`UPDATE user_profile SET cook_days = 68, locale = ? WHERE id = 1`, locale)
+			first := finished(t, e, e.generate(e.req()))
+			require.Contains(t, first.Notes, want.none, "the first week has no batch of the week before")
+
+			var dish int64
+			wed := e.start.AddDate(0, 0, 4).Format(time.DateOnly)
+			require.NoError(t, e.db.QueryRow(`SELECT food_id FROM cook_sessions WHERE cook_date = ? AND cook_slot_id = ?`, wed, e.lunch).Scan(&dish))
+			e.exec(`INSERT INTO never_items (food_id) VALUES (?)`, dish)
+			e.start = e.start.AddDate(0, 0, 7)
+			second := finished(t, e, e.generate(e.req()))
+			assert.Contains(t, second.Notes, want.rest)
+			assert.Contains(t, second.Notes, want.days)
+			assert.NotContains(t, second.Notes, want.none)
+		})
+	}
 }
 
 // The planner reads the batch as one with nothing left, in the fridge and in

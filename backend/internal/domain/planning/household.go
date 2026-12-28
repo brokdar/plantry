@@ -121,6 +121,18 @@ func (s State) barred(f FoodFacts) string {
 	return ""
 }
 
+// barredCells are the open meals that a batch would have fed which feeds none
+// (State.barred).
+func (h *planner) barredCells() []plate.CellKey {
+	var out []plate.CellKey
+	for _, c := range h.open {
+		if slices.ContainsFunc(h.barred, func(sup *supply) bool { return h.feeds(sup, c, h.eaters(c.Date)) }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // barredBatchLines say of each batch whose rest would feed a meal of the run
 // that it is not planned, and why (State.barred).
 func barredBatchLines(in ChooseInput, lang string) []string {
