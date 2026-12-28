@@ -10,7 +10,7 @@ export function SetupField({
   description?: React.ReactNode
   /** id of the control, so the label names it. */
   htmlFor?: string
-  children: React.ReactNode
+  children?: React.ReactNode
 }) {
   return (
     <div className="flex flex-col gap-3 border-b border-line py-5 last:border-b-0">

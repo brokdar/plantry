@@ -2093,7 +2093,8 @@
     },
     "cooking": {
       "title": "Kochstil",
-      "why": "Plantry fasst Mahlzeiten zu Kochterminen zusammen, die zu deinem Kochalltag passen."
+      "why": "Plantry fasst Mahlzeiten zu Kochterminen zusammen, die zu deinem Kochalltag passen.",
+      "time_by_day": "Jeder Tag hat seine eigene Kochzeit. Du legst sie unter Einstellungen, Küche fest."
     },
     "variety": {
       "title": "Abwechslung & Einkauf",

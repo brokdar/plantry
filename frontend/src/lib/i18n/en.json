@@ -2093,7 +2093,8 @@
     },
     "cooking": {
       "title": "Cooking style",
-      "why": "Plantry groups plates into cooking sessions that match how often you cook."
+      "why": "Plantry groups plates into cooking sessions that match how often you cook.",
+      "time_by_day": "Each day has its own cooking time. You set them in Settings, Kitchen."
     },
     "variety": {
       "title": "Variety & shopping",
