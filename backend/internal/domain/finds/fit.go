@@ -127,7 +127,7 @@ func cellUnfit(d *importer.Draft, k profile.Kitchen) string {
 	if !mainDish(d) {
 		return unfitNotMain
 	}
-	if k.MinutesWeekday > 0 && kitchenMinutes(d, k) > max(k.MinutesWeekday, k.MinutesWeekend) {
+	if k.MinutesWeekday > 0 && kitchenMinutes(d, k) > k.LongestAllowance() {
 		return unfitTooLong
 	}
 	return ""

@@ -43,7 +43,10 @@ const (
 	CodeNeverFood = "never_food"
 	// CodeNoCookingDay: a meal cooks on a day the household does not cook on
 	// (H2, Profile.CookDays).
-	CodeNoCookingDay          = "no_cooking_day"
+	CodeNoCookingDay = "no_cooking_day"
+	// CodeTooManyCookDays: a meal cooks on a day beyond the week's cooking
+	// days (H2, plan.max_cook_days_per_week; params food_id, days, limit).
+	CodeTooManyCookDays       = "too_many_cook_days"
 	CodeMeatDaysExceeded      = "meat_days_exceeded"
 	CodeDietUnknown           = "diet_unknown"
 	CodeConfirmedInTarget     = "confirmed_in_target"
@@ -350,30 +353,58 @@ func (x *index) h1() []Issue {
 // household does not cook on (Profile.CookDays) holds none: each of its
 // cooking times is a no_cooking_day issue on the meal that cooks (its batch or
 // plate) with the dish. Leftovers of a batch cooked on another day, a recipe
-// made without heat and a routine cell are no cooking time (addOccasion).
+// made without heat and a routine cell are no cooking time (addOccasion). The
+// window cooks on at most plan.max_cook_days_per_week days, whatever the target
+// is: its latest cooking days are the ones beyond, and each of their cooking
+// times is a too_many_cook_days issue.
 func (x *index) h2() []Issue {
 	var out []Issue
 	for _, d := range x.days {
 		occ := x.occasions[dayOf(d)]
 		if !x.s.Profile.CookDays.Cooks(d.Weekday()) {
-			out = append(out, x.noCookingDay(occ)...)
+			out = append(out, x.cookIssues(CodeNoCookingDay, occ)...)
 			continue
 		}
 		if limit := x.s.Settings.MaxCookOccasionsPerDay; limit > 0 && len(occ) > limit {
 			out = append(out, issue("H2", CodeTooManyCookOccasions, SeverityViolation).onDate(d).with("count", len(occ)).with("max", limit))
 		}
 	}
+	limit, limited := x.s.weekCookLimit()
+	if !limited {
+		return out
+	}
+	days := x.cookDays()
+	for i, d := range days {
+		if i < limit || !x.s.Profile.CookDays.Cooks(d.Weekday()) {
+			continue // a day without cooking has its own issue
+		}
+		for _, is := range x.cookIssues(CodeTooManyCookDays, x.occasions[dayOf(d)]) {
+			out = append(out, is.with("days", len(days)).with("limit", limit))
+		}
+	}
 	return out
 }
 
-// noCookingDay is one issue per cooking time of occ (one day's occasions), in
+// cookDays are the window's days with a cooking time, in order.
+func (x *index) cookDays() []time.Time {
+	return slices.DeleteFunc(x.s.Window.Days(), func(d time.Time) bool { return len(x.occasions[dayOf(d)]) == 0 })
+}
+
+// weekFull reports whether a cook on day d would be one more cooking day than
+// the week may hold (plan.max_cook_days_per_week).
+func (x *index) weekFull(d time.Time) bool {
+	limit, limited := x.s.weekCookLimit()
+	return limited && len(x.occasions[dayOf(d)]) == 0 && len(x.cookDays()) >= limit
+}
+
+// cookIssues is one H2 issue of code per cooking time of occ (one day's occasions), in
 // slot order: on the first cook of the cell (a session before a fresh
 // component), else on the confirmed plate that cooks there.
-func (x *index) noCookingDay(occ map[cellID]bool) []Issue {
+func (x *index) cookIssues(code string, occ map[cellID]bool) []Issue {
 	cells := slices.SortedFunc(maps.Keys(occ), func(a, b cellID) int { return cmp.Compare(x.s.SlotOrder[a.slot], x.s.SlotOrder[b.slot]) })
 	var out []Issue
 	for _, c := range cells {
-		is := issue("H2", CodeNoCookingDay, SeverityViolation)
+		is := issue("H2", code, SeverityViolation)
 		placed := false
 		for _, ev := range x.cooks {
 			if idOf(ev.cell) == c && !x.coldCook(ev) {
@@ -957,7 +988,8 @@ func VarietyNeedsDiet(p Profile) bool {
 // count only up to what the meat-day limit lets the
 // window cook (meatCookCap). With the Chef on, a recipe GATE-2 blocks on
 // weekdays (over the weekday time allowance) is a choice only for the
-// window's weekend cooks (weekendCookCap).
+// window's weekend cooks (weekendCookCap); with minutes per day, one blocked on
+// the shortest day only for the cooks of the longest days (planCell).
 func (x *index) eligibleRecipes(weeks int) int { return x.eligible(7*weeks, nil) }
 
 // eligibleStandalone is eligibleRecipes for the standalone recipes alone.
@@ -1060,14 +1092,30 @@ func (x *index) eligibleCands() []eligCand {
 }
 
 // planCell is a plan cell of the window on a weekend day (or a weekday), nil
-// without one: where GATE-2 applies that day's time allowance.
+// without one: where GATE-2 applies that day's time allowance. With minutes per
+// day (Profile.MinutesByDay) it is one of the cooking day with the most (or the
+// fewest) minutes.
 func (x *index) planCell(weekend bool) *plate.CellKey {
+	var best *plate.CellKey
 	for _, c := range x.s.Cells {
-		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && isWeekend(c.Date) == weekend {
-			return &plate.CellKey{Date: c.Date, SlotID: c.SlotID}
+		if c.Mode != availability.ModePlan || !x.s.Window.Contains(c.Date) {
+			continue
+		}
+		key := c.Key()
+		if len(x.s.Profile.MinutesByDay) == 0 {
+			if isWeekend(c.Date) == weekend {
+				return &key
+			}
+			continue
+		}
+		if !x.s.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			continue
+		}
+		if m := x.s.KitchenLimit(c.Date, 1); best == nil || (weekend && m > x.s.KitchenLimit(best.Date, 1)) || (!weekend && m < x.s.KitchenLimit(best.Date, 1)) {
+			best = &key
 		}
 	}
-	return nil
+	return best
 }
 
 func isWeekend(d time.Time) bool {
@@ -1076,11 +1124,17 @@ func isWeekend(d time.Time) bool {
 
 // weekendCookCap is the most cooks the window's Saturday and Sunday can hold:
 // per day its lunch and dinner plan cells, at most the day's cooking limit
-// (cookLimit: none on a day the household does not cook).
+// (cookLimit: none on a day the household does not cook). With minutes per day
+// the days with the most minutes take the weekend's place (planCell).
 func (x *index) weekendCookCap() int {
+	long := isWeekend
+	if len(x.s.Profile.MinutesByDay) > 0 {
+		c := x.planCell(true)
+		long = func(d time.Time) bool { return c != nil && x.s.KitchenLimit(d, 1) == x.s.KitchenLimit(c.Date, 1) }
+	}
 	perDay := map[time.Time]int{}
 	for _, c := range x.s.Cells {
-		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && isWeekend(c.Date) && x.mealOf(c.SlotID) == mealFull {
+		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && long(c.Date) && x.mealOf(c.SlotID) == mealFull {
 			perDay[c.Date]++
 		}
 	}

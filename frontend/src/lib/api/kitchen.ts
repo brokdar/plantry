@@ -36,6 +36,10 @@ export interface KitchenFood {
 export interface KitchenSettings {
   minutes_weekday: number
   minutes_weekend: number
+  /** The minutes of each day, Monday first, in place of the two above;
+   *  [] while the household gave none. A PUT without them keeps the
+   *  stored ones, [] clears them. */
+  minutes_by_day?: number[]
   minutes_count: MinutesCount
   /** The days of the week the household cooks on, 0 = Monday … 6 =
    *  Sunday, at least one (the GET always sends them, every day by

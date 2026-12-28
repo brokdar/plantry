@@ -108,6 +108,7 @@ const (
 
 	KeySetupCompleted             = "setup.completed"
 	KeyPlanMaxCookOccasionsPerDay = "plan.max_cook_occasions_per_day"
+	KeyPlanMaxCookDaysPerWeek     = "plan.max_cook_days_per_week"
 	KeyPlanBatchCooking           = "plan.batch_cooking"
 	KeyPlanDefaultKeepDays        = "plan.default_keep_days"
 	KeyPlanFreezingEnabled        = "plan.freezing_enabled"

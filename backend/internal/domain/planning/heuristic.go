@@ -271,6 +271,7 @@ func newPlanner(in ChooseInput) *planner {
 			h.supplies = append(h.supplies, sup)
 		}
 	}
+	h.closeDays()
 	return h
 }
 
@@ -282,9 +283,9 @@ func (h *planner) plan() (Proposal, error) {
 			continue
 		}
 		eaters := h.eaters(c.Date)
-		// A day the household does not cook on is maxed from the start
-		// (cookLimit): its meals eat batches of a cooking day or are made
-		// without heat.
+		h.reopenDay(c.Date)
+		// A day that may not cook is maxed from the start (cookLimit): its
+		// meals eat batches of a cooking day or are made without heat.
 		maxed := h.s.cookFull(c.Date, len(h.occasions[dayOf(c.Date)]))
 		// The user's cooking-day limit: a day that does not cook yet is closed
 		// once the limit's days cook (a day that cooks already stays open).
@@ -324,7 +325,7 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		// On a day without cooking a breakfast or snack comes after the day's
 		// lunch and dinner: a batch cooked ahead for them is theirs first.
-		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.Profile.CookDays.Cooks(c.Date.Weekday()) && !h.lastOpenOfDay(c) {
+		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.cooksOn(c.Date) && !h.lastOpenOfDay(c) {
 			later()
 			continue
 		}
@@ -383,7 +384,9 @@ func (h *planner) plan() (Proposal, error) {
 				if waits() {
 					continue
 				}
-				h.notes = append(h.notes, fmt.Sprintf(h.text(textCookDays), h.weekday(c.Date), h.in.MaxCookDays))
+				if h.canCook(c) {
+					h.notes = append(h.notes, fmt.Sprintf(h.text(textCookDays), h.weekday(c.Date), h.in.MaxCookDays))
+				}
 				if err := h.cook(c); err != nil {
 					return Proposal{}, err
 				}
@@ -428,8 +431,8 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		return false
 	})
-	// A day the household does not cook on has its own line (cookDayLines).
-	n := len(slices.DeleteFunc(slices.Clone(h.stranded), func(c plate.CellKey) bool { return !h.s.Profile.CookDays.Cooks(c.Date.Weekday()) }))
+	// A day that may not cook has its own line (cookDayLines, weekCookLine).
+	n := len(slices.DeleteFunc(slices.Clone(h.stranded), func(c plate.CellKey) bool { return !h.s.cooksOn(c.Date) }))
 	if n > 0 && !lightFirst && !h.s.Settings.BatchCooking && distinctDays(h.in.Target) >= minDGEDays {
 		once, times, _ := strings.Cut(noteTexts[h.lang()].sameWhy[4], "|")
 		if limit := h.s.Settings.MaxCookOccasionsPerDay; limit != 1 {
@@ -470,13 +473,13 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 	prop, err := h.plan()
 	forced := map[cellID]plate.CellKey{}
 	for err == nil && len(h.stranded) > 0 {
-		before := len(forced)
+		more := false
 		for _, c := range h.stranded {
 			if f, ok := h.feederFor(c, forced); ok {
-				forced[idOf(f)] = c
+				forced[idOf(f)], more = c, true
 			}
 		}
-		if len(forced) == before {
+		if !more {
 			break
 		}
 		h = newPlanner(in)
@@ -490,24 +493,42 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 // (a lunch or dinner of a day with a free cooking occasion, not cooking yet)
 // for which a main exists whose leftovers reach c within its keep days. On a
 // household that cooks on some days only, the walk's breakfast and snack
-// cooks leave the occasion to it (lightCooks).
+// cooks leave the occasion to it (lightCooks). Under the week's cooking-day
+// limit, and for a day too short for every recipe, a cell the walk cooked on
+// may be forced as well, a breakfast's cook included, and again for a later
+// cell than before: it then takes a main that keeps until c and repeats no
+// dish (H8 refuses the plan, an empty meal does not).
 func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
+	noCook := len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0
 	for _, o := range slices.Backward(h.open) {
-		_, isForced := forced[idOf(o)]
-		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || h.x.mealOf(o.SlotID) != mealFull {
+		occ := h.occasions[dayOf(o.Date)]
+		again := noCook && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
+		until, isForced := forced[idOf(o)]
+		if again && isForced && plate.Before(until, c, h.order) {
+			isForced = false
+		}
+		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || (h.x.mealOf(o.SlotID) != mealFull && !again) {
 			continue
 		}
-		occ := h.occasions[dayOf(o.Date)]
-		if occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date)) {
+		if !again && (occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date))) {
 			continue
 		}
 		for _, f := range h.s.Foods {
-			if h.mainCandidate(f, o) && reaches(f, o, c, h.s.Settings) {
+			if h.mainCandidate(f, o) && reaches(f, o, c, h.s.Settings) && (!noCook || !h.repeatsAt(f, o)) {
 				return o, true
 			}
 		}
 	}
 	return plate.CellKey{}, false
+}
+
+// repeatsAt reports whether a cook of f on o repeats a dish: one eaten within
+// the days the library can keep its mains apart for, or one the plan cooks
+// before o.
+func (h *planner) repeatsAt(f FoodFacts, o plate.CellKey) bool {
+	return h.recent(f.ID, o.Date, h.keptDays()) || slices.ContainsFunc(h.prop.Sessions, func(ss ProposedSession) bool {
+		return h.s.dish(ss.FoodID) == h.s.dish(f.ID) && plate.Before(plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}, o, h.order)
+	})
 }
 
 // lightCooks is the cooking times the walk gave day d's breakfasts and snacks
@@ -931,6 +952,14 @@ func (h *planner) cook(c plate.CellKey) error {
 		// diet that rules the mains out, or every recipe over the slot's
 		// time allowance, GATE-2): the library has recipes, so the plan is
 		// not refused; the cell stays empty and the checker reports it (H1).
+		// A day too short for every recipe is fed like one that may not cook:
+		// by a batch that can grow, else by the rerun's (feederFor).
+		if h.s.Settings.BatchCooking && h.onlyTimeBlocks(c) > 0 {
+			if h.eatAnyway(c, h.eaters(c.Date)) {
+				return nil
+			}
+			h.stranded = append(h.stranded, c)
+		}
 		day, meal := h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())
 		switch mins := h.onlyTimeBlocks(c); {
 		case mins > 0:
@@ -1108,11 +1137,11 @@ func (h *planner) coldRepeatOpen(prop Proposal) []cellID {
 	return out
 }
 
-// cookDays is the number of days with a cooking time so far.
+// cookDays is the number of the window's days with a cooking time so far.
 func (h *planner) cookDays() int {
 	n := 0
-	for _, occ := range h.occasions {
-		if len(occ) > 0 {
+	for _, d := range h.s.Window.Days() {
+		if len(h.occasions[dayOf(d)]) > 0 {
 			n++
 		}
 	}
@@ -1365,9 +1394,9 @@ func (h *planner) batchPlates(f FoodFacts, c plate.CellKey) int {
 }
 
 // overAllowance is the KIT-1 check of one cook alone: whether cooking f on c
-// takes longer than the kitchen's time allowance, the weekday one, the weekend
-// one on Saturday and Sunday and on a batch cook day (a recipe for at least 3
-// plates). Unknown minutes never exceed it. The minutes are the ones the
+// takes longer than the kitchen's time allowance of c's day (KitchenLimit; a
+// batch cook day is a recipe for at least 3 plates). Unknown minutes never
+// exceed it. The minutes are the ones the
 // kitchen counts (State.KitchenMinutes). The planner's own preference counts
 // the whole day (overDay); this is GATE-2's test. plates is the
 // number of plates the cook would feed.
@@ -1379,7 +1408,7 @@ func (s State) overAllowance(f FoodFacts, c plate.CellKey, plates int) bool {
 // overAllowanceMin is the allowance check for a cook of minutes in c: the
 // whole plate's kitchen minutes when it has sides.
 func (s State) overAllowanceMin(minutes int, c plate.CellKey, plates int) bool {
-	limit := s.kitchenLimit(c.Date, plates)
+	limit := s.KitchenLimit(c.Date, plates)
 	return limit > 0 && minutes > limit
 }
 
@@ -1518,7 +1547,7 @@ func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 		if !h.slotBlocked(f, c) {
 			continue
 		}
-		limit := h.s.kitchenLimit(c.Date, h.batchPlates(f, c))
+		limit := h.s.KitchenLimit(c.Date, h.batchPlates(f, c))
 		if limit > 0 && (best == 0 || limit < best) {
 			best = limit
 		}

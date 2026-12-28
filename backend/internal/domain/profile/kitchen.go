@@ -15,6 +15,10 @@ type Kitchen struct {
 	// for one cook (KIT-1).
 	MinutesWeekday int
 	MinutesWeekend int
+	// MinutesByDay are the minutes of each day of the week, Monday first (as
+	// CookDays), in place of the two above; empty when the household gave none.
+	// nil in UpdateKitchen keeps the stored ones, an empty list clears them.
+	MinutesByDay []int
 	// MinutesCount is which of a recipe's times the minutes count; "" reads
 	// as CountPreparation.
 	MinutesCount MinutesCount
@@ -78,7 +82,7 @@ func (c CookDays) Days() []int {
 
 // Cooks reports whether the household cooks on weekday d.
 func (c CookDays) Cooks(d time.Weekday) bool {
-	return c == 0 || c&(1<<((int(d)+6)%7)) != 0
+	return c == 0 || c&(1<<mondayFirst(d)) != 0
 }
 
 // Skill is the household's cooking skill.
@@ -118,18 +122,44 @@ var EquipmentTools = []string{
 	"blender", "food_processor", "stand_mixer", "wok", "grill",
 }
 
-// Allowance is the active minutes a cook may spend on a weekend day or on a
-// batch cook day (KIT-1), else on a weekday.
-func (k Kitchen) Allowance(weekend bool) int {
-	if weekend {
+// Allowance is the active minutes of weekday d (KIT-1), the one place that
+// decides them: the day's own when the household gave minutes per day, else
+// the weekend ones on Saturday, Sunday and a batch cook day (batch), else the
+// weekday ones.
+func (k Kitchen) Allowance(d time.Weekday, batch bool) int {
+	switch {
+	case len(k.MinutesByDay) == 7:
+		return k.MinutesByDay[mondayFirst(d)]
+	case d == time.Saturday || d == time.Sunday || batch:
 		return k.MinutesWeekend
 	}
 	return k.MinutesWeekday
 }
 
+// LongestAllowance is the most active minutes any cook may take: of the days
+// the household cooks on when it gave minutes per day.
+func (k Kitchen) LongestAllowance() int {
+	if len(k.MinutesByDay) == 0 {
+		return max(k.MinutesWeekday, k.MinutesWeekend)
+	}
+	out := 0
+	for d := range time.Weekday(7) {
+		if CookDaysOf(k.CookDays).Cooks(d) {
+			out = max(out, k.Allowance(d, false))
+		}
+	}
+	return out
+}
+
+// mondayFirst is weekday d counted from Monday (0) to Sunday (6).
+func mondayFirst(d time.Weekday) int { return (int(d) + 6) % 7 }
+
 func (k Kitchen) validate() error {
 	bad := func(msg string) error { return fmt.Errorf("%w: %s", domain.ErrInvalidKitchen, msg) }
-	for _, m := range []int{k.MinutesWeekday, k.MinutesWeekend} {
+	if n := len(k.MinutesByDay); n != 0 && n != 7 {
+		return bad(fmt.Sprintf("minutes for %d days: 7 are needed (Monday first), or none", n))
+	}
+	for _, m := range append([]int{k.MinutesWeekday, k.MinutesWeekend}, k.MinutesByDay...) {
 		if m < MinAllowanceMinutes || m > MaxAllowanceMinutes {
 			return bad(fmt.Sprintf("minutes must be between %d and %d", MinAllowanceMinutes, MaxAllowanceMinutes))
 		}
@@ -178,11 +208,12 @@ func (k Kitchen) normalised() Kitchen {
 }
 
 // UpdateKitchen validates and persists the kitchen data. A missing minutes
-// count or cooking-day list (nil) keeps the stored one: a client that does not
-// know the setting (a tab opened before an update) must not reset the
-// household's choice. An empty list is refused: one cooking day stays.
+// count, cooking-day list or list of minutes per day (nil) keeps the stored
+// one: a client that does not know the setting (a tab opened before an update)
+// must not reset the household's choice. An empty list of cooking days is
+// refused (one stays); an empty list of minutes per day clears them.
 func (s *Service) UpdateKitchen(ctx context.Context, k Kitchen) (*Profile, error) {
-	if k.MinutesCount == "" || k.CookDays == nil {
+	if k.MinutesCount == "" || k.CookDays == nil || k.MinutesByDay == nil {
 		cur, err := s.Get(ctx)
 		if err != nil {
 			return nil, err
@@ -192,6 +223,9 @@ func (s *Service) UpdateKitchen(ctx context.Context, k Kitchen) (*Profile, error
 		}
 		if k.CookDays == nil {
 			k.CookDays = cur.Kitchen.CookDays
+		}
+		if k.MinutesByDay == nil {
+			k.MinutesByDay = cur.Kitchen.MinutesByDay
 		}
 	}
 	k = k.normalised()

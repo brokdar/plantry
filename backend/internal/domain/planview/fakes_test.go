@@ -350,6 +350,7 @@ func newFixture() *fixture {
 			settings.KeyPlanFreezingEnabled:        "false",
 			settings.KeyPlanFreezerKeepDays:        "90",
 			settings.KeyPlanMaxCookOccasionsPerDay: "1",
+			settings.KeyPlanMaxCookDaysPerWeek:     "7",
 			settings.KeyPlanVarietyWeeks:           "3",
 			settings.KeyPlanBatchCooking:           "true",
 			settings.KeyPlanMaxDishMealsPerWeek:    "3",

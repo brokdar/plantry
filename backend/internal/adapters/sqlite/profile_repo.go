@@ -84,11 +84,20 @@ func (r *ProfileRepo) UpdateKitchen(ctx context.Context, k profile.Kitchen) (*pr
 	if err != nil {
 		return nil, err
 	}
+	byDay := "[]"
+	if len(k.MinutesByDay) > 0 {
+		b, err := json.Marshal(k.MinutesByDay)
+		if err != nil {
+			return nil, err
+		}
+		byDay = string(b)
+	}
 	row, err := r.queriesFor(ctx).UpdateKitchen(ctx, sqlcgen.UpdateKitchenParams{
 		MinutesWeekday: int64(k.MinutesWeekday),
 		MinutesWeekend: int64(k.MinutesWeekend),
 		MinutesCount:   string(k.MinutesCount),
 		CookDays:       int64(profile.CookDaysOf(k.CookDays)),
+		MinutesByDay:   byDay,
 		Skill:          nullString(string(k.Skill)),
 		Equipment:      string(equipment),
 		Heat:           nullString(string(k.Heat)),
@@ -152,6 +161,9 @@ func mapProfileToDomain(row sqlcgen.UserProfile) *profile.Profile {
 
 	_ = json.Unmarshal([]byte(row.DietaryRestrictions), &p.DietaryRestrictions)
 	_ = json.Unmarshal([]byte(row.Equipment), &p.Kitchen.Equipment)
+	if row.MinutesByDay != "[]" { // nil: the weekday and weekend minutes count
+		_ = json.Unmarshal([]byte(row.MinutesByDay), &p.Kitchen.MinutesByDay)
+	}
 
 	p.UpdatedAt, _ = time.Parse(timeLayout, row.UpdatedAt)
 	return p

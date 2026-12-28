@@ -27,6 +27,10 @@ type kitchenFood struct {
 type kitchenRequest struct {
 	MinutesWeekday int `json:"minutes_weekday"`
 	MinutesWeekend int `json:"minutes_weekend"`
+	// MinutesByDay are the minutes of each day, Monday first, in place of the
+	// two above: seven or none ([]). An absent (or null) list keeps the stored
+	// one, an empty one clears it.
+	MinutesByDay []int `json:"minutes_by_day"`
 	// MinutesCount is what the minutes count: "preparation" or "total"; an
 	// absent one keeps the stored value.
 	MinutesCount string `json:"minutes_count"`
@@ -51,9 +55,12 @@ func (h *KitchenHandler) respond(w http.ResponseWriter, r *http.Request, p *prof
 		return
 	}
 	k := p.Kitchen
+	if k.MinutesByDay == nil {
+		k.MinutesByDay = []int{}
+	}
 	resp := kitchenResponse{
 		kitchenRequest: kitchenRequest{
-			MinutesWeekday: k.MinutesWeekday, MinutesWeekend: k.MinutesWeekend, MinutesCount: string(k.MinutesCount),
+			MinutesWeekday: k.MinutesWeekday, MinutesWeekend: k.MinutesWeekend, MinutesByDay: k.MinutesByDay, MinutesCount: string(k.MinutesCount),
 			CookDays: k.CookDays, Skill: string(k.Skill), Equipment: k.Equipment, Heat: string(k.Heat),
 		},
 		Basics: make([]kitchenFood, len(basics)),
@@ -83,7 +90,7 @@ func (h *KitchenHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.profile.UpdateKitchen(r.Context(), profile.Kitchen{
-		MinutesWeekday: req.MinutesWeekday, MinutesWeekend: req.MinutesWeekend, MinutesCount: profile.MinutesCount(req.MinutesCount),
+		MinutesWeekday: req.MinutesWeekday, MinutesWeekend: req.MinutesWeekend, MinutesByDay: req.MinutesByDay, MinutesCount: profile.MinutesCount(req.MinutesCount),
 		CookDays: req.CookDays, Skill: profile.Skill(req.Skill), Equipment: req.Equipment, Heat: profile.Heat(req.Heat),
 	})
 	if err != nil {

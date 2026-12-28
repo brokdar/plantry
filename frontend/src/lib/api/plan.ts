@@ -155,6 +155,7 @@ export const KNOWN_ISSUE_CODES = [
   "plate_in_none_cell",
   "too_many_cook_occasions",
   "no_cooking_day",
+  "too_many_cook_days",
   "diet_incompatible",
   "allergen",
   "never_food",

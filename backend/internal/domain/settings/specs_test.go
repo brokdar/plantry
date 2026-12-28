@@ -60,6 +60,7 @@ func TestSettingsSpec_Phase1Defaults(t *testing.T) {
 	defaults := map[string]string{
 		settings.KeySetupCompleted:             "false",
 		settings.KeyPlanMaxCookOccasionsPerDay: "1",
+		settings.KeyPlanMaxCookDaysPerWeek:     "7",
 		settings.KeyPlanBatchCooking:           "true",
 		settings.KeyPlanDefaultKeepDays:        "3",
 		settings.KeyPlanFreezingEnabled:        "false",
@@ -90,6 +91,7 @@ func TestSettingsSpec_Phase1IntRanges(t *testing.T) {
 		rejected []string
 	}{
 		{settings.KeyPlanMaxCookOccasionsPerDay, []string{"1", "3"}, []string{"0", "4"}},
+		{settings.KeyPlanMaxCookDaysPerWeek, []string{"1", "7"}, []string{"0", "8"}},
 		{settings.KeyPlanDefaultKeepDays, []string{"1", "7"}, []string{"0", "8"}},
 		{settings.KeyPlanFreezerKeepDays, []string{"1", "365"}, []string{"0", "366"}},
 		{settings.KeyPlanVarietyWeeks, []string{"0", "8"}, []string{"-1", "9"}},

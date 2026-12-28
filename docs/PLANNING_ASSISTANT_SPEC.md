@@ -179,6 +179,7 @@ All preferences live in the existing typed settings registry (`domain/settings/s
 |---|---|---|---|
 | `setup.completed` | bool | false | Drives the first-run redirect |
 | `plan.max_cook_occasions_per_day` | int 1–3 | 1 | Hard limit |
+| `plan.max_cook_days_per_week` | int 1–7 | 7 | Hard limit on the window's days with a cooking occasion (H2 `too_many_cook_days`); 7 is no limit |
 | `plan.batch_cooking` | bool | true | Generator prefers multi-day sessions |
 | `plan.default_keep_days` | int 1–7 | 3 | Used when a recipe has no `keep_days`. This is the conservative end of the common 3–4-day fridge guidance. Recipes can override it; values above 4 show a food-safety warning. A Sunday batch meant to last 4–5 days either gets `keep_days` 4 on the recipe or has its later portions planned as frozen. |
 | `plan.anchor` | existing enum | **`next_shopping_day`** (was `today`) | Where the planner opens |
@@ -319,7 +320,7 @@ notes:    string   -- short summary shown to the user
 | # | Rule |
 |---|---|
 | H1 | Every `plan` cell in scope has exactly one plate. No plate exists in a `none` cell. `routine` cells contain the preset's plate. |
-| H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates, leaf-only plates and recipes made without heat (§3.2 amendment) don't count. |
+| H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates, leaf-only plates and recipes made without heat (§3.2 amendment) don't count. Days of the window with an occasion ≤ `plan.max_cook_days_per_week` (`too_many_cook_days`, on the latest days). |
 | H3 | For each session, consumption ≤ `portions − frozen_portions`, and frozen consumption ≤ `frozen_portions`. |
 | H4 | A leftover or frozen plate's cell is strictly after the session's cook cell in (date, slot sort_order, slot id) order, and no later than cook_date + keep_days (frozen: + `freezer_keep_days`). Cook at lunch and eat at dinner is allowed; cook at dinner and eat that day's lunch is not. If a later slot reorder breaks H4 for existing sessions, the checker reports it and does not fix it silently. |
 | H5 | Every food's diet class ≤ `diet_type`; for an `unknown` class, what its known ingredients make it at least (§3.6). `meat_days_per_week_max` is respected. No food is or holds a never item (`never_food`) or holds an allergen group a restriction chip names (`allergen`, one per allergen; by ingredient name). |
