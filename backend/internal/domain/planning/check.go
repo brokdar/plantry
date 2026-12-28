@@ -480,10 +480,11 @@ func (x *index) meatDays() map[int][]int64 {
 	return out
 }
 
-// h5: every food on a target plate fits the diet type (unknown is a
-// warning), is no never item and holds none (CodeNeverFood) nor an allergen
-// the restriction chips list (CodeAllergen, one per allergen), and the
-// window's days with an omnivore food stay within meat_days_per_week_max.
+// h5: every food on a target plate fits the diet type (BreaksDiet; an unknown
+// class that is not known to break it is a warning), is no never item and
+// holds none (CodeNeverFood) nor an allergen the restriction chips list
+// (CodeAllergen, one per allergen), and the window's days with an omnivore
+// food stay within meat_days_per_week_max.
 func (x *index) h5() []Issue {
 	var out []Issue
 	meatDays := x.meatDays()
@@ -502,11 +503,11 @@ func (x *index) h5() []Issue {
 			// An empty diet type allows everything.
 			t := diet.Class(x.s.Profile.DietType)
 			switch {
+			case f.BreaksDiet(x.s.Profile.DietType):
+				out = append(out, issue("H5", CodeDietIncompatible, SeverityViolation).onPlate(p).
+					with("food_id", f.ID).with("diet_class", string(f.dietFloor())).with("diet_type", string(t)))
 			case !diet.Valid(f.DietClass):
 				out = append(out, issue("H5", CodeDietUnknown, SeverityWarning).onPlate(p).with("food_id", f.ID))
-			case t != "" && !diet.Compatible(f.DietClass, t):
-				out = append(out, issue("H5", CodeDietIncompatible, SeverityViolation).onPlate(p).
-					with("food_id", f.ID).with("diet_class", string(f.DietClass)).with("diet_type", string(t)))
 			}
 			if f.NeverItem != "" {
 				out = append(out, issue("H5", CodeNeverFood, SeverityViolation).onPlate(p).
@@ -930,6 +931,18 @@ func DietRestricts(t profile.DietType) bool {
 	return c != "" && c != diet.Omnivore
 }
 
+// BreaksDiet reports whether f is known not to fit diet type t (H5): its
+// class, or for an unknown one what its known ingredients make it at least. An
+// empty type allows everything. False is no promise for an unknown class.
+func (f FoodFacts) BreaksDiet(t profile.DietType) bool {
+	floor := f.dietFloor()
+	return t != "" && diet.Valid(floor) && !diet.Compatible(floor, diet.Class(t))
+}
+
+// dietFloor is the least restrictive class f is known to hold: its class, or
+// DietAtLeast when that is unknown.
+func (f FoodFacts) dietFloor() diet.Class { return diet.AtLeast(f.DietClass, f.DietAtLeast) }
+
 // VarietyNeedsDiet reports whether H8's eligible count reads diet classes
 // for profile p: the diet type can rule a recipe out, or a meat-day limit
 // caps the omnivore ones.
@@ -1016,7 +1029,6 @@ func (x *index) eligibleCands() []eligCand {
 			note(id, m.Date)
 		}
 	}
-	t := diet.Class(x.s.Profile.DietType)
 	routine := x.routineFoods()
 	// A standalone recipe is only a candidate where the window has a light
 	// slot to eat it in; lunches and dinners take mains.
@@ -1031,7 +1043,7 @@ func (x *index) eligibleCands() []eligCand {
 			continue
 		}
 		// An unknown class is only a warning (H5), so it stays eligible.
-		if DietRestricts(x.s.Profile.DietType) && diet.Valid(f.DietClass) && !diet.Compatible(f.DietClass, t) {
+		if f.BreaksDiet(x.s.Profile.DietType) {
 			continue
 		}
 		blocked := weekday != nil && x.s.slotBlocked(f, *weekday, x.s.householdPlates(f))

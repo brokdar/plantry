@@ -191,11 +191,13 @@ func (s Session) Proposed() bool { return s.Key != "" }
 // FoodFacts are the facts about one food the planner uses. Macros are per
 // portion for a composed food and per 100 g for a leaf.
 type FoodFacts struct {
-	ID                int64
-	Name              string
-	Kind              food.Kind
-	Role              food.Role
-	DietClass         diet.Class
+	ID        int64
+	Name      string
+	Kind      food.Kind
+	Role      food.Role
+	DietClass diet.Class
+	// DietAtLeast: food.Food.DietAtLeast; see BreaksDiet.
+	DietAtLeast       diet.Class
 	Macros            nutrition.Macros
 	NutritionComplete bool
 	// FiberMissing: a leaf of the food has no fibre value (counted as 0).

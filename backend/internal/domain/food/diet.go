@@ -49,37 +49,44 @@ func (f *Food) nameVariants() []string {
 	return out
 }
 
-// SetDietClasses sets DietClass and DietClassSource on every food of nodes,
-// a LoadTrees result. A recipe without an override takes the max of its
-// children (diet.Max), so any unknown child makes it unknown; a child missing
-// from nodes, and a cycle, count as unknown.
+// derivedDiet is a food's class and what it is at least (Food.DietAtLeast).
+type derivedDiet struct{ class, atLeast diet.Class }
+
+// SetDietClasses sets DietClass, DietClassSource and DietAtLeast on every food
+// of nodes, a LoadTrees result. A recipe without an override takes the max of
+// its children (diet.Max), so any unknown child makes it unknown unless
+// another is omnivore; a child missing from nodes, and a cycle, count as
+// unknown.
 func SetDietClasses(nodes map[int64]*Food) {
-	memo := make(map[int64]diet.Class, len(nodes))
+	memo := make(map[int64]derivedDiet, len(nodes))
 	for id := range nodes {
 		dietOf(nodes, id, memo)
 	}
 }
 
-func dietOf(nodes map[int64]*Food, id int64, memo map[int64]diet.Class) diet.Class {
-	if c, ok := memo[id]; ok {
-		return c
+func dietOf(nodes map[int64]*Food, id int64, memo map[int64]derivedDiet) derivedDiet {
+	if d, ok := memo[id]; ok {
+		return d
 	}
+	unknown := derivedDiet{diet.Unknown, diet.Unknown}
 	f, ok := nodes[id]
 	if !ok {
-		return diet.Unknown
+		return unknown
 	}
-	memo[id] = diet.Unknown // a cycle reads unknown
+	memo[id] = unknown // a cycle reads unknown
 	c, src, ok := ownDiet(f)
+	d := derivedDiet{c, c}
 	if !ok {
-		classes := make([]diet.Class, len(f.Children))
+		classes, atLeast := make([]diet.Class, len(f.Children)), make([]diet.Class, len(f.Children))
 		for i, ch := range f.Children {
-			classes[i] = dietOf(nodes, ch.ChildID, memo)
+			child := dietOf(nodes, ch.ChildID, memo)
+			classes[i], atLeast[i] = child.class, child.atLeast
 		}
-		c = diet.Max(classes...)
+		d = derivedDiet{diet.Max(classes...), diet.AtLeast(atLeast...)}
 	}
-	f.DietClass, f.DietClassSource = c, src
-	memo[id] = c
-	return c
+	f.DietClass, f.DietClassSource, f.DietAtLeast = d.class, src, d.atLeast
+	memo[id] = d
+	return d
 }
 
 // DeriveDiet sets the effective diet class on foods whose class is not set
@@ -103,10 +110,11 @@ func (s *Service) DeriveDiet(ctx context.Context, foods ...*Food) error {
 	}
 	for _, f := range foods {
 		if c, src, ok := ownDiet(f); ok {
-			f.DietClass, f.DietClassSource = c, src
+			f.DietClass, f.DietClassSource, f.DietAtLeast = c, src, c
 			continue
 		}
-		f.DietClass, f.DietClassSource = nodes[f.ID].DietClass, DietSourceDerived
+		n := nodes[f.ID]
+		f.DietClass, f.DietClassSource, f.DietAtLeast = n.DietClass, DietSourceDerived, n.DietAtLeast
 	}
 	return nil
 }

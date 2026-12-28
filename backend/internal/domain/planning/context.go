@@ -516,7 +516,7 @@ func facts(f *food.Food, d food.Detailed, timesEaten int) FoodFacts {
 func BaseFacts(f *food.Food) FoodFacts {
 	ff := FoodFacts{
 		ID: f.ID, Name: food.Data(f.Name), Kind: f.Kind, KeepDays: f.KeepDays, Freezable: f.Freezable != nil && *f.Freezable,
-		Favorite: f.Favorite, Archived: f.Archived, Trial: f.OnTrial(), VariantGroup: groupOf(f), BaseFood: f.HiddenBaseID, LastEaten: f.History.LastEaten, ReferencePortions: 1, DietClass: f.DietClass,
+		Favorite: f.Favorite, Archived: f.Archived, Trial: f.OnTrial(), VariantGroup: groupOf(f), BaseFood: f.HiddenBaseID, LastEaten: f.History.LastEaten, ReferencePortions: 1, DietClass: f.DietClass, DietAtLeast: f.DietAtLeast,
 		NoCook: NoCook(f), NoHeat: NoHeat(f), Sweet: IsSweet(f), Tags: food.Labels(f.Tags),
 	}
 	if f.ServingG != nil {

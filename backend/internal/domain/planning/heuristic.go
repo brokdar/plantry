@@ -1790,11 +1790,9 @@ func best(cands []candidate) (int64, bool) {
 }
 
 // fits reports whether f may be planned for the profile's diet type: an
-// unknown class is only a warning (H5), so it fits.
-func (h *planner) fits(f FoodFacts) bool {
-	t := diet.Class(h.s.Profile.DietType)
-	return t == "" || !diet.Valid(f.DietClass) || diet.Compatible(f.DietClass, t)
-}
+// unknown class that is not known to break it is only a warning (H5), so it
+// fits.
+func (h *planner) fits(f FoodFacts) bool { return !f.BreaksDiet(h.s.Profile.DietType) }
 
 // tasteKey is a food's taste score (FoodFacts.Taste) in tenths: a soft key,
 // so scores closer than that count as equal.

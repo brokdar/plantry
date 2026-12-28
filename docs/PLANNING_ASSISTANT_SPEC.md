@@ -144,9 +144,9 @@ Plates and cook sessions have exactly two states: `draft` or `confirmed`. There 
 Every food gets a **diet class**, ordered from most to least restrictive: `vegan` < `vegetarian` < `pescetarian` < `omnivore`.
 
 - **Leaves:** classified at creation (OFF/FDC category mapping first, LLM classification if available, otherwise `unknown`). The user can override it.
-- **Composed foods:** derived as the max of their children. An override is allowed, e.g. when a child is unknown.
+- **Composed foods:** derived as the max of their children. An override is allowed, e.g. when a child is unknown. One `omnivore` child makes the recipe `omnivore` whatever else is unknown. Any other recipe with an unknown child is `unknown`, but known to be **at least** the highest class among its known children.
 - **Storage (as built):** only the user's override is stored (`foods.diet_class`, migration 00035; NULL = derived, nothing backfilled). Leaf and composed classes are derived on read in `domain/diet` and reported with `diet_class_source` (`auto`, `user` or `derived`). This replaces the stored leaf class and `diet_class_override` column described in §5.
-- **Matching the profile:** `profile.diet_type` is one of the four classes. A food is compatible when its class ≤ the user's type. `unknown` is a checker warning, not a violation.
+- **Matching the profile:** `profile.diet_type` is one of the four classes. A food is compatible when its class ≤ the user's type. A recipe that is at least a class above the user's type is a violation too, whatever its other children are. Any other `unknown` is a checker warning, not a violation.
 - **Meat rule:** the optional structured rule `profile.meat_days_per_week_max` counts days that contain any `omnivore`-class food.
 
 Everything else ("meat once a day", "no fish on Mondays") stays free text in `profile.system_prompt`. It is given to the LLM and judged softly (§6.5).
@@ -322,7 +322,7 @@ notes:    string   -- short summary shown to the user
 | H2 | Cooking occasions per day ≤ `plan.max_cook_occasions_per_day`. Routine plates, leaf-only plates and recipes made without heat (§3.2 amendment) don't count. |
 | H3 | For each session, consumption ≤ `portions − frozen_portions`, and frozen consumption ≤ `frozen_portions`. |
 | H4 | A leftover or frozen plate's cell is strictly after the session's cook cell in (date, slot sort_order, slot id) order, and no later than cook_date + keep_days (frozen: + `freezer_keep_days`). Cook at lunch and eat at dinner is allowed; cook at dinner and eat that day's lunch is not. If a later slot reorder breaks H4 for existing sessions, the checker reports it and does not fix it silently. |
-| H5 | Every food's diet class ≤ `diet_type`. `meat_days_per_week_max` is respected. No food is or holds a never item (`never_food`) or holds an allergen group a restriction chip names (`allergen`, one per allergen; by ingredient name). |
+| H5 | Every food's diet class ≤ `diet_type`; for an `unknown` class, what its known ingredients make it at least (§3.6). `meat_days_per_week_max` is respected. No food is or holds a never item (`never_food`) or holds an allergen group a restriction chip names (`allergen`, one per allergen; by ingredient name). |
 | H6 | Confirmed rows and out-of-scope rows are untouched. |
 | H7 | All IDs exist, sessions only reference composed foods, and every plate has at least one component. |
 | H8 | **Variety** (the heuristic, `h5`, also never plans a non-main recipe that a routine plate in the target eats into lunch or dinner, and ranks mains before role-less ones; a real main stays plannable even if a routine eats it): no session of a recipe eaten within `plan.variety_weeks`. This is relaxable: if the library cannot satisfy H8, the checker allows the least-recently-eaten recipes and reports the relaxation as a warning instead of a violation. |
