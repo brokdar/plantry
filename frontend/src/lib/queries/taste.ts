@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next"
 import type { FoodEventUndo } from "@/lib/api/foods"
 import { revertFoodChange } from "@/lib/api/foods"
 import {
+  addNever,
   confirmStatement,
   getTaste,
   makeItemNever,
@@ -69,6 +70,11 @@ export function useTasteEdits() {
     }),
     makeNever: useMutation({
       mutationFn: (id: number) => makeItemNever(id),
+      onSuccess: () => refresh(qc),
+      onError,
+    }),
+    addNever: useMutation({
+      mutationFn: (foodId: number) => addNever(foodId),
       onSuccess: () => refresh(qc),
       onError,
     }),

@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react"
+import { Info, Plus, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -36,15 +36,27 @@ export function DietTypePicker({
   )
 }
 
-/** Allergies and restrictions as removable chips (`dietary_restrictions`). */
+/** The longest chip the server answers for (`restriction-allergens`). */
+const MAX_CHIP_LENGTH = 200
+
+/** Allergies and restrictions as removable chips (`dietary_restrictions`),
+ *  each with the allergen groups plans are checked for because of it. A chip
+ *  that names none is pointed out: only the assistant reads it. */
 export function AllergiesInput({
   value,
   onChange,
+  allergens,
+  unknownHint,
 }: {
   value: string[]
   onChange: (next: string[]) => void
+  /** Chip to allergen codes, `[]` for a chip naming none. Nothing is said
+   *  about a chip that is missing: its answer is not known (yet). */
+  allergens: Record<string, string[]> | undefined
+  /** How to rule out a single food instead, after the notice. */
+  unknownHint: React.ReactNode
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [draft, setDraft] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -56,6 +68,9 @@ export function AllergiesInput({
     inputRef.current?.focus()
   }
 
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" })
+  const unknown = value.filter((tag) => allergens?.[tag]?.length === 0)
+
   return (
     <div className="flex flex-col gap-2">
       {value.length > 0 && (
@@ -63,13 +78,28 @@ export function AllergiesInput({
           {value.map((tag) => (
             <li
               key={tag}
-              className="flex items-center gap-1 rounded-cell border border-line bg-panel py-0.5 pr-0.5 pl-2 text-body text-ink"
+              className="flex max-w-full items-center gap-1 rounded-cell border border-line bg-panel py-0.5 pr-0.5 pl-2 text-body text-ink"
             >
-              {tag}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="min-w-0 wrap-anywhere">{tag}</span>
+                {!!allergens?.[tag]?.length && (
+                  <span className="text-small text-ink-muted">
+                    {t("settings_page.household.allergies_checked_as", {
+                      groups: list.format(
+                        allergens[tag].map((code) =>
+                          t(`settings_page.household.allergen.${code}`, {
+                            defaultValue: code,
+                          })
+                        )
+                      ),
+                    })}
+                  </span>
+                )}
+              </span>
               <button
                 type="button"
                 onClick={() => onChange(value.filter((r) => r !== tag))}
-                className="flex size-6 items-center justify-center rounded-cell text-ink-muted hover:text-danger pointer-coarse:size-11"
+                className="flex size-6 shrink-0 items-center justify-center rounded-cell text-ink-muted hover:text-danger pointer-coarse:size-11"
                 aria-label={t("profile.remove_restriction", { tag })}
               >
                 <X className="size-4" strokeWidth={1.5} aria-hidden />
@@ -78,10 +108,39 @@ export function AllergiesInput({
           ))}
         </ul>
       )}
+      {/* Always mounted, so screen readers announce the notice; out of the
+          flow while empty, so it takes no gap. */}
+      <div
+        role="status"
+        data-testid="allergies-unchecked"
+        className="empty:absolute"
+      >
+        {unknown.length > 0 && (
+          <div className="flex items-start gap-2 text-small text-ink">
+            <Info
+              className="mt-0.5 size-4 shrink-0 text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden
+            />
+            <p className="min-w-0 wrap-anywhere">
+              {t("settings_page.household.allergies_unchecked", {
+                count: unknown.length,
+                names: list.format(
+                  unknown.map((name) =>
+                    t("settings_page.household.allergies_quoted", { name })
+                  )
+                ),
+              })}{" "}
+              {unknownHint}
+            </p>
+          </div>
+        )}
+      </div>
       <div className="flex gap-2">
         <Input
           ref={inputRef}
           value={draft}
+          maxLength={MAX_CHIP_LENGTH}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t("profile.restriction_placeholder")}
           aria-label={t("settings_page.household.allergies_label")}

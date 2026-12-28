@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
+import { useRestrictionAllergens } from "@/lib/queries/profile"
+
 import { SetupField } from "./SetupField"
 import type { HouseholdDraft } from "./wizard-draft"
 
@@ -29,6 +31,7 @@ export function HouseholdStep({
   onChange: (next: HouseholdDraft) => void
 }) {
   const { t, i18n } = useTranslation()
+  const allergens = useRestrictionAllergens(value.dietary_restrictions).data
   const set = (patch: Partial<HouseholdDraft>) =>
     onChange({ ...value, ...patch })
 
@@ -79,6 +82,8 @@ export function HouseholdStep({
         <AllergiesInput
           value={value.dietary_restrictions}
           onChange={(dietary_restrictions) => set({ dietary_restrictions })}
+          allergens={allergens}
+          unknownHint={t("setup.household.allergies_unchecked_hint")}
         />
       </SetupField>
 

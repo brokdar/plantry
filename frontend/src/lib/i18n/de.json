@@ -279,7 +279,7 @@
         "vegan": "Plantry plant nur pflanzliche Rezepte.",
         "vegetarian": "Plantry plant weder Fleisch noch Fisch.",
         "pescetarian": "Plantry plant Fisch, aber kein Fleisch.",
-        "omnivore": "Plantry plant aus all deinen Rezepten."
+        "omnivore": "Deine Ernährung schließt kein Rezept aus."
       },
       "household_label": "Haushalt",
       "adults": "Erwachsene",
@@ -288,8 +288,28 @@
       "household_effect_one": "Jede Mahlzeit wird für {{portions}} Portion geplant.",
       "household_effect_other": "Jede Mahlzeit wird für {{portions}} Portionen geplant.",
       "allergies_label": "Allergien und Einschränkungen",
-      "allergies_effect_none": "Keine angegeben. Plantry plant aus all deinen Rezepten.",
-      "allergies_effect": "Plantry lässt Rezepte damit weg.",
+      "allergies_effect_none": "Keine angegeben. Plantry prüft Rezepte nicht auf Allergene.",
+      "allergies_effect": "Plantry wählt nie ein Rezept, dessen Zutaten eines dieser Allergene nennen. Es zählen nur die Namen der Zutaten: Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht, schau also aufs Etikett.",
+      "allergies_checked_as": "geprüft als {{groups}}",
+      "allergies_quoted": "„{{name}}“",
+      "allergies_unchecked_one": "{{names}} nennt kein Allergen, das Plantry kennt. Pläne werden darauf nicht geprüft, nur der Assistent liest es.",
+      "allergies_unchecked_other": "{{names}} nennen kein Allergen, das Plantry kennt. Pläne werden darauf nicht geprüft, nur der Assistent liest sie.",
+      "allergies_unchecked_link": "Eine einzelne Zutat schließt du unter „Nie“ aus.",
+      "allergen": {
+        "nuts": "Schalenfrüchte",
+        "peanut": "Erdnüsse",
+        "dairy": "alle Milchprodukte",
+        "lactose": "Laktose (laktosefreie Milchprodukte zählen nicht dazu)",
+        "egg": "Ei",
+        "gluten": "Gluten",
+        "fish": "Fisch",
+        "shellfish": "Krebs- und Weichtiere",
+        "soy": "Soja",
+        "celery": "Sellerie",
+        "mustard": "Senf",
+        "sesame": "Sesam",
+        "lupin": "Lupine"
+      },
       "meat_days_label": "Fleischtage pro Woche",
       "meat_days_none": "Keine Grenze",
       "meat_days_effect_none": "Plantry begrenzt die Fleischtage nicht.",
@@ -739,17 +759,20 @@
       "basics_effect": "Zutaten, die du immer da hast. Auf der Einkaufsliste stehen sie eingeklappt unter Wahrscheinlich zu Hause.",
       "basics_empty": "Noch keine Vorräte.",
       "basics_remove": "{{name}} aus den Vorräten entfernen",
-      "basics_search_label": "Zutat hinzufügen",
-      "basics_search_placeholder": "In deinen Zutaten suchen",
-      "basics_add": "{{name}} zu den Vorräten hinzufügen",
-      "basics_no_match": "Keine Zutat gefunden."
+      "basics_add": "{{name}} zu den Vorräten hinzufügen"
+    },
+    "food_picker": {
+      "label": "Zutat hinzufügen",
+      "placeholder": "In deinen Zutaten suchen",
+      "no_match": "Keine Zutat gefunden."
     },
     "taste": {
       "never": {
         "title": "Nie",
-        "effect": "Diese Zutaten kommen in keinen Plan, egal was sonst gilt.",
+        "effect": "Plantry wählt diese Zutaten nie, auch kein Rezept, das eine davon als Zutat hat. Eine ähnliche Zutat braucht einen eigenen Eintrag. Eine Mahlzeit, die ihr selbst einplant, wird markiert, nicht verhindert.",
         "empty": "Auf der Liste steht nichts.",
-        "line": "Ihr esst nie {{name}}."
+        "line": "Ihr esst nie {{name}}.",
+        "add": "{{name}} zu „Nie“ hinzufügen"
       },
       "love": {
         "title": "Das liebt ihr",
@@ -758,7 +781,7 @@
       },
       "rather_not": {
         "title": "Lieber nicht",
-        "effect": "Der Plan stellt das weiter nach hinten. Ausgeschlossen wird nur, was bei „Nie“ steht.",
+        "effect": "Der Plan stellt das weiter nach hinten, kann es aber trotzdem wählen. Was ihr nie essen wollt, gehört zu „Nie“.",
         "empty": "Noch nichts."
       },
       "leanings": {
@@ -1329,7 +1352,7 @@
     "protein_pct": "Eiweiß %",
     "fat_pct": "Fett %",
     "carbs_pct": "Kohlenhydrate %",
-    "restriction_placeholder": "z. B. vegetarisch, glutenfrei",
+    "restriction_placeholder": "z. B. Erdnüsse, Milch, Gluten",
     "system_prompt": "Benutzerdefinierte KI-Anweisungen",
     "locale": "Sprache",
     "kcal_target_placeholder": "z. B. 2000",
@@ -2007,10 +2030,11 @@
     },
     "household": {
       "title": "Du & dein Haushalt",
-      "why": "Plantry bemisst jede Mahlzeit für deinen Haushalt und lässt weg, was ihr nicht esst.",
+      "why": "Plantry bemisst jede Mahlzeit für deinen Haushalt und wählt Rezepte, die zu eurer Ernährung passen.",
       "portions_one": "= {{portions}} Portion pro Mahlzeit",
       "portions_other": "= {{portions}} Portionen pro Mahlzeit",
-      "allergies_why": "Plantry lässt Rezepte mit diesen Zutaten weg.",
+      "allergies_why": "Plantry wählt nie ein Rezept, dessen Zutaten ein Allergen nennen, das du hier angibst. Es zählen nur die Namen der Zutaten: Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht, schau also aufs Etikett.",
+      "allergies_unchecked_hint": "Einzelne Zutaten kannst du nach der Einrichtung in den Einstellungen unter „Geschmack“ ausschließen.",
       "meat_days_optional": "Optional. Plantry plant Fleisch an höchstens so vielen Tagen pro Woche."
     },
     "nutrition": {

@@ -82,6 +82,10 @@ export const profileKeys = {
   detail: ["profile"] as const,
 }
 
+/** Not under `profileKeys`: a profile save must not cancel or refetch it. */
+export const restrictionAllergensKey = (chips: string[]) =>
+  ["restriction-allergens", chips] as const
+
 export const tasteKeys = {
   all: ["taste"] as const,
 }

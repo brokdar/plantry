@@ -91,6 +91,14 @@ export function getProfile(): Promise<Profile> {
   return apiFetch("/profile")
 }
 
+/** `restriction_allergens` for chips that are not saved yet. */
+export function getRestrictionAllergens(
+  chips: string[]
+): Promise<Record<string, string[]>> {
+  const qs = new URLSearchParams(chips.map((c) => ["chip", c]))
+  return apiFetch(`/profile/restriction-allergens?${qs}`)
+}
+
 export function updateProfile(input: ProfileInput): Promise<Profile> {
   return apiFetch("/profile", {
     method: "PUT",

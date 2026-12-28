@@ -24,6 +24,7 @@ vi.mock("@/lib/api/settings", () => ({
 vi.mock("@/lib/api/profile", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/profile")>()),
   getProfile: vi.fn(),
+  getRestrictionAllergens: vi.fn(),
   updateProfile: vi.fn(),
 }))
 vi.mock("@/lib/api/kitchen", async (orig) => ({
@@ -56,7 +57,12 @@ vi.mock("@/lib/api/setup", () => ({
 import { setAvailabilityDefaults } from "@/lib/api/availability"
 import { getKitchen, updateKitchen, type Kitchen } from "@/lib/api/kitchen"
 import { getPresets } from "@/lib/api/presets"
-import { getProfile, updateProfile, type Profile } from "@/lib/api/profile"
+import {
+  getProfile,
+  getRestrictionAllergens,
+  updateProfile,
+  type Profile,
+} from "@/lib/api/profile"
 import { listSettings, setSetting } from "@/lib/api/settings"
 import { completeSetup } from "@/lib/api/setup"
 import { createTimeSlot, listTimeSlots, updateTimeSlot } from "@/lib/api/slots"
@@ -316,6 +322,33 @@ describe("SetupWizard", () => {
     expect(updateProfile).toHaveBeenLastCalledWith(
       expect.objectContaining({ household_portions: 2.5 })
     )
+  })
+
+  it("says what an unsaved allergy chip is checked as, without a link", async () => {
+    serve()
+    const codes: Record<string, string[]> = { Milch: ["dairy"], Lachs: [] }
+    vi.mocked(getRestrictionAllergens).mockImplementation(async (chips) =>
+      Object.fromEntries(chips.map((c) => [c, codes[c] ?? []]))
+    )
+    const u = user()
+    renderWizard()
+    await screen.findByText("Step 1 of 7")
+    await next(u, 2)
+
+    const input = screen.getByLabelText("Allergies and restrictions")
+    await u.type(input, "Milch{Enter}")
+    expect(await screen.findByText("checked as all dairy")).toBeVisible()
+    await u.type(input, "Lachs{Enter}")
+    // The known chip keeps its answer while the new one's is on its way.
+    expect(screen.getByText("checked as all dairy")).toBeVisible()
+    const notice = screen.getByTestId("allergies-unchecked")
+    await waitFor(() =>
+      expect(notice).toHaveTextContent(
+        "After the setup you can rule out single foods in the settings, under Taste."
+      )
+    )
+    expect(within(notice).queryByRole("link")).toBeNull()
+    expect(updateProfile).toHaveBeenCalledTimes(1) // step 1's language
   })
 
   it("Skip, use defaults on step 2 writes the step 3–6 defaults and reaches Finish", async () => {

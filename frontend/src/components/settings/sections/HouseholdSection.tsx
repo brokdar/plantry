@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -103,6 +104,16 @@ function HouseholdFields({ profile }: { profile: Profile }) {
           value={restrictions}
           onChange={(dietary_restrictions) =>
             allergies.save({ dietary_restrictions })
+          }
+          allergens={profile.restriction_allergens}
+          unknownHint={
+            <Link
+              to="/settings/$section"
+              params={{ section: "taste" }}
+              className="text-accent underline"
+            >
+              {t("settings_page.household.allergies_unchecked_link")}
+            </Link>
           }
         />
       </SettingRow>

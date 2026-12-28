@@ -1,8 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 
 import {
   getProfile,
+  getRestrictionAllergens,
   profileToInput,
   updateProfile,
   type Profile,
@@ -10,12 +16,24 @@ import {
 } from "@/lib/api/profile"
 import { toastError } from "@/lib/toast"
 
-import { profileKeys } from "./keys"
+import { profileKeys, restrictionAllergensKey } from "./keys"
 
 export function useProfile() {
   return useQuery({
     queryKey: profileKeys.detail,
     queryFn: getProfile,
+  })
+}
+
+/** What the plan check reads each unsaved chip as. While a new chip's answer
+ *  is on its way the map still holds the other chips, not the new one. */
+export function useRestrictionAllergens(chips: string[]) {
+  return useQuery({
+    queryKey: restrictionAllergensKey(chips),
+    queryFn: () => getRestrictionAllergens(chips),
+    enabled: chips.length > 0,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
   })
 }
 

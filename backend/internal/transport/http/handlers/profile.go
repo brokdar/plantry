@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
@@ -148,6 +149,31 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toProfileResponse(updated))
+}
+
+// Bounds of one restriction-allergens request, well above a real household's
+// chips.
+const (
+	maxRestrictionChips     = 50
+	maxRestrictionChipRunes = 200
+)
+
+// RestrictionAllergens handles GET /api/profile/restriction-allergens?chip=a&chip=b:
+// restriction_allergens for chips that are not saved yet (the setup wizard's
+// draft).
+func (h *ProfileHandler) RestrictionAllergens(w http.ResponseWriter, r *http.Request) {
+	chips := r.URL.Query()["chip"]
+	if len(chips) > maxRestrictionChips {
+		writeError(w, http.StatusBadRequest, "error.invalid_query")
+		return
+	}
+	for _, c := range chips {
+		if utf8.RuneCountInString(c) > maxRestrictionChipRunes {
+			writeError(w, http.StatusBadRequest, "error.invalid_query")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, restrictionAllergens(chips))
 }
 
 // restrictionAllergens maps each chip to the allergen codes it names, never

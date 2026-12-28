@@ -15,6 +15,7 @@ import { useTaste, useTasteEdits } from "@/lib/queries/taste"
 import { themeLabel, useWindowThemes } from "@/lib/queries/themes"
 
 import { SettingsGroup } from "../controls"
+import { FoodPicker } from "../FoodPicker"
 import { ColdStart } from "./ColdStart"
 
 /** Settings → Taste (TASTE-11): what the household told the app and what the
@@ -68,7 +69,7 @@ function Empty({ id }: { id: string }) {
 
 function NeverGroup({ foods }: { foods: TasteFood[] }) {
   const { t } = useTranslation()
-  const { removeNever } = useTasteEdits()
+  const { addNever, removeNever } = useTasteEdits()
   return (
     <SettingsGroup
       title={t("settings_page.taste.never.title")}
@@ -98,6 +99,17 @@ function NeverGroup({ foods }: { foods: TasteFood[] }) {
           </li>
         ))}
       </ul>
+      <div className="flex flex-col gap-2 pt-3">
+        <label htmlFor="taste-never-add" className="text-small text-ink">
+          {t("settings_page.food_picker.label")}
+        </label>
+        <FoodPicker
+          id="taste-never-add"
+          listed={foods}
+          addLabel={(name) => t("settings_page.taste.never.add", { name })}
+          onAdd={(id) => addNever.mutate(id)}
+        />
+      </div>
     </SettingsGroup>
   )
 }
