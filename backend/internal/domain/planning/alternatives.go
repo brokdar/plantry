@@ -705,13 +705,14 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 	var out []altCand
 	for _, id := range ids {
 		f := s.Foods[id]
-		// An unknown class is no rule broken (H5 only warns): it stays out. A
-		// food holding a never item or a listed allergen breaks H5 too; one
-		// kept out for no rule the check reports stays out.
+		// An unknown class that is not known to break the diet is no rule broken
+		// (H5 only warns): it stays out. A food holding a never item or a listed
+		// allergen breaks H5 too; one kept out for no rule the check reports
+		// stays out.
 		dietOff := !fitsDiet(f.DietClass, household)
 		off := dietOff || f.Never
 		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
-		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !diet.Valid(f.DietClass)))) ||
+		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue

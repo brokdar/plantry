@@ -225,7 +225,7 @@ func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) err
 	}
 	for _, f := range loaded {
 		ff := st.Foods[f.ID]
-		ff.DietClass = f.DietClass
+		ff.DietClass, ff.DietAtLeast = f.DietClass, f.DietAtLeast
 		st.Foods[f.ID] = ff
 	}
 	return nil

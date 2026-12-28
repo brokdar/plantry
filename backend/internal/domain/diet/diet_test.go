@@ -19,7 +19,9 @@ func TestMax(t *testing.T) {
 		{"vegan and vegetarian", []diet.Class{diet.Vegan, diet.Vegetarian}, diet.Vegetarian},
 		{"omnivore wins", []diet.Class{diet.Vegetarian, diet.Omnivore, diet.Pescetarian}, diet.Omnivore},
 		{"pescetarian over vegetarian", []diet.Class{diet.Pescetarian, diet.Vegetarian}, diet.Pescetarian},
-		{"unknown absorbs", []diet.Class{diet.Omnivore, diet.Unknown}, diet.Unknown},
+		{"omnivore is the top class, whatever is unknown", []diet.Class{diet.Omnivore, diet.Unknown}, diet.Omnivore},
+		{"unknown first", []diet.Class{diet.Unknown, diet.Vegan, diet.Omnivore}, diet.Omnivore},
+		{"unknown absorbs the rest", []diet.Class{diet.Pescetarian, diet.Unknown}, diet.Unknown},
 		{"invalid is unknown", []diet.Class{diet.Vegan, "paleo"}, diet.Unknown},
 	}
 	for _, tt := range tests {

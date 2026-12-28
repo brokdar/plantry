@@ -686,7 +686,6 @@ func eligible(in ChooseInput) []FoodFacts {
 // reason: the one filter the chooser's candidates and the run log share.
 func eligibleSplit(in ChooseInput) (kept []FoodFacts, dropped []excludedFood) {
 	avoid := idSet(in.Avoid)
-	t := diet.Class(in.State.Profile.DietType)
 	for _, f := range in.State.Foods {
 		switch {
 		case !f.Composed() || f.Archived:
@@ -696,7 +695,7 @@ func eligibleSplit(in ChooseInput) (kept []FoodFacts, dropped []excludedFood) {
 			dropped = append(dropped, excludedFood{f.ID, f.Name, excludeNever})
 		case avoid[f.ID]:
 			dropped = append(dropped, excludedFood{f.ID, f.Name, excludeReplaced})
-		case t != "" && diet.Valid(f.DietClass) && !diet.Compatible(f.DietClass, t):
+		case f.BreaksDiet(in.State.Profile.DietType):
 			dropped = append(dropped, excludedFood{f.ID, f.Name, excludeDiet})
 		case in.slotBlockedEverywhere(f):
 			dropped = append(dropped, excludedFood{f.ID, f.Name, excludeSlotTime})

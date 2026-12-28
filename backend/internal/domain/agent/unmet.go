@@ -188,7 +188,7 @@ func addedAgainstDiet(text string, st planning.State, household diet.Class) stri
 	taken := make([]bool, len(orig))
 	for id := range namedFoods(text, st.Foods) {
 		f := st.Foods[id]
-		if !diet.Valid(f.DietClass) || diet.Compatible(f.DietClass, household) {
+		if !f.BreaksDiet(st.Profile.DietType) {
 			continue
 		}
 		var name []string

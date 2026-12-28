@@ -163,6 +163,10 @@ type Food struct {
 	// SetDietClasses.
 	DietClass       diet.Class
 	DietClassSource DietSource
+	// DietAtLeast is what a recipe of unknown class is at least: the least
+	// restrictive known class among its ingredients (diet.AtLeast). The class
+	// itself when that is known.
+	DietAtLeast diet.Class
 
 	// Composed children and associated data. Nil/empty for leaf.
 	Children     []FoodComponent

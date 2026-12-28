@@ -16,6 +16,9 @@ func TestPlanHTTP_DietIncompatible(t *testing.T) {
 	a := newReadAPI(t)
 	chicken := a.insert(`INSERT INTO foods (name, kind, source) VALUES ('Hähnchenbrust', 'leaf', 'manual')`)
 	a.insert(fmt.Sprintf(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams, sort_order) VALUES (%d, %d, 300, 'g', 300, 1)`, a.chili, chicken))
+	// An ingredient of unknown class beside the chicken changes nothing.
+	zorbel := a.insert(`INSERT INTO foods (name, kind, source) VALUES ('Zorbel', 'leaf', 'manual')`)
+	a.insert(fmt.Sprintf(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams, sort_order) VALUES (%d, %d, 50, 'g', 50, 2)`, a.chili, zorbel))
 	a.ac1()
 
 	issuesOf := func() []map[string]any {

@@ -104,16 +104,16 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 
 // barred is why an existing batch of f may feed no new meal: a rule of the
 // household as it is now (the batch may be older than the rule) that H5 would
-// report on the meal. "" when it may; an unknown diet class is only a warning.
+// report on the meal. "" when it may; an unknown diet class that is not known
+// to break the diet (BreaksDiet) is only a warning.
 func (s State) barred(f FoodFacts) string {
-	t := diet.Class(s.Profile.DietType)
 	limit := s.Profile.MeatDaysPerWeekMax
 	switch {
 	case len(s.Profile.heldAllergens(f)) > 0:
 		return excludeAllergen
 	case f.Never:
 		return excludeNever
-	case t != "" && diet.Valid(f.DietClass) && !diet.Compatible(f.DietClass, t):
+	case f.BreaksDiet(s.Profile.DietType):
 		return excludeDiet
 	case limit != nil && *limit <= 0 && f.DietClass == diet.Omnivore:
 		return excludeMeat

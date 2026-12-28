@@ -145,6 +145,20 @@ func TestAllergens_RiceNoodlesAreGlutenFree(t *testing.T) {
 	}
 }
 
+// Each ingredient is judged on its own: one nobody knows the class of hides
+// no meat or cheese beside it.
+func TestDietConflict_BesideAnUnknownIngredient(t *testing.T) {
+	for d, name := range map[diet.Class]string{diet.Vegetarian: "Schweineschnitzel", diet.Vegan: "Gouda"} {
+		r := Recipe{Name: "Dish", Portions: 2, Steps: []string{"Mix."}, Ingredients: []Ingredient{
+			{Name: "Zorbel", Grams: 200, Matched: true}, {Name: name, Grams: 200, Matched: true},
+		}}
+		blocks := Check(r, Household{Diet: d}).Blocks
+		if len(blocks) != 1 || blocks[0].Code != "diet_conflict" || blocks[0].Ingredient != 1 {
+			t.Errorf("%s: got %v", d, blocks)
+		}
+	}
+}
+
 // A dish holding egg or milk conflicts with a vegan diet; the same dish
 // marked vegan does not.
 func TestDishClassUnlessMarkedVegan(t *testing.T) {

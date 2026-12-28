@@ -25,16 +25,24 @@ var Order = []Class{Vegan, Vegetarian, Pescetarian, Omnivore}
 func Valid(c Class) bool { return slices.Contains(Order, c) }
 
 // Max returns the least restrictive of classes: a recipe's class from its
-// children's. Any Unknown (or invalid) class, and an empty list, give
-// Unknown.
+// children's. Omnivore is the top class, so one Omnivore decides whatever the
+// others are; otherwise any Unknown (or invalid) class, and an empty list,
+// give Unknown.
 func Max(classes ...Class) Class {
+	c := AtLeast(classes...)
+	if c == Omnivore || !slices.ContainsFunc(classes, func(c Class) bool { return !Valid(c) }) {
+		return c
+	}
+	return Unknown
+}
+
+// AtLeast returns the least restrictive known class of classes, Unknown when
+// none is known: a recipe with an unknown child may hold more than this, but
+// never less.
+func AtLeast(classes ...Class) Class {
 	best := -1
 	for _, c := range classes {
-		i := slices.Index(Order, c)
-		if i < 0 {
-			return Unknown
-		}
-		best = max(best, i)
+		best = max(best, slices.Index(Order, c))
 	}
 	if best < 0 {
 		return Unknown

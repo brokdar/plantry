@@ -65,9 +65,15 @@ func TestSetDietClasses(t *testing.T) {
 		assert.Equal(t, food.DietSourceUser, n[10].DietClassSource)
 	})
 	t.Run("an unknown leaf makes the recipe unknown", func(t *testing.T) {
-		n := dietNodes(chickpeas, speck, xyz, dietRecipe(10, 1, 3, 4))
+		n := dietNodes(chickpeas, feta, xyz, dietRecipe(10, 1, 2, 4))
 		food.SetDietClasses(n)
 		assert.Equal(t, diet.Unknown, n[10].DietClass)
+	})
+	t.Run("but not beside meat", func(t *testing.T) {
+		n := dietNodes(chickpeas, speck, xyz, dietRecipe(10, 1, 3, 4), dietRecipe(11, 10, 4))
+		food.SetDietClasses(n)
+		assert.Equal(t, diet.Omnivore, n[10].DietClass)
+		assert.Equal(t, diet.Omnivore, n[11].DietClass)
 	})
 	t.Run("a leaf override feeds the recipe", func(t *testing.T) {
 		x := dietLeaf(4, "Xyz")
