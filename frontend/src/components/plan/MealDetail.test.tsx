@@ -26,10 +26,15 @@ describe("RecipeColumn", () => {
 })
 
 describe("DetailHero", () => {
-  function renderNewDish(warnings: BoardCell["warnings"]) {
-    const cell = buildBoard(mockPlan, i18n)
-      .days.flatMap((d) => d.cells)
-      .find((c) => c.plate)!
+  const cells = buildBoard(mockPlan, i18n)
+    .days.flatMap((d) => d.cells)
+    .filter((c) => c.plate)
+
+  function renderHero(
+    cell: BoardCell,
+    reason_code: Plate["reason_code"],
+    warnings: BoardCell["warnings"] = []
+  ) {
     render(
       <Dialog open>
         <DialogContent aria-describedby={undefined}>
@@ -37,7 +42,7 @@ describe("DetailHero", () => {
             cell={{
               ...cell,
               warnings,
-              plate: { ...(cell.plate as Plate), reason_code: "new" },
+              plate: { ...(cell.plate as Plate), reason_code },
             }}
             where="Sun"
             readOnly
@@ -49,12 +54,12 @@ describe("DetailHero", () => {
   }
 
   it("calls a dish new", () => {
-    renderNewDish([])
+    renderHero(cells[0]!, "new")
     expect(screen.getByTestId("detail-reason")).toHaveTextContent(/^New/)
   })
 
   it("does not call a dish new when it was on the plan recently", () => {
-    renderNewDish([
+    renderHero(cells[0]!, "new", [
       {
         code: "variety_repeat",
         severity: "warning",
@@ -66,6 +71,21 @@ describe("DetailHero", () => {
         },
       },
     ])
+    expect(screen.queryByTestId("detail-reason")).not.toBeInTheDocument()
+  })
+
+  // The stored reason outlives the dish it was written for.
+  it("says leftovers only on a meal that is one", () => {
+    const leftover = cells.find((c) => c.subline === "leftover")!
+    renderHero(leftover, "leftovers")
+    expect(screen.getByTestId("detail-reason")).toHaveTextContent(
+      "Leftovers from the cook day"
+    )
+  })
+
+  it("drops it when the dish was replaced by a freshly cooked one", () => {
+    const cook = cells.find((c) => c.subline === "cook")!
+    renderHero(cook, "leftovers")
     expect(screen.queryByTestId("detail-reason")).not.toBeInTheDocument()
   })
 })

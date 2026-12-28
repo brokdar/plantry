@@ -925,11 +925,11 @@ const DRAFT_RUN_ID = 12
  *  1–3) is a draft of run 12, the Tofu bowl on Tuesday dinner (plate 4,
  *  session 9) is confirmed, and Sunday has two cook occasions (H2). */
 export const mockDraftPlan: Plan = (() => {
-  const drafts = mockAc1Plates.map((p) => ({
+  const drafts = mockAc1Plates.map((p, i) => ({
     ...p,
     state: "draft" as const,
     ai_run_id: DRAFT_RUN_ID,
-    reason_code: "leftovers" as const,
+    reason_code: i === 0 ? ("longest" as const) : ("leftovers" as const),
   }))
   const tofu = mockPlate({
     id: 4,

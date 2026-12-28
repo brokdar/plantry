@@ -42,8 +42,14 @@ export function DetailHero({
   const repeated = cell.warnings.some((w) =>
     w.issue?.code.startsWith("variety_")
   )
+  // The reason stays with the plate when its dish is replaced: "Leftovers from
+  // the cook day" must not stand on a meal that is no leftover any more.
+  const stale =
+    cell.plate.reason_code === "leftovers" && cell.subline !== "leftover"
   const reason =
-    cell.plate.reason_code === "new" && repeated ? null : cell.plate.reason_code
+    (cell.plate.reason_code === "new" && repeated) || stale
+      ? null
+      : cell.plate.reason_code
   return (
     <header className="flex flex-col gap-3">
       <div className="relative h-[200px] overflow-hidden rounded-[12px] bg-panel-sunken max-sm:h-[168px]">
