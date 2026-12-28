@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { Stepper, Switch } from "@/components/settings/controls"
 import { MinutesPicker } from "@/components/settings/KitchenFields"
+import { useKitchen } from "@/lib/queries/kitchen"
 
 import { SetupField } from "./SetupField"
 import type { CookingDraft } from "./wizard-draft"
@@ -18,39 +19,50 @@ export function CookingStep({
   onChange: (next: CookingDraft) => void
 }) {
   const { t } = useTranslation()
+  // The two times mean nothing while each day has its own.
+  const byDay = (useKitchen().data?.minutes_by_day.length ?? 0) > 0
   const set = (patch: Partial<CookingDraft>) => onChange({ ...value, ...patch })
   const occasionsLabel = t("settings_page.cooking.occasions_label")
   const keepLabel = t("settings_page.cooking.keep_label")
 
   return (
     <div className="flex flex-col">
-      <SetupField
-        label={t("settings_page.kitchen.weekday_label")}
-        description={t("settings_page.kitchen.weekday_effect", {
-          count: value.minutesWeekday,
-        })}
-        htmlFor="setup-minutes-weekday"
-      >
-        <MinutesPicker
-          id="setup-minutes-weekday"
-          value={value.minutesWeekday}
-          onChange={(minutesWeekday) => set({ minutesWeekday })}
+      {byDay ? (
+        <SetupField
+          label={t("settings_page.kitchen.time_label")}
+          description={t("setup.cooking.time_by_day")}
         />
-      </SetupField>
+      ) : (
+        <>
+          <SetupField
+            label={t("settings_page.kitchen.weekday_label")}
+            description={t("settings_page.kitchen.weekday_effect", {
+              count: value.minutesWeekday,
+            })}
+            htmlFor="setup-minutes-weekday"
+          >
+            <MinutesPicker
+              id="setup-minutes-weekday"
+              value={value.minutesWeekday}
+              onChange={(minutesWeekday) => set({ minutesWeekday })}
+            />
+          </SetupField>
 
-      <SetupField
-        label={t("settings_page.kitchen.weekend_label")}
-        description={t("settings_page.kitchen.weekend_effect", {
-          count: value.minutesWeekend,
-        })}
-        htmlFor="setup-minutes-weekend"
-      >
-        <MinutesPicker
-          id="setup-minutes-weekend"
-          value={value.minutesWeekend}
-          onChange={(minutesWeekend) => set({ minutesWeekend })}
-        />
-      </SetupField>
+          <SetupField
+            label={t("settings_page.kitchen.weekend_label")}
+            description={t("settings_page.kitchen.weekend_effect", {
+              count: value.minutesWeekend,
+            })}
+            htmlFor="setup-minutes-weekend"
+          >
+            <MinutesPicker
+              id="setup-minutes-weekend"
+              value={value.minutesWeekend}
+              onChange={(minutesWeekend) => set({ minutesWeekend })}
+            />
+          </SetupField>
+        </>
+      )}
 
       <SetupField
         label={occasionsLabel}

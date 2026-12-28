@@ -74,6 +74,7 @@ const GLOBAL_SETTINGS_SPECS = [
   "plan-wizard.spec.ts",
   "profile.spec.ts",
   "settings-chef.spec.ts",
+  "settings-cooking.spec.ts",
   "settings-insights-generate.spec.ts",
   "settings-kitchen.spec.ts",
   "settings-preferences.spec.ts",

@@ -1,10 +1,13 @@
-import { Check, Minus, Plus } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { Check, Info, Minus, Plus, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+
+import type { SettingsSection } from "./settings-sections"
 
 const touchSize = "size-9 pointer-coarse:size-11"
 
@@ -294,5 +297,58 @@ export function SavedNote({ saved }: { saved: boolean }) {
         </>
       )}
     </span>
+  )
+}
+
+/** What a value means for the other settings, said under its control. The
+ *  live region stays mounted, so a screen reader hears a note that appears. */
+export function SettingNote({
+  tone = "warning",
+  link,
+  testId,
+  children,
+}: {
+  /** "info" for a value that does no harm but changes nothing. */
+  tone?: "warning" | "info"
+  /** The section that holds the other setting. */
+  link?: SettingsSection
+  testId: string
+  /** The text; empty when there is nothing to say. */
+  children?: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const Icon = tone === "warning" ? TriangleAlert : Info
+  return (
+    <div role="status" className="empty:absolute">
+      {children && (
+        <div
+          className="flex items-start gap-2 text-small text-ink"
+          data-testid={testId}
+        >
+          <Icon
+            className={cn(
+              "mt-0.5 size-4 shrink-0",
+              tone === "warning" ? "text-warning" : "text-ink-muted"
+            )}
+            strokeWidth={1.5}
+            aria-hidden
+          />
+          <p className="min-w-0">
+            {children}{" "}
+            {link && (
+              <Link
+                to="/settings/$section"
+                params={{ section: link }}
+                className="text-accent underline"
+              >
+                {t("settings_page.open_section", {
+                  section: t(`settings_page.sections.${link}.title`),
+                })}
+              </Link>
+            )}
+          </p>
+        </div>
+      )}
+    </div>
   )
 }

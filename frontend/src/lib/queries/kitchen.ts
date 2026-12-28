@@ -12,6 +12,7 @@ import {
 import { toastError } from "@/lib/toast"
 
 import { kitchenKeys } from "./keys"
+import { invalidatePlanViews } from "./plan"
 
 export function useKitchen() {
   return useQuery({ queryKey: kitchenKeys.detail, queryFn: getKitchen })
@@ -19,59 +20,68 @@ export function useKitchen() {
 
 const PATCH_KITCHEN_KEY = ["kitchen", "patch"] as const
 
+/** The settings to change, or what makes them from the kitchen as it is. A
+ *  change inside a list (one cooking day, one tool) must be a function: a list
+ *  built from the cached kitchen would replace the stored one. */
+export type KitchenPatch =
+  | Partial<KitchenSettings>
+  | ((kitchen: Kitchen) => Partial<KitchenSettings>)
+
+const patchOf = (patch: KitchenPatch, kitchen: Kitchen) =>
+  typeof patch === "function" ? patch(kitchen) : patch
+
 /**
- * Saves some kitchen settings. `PUT /api/kitchen` is a full replace, so a
- * patch is merged into the cached kitchen. Unlike `usePatchProfile` the cache
- * changes in the call itself, not in `onMutate` (which waits its turn in the
- * serial queue): its lists are edited from the cached value, so a second
- * click right after the first must already see it. A failure toasts and
- * refetches.
+ * Saves some kitchen settings. `PUT /api/kitchen` replaces every setting, so
+ * the patch is applied to the kitchen read from the server just before: the
+ * cached one may miss what another place has changed since, or hold what
+ * failed to save here. The cache changes in the call itself, so a second click
+ * right after the first already sees it. A failure toasts and refetches.
  */
 export function usePatchKitchen() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const isLast = () => qc.isMutating({ mutationKey: PATCH_KITCHEN_KEY }) <= 1
   const m = useMutation({
     mutationKey: PATCH_KITCHEN_KEY,
     scope: { id: "kitchen" },
-    // The cache already holds every queued patch, so each request sends the
-    // latest kitchen.
-    mutationFn: (patch: Partial<KitchenSettings>) => {
-      const c = qc.getQueryData<Kitchen>(kitchenKeys.detail)
+    mutationFn: async (patch: KitchenPatch) => {
+      const stored = await getKitchen()
       return updateKitchen({
-        minutes_weekday: c?.minutes_weekday ?? 30,
-        minutes_weekend: c?.minutes_weekend ?? 60,
-        minutes_count: c?.minutes_count ?? "preparation",
-        skill: c?.skill ?? null,
-        equipment: c?.equipment ?? [],
-        heat: c?.heat ?? null,
-        ...patch,
+        minutes_weekday: stored.minutes_weekday,
+        minutes_weekend: stored.minutes_weekend,
+        minutes_count: stored.minutes_count,
+        skill: stored.skill,
+        equipment: stored.equipment,
+        heat: stored.heat,
+        ...patchOf(patch, stored),
       })
     },
+    // The plan check reads the cooking days, the minutes and the equipment.
     onSuccess: (data) => {
-      if (qc.isMutating({ mutationKey: PATCH_KITCHEN_KEY }) <= 1) {
-        qc.setQueryData(kitchenKeys.detail, data)
-      }
+      if (isLast()) qc.setQueryData(kitchenKeys.detail, data)
+      return invalidatePlanViews(qc)
     },
+    // With another patch queued, that one brings the stored kitchen: a
+    // refetch now would land after it and show the state before it.
     onError: (err) => {
       toastError(err, t)
-      void qc.invalidateQueries({ queryKey: kitchenKeys.detail })
+      if (isLast()) {
+        void qc.invalidateQueries({ queryKey: kitchenKeys.detail })
+      }
     },
   })
-  const apply = (patch: Partial<KitchenSettings>) => {
+  const apply = (patch: KitchenPatch) => {
     void qc.cancelQueries({ queryKey: kitchenKeys.detail })
     qc.setQueryData<Kitchen>(kitchenKeys.detail, (prev) =>
-      prev ? { ...prev, ...patch } : prev
+      prev ? { ...prev, ...patchOf(patch, prev) } : prev
     )
   }
   return {
-    mutate: (
-      patch: Partial<KitchenSettings>,
-      options?: Parameters<typeof m.mutate>[1]
-    ) => {
+    mutate: (patch: KitchenPatch, options?: Parameters<typeof m.mutate>[1]) => {
       apply(patch)
       m.mutate(patch, options)
     },
-    mutateAsync: (patch: Partial<KitchenSettings>) => {
+    mutateAsync: (patch: KitchenPatch) => {
       apply(patch)
       return m.mutateAsync(patch)
     },

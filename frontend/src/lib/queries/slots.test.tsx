@@ -17,7 +17,7 @@ vi.mock("@/lib/toast", () => ({ toastError: vi.fn() }))
 import { createTimeSlot, deleteTimeSlot, updateTimeSlot } from "@/lib/api/slots"
 import { queryClient } from "@/lib/query-client"
 
-import { slotKeys } from "./keys"
+import { planKeys, slotKeys } from "./keys"
 import {
   useCreateTimeSlot,
   useDeleteTimeSlot,
@@ -25,16 +25,14 @@ import {
 } from "./slots"
 
 // SB1: a slot change gives the slots new bands on the server, so the band
-// editor's query must refetch with the slot list.
-describe("slot mutations refresh the bands", () => {
+// editor's query must refetch with the slot list. The plan has a row per slot
+// and checks its meals against the slot's settings, so it refetches too.
+describe("slot mutations refresh the bands and the plan", () => {
   beforeEach(() => vi.clearAllMocks())
 
   /** Whether an invalidation reaches slotKeys.bands() (equal or a parent key). */
-  const reachesBands = (spy: { mock: { calls: unknown[][] } }) =>
-    spy.mock.calls.some((c) => {
-      const key = (c[0] as { queryKey?: readonly unknown[] })?.queryKey ?? []
-      return key.every((part, i) => slotKeys.bands()[i] === part)
-    })
+  const reachesBands = (keys: (readonly unknown[])[]) =>
+    keys.some((key) => key.every((part, i) => slotKeys.bands()[i] === part))
 
   async function run<V>(
     useHook: () => { mutate: (v: V) => void; isSuccess: boolean },
@@ -48,7 +46,8 @@ describe("slot mutations refresh the bands", () => {
       result.current.mutate(arg)
     })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    const ok = reachesBands(spy)
+    const keys = spy.mock.calls.map((c) => c[0]?.queryKey ?? [])
+    const ok = reachesBands(keys) && keys.includes(planKeys.all)
     spy.mockRestore()
     return ok
   }

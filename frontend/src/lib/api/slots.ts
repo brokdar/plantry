@@ -27,6 +27,7 @@ export interface TimeSlotInput {
   sort_order: number
   active: boolean
   kind: SlotKind
+  takes_batch?: boolean
 }
 
 export interface TimeSlotListResponse {

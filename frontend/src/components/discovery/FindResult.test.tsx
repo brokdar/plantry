@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Find } from "@/lib/api/finds"
 import i18n from "@/lib/i18n"
+import { mockKitchen } from "@/test/fixtures"
 import { renderWithRouter } from "@/test/render"
 
 vi.mock("@/lib/api/finds", () => ({
@@ -63,13 +64,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   await i18n.changeLanguage("en")
   vi.mocked(getKitchen).mockResolvedValue({
-    minutes_weekday: 30,
-    minutes_weekend: 60,
-    minutes_count: "preparation",
-    skill: null,
+    ...mockKitchen,
     equipment: ["oven"],
-    heat: null,
-    basics: [],
   })
 })
 

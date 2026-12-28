@@ -229,6 +229,7 @@
     "nav_label": "Bereiche der Einstellungen",
     "back": "Einstellungen",
     "back_label": "Zurück zu allen Einstellungen",
+    "open_section": "{{section}} öffnen",
     "saved": "Gespeichert",
     "number_range": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
     "decrease": "{{label}} verringern",
@@ -260,7 +261,7 @@
       },
       "kitchen": {
         "title": "Küche",
-        "summary": "Kochzeit, Können, Ausstattung und Vorräte zu Hause"
+        "summary": "Kochtage und Kochzeit, Können, Ausstattung und Vorräte zu Hause"
       },
       "taste": {
         "title": "Geschmack",
@@ -395,6 +396,17 @@
       "occasions_label": "Kochtermine pro Tag",
       "occasions_effect_one": "Plantry plant höchstens {{count}} Kochtermin am Tag.",
       "occasions_effect_other": "Plantry plant höchstens {{count}} Kochtermine am Tag.",
+      "week_days_label": "Kochtage pro Woche",
+      "week_days_none": "Keine Grenze",
+      "week_days_effect_none": "Plantry darf an allen deinen Kochtagen kochen.",
+      "week_days_effect_one": "Plantry plant höchstens {{count}} Kochtag pro Woche und sucht den Tag aus. An den anderen gibt es Reste oder Gerichte ohne Kochen.",
+      "week_days_effect_other": "Plantry plant höchstens {{count}} Kochtage pro Woche und sucht die Tage aus. An den anderen gibt es Reste oder Gerichte ohne Kochen.",
+      "few_days": "Bei so wenigen Kochtagen kommt dasselbe Gericht öfter vor.",
+      "conflict_why_days": "du kochst nur an {{days}} von 7 Tagen",
+      "conflict_why_limit": "„Kochtage pro Woche“ steht auf {{days}}",
+      "conflict_limit_one": "Du hast ohnehin nur {{count}} Kochtag, diese Grenze ändert also nichts.",
+      "conflict_limit_other": "Du hast ohnehin nur {{count}} Kochtage, diese Grenze ändert also nichts.",
+      "conflict_batch": "Vorkochen ist aus, und {{why}}. Für die anderen Tage gibt es also keine Reste: Dort passen nur Gerichte ohne Kochen, und Mahlzeiten können leer bleiben.",
       "batch_label": "Vorkochen",
       "batch_effect_on": "Plantry kocht größere Mengen vor und plant die Reste ein.",
       "batch_effect_off": "Plantry kocht jede Mahlzeit frisch.",
@@ -405,9 +417,16 @@
       "keep_effect_one": "Plantry plant Reste bis {{count}} Tag nach dem Kochen ein.",
       "keep_effect_other": "Plantry plant Reste bis {{count}} Tage nach dem Kochen ein.",
       "keep_warning": "Gekochtes hält im Kühlschrank meist 3 bis 4 Tage. Länger ist ein Risiko für die Lebensmittelsicherheit.",
+      "takes_label": "Reste erlaubt",
+      "takes_effect": "Aus bei Mittag- oder Abendessen: Die Mahlzeit wird frisch gekocht oder ohne Kochen gemacht. Aus bei Frühstück oder Snack: Dort kommt kein Mittag- oder Abendgericht auf den Plan.",
+      "conflict_fresh_one": "{{meals}}: Hier sind keine Reste erlaubt, und {{why}}. An den anderen Tagen passt dort nur ein Gericht ohne Kochen, sonst bleibt die Mahlzeit leer.",
+      "conflict_fresh_other": "{{meals}}: Hier sind keine Reste erlaubt, und {{why}}. An den anderen Tagen passen dort nur Gerichte ohne Kochen, sonst bleiben die Mahlzeiten leer.",
+      "conflict_sessions": "„Kochtermine pro Tag“ steht auf 1, und der ist an Kochtagen für {{fresh}} vergeben. Leer bleiben kann dann: {{waiting}}. Bei 2 Terminen kann Plantry für beides kochen.",
       "freezing_label": "Einfrieren",
       "freezing_effect_on": "Plantry kann Portionen einfrieren und später einplanen.",
       "freezing_effect_off": "Plantry friert keine Portionen ein.",
+      "conflict_break": "Du kochst {{count}} Tage am Stück nicht, Reste halten aber nur {{keep}}. Mahlzeiten am Ende dieser Zeit können leer bleiben. Am meisten hilft ein weiterer Kochtag, auch Einfrieren kann helfen.",
+      "conflict_break_limit": "„Kochtage pro Woche“ steht auf {{limit}}, du kochst also mindestens {{count}} Tage am Stück nicht. Reste halten aber nur {{keep}}. Mahlzeiten am Ende dieser Zeit können leer bleiben. Am meisten hilft ein weiterer Kochtag, auch Einfrieren kann helfen.",
       "freezer_keep_label": "Eingefrorenes hält",
       "freezer_keep_effect_one": "Plantry verbraucht eingefrorene Portionen innerhalb von {{count}} Tag.",
       "freezer_keep_effect_other": "Plantry verbraucht eingefrorene Portionen innerhalb von {{count}} Tagen.",
@@ -422,6 +441,17 @@
       "max_dish_label": "Ein Gericht höchstens",
       "max_dish_effect_one": "Plantry plant ein Gericht höchstens {{count}}-mal pro Woche als Hauptgericht.",
       "max_dish_effect_other": "Plantry plant ein Gericht höchstens {{count}}-mal pro Woche als Hauptgericht.",
+      "day_dish_label": "Dasselbe Gericht an einem Tag",
+      "day_dish": {
+        "1": "Einmal",
+        "2": "Zweimal",
+        "3": "Beliebig oft"
+      },
+      "day_dish_effect": {
+        "1": "Plantry versucht, ein Gericht nur einmal am Tag zu planen. Es kann sich trotzdem wiederholen, wenn sonst nichts zu deinen anderen Einstellungen passt, etwa zu deinem Eiweißziel.",
+        "2": "Plantry versucht, ein Gericht höchstens zweimal am Tag zu planen. Es kann trotzdem öfter vorkommen, wenn sonst nichts zu deinen anderen Einstellungen passt, etwa zu deinem Eiweißziel.",
+        "3": "Ein Gericht darf bei jeder Mahlzeit eines Tages vorkommen."
+      },
       "shopping_effect": "Du kaufst am {{day}} ein.",
       "anchor_effect": {
         "today": "Die Planungsansicht öffnet die Woche, in der heute liegt.",
@@ -697,9 +727,21 @@
       }
     },
     "kitchen": {
-      "time_group": "Kochzeit",
+      "time_group": "Wann du kochst",
       "kitchen_group": "Deine Küche",
       "home_group": "Zu Hause",
+      "days_label": "Kochtage",
+      "days_effect_all": "Plantry darf an jedem Tag Kochen einplanen.",
+      "days_effect": "Plantry plant das Kochen nur an diesen Tagen. An den anderen gibt es Reste oder Gerichte ohne Kochen.",
+      "days_last": "Ein Kochtag muss bleiben. Wenn du am {{day}} nicht kochst, wähle zuerst einen anderen Tag.",
+      "time_label": "Kochzeit",
+      "time_effect": "Plantry bevorzugt Rezepte, die in diese Zeit passen. Kochst du an einem Tag für 3 oder mehr Mahlzeiten vor, gilt die Zeit vom Wochenende.",
+      "time_effect_by_day": "Jeder Tag hat seine eigene Zeit, auch wenn du vorkochst. Plantry bevorzugt Rezepte, die hineinpassen.",
+      "time_weekday": "Unter der Woche",
+      "time_weekend": "Am Wochenende",
+      "time_by_day": "Zeit für jeden Tag einzeln festlegen",
+      "time_same": "Zurück zu Woche und Wochenende",
+      "time_dropped": "Zeiten für jeden Tag entfernt",
       "weekday_label": "Kochzeit unter der Woche",
       "weekday_effect": "Plantry bevorzugt unter der Woche Rezepte mit bis zu {{count}} Minuten aktiver Kochzeit.",
       "weekend_label": "Kochzeit am Wochenende",
@@ -2057,7 +2099,8 @@
     },
     "cooking": {
       "title": "Kochstil",
-      "why": "Plantry fasst Mahlzeiten zu Kochterminen zusammen, die zu deinem Kochalltag passen."
+      "why": "Plantry fasst Mahlzeiten zu Kochterminen zusammen, die zu deinem Kochalltag passen.",
+      "time_by_day": "Jeder Tag hat seine eigene Kochzeit. Du legst sie unter Einstellungen, Küche fest."
     },
     "variety": {
       "title": "Abwechslung & Einkauf",

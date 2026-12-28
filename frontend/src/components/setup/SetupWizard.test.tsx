@@ -499,6 +499,21 @@ describe("SetupWizard", () => {
     expect(setSetting).not.toHaveBeenCalled()
   })
 
+  it("hides the two cooking times while each day has its own", async () => {
+    serve({}, {}, { minutes_by_day: [15, 15, 90, 15, 15, 60, 90] })
+    const u = user()
+    renderWizard()
+    await screen.findByText("Step 1 of 7")
+    for (let step = 2; step <= 5; step++) await next(u, step)
+    expect(
+      screen.getByText(
+        "Each day has its own cooking time. You set them in Settings, Kitchen."
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId("setup-minutes-weekday")).toBeNull()
+    expect(screen.queryByTestId("setup-minutes-weekend")).toBeNull()
+  })
+
   it("Skip on a re-run keeps the stored slots and usual week", async () => {
     serve()
     vi.mocked(listTimeSlots).mockResolvedValue({

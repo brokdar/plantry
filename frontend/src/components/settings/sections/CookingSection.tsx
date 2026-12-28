@@ -1,4 +1,3 @@
-import { TriangleAlert } from "lucide-react"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -11,16 +10,35 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { newDishesPerWeek } from "@/lib/chef-settings"
+import { useKitchen } from "@/lib/queries/kitchen"
 import { useSettingItems } from "@/lib/queries/settings"
+import { useSetTakesLeftovers, useTimeSlots } from "@/lib/queries/slots"
+import { slotLabel } from "@/lib/slot-label"
 
-import { NumberField, SettingsGroup, Stepper, Switch } from "../controls"
-import { useSettingField, type SettingField } from "../setting-field"
+import {
+  NumberField,
+  OptionCards,
+  SettingNote,
+  SettingsGroup,
+  Stepper,
+  Switch,
+} from "../controls"
+import { cookDaysText, NO_DAY_LIMIT, WEEK } from "../cooking-days"
+import {
+  useSavedNote,
+  useSettingField,
+  type SettingField,
+} from "../setting-field"
 import { SettingRow } from "../SettingRow"
+import { useCookingConflicts } from "../use-cooking-conflicts"
 import { SectionSkeleton } from "./HouseholdSection"
 
 type AnchorValue = "today" | "next_shopping_day"
 
 const ANCHORS: AnchorValue[] = ["today", "next_shopping_day"]
+
+/** `plan.max_dish_meals_per_day`; "3" is no limit. */
+const DAY_DISH_LIMITS = ["1", "2", "3"]
 
 /** Leftovers past this many days get the food-safety warning. */
 const SAFE_KEEP_DAYS = 4
@@ -42,6 +60,10 @@ function CookingFields() {
   const { t, i18n } = useTranslation()
 
   const occasions = useSettingField("plan.max_cook_occasions_per_day", "1")
+  const weekDays = useSettingField(
+    "plan.max_cook_days_per_week",
+    String(NO_DAY_LIMIT)
+  )
   const batch = useSettingField("plan.batch_cooking", "true")
   const variation = useSettingField("chef.batch_variation", "true")
   const keep = useSettingField("plan.default_keep_days", "3")
@@ -49,6 +71,7 @@ function CookingFields() {
   const freezerKeep = useSettingField("plan.freezer_keep_days", "90")
   const variety = useSettingField("plan.variety_weeks", "3")
   const maxDish = useSettingField("plan.max_dish_meals_per_week", "3")
+  const dayDish = useSettingField("plan.max_dish_meals_per_day", "3")
   const exploreField = useSettingField("chef.new_dishes_per_week", "1")
   const { data: items } = useSettingItems()
   const explore = { ...exploreField, value: String(newDishesPerWeek(items)) }
@@ -64,6 +87,15 @@ function CookingFields() {
       })),
     [i18n.language]
   )
+
+  const { data: kitchen } = useKitchen()
+  const conflicts = useCookingConflicts()
+  // The kitchen is worth the way only when its days are the reason.
+  const kitchenLink =
+    kitchen && kitchen.cook_days.length < WEEK.length && !conflicts.limited
+      ? "kitchen"
+      : undefined
+  const weekLimit = Number(weekDays.value)
 
   const days = (count: number) => t("settings_page.days", { count })
   const weeks = (count: number) => t("settings_page.weeks", { count })
@@ -89,6 +121,37 @@ function CookingFields() {
           max={3}
         />
         <SettingRow
+          label={t("settings_page.cooking.week_days_label")}
+          description={cookDaysText(
+            t,
+            weekLimit >= NO_DAY_LIMIT
+              ? t("settings_page.cooking.week_days_effect_none")
+              : t("settings_page.cooking.week_days_effect", {
+                  count: weekLimit,
+                }),
+            weekLimit
+          )}
+          item={weekDays.item}
+          onClearOverride={weekDays.clear}
+          saved={weekDays.saved}
+        >
+          <Stepper
+            label={t("settings_page.cooking.week_days_label")}
+            value={weekLimit}
+            min={1}
+            max={NO_DAY_LIMIT}
+            format={(n) =>
+              n >= NO_DAY_LIMIT
+                ? t("settings_page.cooking.week_days_none")
+                : String(n)
+            }
+            onChange={(next) => weekDays.save(String(next))}
+          />
+          <SettingNote tone="info" link="kitchen" testId="week-days-conflict">
+            {conflicts.limitWithoutEffect}
+          </SettingNote>
+        </SettingRow>
+        <SettingRow
           label={t("settings_page.cooking.batch_label")}
           description={t(
             batchOn
@@ -105,6 +168,9 @@ function CookingFields() {
             checked={batchOn}
             onChange={(next) => batch.save(String(next))}
           />
+          <SettingNote link={kitchenLink} testId="batch-conflict">
+            {conflicts.noLeftovers}
+          </SettingNote>
         </SettingRow>
         <SettingRow
           label={t("settings_page.cooking.batch_variation_label")}
@@ -135,21 +201,19 @@ function CookingFields() {
           max={7}
           format={days}
         >
-          {keepDays > SAFE_KEEP_DAYS && (
-            <p
-              role="status"
-              className="flex items-start gap-2 text-small text-ink"
-              data-testid="keep-days-warning"
-            >
-              <TriangleAlert
-                className="mt-0.5 size-4 shrink-0 text-warning"
-                strokeWidth={1.5}
-                aria-hidden
-              />
-              {t("settings_page.cooking.keep_warning")}
-            </p>
-          )}
+          <SettingNote testId="keep-days-warning">
+            {keepDays > SAFE_KEEP_DAYS &&
+              t("settings_page.cooking.keep_warning")}
+          </SettingNote>
         </StepperRow>
+        <TakesLeftoversRow>
+          <SettingNote link={kitchenLink} testId="takes-leftovers-conflict">
+            {conflicts.freshMeals}
+          </SettingNote>
+          <SettingNote testId="sessions-conflict">
+            {conflicts.waitingMeals}
+          </SettingNote>
+        </TakesLeftoversRow>
         <SettingRow
           label={t("settings_page.cooking.freezing_label")}
           description={t(
@@ -167,6 +231,9 @@ function CookingFields() {
             checked={freezingOn}
             onChange={(next) => freezing.save(String(next))}
           />
+          <SettingNote link={kitchenLink} testId="freezing-conflict">
+            {conflicts.tooLongBreak}
+          </SettingNote>
         </SettingRow>
         {freezingOn && (
           <SettingRow
@@ -217,6 +284,27 @@ function CookingFields() {
           min={1}
           max={14}
         />
+        <SettingRow
+          label={t("settings_page.cooking.day_dish_label")}
+          description={t(
+            `settings_page.cooking.day_dish_effect.${dayDish.value}`
+          )}
+          item={dayDish.item}
+          onClearOverride={dayDish.clear}
+          saved={dayDish.saved}
+        >
+          <OptionCards
+            name="day-dish"
+            legend={t("settings_page.cooking.day_dish_label")}
+            columns={3}
+            options={DAY_DISH_LIMITS.map((value) => ({
+              value,
+              label: t(`settings_page.cooking.day_dish.${value}`),
+            }))}
+            value={dayDish.value}
+            onChange={dayDish.save}
+          />
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("settings_page.cooking.calendar_group")}>
@@ -273,6 +361,49 @@ function CookingFields() {
         </SettingRow>
       </SettingsGroup>
     </div>
+  )
+}
+
+/** Which meals may eat from a batch: a switch per active meal. */
+function TakesLeftoversRow({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
+  const { data: slots } = useTimeSlots(true)
+  const setTakes = useSetTakesLeftovers()
+  const { saved, markSaved } = useSavedNote()
+  if (!slots || slots.items.length === 0) return null
+  return (
+    <SettingRow
+      label={t("settings_page.cooking.takes_label")}
+      description={t("settings_page.cooking.takes_effect")}
+      saved={saved}
+    >
+      <fieldset>
+        <legend className="sr-only">
+          {t("settings_page.cooking.takes_label")}
+        </legend>
+        <ul className="flex flex-col">
+          {slots.items.map((s) => {
+            const id = `takes-leftovers-${s.id}`
+            return (
+              <li key={s.id} className="flex items-center gap-3">
+                <Switch
+                  id={id}
+                  checked={s.takes_batch !== false}
+                  onChange={(next) => setTakes(s.id, next, markSaved)}
+                />
+                <label
+                  htmlFor={id}
+                  className="cursor-pointer py-2 text-body text-ink"
+                >
+                  {slotLabel(t, s.name_key)}
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      </fieldset>
+      {children}
+    </SettingRow>
   )
 }
 

@@ -229,6 +229,7 @@
     "nav_label": "Settings sections",
     "back": "Settings",
     "back_label": "Back to all settings",
+    "open_section": "Open {{section}}",
     "saved": "Saved",
     "number_range": "Enter a whole number from {{min}} to {{max}}.",
     "decrease": "Decrease {{label}}",
@@ -260,7 +261,7 @@
       },
       "kitchen": {
         "title": "Kitchen",
-        "summary": "Cooking time, skill, equipment and basics at home"
+        "summary": "Cooking days and time, skill, equipment and basics at home"
       },
       "taste": {
         "title": "Taste",
@@ -395,6 +396,17 @@
       "occasions_label": "Cooking sessions per day",
       "occasions_effect_one": "Plantry plans at most {{count}} cooking session per day.",
       "occasions_effect_other": "Plantry plans at most {{count}} cooking sessions per day.",
+      "week_days_label": "Cooking days per week",
+      "week_days_none": "No limit",
+      "week_days_effect_none": "Plantry may cook on all your cooking days.",
+      "week_days_effect_one": "Plantry cooks on at most {{count}} day a week and picks the day. On the others you eat leftovers or dishes made without cooking.",
+      "week_days_effect_other": "Plantry cooks on at most {{count}} days a week and picks the days. On the others you eat leftovers or dishes made without cooking.",
+      "few_days": "With so few cooking days, the same dish comes up more often.",
+      "conflict_why_days": "you cook on {{days}} of 7 days",
+      "conflict_why_limit": "\"Cooking days per week\" is {{days}}",
+      "conflict_limit_one": "You only have {{count}} cooking day anyway, so this limit changes nothing.",
+      "conflict_limit_other": "You only have {{count}} cooking days anyway, so this limit changes nothing.",
+      "conflict_batch": "Batch cooking is off and {{why}}, so there are no leftovers for the other days. Only dishes made without cooking fit there, and meals can stay empty.",
       "batch_label": "Batch cooking",
       "batch_effect_on": "Plantry cooks larger batches and plans the leftovers.",
       "batch_effect_off": "Plantry cooks every plate fresh.",
@@ -405,9 +417,16 @@
       "keep_effect_one": "Plantry plans leftovers up to {{count}} day after cooking.",
       "keep_effect_other": "Plantry plans leftovers up to {{count}} days after cooking.",
       "keep_warning": "Cooked food usually keeps 3 to 4 days in the fridge. Longer is a food-safety risk.",
+      "takes_label": "Takes leftovers",
+      "takes_effect": "Off for lunch or dinner: the meal is cooked fresh or made without cooking. Off for breakfast or a snack: no lunch or dinner dish is planned there.",
+      "conflict_fresh_one": "{{meals}} takes no leftovers, but {{why}}. On the other days only a dish made without cooking fits there, or the meal stays empty.",
+      "conflict_fresh_other": "{{meals}} take no leftovers, but {{why}}. On the other days only dishes made without cooking fit there, or the meals stay empty.",
+      "conflict_sessions": "\"Cooking sessions per day\" is 1, and on a cooking day that one goes to {{fresh}}. {{waiting}} can stay empty. With 2 sessions Plantry can cook for both.",
       "freezing_label": "Freezing",
       "freezing_effect_on": "Plantry can freeze portions and plan them for later.",
       "freezing_effect_off": "Plantry doesn't freeze portions.",
+      "conflict_break": "You don't cook on {{count}} days in a row, but leftovers keep for {{keep}}. Meals at the end of such a stretch can stay empty. Another cooking day helps most, and freezing can help too.",
+      "conflict_break_limit": "\"Cooking days per week\" is {{limit}}, so you don't cook on at least {{count}} days in a row, but leftovers keep for {{keep}}. Meals at the end of such a stretch can stay empty. Another cooking day helps most, and freezing can help too.",
       "freezer_keep_label": "Frozen portions keep for",
       "freezer_keep_effect_one": "Plantry uses frozen portions within {{count}} day.",
       "freezer_keep_effect_other": "Plantry uses frozen portions within {{count}} days.",
@@ -422,6 +441,17 @@
       "max_dish_label": "A dish at most",
       "max_dish_effect_one": "Plantry plans a dish as the main course at most {{count}} time a week.",
       "max_dish_effect_other": "Plantry plans a dish as the main course at most {{count}} times a week.",
+      "day_dish_label": "The same dish on one day",
+      "day_dish": {
+        "1": "Once",
+        "2": "Twice",
+        "3": "No limit"
+      },
+      "day_dish_effect": {
+        "1": "Plantry tries to plan a dish only once a day. A day can still repeat one when nothing else fits your other settings, such as your protein goal.",
+        "2": "Plantry tries to plan a dish at most twice a day. A day can still have it more often when nothing else fits your other settings, such as your protein goal.",
+        "3": "A dish may be on every meal of a day."
+      },
       "shopping_effect": "You shop on {{day}}.",
       "anchor_effect": {
         "today": "The plan view opens on the week that includes today.",
@@ -697,9 +727,21 @@
       }
     },
     "kitchen": {
-      "time_group": "Cooking time",
+      "time_group": "When you cook",
       "kitchen_group": "Your kitchen",
       "home_group": "At home",
+      "days_label": "Cooking days",
+      "days_effect_all": "Plantry may plan cooking on every day.",
+      "days_effect": "Plantry plans cooking only on these days. On the others you eat leftovers or dishes made without cooking.",
+      "days_last": "One cooking day has to stay. If you don't cook on {{day}}, pick another day first.",
+      "time_label": "Cooking time",
+      "time_effect": "Plantry prefers recipes that fit this time. On a day you cook a batch for 3 or more meals, the weekend time counts.",
+      "time_effect_by_day": "Each day has its own time, also when you cook a batch. Plantry prefers recipes that fit it.",
+      "time_weekday": "Weekdays",
+      "time_weekend": "Weekend",
+      "time_by_day": "Set a time for each day",
+      "time_same": "Back to weekdays and weekend",
+      "time_dropped": "Times for each day removed",
       "weekday_label": "Cooking time on weekdays",
       "weekday_effect": "Plantry prefers recipes with up to {{count}} minutes of active cooking on weekdays.",
       "weekend_label": "Cooking time on weekends",
@@ -2057,7 +2099,8 @@
     },
     "cooking": {
       "title": "Cooking style",
-      "why": "Plantry groups plates into cooking sessions that match how often you cook."
+      "why": "Plantry groups plates into cooking sessions that match how often you cook.",
+      "time_by_day": "Each day has its own cooking time. You set them in Settings, Kitchen."
     },
     "variety": {
       "title": "Variety & shopping",

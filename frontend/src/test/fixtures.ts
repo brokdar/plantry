@@ -336,6 +336,7 @@ export const mockProfile: Profile = {
 export const mockKitchen: Kitchen = {
   minutes_weekday: 30,
   minutes_weekend: 60,
+  minutes_by_day: [],
   minutes_count: "preparation",
   cook_days: [0, 1, 2, 3, 4, 5, 6],
   skill: null,
@@ -365,6 +366,8 @@ export const mockSettingDefaults: Record<string, string> = {
   "plan.shopping_day": "0",
   "setup.completed": "true",
   "plan.max_cook_occasions_per_day": "1",
+  "plan.max_cook_days_per_week": "7",
+  "plan.max_dish_meals_per_day": "3",
   "plan.batch_cooking": "true",
   "plan.default_keep_days": "3",
   "plan.freezing_enabled": "false",
@@ -925,11 +928,11 @@ const DRAFT_RUN_ID = 12
  *  1–3) is a draft of run 12, the Tofu bowl on Tuesday dinner (plate 4,
  *  session 9) is confirmed, and Sunday has two cook occasions (H2). */
 export const mockDraftPlan: Plan = (() => {
-  const drafts = mockAc1Plates.map((p) => ({
+  const drafts = mockAc1Plates.map((p, i) => ({
     ...p,
     state: "draft" as const,
     ai_run_id: DRAFT_RUN_ID,
-    reason_code: "leftovers" as const,
+    reason_code: i === 0 ? ("longest" as const) : ("leftovers" as const),
   }))
   const tofu = mockPlate({
     id: 4,
