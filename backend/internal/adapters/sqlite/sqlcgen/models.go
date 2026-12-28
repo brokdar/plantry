@@ -656,6 +656,7 @@ type UserProfile struct {
 	Heat                sql.NullString
 	MinutesCount        string
 	CookDays            int64
+	MinutesByDay        string
 }
 
 type VariantGroup struct {

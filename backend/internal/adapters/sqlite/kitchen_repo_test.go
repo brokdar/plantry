@@ -54,6 +54,24 @@ func TestKitchenSettings_DefaultsAndRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got.Kitchen)
 
+	// Minutes per day: a save without them (nil) keeps them, an empty list
+	// clears them.
+	want.MinutesByDay = []int{15, 15, 90, 15, 15, 60, 90}
+	got, err = svc.UpdateKitchen(ctx, want)
+	require.NoError(t, err)
+	assert.Equal(t, want, got.Kitchen)
+	keep = want
+	keep.MinutesByDay = nil
+	got, err = svc.UpdateKitchen(ctx, keep)
+	require.NoError(t, err)
+	assert.Equal(t, want.MinutesByDay, got.Kitchen.MinutesByDay)
+	keep.MinutesByDay = []int{}
+	got, err = svc.UpdateKitchen(ctx, keep)
+	require.NoError(t, err)
+	assert.Nil(t, got.Kitchen.MinutesByDay)
+	_, err = svc.UpdateKitchen(ctx, want)
+	require.NoError(t, err)
+
 	// The planning-preference save leaves the kitchen alone.
 	_, err = svc.Replace(ctx, profile.ReplaceInput{Profile: profile.Profile{Locale: "de"}})
 	require.NoError(t, err)
@@ -77,6 +95,10 @@ func TestKitchenSettings_Validation(t *testing.T) {
 		"unknown day":   func(k *profile.Kitchen) { k.CookDays = []int{7} },
 		"negative day":  func(k *profile.Kitchen) { k.CookDays = []int{-1} },
 		"repeated day":  func(k *profile.Kitchen) { k.CookDays = []int{2, 2} },
+		"six days":      func(k *profile.Kitchen) { k.MinutesByDay = []int{30, 30, 30, 30, 30, 30} },
+		"eight days":    func(k *profile.Kitchen) { k.MinutesByDay = []int{30, 30, 30, 30, 30, 30, 30, 30} },
+		"a day at 0":    func(k *profile.Kitchen) { k.MinutesByDay = []int{30, 0, 30, 30, 30, 30, 30} },
+		"a day at 481":  func(k *profile.Kitchen) { k.MinutesByDay = []int{30, 30, 30, 30, 30, 30, 481} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := ok

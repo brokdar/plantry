@@ -66,7 +66,7 @@ func KitchenFit(req Requirements, k profile.Kitchen, knownLeaves, asked []string
 			questions = append(questions, q)
 		}
 	}
-	allow := max(k.MinutesWeekday, k.MinutesWeekend)
+	allow := k.LongestAllowance()
 	if allow == 0 {
 		allow = profile.DefaultMinutesWeekend
 	}

@@ -30,18 +30,16 @@ func (s State) KitchenMinutes(f FoodFacts) int {
 	return f.PrepMinutes
 }
 
-// kitchenLimit is the kitchen minutes of day d when its largest cook feeds
-// plates plates: the weekday ones, the weekend ones on Saturday and Sunday and
-// on a batch cook day (a cook for at least batchDayPlates plates). 0: none set.
-func (s State) kitchenLimit(d time.Time, plates int) int {
+// KitchenLimit is the kitchen minutes of day d when its largest cook feeds
+// plates plates (profile.Kitchen.Allowance: a batch cook day is a cook for at
+// least batchDayPlates plates). 0: none set.
+func (s State) KitchenLimit(d time.Time, plates int) int {
 	p := s.Profile
 	if p.MinutesWeekday == 0 {
 		return 0
 	}
-	if wd := d.Weekday(); wd == time.Saturday || wd == time.Sunday || plates >= batchDayPlates {
-		return p.MinutesWeekend
-	}
-	return p.MinutesWeekday
+	k := profile.Kitchen{MinutesWeekday: p.MinutesWeekday, MinutesWeekend: p.MinutesWeekend, MinutesByDay: p.MinutesByDay}
+	return k.Allowance(d.Weekday(), plates >= batchDayPlates)
 }
 
 // cookPlates is the plates a cook feeds, for the batch cook day's minutes: the
@@ -110,14 +108,14 @@ func (x *index) overDayWith(days map[int]*kitchenDay, f FoodFacts, c plate.CellK
 	if d := days[dayOf(c.Date)]; d != nil {
 		used, plates = d.minutes-less, max(plates, d.plates)
 	}
-	limit := x.s.kitchenLimit(c.Date, plates)
+	limit := x.s.KitchenLimit(c.Date, plates)
 	return limit > 0 && used+m > limit
 }
 
 // kitchenIssues reports S11 `kitchen_minutes_exceeded` for every day of the
 // window whose cooks together take more kitchen minutes than the day has: one
 // issue a day, in date order, no options. The day's minutes are the planner's
-// own (kitchenLimit: a batch cook day gets the weekend ones). Params: minutes
+// own (KitchenLimit). Params: minutes
 // (the day's), max, count (what the minutes count) and, when one meal's
 // cooking alone is over, its slot_id.
 func (x *index) kitchenIssues() []Issue {
@@ -132,7 +130,7 @@ func (x *index) kitchenIssues() []Issue {
 	var out []Issue
 	for _, key := range slices.Sorted(maps.Keys(days)) {
 		d := days[key]
-		limit := x.s.kitchenLimit(d.date, d.plates)
+		limit := x.s.KitchenLimit(d.date, d.plates)
 		if d.minutes <= limit {
 			continue
 		}
@@ -202,7 +200,7 @@ func (h *planner) overDay(f FoodFacts, c plate.CellKey, extra int) bool {
 		return false
 	}
 	used, plates := h.kitchenUse(c.Date)
-	limit := h.s.kitchenLimit(c.Date, max(plates, h.batchPlates(f, c)))
+	limit := h.s.KitchenLimit(c.Date, max(plates, h.batchPlates(f, c)))
 	return limit > 0 && used+extra+m > limit
 }
 

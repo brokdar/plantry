@@ -694,10 +694,7 @@ func (y *run) fitsKitchen(pp planPlate, old planning.Component, f planning.FoodF
 	if y.st.KitchenMinutes(f) <= oldMin {
 		return true
 	}
-	allowance := y.st.Profile.MinutesWeekday
-	if wd := pp.p.Date.Weekday(); wd == time.Saturday || wd == time.Sunday {
-		allowance = y.st.Profile.MinutesWeekend
-	}
+	allowance := y.st.KitchenLimit(pp.p.Date, 1)
 	total := y.st.KitchenMinutes(f) - y.st.KitchenMinutes(y.st.Foods[old.FoodID])
 	for _, c := range pp.p.Components {
 		total += y.st.KitchenMinutes(y.st.Foods[c.FoodID])

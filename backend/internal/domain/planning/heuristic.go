@@ -1365,9 +1365,9 @@ func (h *planner) batchPlates(f FoodFacts, c plate.CellKey) int {
 }
 
 // overAllowance is the KIT-1 check of one cook alone: whether cooking f on c
-// takes longer than the kitchen's time allowance, the weekday one, the weekend
-// one on Saturday and Sunday and on a batch cook day (a recipe for at least 3
-// plates). Unknown minutes never exceed it. The minutes are the ones the
+// takes longer than the kitchen's time allowance of c's day (KitchenLimit; a
+// batch cook day is a recipe for at least 3 plates). Unknown minutes never
+// exceed it. The minutes are the ones the
 // kitchen counts (State.KitchenMinutes). The planner's own preference counts
 // the whole day (overDay); this is GATE-2's test. plates is the
 // number of plates the cook would feed.
@@ -1379,7 +1379,7 @@ func (s State) overAllowance(f FoodFacts, c plate.CellKey, plates int) bool {
 // overAllowanceMin is the allowance check for a cook of minutes in c: the
 // whole plate's kitchen minutes when it has sides.
 func (s State) overAllowanceMin(minutes int, c plate.CellKey, plates int) bool {
-	limit := s.kitchenLimit(c.Date, plates)
+	limit := s.KitchenLimit(c.Date, plates)
 	return limit > 0 && minutes > limit
 }
 
@@ -1518,7 +1518,7 @@ func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 		if !h.slotBlocked(f, c) {
 			continue
 		}
-		limit := h.s.kitchenLimit(c.Date, h.batchPlates(f, c))
+		limit := h.s.KitchenLimit(c.Date, h.batchPlates(f, c))
 		if limit > 0 && (best == 0 || limit < best) {
 			best = limit
 		}

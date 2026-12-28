@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.15 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
+
+v1.15 is a copy of v1.14 with the row below. Made-up households with 15 minutes on one weekday and 90 on another could not say so: the kitchen knew one time for weekdays and one for the weekend. Everything not listed below is v1.14 unchanged; where the row below and the v1.14 text disagree, the row below wins.
+
+## Changelog v1.14 -> v1.15
+
+| ID | Change |
+|---|---|
+| KIT-1 (CHEF_SPEC), S11 | The kitchen may give each day of the week its own minutes (`minutes_by_day`, none by default). With them a day has exactly its own minutes, for every cook of that day: a batch gets no more, because the household said what the day allows. Without them everything stays as it was (weekday and weekend minutes, a batch cook day gets the weekend ones). The minutes stay a preference: the planner keeps each day within its own wherever the library allows, a meal is filled all the same where it does not, and that day gets its hint. A day without cooking is said with `cook_days`, never with 0 minutes. |
+
+---
 # Plantry assistant: behaviour spec v1.14 (DECIDED by the orchestrator 2026-12-27; not signed by the owner)
 
 v1.14 is a copy of v1.13 with the row below. Made-up households that cook only on some days of the week (only on Sunday and Wednesday, or not from Monday to Thursday) could not say so: the cooking limit is per day, never per weekday. Everything not listed below is v1.13 unchanged; where the row below and the v1.13 text disagree, the row below wins.

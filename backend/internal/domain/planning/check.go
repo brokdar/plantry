@@ -957,7 +957,8 @@ func VarietyNeedsDiet(p Profile) bool {
 // count only up to what the meat-day limit lets the
 // window cook (meatCookCap). With the Chef on, a recipe GATE-2 blocks on
 // weekdays (over the weekday time allowance) is a choice only for the
-// window's weekend cooks (weekendCookCap).
+// window's weekend cooks (weekendCookCap); with minutes per day, one blocked on
+// the shortest day only for the cooks of the longest days (planCell).
 func (x *index) eligibleRecipes(weeks int) int { return x.eligible(7*weeks, nil) }
 
 // eligibleStandalone is eligibleRecipes for the standalone recipes alone.
@@ -1060,14 +1061,30 @@ func (x *index) eligibleCands() []eligCand {
 }
 
 // planCell is a plan cell of the window on a weekend day (or a weekday), nil
-// without one: where GATE-2 applies that day's time allowance.
+// without one: where GATE-2 applies that day's time allowance. With minutes per
+// day (Profile.MinutesByDay) it is one of the cooking day with the most (or the
+// fewest) minutes.
 func (x *index) planCell(weekend bool) *plate.CellKey {
+	var best *plate.CellKey
 	for _, c := range x.s.Cells {
-		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && isWeekend(c.Date) == weekend {
-			return &plate.CellKey{Date: c.Date, SlotID: c.SlotID}
+		if c.Mode != availability.ModePlan || !x.s.Window.Contains(c.Date) {
+			continue
+		}
+		key := c.Key()
+		if len(x.s.Profile.MinutesByDay) == 0 {
+			if isWeekend(c.Date) == weekend {
+				return &key
+			}
+			continue
+		}
+		if !x.s.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			continue
+		}
+		if m := x.s.KitchenLimit(c.Date, 1); best == nil || (weekend && m > x.s.KitchenLimit(best.Date, 1)) || (!weekend && m < x.s.KitchenLimit(best.Date, 1)) {
+			best = &key
 		}
 	}
-	return nil
+	return best
 }
 
 func isWeekend(d time.Time) bool {
@@ -1076,11 +1093,17 @@ func isWeekend(d time.Time) bool {
 
 // weekendCookCap is the most cooks the window's Saturday and Sunday can hold:
 // per day its lunch and dinner plan cells, at most the day's cooking limit
-// (cookLimit: none on a day the household does not cook).
+// (cookLimit: none on a day the household does not cook). With minutes per day
+// the days with the most minutes take the weekend's place (planCell).
 func (x *index) weekendCookCap() int {
+	long := isWeekend
+	if len(x.s.Profile.MinutesByDay) > 0 {
+		c := x.planCell(true)
+		long = func(d time.Time) bool { return c != nil && x.s.KitchenLimit(d, 1) == x.s.KitchenLimit(c.Date, 1) }
+	}
 	perDay := map[time.Time]int{}
 	for _, c := range x.s.Cells {
-		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && isWeekend(c.Date) && x.mealOf(c.SlotID) == mealFull {
+		if c.Mode == availability.ModePlan && x.s.Window.Contains(c.Date) && long(c.Date) && x.mealOf(c.SlotID) == mealFull {
 			perDay[c.Date]++
 		}
 	}

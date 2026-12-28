@@ -335,6 +335,9 @@ type Profile struct {
 	// 0 means no allowance (a hand-built State).
 	MinutesWeekday int
 	MinutesWeekend int
+	// MinutesByDay are each day's own minutes, Monday first, in place of the
+	// two above; nil when the household gave none (profile.Kitchen).
+	MinutesByDay []int
 	// MinutesCount is which of a recipe's times they count; "" reads as
 	// preparation only (see State.KitchenMinutes).
 	MinutesCount profile.MinutesCount

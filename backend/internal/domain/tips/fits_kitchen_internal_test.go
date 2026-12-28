@@ -33,4 +33,7 @@ func TestFitsKitchen_ComparesTheMinutesTheKitchenCounts(t *testing.T) {
 
 	assert.False(t, fits(profile.CountPreparation), "40 minutes of preparation on a 30 minute day")
 	assert.True(t, fits(profile.CountTotal), "quicker in all than the side it replaces")
+
+	st.Profile.MinutesByDay = []int{15, 40, 15, 15, 15, 15, 15}
+	assert.True(t, fits(profile.CountPreparation), "Tuesday's own 40 minutes hold them")
 }
