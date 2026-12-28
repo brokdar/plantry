@@ -90,7 +90,11 @@ func TestService_RegenerateTheLastMealOfABatch(t *testing.T) {
 			assert.Equal(t, batch.ID, *back.Components[0].CookSessionID)
 			got, err = e.plates.Session(e.ctx, batch.ID)
 			require.NoError(t, err, "and its batch")
-			assert.Equal(t, batch.CookSession, got.CookSession)
+			want := batch.CookSession
+			if !tc.stays { // a deleted batch is made again, with a new time stamp
+				want.CreatedAt, want.UpdatedAt = got.CreatedAt, got.UpdatedAt
+			}
+			assert.Equal(t, want, got.CookSession)
 			assert.Equal(t, 1, got.Meals)
 		})
 	}
