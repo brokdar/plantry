@@ -336,6 +336,7 @@ export const mockProfile: Profile = {
 export const mockKitchen: Kitchen = {
   minutes_weekday: 30,
   minutes_weekend: 60,
+  minutes_by_day: [],
   minutes_count: "preparation",
   cook_days: [0, 1, 2, 3, 4, 5, 6],
   skill: null,
@@ -365,6 +366,8 @@ export const mockSettingDefaults: Record<string, string> = {
   "plan.shopping_day": "0",
   "setup.completed": "true",
   "plan.max_cook_occasions_per_day": "1",
+  "plan.max_cook_days_per_week": "7",
+  "plan.max_dish_meals_per_day": "3",
   "plan.batch_cooking": "true",
   "plan.default_keep_days": "3",
   "plan.freezing_enabled": "false",
