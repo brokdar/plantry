@@ -63,7 +63,7 @@ func TestHeuristic_NoBatchMealsNeverEatFromABatch(t *testing.T) {
 					}
 					_, cold := in.State.Foods[pwBowl]
 					assert.False(t, full && cold && !bowls, "%s %d stays empty beside an unused dish made without heat", c.Date.Weekday(), c.SlotID)
-					assert.Contains(t, notes, "„Isst vom Vorrat“ ist für ")
+					assert.Contains(t, notes, "„Reste erlaubt“ ist für ")
 					assert.Contains(t, notes, slotWord(merged, c.SlotID, "de"))
 				}
 			})
@@ -427,7 +427,7 @@ func TestEmptyDayMeals_NamesTheMealWithoutBatches(t *testing.T) {
 			in.State.Cells[i].Mode = availability.ModeNone
 		}
 	}
-	assert.Equal(t, `Monday dinner would stay empty ("Eats from batches" is off for it and you do not cook on this day)`,
+	assert.Equal(t, `Monday dinner would stay empty ("Takes leftovers" is off for it and you do not cook on this day)`,
 		emptyDayMeals(in.State, Target{Cells: []plate.CellKey{mon}}, mon.Date, nil, false))
 }
 

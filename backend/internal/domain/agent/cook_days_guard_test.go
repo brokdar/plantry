@@ -93,9 +93,9 @@ func TestApplyChanges_RefusesLeftoversOnAMealWithoutBatches(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &res))
 	assert.Equal(t, false, res["saved"], "%v", res["status"])
 	why, _ := res["refused"].(string)
-	assert.Contains(t, why, "this meal takes no batch (a dish cooked for this meal or made without heat fits)")
+	assert.Contains(t, why, "the setting of this meal does not allow the dish (no leftovers here; a dish made for this meal or without cooking fits)")
 	skipped, _ := res["skipped"].([]any)
 	require.Len(t, skipped, 1)
-	assert.Contains(t, skipped[0].(map[string]any)["why_de"], "diese Mahlzeit isst nicht vom Vorrat (ein Gericht, das für diese Mahlzeit gekocht")
+	assert.Contains(t, skipped[0].(map[string]any)["why_de"], "die Einstellung dieser Mahlzeit erlaubt das Gericht nicht (hier sind keine Reste erlaubt; ein Gericht, das für diese Mahlzeit")
 	assert.Nil(t, ch, "a refused change is no change")
 }

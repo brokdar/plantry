@@ -67,7 +67,7 @@ func TestService_NoBatchDinnersStayFreshThroughEveryRun(t *testing.T) {
 			}
 		}
 	}
-	assert.Contains(t, end.Notes, `Sat dinner stays empty: "Eats from batches" is off for dinner,`)
+	assert.Contains(t, end.Notes, `Sat dinner stays empty: "Takes leftovers" is off for dinner,`)
 	assert.Contains(t, end.Notes, `"Cooking sessions per day" is 1.`)
 	check("generate")
 	for d := range 7 {
@@ -105,9 +105,9 @@ func TestService_NoBatchPinnedLeftoversDoNotStopTheRun(t *testing.T) {
 
 			end := finished(t, e, e.generate(e.req()))
 			assert.Equal(t, []string{key(sun, e.dinner)}, e.openNoBatch(), "only the pinned one, still open")
-			want := `Sun dinner eats Main 05 from a batch, although "Eats from batches" is off for this meal.`
+			want := `Sun dinner has leftovers of Main 05, although "Takes leftovers" is off for this meal.`
 			if locale == "de" {
-				want = "So Abendessen isst Main 05 vom Vorrat, obwohl „Isst vom Vorrat“ für diese Mahlzeit aus ist."
+				want = "So Abendessen: Hier stehen Reste von Main 05, obwohl „Reste erlaubt“ für diese Mahlzeit aus ist."
 			}
 			assert.Contains(t, end.Notes, want)
 			assert.Greater(t, len(e.window()), 15, "the week is planned around it")
@@ -137,7 +137,7 @@ func TestService_NoBatchDinnersOnDaysWithoutCookingAreNamed(t *testing.T) {
 	e.exec(`UPDATE user_profile SET cook_days = 68 WHERE id = 1`)
 	end := finished(t, e, e.generate(e.req()))
 	assert.Equal(t, airun.StatusPartial, end.Status)
-	assert.Contains(t, end.Notes, `stay empty: "Eats from batches" is off for dinner, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible. You cook on Wed and Sun only.`)
+	assert.Contains(t, end.Notes, `stay empty: "Takes leftovers" is off for dinner, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible. You cook on Wed and Sun only.`)
 	assert.Empty(t, e.openNoBatch())
 }
 

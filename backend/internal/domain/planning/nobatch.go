@@ -164,15 +164,15 @@ func (h *planner) feedsNoMeal(c plate.CellKey) bool {
 // day, or [4] the variety weeks, where only a repeat was left.
 var noBatchWords = map[string][5]string{
 	"en": {
-		`%s stay empty: "Eats from batches" is off for %s, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible.`,
-		`%s stay empty: "Eats from batches" is off for %s, so no lunch or dinner dish is planned there, and no breakfast or snack recipe was possible.`,
+		`%s stay empty: "Takes leftovers" is off for %s, so only a dish cooked on the day for that meal or one made without heat can fill it, and none was possible.`,
+		`%s stay empty: "Takes leftovers" is off for %s, so no lunch or dinner dish is planned there, and no breakfast or snack recipe was possible.`,
 		" You cook on %s only.",
 		` "Cooking sessions per day" is %d.`,
 		" Every recipe made without heat that fits there was already on the plan in the last %d weeks.",
 	},
 	"de": {
-		"%s bleiben leer: „Isst vom Vorrat“ ist für %s aus, deshalb geht dort nur ein Gericht, das am selben Tag für diese Mahlzeit gekocht oder ohne Kochen gemacht wird, und keines war möglich.",
-		"%s bleiben leer: „Isst vom Vorrat“ ist für %s aus, deshalb kommt dort kein Mittag- oder Abendgericht auf den Plan, und kein Frühstücks- oder Snackrezept war möglich.",
+		"%s bleiben leer: „Reste erlaubt“ ist für %s aus, deshalb geht dort nur ein Gericht, das am selben Tag für diese Mahlzeit gekocht oder ohne Kochen gemacht wird, und keines war möglich.",
+		"%s bleiben leer: „Reste erlaubt“ ist für %s aus, deshalb kommt dort kein Mittag- oder Abendgericht auf den Plan, und kein Frühstücks- oder Snackrezept war möglich.",
 		" Du kochst nur %s.",
 		" „Kochtermine pro Tag“ steht auf %d.",
 		" Jedes Rezept ohne Kochen, das dort passt, stand in den letzten %d Wochen schon auf dem Plan.",

@@ -324,7 +324,7 @@ func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool)
 					}
 				}
 				if noBatch {
-					why = `"Eats from batches" is off for it and ` + why
+					why = `"Takes leftovers" is off for it and ` + why
 				}
 				if tried {
 					why += ", and neither a cold plate nor a second serving of the day's dish fits"
