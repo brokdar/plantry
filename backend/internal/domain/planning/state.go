@@ -315,6 +315,9 @@ type Settings struct {
 	// MaxDishMealsPerWeek is plan.max_dish_meals_per_week (S8); 0 reads
 	// as DefaultMaxDishMeals.
 	MaxDishMealsPerWeek int
+	// MaxDishMealsPerDay is plan.max_dish_meals_per_day (S12); NoDayDishLimit
+	// and 0 (a hand-built State) are no limit.
+	MaxDishMealsPerDay int
 	// PlateFit is plan.plate_fit: plate fit judges sides and add-ons
 	// (PLATE-4, PLATE-5); false is the planner without it.
 	PlateFit bool

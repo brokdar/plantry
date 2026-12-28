@@ -29,6 +29,7 @@ export const HINT_CODES = [
   "week_carbs_out_of_range",
   "week_fat_out_of_range",
   "dish_repeats_exceeded",
+  "dish_repeats_in_day",
   "week_meat_above_dge",
   "week_fish_above_dge",
   "week_fish_below_dge",

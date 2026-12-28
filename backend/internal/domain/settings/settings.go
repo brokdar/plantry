@@ -116,6 +116,7 @@ const (
 	KeyPlanVarietyWeeks           = "plan.variety_weeks"
 	KeyChefNewDishesPerWeek       = "chef.new_dishes_per_week"
 	KeyPlanMaxDishMealsPerWeek    = "plan.max_dish_meals_per_week"
+	KeyPlanMaxDishMealsPerDay     = "plan.max_dish_meals_per_day"
 	KeyDiscoveryDailyEnabled      = "discovery.daily_enabled"
 	KeyAIRunRetentionDays         = "ai.run_retention_days"
 	KeyAIPriceOverrides           = "ai.price_overrides"

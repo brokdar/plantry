@@ -83,6 +83,9 @@ const (
 	CodeMealNotLight      = "meal_not_light"
 	CodeMealNotHearty     = "meal_not_hearty"
 	CodeDishRepeats       = "dish_repeats_exceeded"
+	// CodeDishDayRepeats: a meal holds a dish that is on more meals of its day
+	// than the user's limit (S12, soft, no options; daydish.go).
+	CodeDishDayRepeats = "dish_repeats_in_day"
 	// CodeMealOutsideSlotBand: a lunch or dinner holds less or more of the day's
 	// energy than its slot band (S10, soft, no options).
 	CodeMealOutsideSlotBand = "meal_outside_slot_band"
@@ -201,7 +204,7 @@ func FilterBoardIssues(s State, issues []Issue) []Issue {
 }
 
 // BoardSoftIssues keeps the soft issues the board shows as hints of issues,
-// Evaluate's Issues over WindowTarget(s): S2 to S9 and S11, a dated one only from
+// Evaluate's Issues over WindowTarget(s): S2 to S9, S11 and S12, a dated one only from
 // today on (past days are history), without their options (the board does
 // not offer them). They never block saving.
 func BoardSoftIssues(s State, issues []Issue) []Issue {
@@ -212,7 +215,7 @@ func BoardSoftIssues(s State, issues []Issue) []Issue {
 			continue
 		}
 		switch is.Rule {
-		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9", "S11":
+		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9", "S11", "S12":
 			is.Options = nil
 			out = append(out, is)
 		}

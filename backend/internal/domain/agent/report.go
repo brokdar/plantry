@@ -779,7 +779,7 @@ func statusOfIssue(code string) string {
 		planning.CodeWeekKcalBelowBand, planning.CodeMealNotHearty:
 		return statusUnder
 	case planning.CodeKcalAboveBand, planning.CodeWeekKcalAboveBand, planning.CodeMealNotLight, planning.CodeWeekMeatAboveDGE,
-		planning.CodeMeatDaysExceeded, planning.CodeDishRepeats, planning.CodeAddOnExcess, planning.CodeTooManyCookOccasions,
+		planning.CodeMeatDaysExceeded, planning.CodeDishRepeats, planning.CodeDishDayRepeats, planning.CodeAddOnExcess, planning.CodeTooManyCookOccasions,
 		planning.CodeKitchenMinutes:
 		return statusOver
 	}
@@ -1023,6 +1023,10 @@ func issueSentence(is planning.Issue, st planning.State) (en, de string) {
 		name := fmt.Sprint(is.Params["name"])
 		return both(fmt.Sprintf("%s is the main dish of %.0f meals; the limit is %.0f.", food.Quote(name), n("meals"), n("max")),
 			fmt.Sprintf("%s ist das Hauptgericht von %.0f Mahlzeiten; erlaubt sind %.0f.", deQuote(name), n("meals"), n("max")))
+	case planning.CodeDishDayRepeats:
+		name := fmt.Sprint(is.Params["name"])
+		return both(fmt.Sprintf("%s: %s is on %.0f meals of that day; the limit is %.0f.", where, food.Quote(name), n("meals"), n("max")),
+			fmt.Sprintf("%s: %s steht an dem Tag bei %.0f Mahlzeiten auf dem Plan; die Grenze ist %.0f.", whereDE, deQuote(name), n("meals"), n("max")))
 	case planning.CodeAllergen:
 		name, ing, chip := fmt.Sprint(is.Params["name"]), fmt.Sprint(is.Params["ingredient"]), fmt.Sprint(is.Params["restriction"])
 		return both(fmt.Sprintf("%s: %s contains %s; you listed %s under allergies.", where, food.Quote(name), ing, food.Quote(chip)),

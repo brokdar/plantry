@@ -278,6 +278,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 	}
 	out = append(out, x.lightIssues(ev)...)
 	out = append(out, x.dishIssues()...)
+	out = append(out, x.dayDishIssues()...)
 	out = append(out, x.addOnIssues()...)
 	out = append(out, x.slotBandIssues(ev)...)
 	out = append(out, x.kitchenIssues()...)

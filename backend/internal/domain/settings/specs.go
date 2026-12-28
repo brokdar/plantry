@@ -125,6 +125,17 @@ var registry = []Spec{
 		Max:      14,
 	},
 	{
+		// S12: a dish is on at most this many meals of one day (soft); 3 is
+		// no limit. Breakfast and snack recipes may come round sooner than the
+		// variety weeks for it, nothing else gives way.
+		Key:      KeyPlanMaxDishMealsPerDay,
+		Kind:     KindInt,
+		Default:  "3",
+		HasRange: true,
+		Min:      1,
+		Max:      3,
+	},
+	{
 		// THEME-6: New dishes per week, replacing plan.explore_per_week
 		// (00072 moved its value). The default applies with the Chef on;
 		// with it off an unset value means 0 (NewDishesPerWeek).

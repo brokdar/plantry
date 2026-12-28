@@ -29,6 +29,9 @@ type Proposal struct {
 	// Light are the light requests the chooser was given, as it states them
 	// (Merge adds them to the state's).
 	Light []LightIntent
+	// dayLost names what the heuristic's walks with fewer repeats of a dish on
+	// one day (S12) gave up, for the run log (dayRepeats).
+	dayLost []string
 }
 
 // ProposedSession is a session the proposal cooks.

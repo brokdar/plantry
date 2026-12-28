@@ -2469,6 +2469,7 @@
       "week_fat_out_of_range_low": "Fat is {{pct}} % of the week's energy, below your range of {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_high": "Fat is {{pct}} % of the week's energy, above your range of {{range_low_pct}}–{{range_high_pct}} %.",
       "dish_repeats_exceeded": "{{name}} is the main dish of {{meals}} meals this week; your limit is {{max}}.",
+      "dish_repeats_in_day": "{{name}} is on {{meals}} meals of this day; your limit is {{max}}.",
       "week_meat_above_dge": "Meat: {{meat_g}} g this week, over the {{max_g}} g DGE limit.",
       "week_fish_above_dge": "{{fish_meals}} fish meals this week; the DGE suggests one or two a week.",
       "week_fish_below_dge": "No fish meal this week; the DGE suggests one or two a week.",
@@ -2563,6 +2564,7 @@
         "S9": "side over its usual serving",
         "S10": "meal over its share of the day",
         "S11": "day over your kitchen minutes",
+        "S12": "same dish on one day",
         "other": "does not fit the plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2661,6 +2663,7 @@
       "meal_not_light": "A meal you want light would hold too much.",
       "meal_not_hearty": "A meal you want filling would hold too little.",
       "dish_repeats_exceeded": "One dish would be the main of too many meals.",
+      "dish_repeats_in_day": "One dish would be on too many meals of the day.",
       "meal_outside_slot_band": "The meal would hold more or less than its share of the day.",
       "add_on_excess": "A side is over its usual serving or repeated too often.",
       "week_meat_above_dge": "The week would hold more meat than recommended.",

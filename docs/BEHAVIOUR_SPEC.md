@@ -1,3 +1,15 @@
+# Plantry assistant: behaviour spec v1.16 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
+
+v1.16 is a copy of v1.15 with the rows below. Weeks planned for made-up households often held one dish two or three times on a day, a chili at breakfast, lunch and dinner. Everything not listed below is v1.15 unchanged; where a row below and the v1.15 text disagree, the row below wins.
+
+## Changelog v1.15 -> v1.16
+
+| ID | Change |
+|---|---|
+| S12 (new, soft) | A dish is on at most a set number of meals of one day (`plan.max_dish_meals_per_day`, 1 to 3, 3 by default: no limit). Every meal of the day counts whose main is the dish, breakfasts and snacks, kept and routine meals too; the recipes of a variant group are one dish, a side is none. Each meal beyond the limit, the later ones of the day, is the soft hint `dish_repeats_in_day` on that meal with the dish, its meals that day and the limit; a routine meal counts and is never the one named. It is a preference: reported by an edit, shown on the board, told by the assistant, keepable, and it never blocks. PRED: per day and dish, the meals of the day with the dish as main beyond the first `limit`. |
+| PL (planner), S12 | Under the limit a run spreads a batch's portions over different days, gives a snack another breakfast recipe than the breakfast, and makes a breakfast or snack without heat where the library has a recipe for it before it eats a lunch or dinner dish. The limit ranks below every other rule and preference: every run under the limit is also finished without it, and the plan with fewer repeats is saved only when it loses nothing against that one: no more cooking times, empty meals or hard breaks, no more mains repeated over the variety weeks, no more days or minutes over the kitchen minutes, no more dishes or meals over the week's dish limit, no new meat, fish or legume hint and no more meat or fish over its limit, no day newly short of or over its energy or protein and none further off by a real step (50 kcal, 5 g), and the same for the week's energy, protein, carbs and fat. One good day never pays for another. Only breakfast and snack recipes may come round sooner than the variety weeks: the same breakfast on several days is normal, a lunch dish at breakfast is not. So a day may still repeat a dish; its hint stays and the run log names why (`day_repeats`). Kept and routine meals are never changed. |
+
+---
 # Plantry assistant: behaviour spec v1.15 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
 
 v1.15 is a copy of v1.14 with the rows below. Made-up households with 15 minutes on one weekday and 90 on another could not say so (the kitchen knew one time for weekdays and one for the weekend), nor could one that wants to cook on three days, whichever they are. Everything not listed below is v1.14 unchanged; where a row below and the v1.14 text disagree, the row below wins.

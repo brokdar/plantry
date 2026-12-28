@@ -68,6 +68,7 @@ func TestSettingsSpec_Phase1Defaults(t *testing.T) {
 		settings.KeyPlanVarietyWeeks:           "3",
 		settings.KeyChefNewDishesPerWeek:       "1",
 		settings.KeyPlanMaxDishMealsPerWeek:    "3",
+		settings.KeyPlanMaxDishMealsPerDay:     "3",
 		settings.KeyDiscoveryDailyEnabled:      "true",
 		settings.KeyAIRunRetentionDays:         "180",
 		settings.KeyAIReasoningEffortChat:      "low",
@@ -97,6 +98,7 @@ func TestSettingsSpec_Phase1IntRanges(t *testing.T) {
 		{settings.KeyPlanVarietyWeeks, []string{"0", "8"}, []string{"-1", "9"}},
 		{settings.KeyChefNewDishesPerWeek, []string{"0", "3"}, []string{"-1", "4"}},
 		{settings.KeyPlanMaxDishMealsPerWeek, []string{"1", "14"}, []string{"0", "15"}},
+		{settings.KeyPlanMaxDishMealsPerDay, []string{"1", "3"}, []string{"0", "4"}},
 		{settings.KeyAIRunRetentionDays, []string{"7", "3650"}, []string{"6", "3651"}},
 	}
 	for _, tc := range cases {

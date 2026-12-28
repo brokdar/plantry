@@ -354,6 +354,7 @@ func newFixture() *fixture {
 			settings.KeyPlanVarietyWeeks:           "3",
 			settings.KeyPlanBatchCooking:           "true",
 			settings.KeyPlanMaxDishMealsPerWeek:    "3",
+			settings.KeyPlanMaxDishMealsPerDay:     "3",
 			settings.KeyPlanPlateFit:               "true",
 			settings.KeyChefBatchVariation:         "true",
 			settings.KeyChefEnabled:                "false",

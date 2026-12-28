@@ -68,6 +68,10 @@ type ChooseInput struct {
 	// (cookCold).
 	coldBan    map[cellID]bool
 	coldStrict bool
+	// spread is how a walk under the day's dish limit (S12) is run
+	// (spreadDishes): 0 without it, n for the breakfasts and snacks and the
+	// lunches and dinners of the window's first n-1 days.
+	spread int
 }
 
 // SideSwap is the side a side scope replaces: its session's occasion and
