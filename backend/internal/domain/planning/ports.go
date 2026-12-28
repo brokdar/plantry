@@ -102,6 +102,7 @@ type Foods interface {
 type FoodRows interface {
 	LookupByIDs(ctx context.Context, ids []int64) (map[int64]*food.Food, error)
 	CountComposedFoods(ctx context.Context) (int64, error)
+	Siblings(ctx context.Context, variantGroupID int64, excludeID int64) ([]food.Food, error)
 }
 
 // Nutrition resolves per-portion (composed) and per-100 g (leaf) macros.

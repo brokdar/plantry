@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
@@ -124,4 +126,60 @@ func TestService_RegenerateTheLastMealKeepsASharedSideBatch(t *testing.T) {
 	shared, err := e.plates.Session(e.ctx, *left.Components[1].CookSessionID)
 	require.NoError(t, err)
 	assert.InDelta(t, 1, shared.Portions, 1e-9)
+}
+
+// leftoverChooser adds a leftover of batch on Monday dinner while the run
+// chooses, as the assistant does.
+type leftoverChooser struct {
+	e     *svcEnv
+	batch int64
+}
+
+func (c leftoverChooser) Choose(ctx context.Context, in planning.ChooseInput) (planning.Proposal, error) {
+	_, err := c.e.plates.AddLeftovers(actor.With(c.e.ctx, actor.Agent, 0), c.batch, []plate.CellKey{{Date: day(mon), SlotID: c.e.dinner}})
+	require.NoError(c.e.t, err)
+	return planning.Heuristic{}.Choose(ctx, in)
+}
+
+// A meal the batch gets while the run chooses is not deleted with the old one.
+func TestService_RegenerateTheLastMealKeepsAMealAddedMeanwhile(t *testing.T) {
+	for name, today := range map[string]string{"not cooked yet": svcToday, "cooked yesterday": sun} {
+		t.Run(name, func(t *testing.T) {
+			e := newSvcEnv(t)
+			left, batch := lastMeal(t, e, sat, 1, 0)
+			e.deps.Choosers = map[airun.Chooser]planning.Chooser{airun.ChooserHeuristic: leftoverChooser{e: e, batch: batch.ID}}
+			e.svc = planning.NewService(e.deps)
+
+			req := e.req()
+			req.Today, req.Scope = day(today), planning.Scope{Kind: planning.ScopePlate, PlateID: left.ID}
+			id, err := e.svc.Regenerate(e.ctx, req)
+			require.NoError(t, err)
+
+			finished(t, e, id)
+			added, ok := e.window()[key(mon, e.dinner)]
+			require.True(t, ok, "the new meal survives")
+			got, err := e.plates.Session(e.ctx, batch.ID)
+			require.NoError(t, err, "and its batch")
+			require.Len(t, got.Links, 1)
+			assert.Equal(t, added.ID, got.Links[0].PlateID)
+		})
+	}
+}
+
+// A recipe and its variants are one dish: the replaced meal does not come
+// back as its own variant.
+func TestService_RegenerateTheLastMealIsNoVariantOfIt(t *testing.T) {
+	e := newSvcEnv(t)
+	group := e.insert(`INSERT INTO variant_groups (name) VALUES ('Main 06')`)
+	variants := e.mains[3:9]
+	for _, id := range variants {
+		e.exec(`UPDATE foods SET variant_group_id = ? WHERE id = ?`, group, id)
+	}
+	left, _ := lastMeal(t, e, sat, 1, 0)
+
+	finished(t, e, e.regenerate(planning.Scope{Kind: planning.ScopePlate, PlateID: left.ID}))
+
+	after := e.window()[key(sun, e.dinner)]
+	require.NotEmpty(t, after.Components)
+	assert.NotContains(t, variants, after.Components[0].FoodID)
 }

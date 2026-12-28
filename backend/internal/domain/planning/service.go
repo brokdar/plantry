@@ -237,7 +237,7 @@ type job struct {
 	scope        Scope
 	target       Target
 	rows         plate.RowSet
-	cooked       []int64 // batches cooked before today whose only meal is replaced: hidden from the chooser, kept by the save
+	cooked       []int64 // batches cooked before today whose only meal is replaced: the save keeps them
 	side         *SideSwap
 	avoid        []int64
 	avoidBatches []int64
@@ -589,6 +589,7 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 			occupied[idOf(p.Cell())] = p
 		}
 		var closure []plate.Plate
+		var hidden []int64 // batches the chooser does not see (Target), beside those the save removes
 		var cellsOf func(availability.Cell) bool
 		switch sc.Kind {
 		case ScopeWindow:
@@ -625,16 +626,24 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 			if len(batches) > 0 {
 				// A leftover plate goes alone; the batch it ate from shrinks
 				// by D11 when the plate is removed (D6, F6). A batch without
-				// another meal goes with the plate, so the chooser does not feed
-				// the new plate from it; the save keeps one cooked before today.
+				// another meal is hidden, so the chooser does not feed the new
+				// plate from it: the save deletes it with its last meal, unless
+				// it was cooked before today or got another meal meanwhile.
 				j.rows, closure = plate.RowSet{PlateIDs: []int64{p.ID}}, []plate.Plate{*p}
 				for _, v := range batches {
-					switch {
-					case slices.ContainsFunc(v.Links, func(l plate.Link) bool { return l.PlateID != p.ID }):
-					case v.CookDate.Before(today):
+					if slices.ContainsFunc(v.Links, func(l plate.Link) bool { return l.PlateID != p.ID }) {
+						continue
+					}
+					hidden = append(hidden, v.ID)
+					if v.CookDate.Before(today) {
 						j.cooked = append(j.cooked, v.ID)
-					default:
-						j.rows.SessionIDs = append(j.rows.SessionIDs, v.ID)
+					}
+				}
+				if len(hidden) > 0 {
+					// Its cook no longer counts for the variety rule, so the
+					// variants of the dish are kept out by name.
+					if err := s.excludeVariants(ctx, &j); err != nil {
+						return err
 					}
 				}
 				for _, c := range p.Components {
@@ -696,7 +705,7 @@ func (s *Service) resolve(ctx context.Context, w window.Window, today time.Time,
 			}
 			j.eaters = dayEaters(eatersFrom, j.target.Cells)
 		}
-		j.target.PlateIDs, j.target.SessionIDs = j.rows.PlateIDs, slices.Concat(j.rows.SessionIDs, j.cooked)
+		j.target.PlateIDs, j.target.SessionIDs = j.rows.PlateIDs, slices.Concat(j.rows.SessionIDs, hidden)
 		for _, c := range j.target.Cells {
 			if p, ok := occupied[idOf(c)]; ok && p.State == plate.StateConfirmed {
 				j.kept++
@@ -866,6 +875,29 @@ func (s *Service) scopePlate(ctx context.Context, w window.Window, today time.Ti
 		return nil, fmt.Errorf("%w: plate %d is outside the window or past", domain.ErrInvalidScope, id)
 	}
 	return p, nil
+}
+
+// excludeVariants adds the other recipes of the variant groups of j.exclude to
+// it: a recipe and its variants are one dish (VAR-3).
+func (s *Service) excludeVariants(ctx context.Context, j *job) error {
+	foods, err := s.d.FoodRows.LookupByIDs(ctx, j.exclude)
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Clone(j.exclude) {
+		g := groupOf(foods[id])
+		if g == 0 {
+			continue
+		}
+		variants, err := s.d.FoodRows.Siblings(ctx, g, id)
+		if err != nil {
+			return err
+		}
+		for _, v := range variants {
+			j.exclude = append(j.exclude, v.ID)
+		}
+	}
+	return nil
 }
 
 // leftoverBatches returns the batches p eats when all of them cook elsewhere;
