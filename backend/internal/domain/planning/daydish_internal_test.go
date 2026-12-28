@@ -1,12 +1,15 @@
 package planning
 
 import (
+	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -118,4 +121,182 @@ func TestDayDish_SoftKeyIsTheMeal(t *testing.T) {
 	more := newIndex(pwDay(1, map[int64]int64{pwBreakfast: 6, pwLunch: 6, pwDinner: 6}), Target{}).dayDishIssues()
 	require.Len(t, more, 2)
 	assert.False(t, was[softKey(more[0])])
+}
+
+// pwDayLimit is the pw week under the day's dish limit, with the plan's cost.
+func pwDayLimit(t *testing.T, in ChooseInput, limit int) (Proposal, dayCost) {
+	t.Helper()
+	in.State.Settings.MaxDishMealsPerDay = limit
+	in.State.coldCounts = true
+	prop, err := Heuristic{}.Choose(context.Background(), in)
+	require.NoError(t, err)
+	in.State.Settings.MaxDishMealsPerDay = 1
+	return prop, dayCostOf(in, prop)
+}
+
+func TestHeuristic_DayLimitThreePlansAsBefore(t *testing.T) {
+	in := pwCold(pwWithSnack(pwInput(pwLibrary)), true)
+	before, _ := pwDayLimit(t, in, 0)
+	after, _ := pwDayLimit(t, in, 3)
+	assert.Equal(t, before, after)
+}
+
+// A day eats a dish less often and nothing ranked higher pays for it, with and
+// without breakfast recipes made without heat, whatever the cooking times are.
+func TestHeuristic_DayLimitSpreadsADishAtNoCost(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   func() ChooseInput
+	}{
+		{"mains only", func() ChooseInput { return pwInput(pwWithout(pwOats)) }},
+		{"a breakfast recipe", func() ChooseInput { return pwInput(pwLibrary) }},
+		{"recipes made without heat", func() ChooseInput { return pwCold(pwWithSnack(pwInput(pwLibrary)), false) }},
+	} {
+		for _, times := range []int{1, 2} {
+			for _, limit := range []int{1, 2} {
+				t.Run(fmt.Sprintf("%s, %d cooking times, limit %d", tc.name, times, limit), func(t *testing.T) {
+					in := tc.in()
+					in.State.Settings.MaxCookOccasionsPerDay = times
+					_, free := pwDayLimit(t, in, 3)
+					prop, got := pwDayLimit(t, in, limit)
+					require.Positive(t, free.repeats, "the week repeats without the limit")
+					if limit == 1 {
+						assert.Less(t, got.repeats, free.repeats)
+					}
+					got.goals, free.goals = 0, 0 // set by the finishing steps
+					assert.Empty(t, got.lost(free))
+					assert.Empty(t, pwEmpty(in, prop))
+				})
+			}
+		}
+	}
+}
+
+// Each means of the walk on its own. The portions of a batch go to different
+// days (spreadsPast), a snack takes another breakfast recipe cooked ahead than the
+// breakfast (lightAhead), and a breakfast or snack is one made without heat
+// before it is the dish of the day's lunch and dinner (coldInstead).
+func TestHeuristic_DayLimitMeans(t *testing.T) {
+	eats := func(in ChooseInput, prop Proposal, day int, slotID int64) FoodFacts {
+		for _, p := range prop.Plates {
+			if dayOf(p.Date) == dayOf(pwStart)+day && p.SlotID == slotID {
+				return in.State.Foods[in.State.proposedDish(p)]
+			}
+		}
+		return FoodFacts{}
+	}
+	same := func(in ChooseInput, prop Proposal, a, b int64) int {
+		n := 0
+		for d := range 7 {
+			n += b2i(eats(in, prop, d, a).ID == eats(in, prop, d, b).ID)
+		}
+		return n
+	}
+	t.Run("a batch feeds different days", func(t *testing.T) {
+		in := pwInput(pwLibrary)
+		before, _ := pwDayLimit(t, in, 3)
+		after, _ := pwDayLimit(t, in, 1)
+		assert.Less(t, same(in, after, pwLunch, pwDinner), same(in, before, pwLunch, pwDinner))
+	})
+	t.Run("another breakfast recipe cooked ahead", func(t *testing.T) {
+		in := pwWithSnack(pwInput(pwLibrary))
+		in.State.Profile.MinutesWeekday = 90
+		for i, name := range []string{"Porridge", "Rice pudding", "Egg muffins", "Banana bread"} {
+			f := in.State.Foods[pwOats]
+			f.ID, f.Name, f.ReferencePortions, f.Minutes = int64(41+i), name, 4, 10
+			in.State.Foods[f.ID] = f
+		}
+		before, _ := pwDayLimit(t, in, 3)
+		after, _ := pwDayLimit(t, in, 1)
+		assert.Less(t, same(in, after, pwBreakfast, pwSnack), same(in, before, pwBreakfast, pwSnack))
+	})
+	t.Run("a breakfast made without heat", func(t *testing.T) {
+		in := pwCold(pwWithSnack(pwInput(pwLibrary)), false)
+		first := func(limit int) food.Role {
+			prop, _ := pwDayLimit(t, in, limit)
+			return eats(in, prop, 0, pwBreakfast).Role
+		}
+		assert.Equal(t, food.RoleMain, first(3), "before: the first breakfast is the day's dish")
+		assert.Equal(t, food.RoleStandalone, first(1))
+	})
+}
+
+// A kept meal counts and stays: the run gives the day's other meals another
+// dish where a batch or a cooking time allows one.
+func TestHeuristic_DayLimitCountsAKeptMeal(t *testing.T) {
+	one := 1.0
+	c := pwCell(3, pwDinner)
+	in := pwInput(pwLibrary)
+	in.State.Plates = []Plate{{ID: 5, Date: c.Date, SlotID: c.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}}}
+	prop, _ := pwDayLimit(t, in, 1)
+	for _, p := range prop.Plates {
+		if dayOf(p.Date) == dayOf(c.Date) {
+			assert.NotEqual(t, c.SlotID, p.SlotID)
+			assert.NotEqual(t, int64(6), in.State.proposedDish(p))
+		}
+	}
+}
+
+func TestDayCost_HoldsOnlyWithoutALoss(t *testing.T) {
+	base := dayCost{repeats: 3, breaks: 1, cooks: 5, minutes: 1, week: 1, goals: 1}
+	less := func(f func(*dayCost)) dayCost { c := base; c.repeats = 1; f(&c); return c }
+	assert.False(t, base.holds(base), "as many repeats")
+	assert.True(t, less(func(*dayCost) {}).holds(base))
+	for name, f := range map[string]func(*dayCost){
+		"hard_rules_or_variety": func(c *dayCost) { c.breaks++ },
+		"cooking_times":         func(c *dayCost) { c.cooks++ },
+		"kitchen_minutes":       func(c *dayCost) { c.minutes++ },
+		"dish_meals_per_week":   func(c *dayCost) { c.week++ },
+		"nutrition_goals":       func(c *dayCost) { c.goals++ },
+	} {
+		c := less(f)
+		assert.False(t, c.holds(base), name)
+		assert.Equal(t, []string{name}, c.lost(base))
+	}
+}
+
+// The run log names why a day still repeats a dish.
+func TestDayRepeats_SaysWhy(t *testing.T) {
+	proposed := func(cookLimit, other int) (State, Target) { // other: the day another dish is cooked
+		in := pwInput(pwLibrary)
+		s := in.State
+		s.Settings.MaxDishMealsPerDay, s.Settings.MaxCookOccasionsPerDay = 1, cookLimit
+		cook, eat := pwCell(1, pwLunch), pwCell(1, pwDinner)
+		prop := Proposal{
+			Sessions: []ProposedSession{{Key: "a", FoodID: 6, CookDate: cook.Date, CookSlotID: cook.SlotID, Portions: 2}},
+			Plates: []ProposedPlate{
+				{Date: cook.Date, SlotID: cook.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 6, Portions: 1, SessionKey: "a"}}},
+				{Date: eat.Date, SlotID: eat.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 6, Portions: 1, SessionKey: "a"}}},
+			},
+		}
+		if other >= 0 {
+			at := pwCell(other, pwDinner)
+			prop.Sessions = append(prop.Sessions, ProposedSession{Key: "b", FoodID: 1, CookDate: at.Date, CookSlotID: at.SlotID, Portions: 2})
+			prop.Plates = append(prop.Plates, ProposedPlate{Date: at.Date, SlotID: at.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 1, Portions: 1, SessionKey: "b"}}})
+		}
+		return Merge(s, in.Target, prop), in.Target
+	}
+	why := func(s State, t Target, lost []string, dropped bool) []string {
+		got := dayRepeats(s, t, lost, dropped)
+		if len(got) != 1 {
+			return []string{fmt.Sprint(got)}
+		}
+		return got[0].Why
+	}
+	s, tgt := proposed(1, 2)
+	assert.Equal(t, []string{"no_cooking_time_left"}, why(s, tgt, []string{"cooking_times"}, false))
+	assert.Equal(t, []string{"nutrition_goals"}, why(s, tgt, []string{"nutrition_goals"}, true), "the plan with fewer repeats was dropped")
+	s, tgt = proposed(2, -1)
+	assert.Equal(t, []string{"kitchen_minutes"}, why(s, tgt, []string{"kitchen_minutes"}, false), "the day may cook again")
+	assert.Equal(t, []string{"none_better"}, why(s, tgt, nil, false))
+	s, tgt = proposed(1, 0)
+	assert.Equal(t, []string{"none_better"}, why(s, tgt, nil, false), "yesterday's batch keeps until the meal")
+
+	s, tgt = proposed(1, -1)
+	friday := pwCell(-1, pwDinner)
+	s.Sessions = append(s.Sessions, Session{CookSession: plate.CookSession{ID: 7, FoodID: 1, CookDate: friday.Date, CookSlotID: friday.SlotID, Portions: 2}})
+	assert.Equal(t, []string{"no_cooking_time_left"}, why(s, tgt, nil, false), "last week's batch cooks no more")
+
+	kept := pwDay(1, map[int64]int64{pwLunch: 6, pwDinner: 6})
+	assert.Equal(t, []string{"kept_meals"}, why(kept, WindowTarget(kept), nil, false))
 }

@@ -39,32 +39,8 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 	if in.Side != nil {
 		prop, err = h.side(*in.Side)
 	} else {
-		walk := func() {
-			if h, prop, err = planWithForcedCooks(in, newPlanner(in)); err == nil {
-				h, prop = planWithinMinutes(in, h, prop)
-			}
-		}
-		// A meal made without heat may repeat a dish where the finished plan
-		// relaxes the variety rule for it (H8: more such meals than the library
-		// has recipes for). Where it does not, the walk runs again without the
-		// repeat on those meals, which rather stay empty; after coldWalks such
-		// walks, once more without any such repeat (coldWalks+2 walks at most).
-		for n := 0; ; n++ {
-			walk()
-			if err != nil || in.coldStrict {
-				break
-			}
-			open := h.coldRepeatOpen(prop)
-			if len(open) == 0 {
-				break
-			}
-			if in.coldStrict = n == coldWalks; in.coldBan == nil {
-				in.coldBan = map[cellID]bool{}
-			}
-			for _, c := range open {
-				in.coldBan[c] = true
-			}
-		}
+		h, prop, err = walkWeek(in)
+		h, prop = spreadDishes(in, h, prop, err)
 		if err == nil {
 			// The week's meat budget and one fish meal, by verified swaps
 			// (the picks above only weigh them as tie-breaks).
@@ -76,6 +52,38 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 	}
 	h.recordChoices(ctx)
 	return prop, err
+}
+
+// walkWeek is the walk over the target's cells with its reruns: for meals the
+// cooking cap left empty, for the kitchen minutes and for cold repeats.
+func walkWeek(in ChooseInput) (h *planner, prop Proposal, err error) {
+	walk := func() {
+		if h, prop, err = planWithForcedCooks(in, newPlanner(in)); err == nil {
+			h, prop = planWithinMinutes(in, h, prop)
+		}
+	}
+	// A meal made without heat may repeat a dish where the finished plan
+	// relaxes the variety rule for it (H8: more such meals than the library
+	// has recipes for). Where it does not, the walk runs again without the
+	// repeat on those meals, which rather stay empty; after coldWalks such
+	// walks, once more without any such repeat (coldWalks+2 walks at most).
+	for n := 0; ; n++ {
+		walk()
+		if err != nil || in.coldStrict {
+			break
+		}
+		open := h.coldRepeatOpen(prop)
+		if len(open) == 0 {
+			break
+		}
+		if in.coldStrict = n == coldWalks; in.coldBan == nil {
+			in.coldBan = map[cellID]bool{}
+		}
+		for _, c := range open {
+			in.coldBan[c] = true
+		}
+	}
+	return h, prop, err
 }
 
 // epsilon absorbs float noise in portion sums.
@@ -348,6 +356,11 @@ func (h *planner) plan() (Proposal, error) {
 				} else if ok {
 					continue
 				}
+			}
+			if ok, err := h.coldInstead(c); err != nil {
+				return Proposal{}, err
+			} else if ok {
+				continue
 			}
 			h.relaxLight = true
 			sup = h.supplyFor(c, eaters)
@@ -711,13 +724,17 @@ func (h *planner) keptDays() int {
 // growable is the most recent proposed session c could eat from as a
 // leftover once it cooks more: the way to fill a cell on a day that may not
 // cook again.
-func (h *planner) growable(c plate.CellKey) *supply {
+func (h *planner) growable(c plate.CellKey) *supply { return h.growableBatch(c, false) }
+
+// growableBatch is growable, with once without the batches whose dish c's day
+// already holds as often as S12 allows.
+func (h *planner) growableBatch(c plate.CellKey, once bool) *supply {
 	var best *supply
 	for _, sup := range h.supplies {
 		if sup.proposed < 0 || !h.supplySuits(sup, c) {
 			continue
 		}
-		if k, ok := h.kindAt(sup, c); !ok || k != plate.KindLeftover || h.supplyOverMeat(sup, c) || h.supplyAtDishCap(sup, c) || h.supplyAtFishCap(sup) || h.exclude[sup.food] {
+		if k, ok := h.kindAt(sup, c); !ok || k != plate.KindLeftover || h.supplyOverMeat(sup, c) || h.supplyAtDishCap(sup, c) || h.supplyAtFishCap(sup) || h.exclude[sup.food] || (once && h.dayFull(sup.food, c)) {
 			continue
 		}
 		if best == nil || plate.Before(best.cook.CookCell(), sup.cook.CookCell(), h.order) {
@@ -753,20 +770,29 @@ func (h *planner) lightAhead(c plate.CellKey, eaters float64) bool {
 	if !h.s.Settings.BatchCooking || h.x.mealOf(c.SlotID) != mealLight || h.x.routine(c) || !h.hasLightRecipe(c) {
 		return false
 	}
-	if sup := h.growable(c); sup != nil {
+	if sup := h.growableBatch(c, true); sup != nil {
 		h.eat(sup, c, eaters, true)
 		return true
+	}
+	// A batch whose dish the day holds already comes after another recipe
+	// cooked ahead that keeps its day within the kitchen minutes.
+	again := h.growable(c)
+	repeat := func() bool {
+		if again != nil {
+			h.eat(again, c, eaters, true)
+		}
+		return again != nil
 	}
 	h.aheadPick = true
 	id, ok := h.pickMain(c)
 	h.aheadPick = false
 	if !ok || h.s.Foods[id].Role != food.RoleStandalone {
-		return false
+		return repeat()
 	}
 	f := h.s.Foods[id]
-	at, _ := h.aheadAt(f, c)
-	if at == nil {
-		return false
+	at, fits := h.aheadAt(f, c)
+	if at == nil || (again != nil && (!fits || h.dayFull(id, c))) {
+		return repeat()
 	}
 	cook := plate.CookSession{FoodID: id, CookDate: at.CookDate, CookSlotID: at.CookSlotID}
 	ps := ProposedSession{Key: fmt.Sprintf("s%d", len(h.prop.Sessions)+1), FoodID: id, CookDate: cook.CookDate, CookSlotID: cook.CookSlotID, Portions: eaters, Reason: h.recipeReason(f)}
@@ -1212,6 +1238,9 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 			continue // a breakfast takes the standalone recipe, not last night's dinner
 		}
 		if full && dishes >= h.s.Settings.MaxDishMeals() {
+			continue
+		}
+		if h.spreadsPast(cook, c, o, out) {
 			continue
 		}
 		if omni && limit != nil && h.s.Window.Contains(o.Date) && !meat[dayOf(o.Date)] {
