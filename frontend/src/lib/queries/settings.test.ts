@@ -55,9 +55,10 @@ describe("settings mutations", () => {
     )
   })
 
-  // The list read after the first save still holds the value before the
-  // second: a stepper would jump back.
-  it("two quick changes refetch the list once, after the last", async () => {
+  // Sent side by side, the first could reach the server last and win. The
+  // list read after it still holds the value before the second: a stepper
+  // would jump back.
+  it("two quick changes are saved in order, then the list refetches once", async () => {
     const landed: (() => void)[] = []
     vi.mocked(setSetting).mockImplementation(
       () => new Promise((done) => landed.push(done))
@@ -74,8 +75,11 @@ describe("settings mutations", () => {
       result.current.mutate({ key, value: "6" })
       result.current.mutate({ key, value: "5" })
     })
-    await waitFor(() => expect(landed).toHaveLength(2))
+    await waitFor(() => expect(landed).toHaveLength(1))
+    await act(async () => {})
+    expect(setSetting).toHaveBeenCalledTimes(1)
     await act(async () => landed[0]!())
+    await waitFor(() => expect(setSetting).toHaveBeenLastCalledWith(key, "5"))
     expect(refetches()).toBe(0)
     await act(async () => landed[1]!())
     await waitFor(() => expect(refetches()).toBe(1))

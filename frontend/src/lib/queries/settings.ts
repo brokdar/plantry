@@ -23,6 +23,10 @@ import { invalidatePlanViews } from "./plan"
 
 const SET_SETTING_KEY = ["settings", "set"] as const
 
+/** Saves run one after another: sent side by side, an older value could reach
+ *  the server last. */
+const SETTINGS_SCOPE = { id: "settings" }
+
 /** The settings list indexed by key. */
 export function useSettingItems() {
   return useQuery({
@@ -58,6 +62,7 @@ export function useSetSetting() {
   }
   return useMutation({
     mutationKey: SET_SETTING_KEY,
+    scope: SETTINGS_SCOPE,
     mutationFn: ({ key, value }: { key: string; value: string }) =>
       setSetting(key, value),
     // Show the new value at once; the invalidation below confirms it. The
@@ -94,6 +99,7 @@ export function useClearSetting() {
   const qc = useQueryClient()
   const { t } = useTranslation()
   return useMutation({
+    scope: SETTINGS_SCOPE,
     mutationFn: (key: string) => clearSetting(key),
     onSuccess: (_, key) => {
       void qc.invalidateQueries({ queryKey: settingsKeys.all })
