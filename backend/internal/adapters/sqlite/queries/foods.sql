@@ -120,9 +120,10 @@ SELECT COUNT(*) FROM foods WHERE kind = 'composed' AND archived = 0;
 -- name: ListUneatenRecipes :many
 -- Recipes no plate dated in [since, today] holds: FoodHistory's
 -- last_eaten is before since, or there is none. A hidden substitution variant counts as its base recipe. The
--- variety rule H8 counts them (D21). The eaten set is one
+-- variety rule H8 counts them (D21). no_heat is planning.NoHeat ("needs no
+-- cooking", else a cooking time of 0). The eaten set is one
 -- uncorrelated scan of the date range (ix_plates_date).
-SELECT f.id, f.role
+SELECT f.id, f.role, CAST(COALESCE(f.no_cook, f.cook_minutes = 0, 0) AS BOOLEAN) AS no_heat
 FROM foods f
 WHERE f.kind = 'composed' AND f.archived = 0
   AND f.id NOT IN (

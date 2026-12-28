@@ -158,7 +158,7 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 	}
 	var hist map[int64]food.History
 	if len(composed) > 0 {
-		if hist, err = s.d.Foods.History(ctx, composed, in.today); err != nil {
+		if hist, err = s.d.Foods.History(ctx, composed, eatenUntil(in.w, in.today)); err != nil {
 			return planning.State{}, fmt.Errorf("food history: %w", err)
 		}
 	}
@@ -190,18 +190,24 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 	return st, nil
 }
 
+// eatenUntil is the last day whose meals count as eaten for the variety rule: a
+// dish planned for a week before the window counts, as it does for the run that
+// plans the window.
+func eatenUntil(w window.Window, today time.Time) time.Time {
+	if last := w.Start.AddDate(0, 0, -1); last.After(today) {
+		return last
+	}
+	return today
+}
+
 // addUneatenRecipes adds the recipes H8 counts as unrepeated that the rows
-// do not name. Only that count reads them: they carry kind, role and, when
-// the count reads it (planning.VarietyNeedsDiet), the diet class; no history (none was
-// eaten since the variety bound). A dish planned for a week before the window
-// counts as eaten, as it does for the run that plans the window.
+// do not name. Only that count reads them: they carry kind, role, whether
+// they are made without heat and, when the count reads it
+// (planning.VarietyNeedsDiet), the diet class; no history (none was
+// eaten since the variety bound, up to eatenUntil).
 func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) error {
 	since := planning.VarietySince(st.Window.Start, st.Settings.VarietyWeeks)
-	until := st.Window.Start.AddDate(0, 0, -1)
-	if until.Before(st.Today) {
-		until = st.Today
-	}
-	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, until)
+	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, eatenUntil(st.Window, st.Today))
 	if err != nil {
 		return fmt.Errorf("list uneaten recipes: %w", err)
 	}
@@ -210,7 +216,7 @@ func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) err
 		if _, known := st.Foods[r.ID]; known {
 			continue
 		}
-		ff := planning.FoodFacts{ID: r.ID, Kind: food.KindComposed, ReferencePortions: 1}
+		ff := planning.FoodFacts{ID: r.ID, Kind: food.KindComposed, NoHeat: r.NoHeat, ReferencePortions: 1}
 		if r.Role != nil {
 			ff.Role = *r.Role
 		}

@@ -5,10 +5,12 @@ import (
 	"time"
 )
 
-// RecipeRole is a recipe's id and role.
+// RecipeRole is a recipe's id, role and whether it is made without heat
+// (planning.NoHeat).
 type RecipeRole struct {
-	ID   int64
-	Role *Role
+	ID     int64
+	Role   *Role
+	NoHeat bool
 }
 
 // History is a composed food's eating history relative to a date (D16). It

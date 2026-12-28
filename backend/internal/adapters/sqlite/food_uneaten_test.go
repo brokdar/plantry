@@ -36,6 +36,10 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	draft := recipe("An unpinned plate", "side_veg")
 	disliked := recipe("Rated disliked", nil)
 	never := recipe("Never", nil)
+	cold := func(name string, noCook, minutes any) int64 {
+		return exec(`INSERT INTO foods (name, kind, reference_portions, no_cook, cook_minutes) VALUES (?, 'composed', 1, ?, ?)`, name, noCook, minutes)
+	}
+	muesli, bread, toast := cold("Muesli", nil, 0), cold("Bread", 1, 10), cold("Toast", 0, 0)
 	exec(`INSERT INTO foods (name, kind, source) VALUES ('Leaf', 'leaf', 'manual')`)
 	plateOf := func(foodID int64, date, state string) int64 {
 		p := exec(`INSERT INTO plates (slot_id, date, state) VALUES (?, ?, ?)`, slot, date, state)
@@ -56,7 +60,12 @@ func TestFoodRepo_UneatenRecipes(t *testing.T) {
 	require.NoError(t, err)
 	main, side := food.RoleMain, food.RoleSideVeg
 	assert.Equal(t, []food.RecipeRole{
-		{ID: early, Role: &main}, {ID: late, Role: &main}, {ID: never},
+		{ID: early, Role: &main},
+		{ID: late, Role: &main},
+		{ID: never},
+		{ID: muesli, NoHeat: true},
+		{ID: bread, NoHeat: true},
+		{ID: toast},
 	}, got)
 	assert.NotContains(t, got, food.RecipeRole{ID: eaten, Role: &main})
 	assert.NotContains(t, got, food.RecipeRole{ID: draft, Role: &side}, "an unpinned plate was eaten too")
