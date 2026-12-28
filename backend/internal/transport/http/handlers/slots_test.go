@@ -174,3 +174,58 @@ func TestSlotHandler_TakesBatch(t *testing.T) {
 	code, _ = slotReq(t, r, http.MethodPut, put, `{"takes_batch":"no",`+lunch+`}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 }
+
+// The days in a row a lunch or dinner eats one dish: 0 unless the user asks, a
+// client that does not send the field keeps the stored value, and the slots
+// that cannot have a run are refused with a text of their own, whichever of the
+// two settings comes last.
+func TestSlotHandler_SameDishDays(t *testing.T) {
+	r := setupSlotRouter(t)
+	const lunch = `"name_key":"slot.lunch","icon":"Sun","sort_order":2,"active":true`
+	id := createSlot(t, r, "slot.lunch", "Sun", 2, true)
+	put := fmt.Sprintf("/api/settings/slots/%d", id)
+	stored := func() any {
+		_, out := slotReq(t, r, http.MethodGet, "/api/settings/slots", "")
+		for _, it := range out["items"].([]any) {
+			if s := it.(map[string]any); int64(s["id"].(float64)) == id {
+				return s["same_dish_days"]
+			}
+		}
+		return nil
+	}
+	assert.Equal(t, 0.0, stored(), "the planner decides")
+	want := 0.0
+	for _, step := range []struct {
+		fields string
+		want   float64 // -1: refused
+	}{
+		{`"same_dish_days":4,`, 4},
+		{"", 4},
+		{`"same_dish_days":1,`, -1},
+		{`"same_dish_days":6,`, -1},
+		{`"same_dish_days":-2,`, -1},
+		{`"takes_batch":false,`, -1},
+		{`"kind":"light",`, -1},
+		{`"same_dish_days":0,"takes_batch":false,`, 0},
+		{`"same_dish_days":2,`, -1},
+		{`"same_dish_days":2,"takes_batch":true,`, 2},
+		{`"same_dish_days":0,`, 0},
+	} {
+		code, out := slotReq(t, r, http.MethodPut, put, `{`+step.fields+lunch+`}`)
+		if step.want < 0 {
+			assert.Equal(t, http.StatusBadRequest, code, "sent %q", step.fields)
+			assert.Equal(t, "error.slot.invalid_same_dish", out["message_key"], "sent %q", step.fields)
+		} else {
+			want = step.want
+			require.Equal(t, http.StatusOK, code, "sent %q", step.fields)
+			assert.Equal(t, want, out["same_dish_days"], "sent %q", step.fields)
+		}
+		assert.Equal(t, want, stored(), "sent %q", step.fields)
+	}
+	code, out := slotReq(t, r, http.MethodPost, "/api/settings/slots", `{"same_dish_days":3,`+lunch+`}`)
+	require.Equal(t, http.StatusCreated, code)
+	assert.Equal(t, 3.0, out["same_dish_days"])
+	code, out = slotReq(t, r, http.MethodPost, "/api/settings/slots", `{"same_dish_days":3,"kind":"light",`+lunch+`}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, "error.slot.invalid_same_dish", out["message_key"])
+}

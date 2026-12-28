@@ -70,6 +70,7 @@ var sentinelStatus = map[error]int{
 	domain.ErrSlotInactive:              http.StatusBadRequest,
 	domain.ErrAvailabilitySlotUnknown:   http.StatusBadRequest,
 	domain.ErrInvalidSlotBands:          http.StatusBadRequest,
+	domain.ErrInvalidSameDish:           http.StatusBadRequest,
 	domain.ErrAvailabilityPresetUnknown: http.StatusBadRequest,
 	domain.ErrCellUnavailable:           http.StatusConflict,
 	domain.ErrCellOccupied:              http.StatusConflict,

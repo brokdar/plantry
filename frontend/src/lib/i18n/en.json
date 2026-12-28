@@ -1483,6 +1483,7 @@
     },
     "slot": {
       "in_use": "This time slot is used by plates and cannot be deleted.",
+      "invalid_same_dish": "The same dish for several days only works for a lunch or dinner that takes leftovers: 0 or 2 to 5 days.",
       "invalid_bands": "The meal bands do not add up: minimums must total at most 100 % and maximums at least 100 %."
     },
     "photo": {

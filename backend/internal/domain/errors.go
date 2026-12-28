@@ -98,6 +98,10 @@ var (
 	// ErrInvalidSlotBands: the slot energy bands of the active slots do not add
 	// up (minimums over 100, maximums under 100), or a band is not 0-100.
 	ErrInvalidSlotBands = errors.New("invalid slot bands")
+
+	// ErrInvalidSameDish: a slot cannot eat one dish for the asked days in a
+	// row: not 0 or 2 to 5, a breakfast or snack, or a meal without leftovers.
+	ErrInvalidSameDish = errors.New("invalid same dish days")
 	// ErrAvailabilitySlotUnknown and ErrAvailabilityPresetUnknown name a
 	// slot or preset in a request body that does not exist (400, not 404).
 	ErrAvailabilitySlotUnknown   = errors.New("availability slot unknown")
@@ -247,6 +251,7 @@ var messageKeys = []struct {
 	{ErrPresetNotAllowed, "error.availability.preset_not_allowed"},
 	{ErrSlotInactive, "error.availability.slot_inactive"},
 	{ErrInvalidSlotBands, "error.slot.invalid_bands"},
+	{ErrInvalidSameDish, "error.slot.invalid_same_dish"},
 	{ErrAvailabilitySlotUnknown, "error.availability.slot_unknown"},
 	{ErrAvailabilityPresetUnknown, "error.availability.preset_unknown"},
 	{ErrCellUnavailable, "error.plate.cell_unavailable"},

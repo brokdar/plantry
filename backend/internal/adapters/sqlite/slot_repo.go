@@ -29,7 +29,7 @@ func (r *SlotRepo) Create(ctx context.Context, s *slot.TimeSlot) error {
 		Active:     boolToInt(s.Active),
 		Kind:       kindOrMeal(s.Kind),
 		BandMinPct: nullFloat(s.BandMinPct), BandMaxPct: nullFloat(s.BandMaxPct),
-		TakesBatch: boolToInt(s.AllowsBatch()),
+		TakesBatch: boolToInt(s.AllowsBatch()), SameDishDays: int64(s.SameDish()),
 	})
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func (r *SlotRepo) Update(ctx context.Context, s *slot.TimeSlot) error {
 		Active:     boolToInt(s.Active),
 		Kind:       kindOrMeal(s.Kind),
 		BandMinPct: nullFloat(s.BandMinPct), BandMaxPct: nullFloat(s.BandMaxPct),
-		TakesBatch: boolToInt(s.AllowsBatch()),
+		TakesBatch: boolToInt(s.AllowsBatch()), SameDishDays: int64(s.SameDish()),
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -134,7 +134,8 @@ func mapTimeSlotToDomain(row *sqlcgen.TimeSlot, s *slot.TimeSlot) {
 	s.Kind = slot.Kind(row.Kind)
 	s.BandMinPct, s.BandMaxPct = floatPtr(row.BandMinPct), floatPtr(row.BandMaxPct)
 	takesBatch := row.TakesBatch != 0
-	s.TakesBatch = &takesBatch
+	sameDish := int(row.SameDishDays)
+	s.TakesBatch, s.SameDishDays = &takesBatch, &sameDish
 }
 
 func nullFloat(p *float64) sql.NullFloat64 {

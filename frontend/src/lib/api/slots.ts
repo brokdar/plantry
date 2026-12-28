@@ -19,6 +19,10 @@ export interface TimeSlot {
   /** Whether a batch of a lunch or dinner dish may feed this meal. An update
    *  that does not send it keeps the stored value. */
   takes_batch?: boolean
+  /** For how many days in a row this lunch or dinner eats one dish from a batch
+   *  (0 the planner decides, 2 to 5). An update that does not send it keeps the
+   *  stored value. */
+  same_dish_days?: number
 }
 
 export interface TimeSlotInput {
@@ -28,6 +32,7 @@ export interface TimeSlotInput {
   active: boolean
   kind: SlotKind
   takes_batch?: boolean
+  same_dish_days?: number
 }
 
 export interface TimeSlotListResponse {

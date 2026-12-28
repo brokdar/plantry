@@ -1,6 +1,6 @@
 -- name: CreateTimeSlot :one
-INSERT INTO time_slots (name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO time_slots (name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetTimeSlot :one
@@ -15,7 +15,8 @@ UPDATE time_slots SET
     kind       = ?,
     band_min_pct = ?,
     band_max_pct = ?,
-    takes_batch  = ?
+    takes_batch  = ?,
+    same_dish_days = ?
 WHERE id = ?
 RETURNING *;
 
