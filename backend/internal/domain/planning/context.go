@@ -187,7 +187,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	s.SlotOrder = make(plate.SlotOrder, len(slots))
 	s.SlotNames = make(map[int64]string, len(slots))
 	s.SlotKind = make(map[int64]slot.Kind, len(slots))
-	s.NoBatch = NoBatchSlots(slots)
+	s.NoBatch, s.SameDish = NoBatchSlots(slots), SameDishSlots(slots)
 	var bands []slot.Band
 	s.SlotBand = make(map[int64]slot.Band, len(slots))
 	for _, sl := range slots {
@@ -227,6 +227,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	if s.Settings.FreezingEnabled {
 		lookback = max(lookback, s.Settings.FreezerKeepDays)
 	}
+	if len(s.SameDish) > 0 {
+		lookback = max(lookback, slot.MaxSameDishDays) // a run of the week before (slotMeals)
+	}
 	if err := b.d.Foods.Derive(ctx, today, ptrs...); err != nil {
 		return State{}, fmt.Errorf("food history: %w", err)
 	}
@@ -252,7 +255,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	if len(s.NoBatch) > 0 {
 		aheadTo = aheadTo.AddDate(0, 0, 1)
 	}
-	var ahead []availability.Cell
+	var ahead, aheadRun []availability.Cell
 	if aheadTo.After(w.End) {
 		next, err := b.d.Plates.ListByDateRange(ctx, w.End.AddDate(0, 0, 1), w.End.AddDate(0, 0, 7))
 		if err != nil {
@@ -263,6 +266,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 				return State{}, fmt.Errorf("resolve availability: %w", err)
 			}
 			ahead = s.fedAhead(ahead, cookDay)
+			if aheadRun, err = b.runAhead(ctx, s, ahead); err != nil {
+				return State{}, err
+			}
 		}
 	}
 
@@ -312,6 +318,9 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 		if c.Mode == availability.ModePlan {
 			s.Ahead = append(s.Ahead, plate.CellKey{Date: c.Date, SlotID: c.SlotID})
 		}
+	}
+	for _, c := range aheadRun {
+		s.AheadRun = append(s.AheadRun, plate.CellKey{Date: c.Date, SlotID: c.SlotID})
 	}
 	if s.Settings.PlateFit { // behind the plate-fit kill switch (PLATE-9): off is the planner without it
 		s.RatherNot = RatherNotSides(rated)

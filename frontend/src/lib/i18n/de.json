@@ -1510,6 +1510,7 @@
     },
     "slot": {
       "in_use": "Diese Mahlzeitzeit wird von Tellern verwendet und kann nicht gelöscht werden.",
+      "invalid_same_dish": "Mehrere Tage dasselbe Gericht geht nur für ein Mittag- oder Abendessen, das Reste nimmt: 0 oder 2 bis 5 Tage.",
       "invalid_bands": "Die Bereiche passen nicht zusammen: Die Minima dürfen höchstens 100 % ergeben, die Maxima mindestens 100 %."
     },
     "photo": {

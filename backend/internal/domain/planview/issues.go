@@ -93,7 +93,7 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 		Profile:  planning.StateProfile(in.profile),
 	}
 	st.SlotNames = make(map[int64]string, len(in.env.active))
-	st.SlotKind, st.NoBatch = in.env.kinds, in.env.noBatch
+	st.SlotKind, st.NoBatch, st.SameDish = in.env.kinds, in.env.noBatch, in.env.sameDish
 	var bands []slot.Band
 	st.SlotBand = make(map[int64]slot.Band, len(in.env.active))
 	for _, sl := range in.env.active {
@@ -128,6 +128,22 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 			need(pc.FoodID)
 		}
 		st.Plates[i] = planning.StatePlate(p)
+	}
+	if len(st.SameDish) > 0 {
+		// A run may reach over the window's ends (S8, planning.State.Around).
+		around, err := s.d.Plates.ListByDateRange(ctx, in.w.Start.AddDate(0, 0, -slot.MaxSameDishDays), in.w.End.AddDate(0, 0, slot.MaxSameDishDays))
+		if err != nil {
+			return planning.State{}, fmt.Errorf("list plates: %w", err)
+		}
+		for _, p := range around {
+			if st.SameDish[p.SlotID] == 0 || in.w.Contains(p.Date) {
+				continue
+			}
+			for _, pc := range p.Components {
+				need(pc.FoodID)
+			}
+			st.Around = append(st.Around, planning.StatePlate(p))
+		}
 	}
 	for i, v := range in.sessions {
 		drafts = drafts || v.State == plate.StateDraft

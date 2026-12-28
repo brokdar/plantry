@@ -619,15 +619,16 @@ type TasteSignal struct {
 }
 
 type TimeSlot struct {
-	ID         int64
-	NameKey    string
-	Icon       string
-	SortOrder  int64
-	Active     int64
-	Kind       string
-	BandMinPct sql.NullFloat64
-	BandMaxPct sql.NullFloat64
-	TakesBatch int64
+	ID           int64
+	NameKey      string
+	Icon         string
+	SortOrder    int64
+	Active       int64
+	Kind         string
+	BandMinPct   sql.NullFloat64
+	BandMaxPct   sql.NullFloat64
+	TakesBatch   int64
+	SameDishDays int64
 }
 
 type UserProfile struct {

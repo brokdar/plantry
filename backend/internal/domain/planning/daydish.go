@@ -266,6 +266,7 @@ func dayCostOf(in ChooseInput, p Proposal, walk bool) dayCost {
 	for _, d := range ev.Days {
 		add("cooking_times", "", float64(d.CookOccasions))
 	}
+	add("same_dish_days", "", -float64(ev.runs))
 	return c
 }
 

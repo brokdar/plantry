@@ -270,3 +270,30 @@ func TestService_CookDaysAPinnedCookWithAnAllergenKeepsBothBreaksAndTheRunSaves(
 	}
 	assert.ElementsMatch(t, []string{planning.CodeNoCookingDay, planning.CodeAllergen}, open)
 }
+
+// A household that cooks on Sundays and freezes. The Sunday that cooked for the
+// next week can be planned again: its batch stays cooked on the Sunday, also for
+// the meals that eat it frozen. So can each day of that week whose lunch eats a
+// frozen portion: the batch gives the portion up with the meal, although it still
+// counts it as frozen.
+func TestService_ADayWithAFrozenPortionIsReplanned(t *testing.T) {
+	e := newDayEnv(t)
+	for k, v := range map[string]string{"plan.freezing_enabled": "true", "plan.max_dish_meals_per_week": "14"} {
+		e.exec(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, k, v)
+	}
+	e.exec(`UPDATE foods SET freezable = 1 WHERE role = 'main'`)
+	e.exec(`UPDATE user_profile SET cook_days = 64 WHERE id = 1`)
+	first, second := e.start, e.start.AddDate(0, 0, 7)
+	finished(t, e, e.generate(e.req()))
+	e.start = second
+	finished(t, e, e.generate(e.req()))
+
+	e.start = first
+	finished(t, e, e.regenerate(planning.Scope{Kind: planning.ScopeDay, Date: e.start.AddDate(0, 0, 1)}))
+	assert.Empty(t, e.cooksOffDays())
+	e.start = second
+	for d := range 7 {
+		end := e.runs.end(e.regenerate(planning.Scope{Kind: planning.ScopeDay, Date: e.start.AddDate(0, 0, d)}))
+		assert.NotEqual(t, "error.plan.hard_rule_open", end.ErrorKey, "day %d: %s", d+1, end.Notes)
+	}
+}

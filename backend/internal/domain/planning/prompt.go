@@ -406,6 +406,7 @@ Hard rules (a checker rejects violations):
 		}
 		b.WriteString(" (kcal_below_floor).\n\n" + pol.Describe() + "\n")
 	}
+	b.WriteString(sameDishRule(s))
 }
 
 // writeMeatBudget states the week's meat budget as a number (MeatBudgetOf):
@@ -591,9 +592,7 @@ func writeSessions(b *strings.Builder, x *index) {
 		if ss.Proposed() || s.barred(s.Foods[ss.FoodID]) != "" {
 			continue
 		}
-		use := x.usage(ss)
-		free := ss.Portions - ss.FrozenPortions - (use.Total - use.Frozen)
-		frozen := ss.FrozenPortions - use.Frozen
+		free, frozen := x.spare(ss)
 		if free <= epsilon && frozen <= epsilon {
 			continue
 		}

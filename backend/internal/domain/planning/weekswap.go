@@ -759,7 +759,7 @@ func guardKeeps(before, after Evaluation, hard, soft map[string]bool, mode swapM
 		}
 	}
 	b, a := before.Week, after.Week
-	if a == nil || b == nil || cookDays(after) > cookDays(before) {
+	if a == nil || b == nil || cookDays(after) > cookDays(before) || after.runs < before.runs {
 		return false
 	}
 	// A small library relaxes the variety rule to a warning: the count of

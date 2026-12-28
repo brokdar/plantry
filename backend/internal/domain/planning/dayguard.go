@@ -170,7 +170,7 @@ func (x *index) noDistinctReason(d time.Time, verified int) string {
 }
 
 // guardKeepsDay holds when the change adds no hard or soft issue and no
-// cooking day.
+// cooking day and breaks no run (State.SameDish).
 func guardKeepsDay(before, after Evaluation, hard, soft map[string]bool) bool {
 	for _, is := range after.Issues {
 		switch is.Severity {
@@ -185,7 +185,7 @@ func guardKeepsDay(before, after Evaluation, hard, soft map[string]bool) bool {
 			}
 		}
 	}
-	return cookDays(after) <= cookDays(before)
+	return cookDays(after) <= cookDays(before) && after.runs >= before.runs
 }
 
 // windowMeatG is the meat per eater on the plates of the state's window.

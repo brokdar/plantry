@@ -68,7 +68,7 @@ func (s State) countsAsMain(id int64) bool {
 }
 
 // dishMeals counts, per main, the lunch and dinner plates of the window
-// that have it as their main.
+// that have it as their main, without the meals of a run (runExempt).
 func (x *index) dishMeals() map[int64]int {
 	out := map[int64]int{}
 	for _, p := range x.s.Plates {
@@ -78,6 +78,9 @@ func (x *index) dishMeals() map[int64]int {
 		if id := x.s.mainOf(p); id != 0 {
 			out[x.s.mealDish(id)]++
 		}
+	}
+	for id, n := range x.runExempt() {
+		out[id] -= n
 	}
 	return out
 }
@@ -101,6 +104,9 @@ func (x *index) dishIssues() []Issue {
 // dishMeals is how many lunch or dinner plates of the window have id as
 // their main so far: the fixed plates and the ones proposed until now.
 func (h *planner) dishMeals(id int64) int {
+	if len(h.s.SameDish) > 0 {
+		return newIndex(Merge(h.s, h.in.Target, h.prop), h.in.Target).dishMeals()[id]
+	}
 	n := 0
 	for _, p := range h.s.Plates {
 		if h.s.Window.Contains(p.Date) && h.x.mealOf(p.SlotID) == mealFull && h.s.mealDish(h.s.mainOf(p)) == id {

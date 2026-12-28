@@ -29,7 +29,22 @@ type TimeSlot struct {
 	// without heat) and a breakfast or snack is no lunch or dinner dish at all.
 	// nil means yes on create and the stored value on update.
 	TakesBatch *bool
+	// SameDishDays is for how many days in a row this lunch or dinner eats the
+	// same dish from one batch: 2 to MaxSameDishDays, 0 leaves it to the
+	// planner. nil means 0 on create and the stored value on update.
+	SameDishDays *int
 }
+
+// MaxSameDishDays is the longest run of days with one dish a slot can ask for.
+const MaxSameDishDays = 5
 
 // AllowsBatch reports TakesBatch, yes when it is not set.
 func (s *TimeSlot) AllowsBatch() bool { return s.TakesBatch == nil || *s.TakesBatch }
+
+// SameDish reports SameDishDays, 0 when it is not set.
+func (s *TimeSlot) SameDish() int {
+	if s.SameDishDays == nil {
+		return 0
+	}
+	return *s.SameDishDays
+}

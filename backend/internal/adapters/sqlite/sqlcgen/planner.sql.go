@@ -153,20 +153,21 @@ func (q *Queries) CreatePlateComponent(ctx context.Context, arg CreatePlateCompo
 }
 
 const createTimeSlot = `-- name: CreateTimeSlot :one
-INSERT INTO time_slots (name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch
+INSERT INTO time_slots (name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days
 `
 
 type CreateTimeSlotParams struct {
-	NameKey    string
-	Icon       string
-	SortOrder  int64
-	Active     int64
-	Kind       string
-	BandMinPct sql.NullFloat64
-	BandMaxPct sql.NullFloat64
-	TakesBatch int64
+	NameKey      string
+	Icon         string
+	SortOrder    int64
+	Active       int64
+	Kind         string
+	BandMinPct   sql.NullFloat64
+	BandMaxPct   sql.NullFloat64
+	TakesBatch   int64
+	SameDishDays int64
 }
 
 func (q *Queries) CreateTimeSlot(ctx context.Context, arg CreateTimeSlotParams) (TimeSlot, error) {
@@ -179,6 +180,7 @@ func (q *Queries) CreateTimeSlot(ctx context.Context, arg CreateTimeSlotParams) 
 		arg.BandMinPct,
 		arg.BandMaxPct,
 		arg.TakesBatch,
+		arg.SameDishDays,
 	)
 	var i TimeSlot
 	err := row.Scan(
@@ -191,6 +193,7 @@ func (q *Queries) CreateTimeSlot(ctx context.Context, arg CreateTimeSlotParams) 
 		&i.BandMinPct,
 		&i.BandMaxPct,
 		&i.TakesBatch,
+		&i.SameDishDays,
 	)
 	return i, err
 }
@@ -281,7 +284,7 @@ func (q *Queries) GetPlateIDByCell(ctx context.Context, arg GetPlateIDByCellPara
 }
 
 const getTimeSlot = `-- name: GetTimeSlot :one
-SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch FROM time_slots WHERE id = ?
+SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days FROM time_slots WHERE id = ?
 `
 
 func (q *Queries) GetTimeSlot(ctx context.Context, id int64) (TimeSlot, error) {
@@ -297,12 +300,13 @@ func (q *Queries) GetTimeSlot(ctx context.Context, id int64) (TimeSlot, error) {
 		&i.BandMinPct,
 		&i.BandMaxPct,
 		&i.TakesBatch,
+		&i.SameDishDays,
 	)
 	return i, err
 }
 
 const listActiveTimeSlots = `-- name: ListActiveTimeSlots :many
-SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch FROM time_slots WHERE active = 1 ORDER BY sort_order, id
+SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days FROM time_slots WHERE active = 1 ORDER BY sort_order, id
 `
 
 func (q *Queries) ListActiveTimeSlots(ctx context.Context) ([]TimeSlot, error) {
@@ -324,6 +328,7 @@ func (q *Queries) ListActiveTimeSlots(ctx context.Context) ([]TimeSlot, error) {
 			&i.BandMinPct,
 			&i.BandMaxPct,
 			&i.TakesBatch,
+			&i.SameDishDays,
 		); err != nil {
 			return nil, err
 		}
@@ -623,7 +628,7 @@ func (q *Queries) ListPlatesByIDs(ctx context.Context, ids []int64) ([]Plate, er
 }
 
 const listTimeSlots = `-- name: ListTimeSlots :many
-SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch FROM time_slots ORDER BY sort_order, id
+SELECT id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days FROM time_slots ORDER BY sort_order, id
 `
 
 func (q *Queries) ListTimeSlots(ctx context.Context) ([]TimeSlot, error) {
@@ -645,6 +650,7 @@ func (q *Queries) ListTimeSlots(ctx context.Context) ([]TimeSlot, error) {
 			&i.BandMinPct,
 			&i.BandMaxPct,
 			&i.TakesBatch,
+			&i.SameDishDays,
 		); err != nil {
 			return nil, err
 		}
@@ -842,21 +848,23 @@ UPDATE time_slots SET
     kind       = ?,
     band_min_pct = ?,
     band_max_pct = ?,
-    takes_batch  = ?
+    takes_batch  = ?,
+    same_dish_days = ?
 WHERE id = ?
-RETURNING id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch
+RETURNING id, name_key, icon, sort_order, active, kind, band_min_pct, band_max_pct, takes_batch, same_dish_days
 `
 
 type UpdateTimeSlotParams struct {
-	NameKey    string
-	Icon       string
-	SortOrder  int64
-	Active     int64
-	Kind       string
-	BandMinPct sql.NullFloat64
-	BandMaxPct sql.NullFloat64
-	TakesBatch int64
-	ID         int64
+	NameKey      string
+	Icon         string
+	SortOrder    int64
+	Active       int64
+	Kind         string
+	BandMinPct   sql.NullFloat64
+	BandMaxPct   sql.NullFloat64
+	TakesBatch   int64
+	SameDishDays int64
+	ID           int64
 }
 
 func (q *Queries) UpdateTimeSlot(ctx context.Context, arg UpdateTimeSlotParams) (TimeSlot, error) {
@@ -869,6 +877,7 @@ func (q *Queries) UpdateTimeSlot(ctx context.Context, arg UpdateTimeSlotParams) 
 		arg.BandMinPct,
 		arg.BandMaxPct,
 		arg.TakesBatch,
+		arg.SameDishDays,
 		arg.ID,
 	)
 	var i TimeSlot
@@ -882,6 +891,7 @@ func (q *Queries) UpdateTimeSlot(ctx context.Context, arg UpdateTimeSlotParams) 
 		&i.BandMinPct,
 		&i.BandMaxPct,
 		&i.TakesBatch,
+		&i.SameDishDays,
 	)
 	return i, err
 }

@@ -40,9 +40,29 @@ func (s *Service) validate(t *TimeSlot) error {
 	return nil
 }
 
+// checkSameDish refuses a run of days the slot cannot have: one day is no run,
+// and only a lunch or dinner that takes leftovers can eat one batch for days.
+func checkSameDish(t *TimeSlot) error {
+	n := t.SameDish()
+	switch {
+	case n == 0:
+		return nil
+	case n < 2 || n > MaxSameDishDays:
+		return fmt.Errorf("%w: %d days, must be 0 or 2 to %d", domain.ErrInvalidSameDish, n, MaxSameDishDays)
+	case t.Kind == KindLight:
+		return fmt.Errorf("%w: only a lunch or dinner eats a batch for days", domain.ErrInvalidSameDish)
+	case !t.AllowsBatch():
+		return fmt.Errorf("%w: the meal takes no leftovers", domain.ErrInvalidSameDish)
+	}
+	return nil
+}
+
 // Create validates and persists a new time slot.
 func (s *Service) Create(ctx context.Context, t *TimeSlot) error {
 	if err := s.validate(t); err != nil {
+		return err
+	}
+	if err := checkSameDish(t); err != nil {
 		return err
 	}
 	return s.repo.Create(ctx, t)
@@ -67,6 +87,12 @@ func (s *Service) Update(ctx context.Context, t *TimeSlot) error {
 	t.BandMinPct, t.BandMaxPct = old.BandMinPct, old.BandMaxPct
 	if t.TakesBatch == nil {
 		t.TakesBatch = old.TakesBatch
+	}
+	if t.SameDishDays == nil {
+		t.SameDishDays = old.SameDishDays
+	}
+	if err := checkSameDish(t); err != nil {
+		return err
 	}
 	return s.repo.Update(ctx, t)
 }

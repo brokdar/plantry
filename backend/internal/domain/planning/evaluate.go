@@ -51,6 +51,8 @@ type Evaluation struct {
 	Week *WeekEval `json:"week,omitempty"`
 	// Light are the light requests the evaluation was made under.
 	Light []LightIntent `json:"light,omitempty"`
+	// runs is how many meals continue a run of their slot (index.runLinks).
+	runs int
 }
 
 // WeekEval is the weekly kcal ledger per eater over the window's complete
@@ -225,7 +227,7 @@ func evaluateWith(s State, t Target, weekOpts, noOptions bool) Evaluation {
 	x.weekOpts, x.noOptions = weekOpts, noOptions
 	ev := Evaluation{
 		Days: []DayEval{}, Plates: []PlateEval{}, MeatDaysMax: s.Profile.MeatDaysPerWeekMax,
-		Issues: check(x), Light: s.Light,
+		Issues: check(x), Light: s.Light, runs: x.runLinks(),
 	}
 	ev.Totals = totalsOf(ev.Issues)
 

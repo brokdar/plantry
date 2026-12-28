@@ -188,6 +188,7 @@ All preferences live in the existing typed settings registry (`domain/settings/s
 | `plan.freezer_keep_days` | int | 90 | |
 | `plan.variety_weeks` | int 0–8 | 3 | A recipe eaten within this many weeks is avoided (§6.4) |
 | `plan.max_dish_meals_per_day` | int 1–3 | 3 | A dish is on at most this many meals of one day (soft S12 `dish_repeats_in_day`, ranked below every other rule; only breakfast and snack recipes may come round sooner for it than the variety weeks); 3 is no limit |
+| `plan.max_dish_meals_per_week` | int 1–14 | 3 | A dish is the main of at most this many lunches and dinners of the week (soft S8 `dish_repeats_exceeded`). The meals of a run (a slot's `same_dish_days`, 2–5 days in a row of one dish) do not count, up to those days (BEHAVIOUR_SPEC v1.18) |
 | `plan.explore_per_week` | int 0–3 | 0 | Recipes tagged `explore` that should be included per week |
 | `discovery.daily_enabled` | bool | true (when AI is available) | Daily suggestion popup |
 | `discovery.cuisines` | string list | [] | Exploration targets, e.g. thai, persian |

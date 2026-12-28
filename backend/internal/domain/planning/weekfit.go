@@ -198,7 +198,7 @@ func fitWeek(in ChooseInput, prop Proposal) (Proposal, []string) {
 func fitKeeps(before, after Evaluation, pol Policy) (weekMiss, bool) {
 	mb, _ := missOf(before, pol)
 	ma, ok := missOf(after, pol)
-	if !ok || after.Week.Days < before.Week.Days || ma.total() >= mb.total()-1e-9 {
+	if !ok || after.runs < before.runs || after.Week.Days < before.Week.Days || ma.total() >= mb.total()-1e-9 {
 		return ma, false
 	}
 	// Fat and carbs rank together, last.
