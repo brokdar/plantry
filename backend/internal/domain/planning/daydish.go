@@ -334,9 +334,17 @@ func dayRepeats(s State, t Target, lost []string, dropped bool) []dayRepeat {
 	return out
 }
 
-// nothingElse reports whether the day of c cooks as often as it may without c
-// and the run cooks no batch of another dish than id that keeps until c.
+// nothingElse reports whether the day of c cooks as often as it may without c,
+// the run cooks no batch of another dish than id that keeps until c, and c is no
+// breakfast or snack with another recipe made without heat to choose from.
 func (x *index) nothingElse(c plate.CellKey, id int64) bool {
+	if x.mealOf(c.SlotID) == mealLight {
+		for _, f := range x.s.Foods {
+			if f.Composed() && !f.Archived && f.NoHeat && f.Role == food.RoleStandalone && x.s.sameDish(f.ID) != x.s.sameDish(id) && x.s.barred(f) == "" {
+				return false
+			}
+		}
+	}
 	n := 0
 	for o := range x.occasions[dayOf(c.Date)] {
 		n += b2i(o != idOf(c))

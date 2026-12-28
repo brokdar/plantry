@@ -324,6 +324,26 @@ func TestDayRepeats_SaysWhy(t *testing.T) {
 	s.Sessions = append(s.Sessions, Session{CookSession: plate.CookSession{ID: 7, FoodID: 1, CookDate: friday.Date, CookSlotID: friday.SlotID, Portions: 2}})
 	assert.Equal(t, []string{"no_cooking_time_left"}, why(s, tgt, nil, false), "last week's batch cooks no more")
 
+	// A snack that eats lunch's dish on a day that may cook no more.
+	snack := func(cold bool) []string {
+		in := pwWithSnack(pwInput(pwLibrary))
+		if cold {
+			in = pwCold(in, false)
+		}
+		in.State.Settings.MaxDishMealsPerDay = 1
+		cook, eat := pwCell(1, pwLunch), pwCell(1, pwSnack)
+		s := Merge(in.State, in.Target, Proposal{
+			Sessions: []ProposedSession{{Key: "a", FoodID: 6, CookDate: cook.Date, CookSlotID: cook.SlotID, Portions: 2}},
+			Plates: []ProposedPlate{
+				{Date: cook.Date, SlotID: cook.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 6, Portions: 1, SessionKey: "a"}}},
+				{Date: eat.Date, SlotID: eat.SlotID, Eaters: 1, Components: []ProposedComponent{{FoodID: 6, Portions: 1, SessionKey: "a"}}},
+			},
+		})
+		return why(s, in.Target, nil, false)
+	}
+	assert.Equal(t, []string{"no_cooking_time_left"}, snack(false))
+	assert.Equal(t, []string{"none_better"}, snack(true), "muesli needs no cooking time")
+
 	kept := pwDay(1, map[int64]int64{pwLunch: 6, pwDinner: 6})
 	assert.Equal(t, []string{"kept_meals"}, why(kept, WindowTarget(kept), nil, false))
 }
