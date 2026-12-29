@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/substitutions"
 import { toast, toastError } from "@/lib/toast"
 
-import { foodKeys, sessionKeys } from "./keys"
+import { foodKeys, sessionKeys, substituteKeys } from "./keys"
 import { invalidatePlanViews, useUndoToast } from "./plan"
 
 /** The substitutes for ingredient `foodId`, with the amounts the batches
@@ -20,7 +20,7 @@ export function useSubstitutes(
   enabled = true
 ) {
   return useQuery({
-    queryKey: ["substitutes", foodId, [...sessionIds]] as const,
+    queryKey: substituteKeys.list(foodId, sessionIds),
     queryFn: () => getSubstitutes(foodId, sessionIds),
     enabled: enabled && foodId > 0 && sessionIds.length > 0,
   })

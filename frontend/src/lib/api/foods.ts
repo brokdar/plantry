@@ -1,4 +1,5 @@
 import { todayISO } from "@/lib/dates"
+import type { AllergenWords } from "@/lib/domain/allergens"
 
 import { apiFetch } from "./client"
 import type { LookupCandidate } from "./lookup"
@@ -83,6 +84,16 @@ export type EffectiveDietClass = DietClass | "unknown"
 /** `user` = override, `auto` = classifier (leaf), `derived` = children. */
 export type DietClassSource = "auto" | "user" | "derived"
 
+/** One allergen group a food holds, or by the user's word doesn't. A
+ *  recipe has one per group and ingredient that brings it. */
+export interface FoodAllergen {
+  code: string
+  holds: boolean
+  source: "user" | "detected"
+  food_id?: number
+  ingredient?: string
+}
+
 interface FoodBase {
   id: number
   name: string
@@ -101,6 +112,8 @@ interface FoodBase {
   /** Effective "needs no cooking" flag; `user` = override, else derived. */
   no_cook: boolean
   no_cook_source: "user" | "derived"
+  /** What it holds as far as Plantry knows; a missing group is not "free of". */
+  allergens?: FoodAllergen[]
   created_at: string
   updated_at: string
 }
@@ -152,6 +165,10 @@ export interface LeafFood extends FoodBase {
    *  section; absent when none. */
   role?: FoodRole | null
   role_source?: "user" | "derived" | null
+  /** The user's own word per allergen group: contains it or doesn't. */
+  allergen_words?: AllergenWords
+  /** The allergen groups the names show, whatever the user said. */
+  allergens_in_name?: string[]
   /** Number of recipes using this ingredient. */
   used_in_count: number
 }
@@ -516,6 +533,18 @@ export function setNoCook(
   return apiFetch(`/foods/${id}/no-cook`, {
     method: "PUT",
     body: JSON.stringify({ value, serving_g: servingG }),
+  })
+}
+
+/** PUT /api/foods/{id}/allergens: the user's word on what an ingredient
+ *  contains. `null` takes a word back; a group left out keeps its word. */
+export function setAllergens(
+  id: number,
+  words: Record<string, boolean | null>
+): Promise<Food> {
+  return apiFetch(`/foods/${id}/allergens`, {
+    method: "PUT",
+    body: JSON.stringify({ allergens: words }),
   })
 }
 

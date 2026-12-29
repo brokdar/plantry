@@ -7,25 +7,36 @@ import {
   mockChickenCurry,
   mockScaled,
 } from "@/test/fixtures"
-import { createHookWrapper } from "@/test/render"
+import { createHookWrapper, invalidatedBy } from "@/test/render"
 
 import {
   useCreateFood,
   useCreateVariant,
   useDeleteFood,
   useScaled,
+  useSetAllergens,
   useSetDietClass,
   useSetShopSection,
+  useUpdateFood,
 } from "./foods"
-import { foodKeys, planKeys, setupKeys, shoppingKeys } from "./keys"
+import {
+  foodKeys,
+  planKeys,
+  setupKeys,
+  shoppingKeys,
+  substituteKeys,
+  todayKeys,
+} from "./keys"
 
 vi.mock("@/lib/api/foods", () => ({
   createFood: vi.fn(),
   deleteFood: vi.fn(),
   createVariant: vi.fn(),
   getScaled: vi.fn(),
+  setAllergens: vi.fn(),
   setDietClass: vi.fn(),
   setShopSection: vi.fn(),
+  updateFood: vi.fn(),
 }))
 
 import {
@@ -33,9 +44,44 @@ import {
   createVariant,
   deleteFood,
   getScaled,
+  setAllergens,
   setDietClass,
   setShopSection,
+  updateFood,
 } from "@/lib/api/foods"
+
+const FOODS_AND_PLAN = [
+  foodKeys.all,
+  substituteKeys.all,
+  planKeys.all,
+  todayKeys.all,
+  shoppingKeys.all,
+]
+
+// Recipes list what their ingredients hold and the plan warns about it.
+describe("what a food holds refreshes the foods and the plan views", () => {
+  it("useSetAllergens", async () => {
+    vi.mocked(setAllergens).mockResolvedValue(mockChickenBreast)
+    const keys = await invalidatedBy(() => useSetAllergens(), {
+      id: 1,
+      name: "Ketchup",
+      words: { celery: true },
+    })
+    expect(setAllergens).toHaveBeenCalledWith(1, { celery: true })
+    expect(keys).toEqual(FOODS_AND_PLAN)
+  })
+
+  it("useUpdateFood: a name shows allergens too", async () => {
+    vi.mocked(updateFood).mockResolvedValue(mockChickenBreast)
+    const spy = vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
+    const { result } = renderHook(() => useUpdateFood(), {
+      wrapper: createHookWrapper(),
+    })
+    await result.current.mutateAsync({ id: 1, data: {} as never })
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual(FOODS_AND_PLAN)
+    spy.mockRestore()
+  })
+})
 
 // The Generate gate and the guided Recipes state read the recipe count from
 // GET /api/setup, so every mutation that changes it must refresh that query.

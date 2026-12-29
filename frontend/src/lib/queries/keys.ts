@@ -28,6 +28,14 @@ export const foodKeys = {
     ] as const,
 }
 
+/** What can replace an ingredient: filtered by diet and allergens, so a change
+ *  of what a food holds invalidates `all`. */
+export const substituteKeys = {
+  all: ["substitutes"] as const,
+  list: (foodId: number, sessionIds: readonly number[]) =>
+    [...substituteKeys.all, foodId, [...sessionIds]] as const,
+}
+
 export const slotKeys = {
   all: ["slots"] as const,
   lists: () => [...slotKeys.all, "list"] as const,

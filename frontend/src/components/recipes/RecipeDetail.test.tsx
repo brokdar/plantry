@@ -111,6 +111,43 @@ describe("RecipeDetail", () => {
     vi.mocked(listSettings).mockResolvedValue(mockSettingsList())
   })
 
+  it("says what it contains, each with every ingredient that brings it", async () => {
+    const by = (code: string, food_id: number, ingredient: string) =>
+      ({ code, holds: true, source: "detected", food_id, ingredient }) as const
+    renderWithRouter(
+      <RecipeDetail
+        recipe={{
+          ...recipe,
+          allergens: [
+            by("nuts", 6, "Pesto"),
+            by("dairy", 6, "Pesto"),
+            by("dairy", 4, "Butter"),
+            by("lactose", 6, "Pesto"),
+            by("lactose", 4, "Butter"),
+            by("celery", 7, "Ketchup"),
+            by("celery", 8, "Vegetable broth"),
+          ],
+        }}
+      />
+    )
+    const line = await screen.findByTestId("recipe-allergens")
+    expect(line).toHaveTextContent(
+      "Contains tree nuts (Pesto), dairy and lactose (Pesto, Butter), celery (Ketchup, Vegetable broth)"
+    )
+    expect(
+      within(line)
+        .getAllByRole("link")
+        .map((l) => l.getAttribute("href"))
+    ).toEqual([6, 6, 4, 7, 8].map((id) => `/recipes/ingredients/${id}/edit`))
+  })
+
+  it("says nothing about allergens when none is known", async () => {
+    renderWithRouter(<RecipeDetail recipe={{ ...recipe, allergens: [] }} />)
+    await screen.findByRole("heading", { level: 1 })
+    expect(screen.queryByTestId("recipe-allergens")).toBeNull()
+    expect(screen.queryByText(/allergen|free of/i)).toBeNull()
+  })
+
   it("renders the title, ingredients and steps", async () => {
     renderWithRouter(<RecipeDetail recipe={recipe} />)
 

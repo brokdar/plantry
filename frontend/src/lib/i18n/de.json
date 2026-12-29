@@ -290,7 +290,7 @@
       "household_effect_other": "Jede Mahlzeit wird für {{portions}} Portionen geplant.",
       "allergies_label": "Allergien und Einschränkungen",
       "allergies_effect_none": "Keine angegeben. Plantry prüft Rezepte nicht auf Allergene.",
-      "allergies_effect": "Plantry wählt nie ein Rezept, wenn der Name einer Zutat auf eines dieser Allergene hinweist. Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht, schau also aufs Etikett.",
+      "allergies_effect": "Plantry wählt nie ein Rezept, wenn eine Zutat eines dieser Allergene enthält, dem Namen oder deiner Angabe nach. Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht: Schau aufs Etikett und trag es bei der Zutat ein.",
       "allergies_checked_as": "geprüft als {{groups}}",
       "allergies_quoted": "„{{name}}“",
       "allergies_unchecked_one": "{{names}} nennt kein Allergen, das Plantry kennt. Pläne werden darauf nicht geprüft, nur der Assistent liest es.",
@@ -2085,7 +2085,7 @@
       "why": "Plantry bemisst jede Mahlzeit für deinen Haushalt. Eure Ernährung und Allergien bestimmen, welche Rezepte es wählen kann.",
       "portions_one": "= {{portions}} Portion pro Mahlzeit",
       "portions_other": "= {{portions}} Portionen pro Mahlzeit",
-      "allergies_why": "Plantry wählt nie ein Rezept, wenn der Name einer Zutat auf ein Allergen hinweist, das du hier angibst. Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht, schau also aufs Etikett.",
+      "allergies_why": "Plantry wählt nie ein Rezept, wenn eine Zutat ein Allergen enthält, das du hier angibst, dem Namen oder deiner Angabe nach. Spuren und den Inhalt gekaufter Produkte sieht Plantry nicht: Schau aufs Etikett und trag es bei der Zutat ein.",
       "allergies_unchecked_hint": "Einzelne Zutaten kannst du nach der Einrichtung in den Einstellungen unter „Geschmack“ ausschließen.",
       "meat_days_optional": "Optional. Plantry plant Fleisch an höchstens so vielen Tagen pro Woche."
     },
@@ -3522,6 +3522,29 @@
     "auto_hint": "auto",
     "serving_label": "Portionsgröße (g)",
     "serving_hint": "Was eine Portion wiegt, wenn der Planer sie hinzufügt. Leer nimmt eine übliche Menge."
+  },
+  "allergens": {
+    "title": "Allergene",
+    "hint": "Das liest Plantry aus dem Namen. Steht auf dem Etikett etwas anderes, stell es hier ein: Deine Angabe gilt in jedem Rezept und Plan.",
+    "automatic": "Automatisch",
+    "contains": "Enthält",
+    "contains_not": "Enthält nicht",
+    "more": "Weitere Allergene",
+    "all": "Alle Allergene",
+    "state": {
+      "said": "Von dir angegeben",
+      "dairy": "Enthält, wegen deiner Angabe zu Milch",
+      "no_dairy": "Enthält nicht, wegen deiner Angabe zu Milch",
+      "lactose": "Enthält, wegen deiner Angabe zu Laktose",
+      "name": "Enthält, dem Namen nach",
+      "nothing": "Im Namen nichts gefunden",
+      "unknown": "Plantry liest den Namen beim Speichern"
+    },
+    "name": {
+      "dairy": "Milch",
+      "lactose": "Laktose"
+    },
+    "save_failed": "{{name}} ist gespeichert, aber ohne deine Allergene. Prüf sie und speichere noch einmal."
   },
   "attributes": {
     "title": "Merkmale",

@@ -49,8 +49,8 @@ func ingredientsOf(d food.Detailed) []food.LeafName {
 }
 
 // WithHousehold sets what of the household's exclusions the food holds:
-// Allergens (every allergen an ingredient of it holds, with the displayed
-// name of the first one holding it, food.AllergensIn), NeverItem (the never item it is or holds) and
+// Allergens (every allergen an ingredient of it holds, food.AllergensIn, with
+// the displayed name of the first one holding it), NeverItem (the never item it is or holds) and
 // Never, which keeps it out of every automatic choice: a never item, or an
 // allergen the profile lists. never are the never items' food ids. The
 // builder and the board read it alike, so the check sees the same.
@@ -64,7 +64,9 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 		if ff.Allergens == nil {
 			ff.Allergens = map[string]string{}
 		}
-		ff.Allergens[a.Code] = a.Ingredient
+		if _, ok := ff.Allergens[a.Code]; !ok {
+			ff.Allergens[a.Code] = a.Ingredient
+		}
 	}
 	ff.NeverItem = ""
 	if never[ff.ID] {

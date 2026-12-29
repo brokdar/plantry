@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -228,8 +229,8 @@ type foodResponse struct {
 }
 
 // allergenResponse is one allergen group (gates.AllergenCodes) and where the
-// knowledge comes from: user (their word) or detected (a name). A recipe's
-// names the ingredient that brings it.
+// knowledge comes from: user (their word) or detected (a name). A recipe has
+// one per group and ingredient that brings it.
 type allergenResponse struct {
 	Code       string `json:"code"`
 	Holds      bool   `json:"holds"`
@@ -260,6 +261,11 @@ type leafDerived struct {
 	// RoleSource says where the leaf's role (effective, in role) comes from:
 	// user (override), derived (store section) or null (no role).
 	RoleSource *string `json:"role_source"`
+	// AllergenWords are the user's own words per allergen group, as stored:
+	// true (holds it) or false. AllergensInName are the groups the names show,
+	// whatever the user said. foodResponse.Allergens is what follows from both.
+	AllergenWords   map[string]bool `json:"allergen_words"`
+	AllergensInName []string        `json:"allergens_in_name"`
 }
 
 // Store section sources.
@@ -450,7 +456,10 @@ func toFoodResponse(f *food.Food) foodResponse {
 			UsedInCount:       f.UsedInCount,
 			ShopSection:       string(shopping.SectionOf(f)),
 			ShopSectionSource: shopSectionAuto,
+			AllergenWords:     map[string]bool{},
+			AllergensInName:   f.AllergensInName(),
 		}
+		maps.Copy(resp.AllergenWords, f.AllergenWords)
 		if f.ShopSection != nil {
 			resp.ShopSectionSource = shopSectionUser
 		}
