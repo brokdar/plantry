@@ -23,3 +23,14 @@ runs:
           ~/go/pkg/mod
         key: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
         restore-keys: go-${{ github.job }}-${{ hashFiles('backend/go.sum') }}-
+    # Every run on main saves what it restored plus what it built, so the cache
+    # only grew (race: 3.4 GB, over a minute to restore). Go marks an entry at
+    # most an hour late when it is used, so what is over 3 hours older than the
+    # newest entry was not used by the run that saved the cache.
+    - if: github.event_name == 'push'
+      shell: bash
+      run: |
+        cd ~/.cache/go-build 2>/dev/null || exit 0
+        newest=$(find . -type f -printf '%T@\n' | sort -n | tail -1)
+        [ -z "$newest" ] || find . -type f ! -newermt "@$(( ${newest%.*} - 10800 ))" -delete
+        du -sh .
