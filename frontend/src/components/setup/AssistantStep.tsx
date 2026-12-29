@@ -60,7 +60,11 @@ export function AssistantStep({
 
       <SetupField
         label={t("settings_page.assistant.notes_label")}
-        description={t("settings_page.assistant.notes_effect")}
+        description={t(
+          items?.["chef.enabled"]?.value === "true"
+            ? "settings_page.assistant.notes_effect_chef"
+            : "settings_page.assistant.notes_effect"
+        )}
         htmlFor="setup-assistant-notes"
       >
         {noProvider && <NeedsProvider />}

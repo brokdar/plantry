@@ -251,6 +251,9 @@ describe("SetupWizard", () => {
       expect(screen.getByRole("radio", { name: heat })).not.toBeChecked()
     }
     expect(screen.getByLabelText("Notes to your assistant")).toHaveValue("")
+    expect(
+      screen.getByText(/^The chat, the daily suggestion and Discover recipes/)
+    ).toBeInTheDocument()
     // Provider "Disabled": nothing reads the notes or runs the daily search.
     expect(screen.getByLabelText("Daily suggestion")).toBeDisabled()
     expect(screen.getByLabelText("Notes to your assistant")).toBeDisabled()
@@ -777,7 +780,10 @@ describe("SetupWizard", () => {
     const long = "a".repeat(2500)
     serve({}, { system_prompt: long })
     vi.mocked(listSettings).mockResolvedValue(
-      mockSettingsList([{ key: "ai.provider", value: "fake", source: "env" }])
+      mockSettingsList([
+        { key: "ai.provider", value: "fake", source: "env" },
+        { key: "chef.enabled", value: "true", source: "db" },
+      ])
     )
     const u = user()
     renderWizard()
@@ -785,6 +791,7 @@ describe("SetupWizard", () => {
     for (let step = 2; step <= 7; step++) await next(u, step)
 
     const notes = screen.getByLabelText("Notes to your assistant")
+    expect(screen.getByText(/^The chat reads these notes/)).toBeInTheDocument()
     expect(screen.getByText(/^This text is over/)).toBeInTheDocument()
     fireEvent.change(notes, { target: { value: long + "b" } })
     vi.mocked(updateProfile).mockClear()

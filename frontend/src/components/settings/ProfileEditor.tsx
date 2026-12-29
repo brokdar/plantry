@@ -173,7 +173,11 @@ export function AllergiesInput({
       <CharCount count={charCount(draft)} max={CHIP_MAX} />
       {full && (
         <p className="text-small text-ink-muted" data-testid="chips-full">
-          {t("settings_page.household.allergies_full", { max: CHIPS_MAX })}
+          {t("settings_page.household.allergies_full", {
+            max: CHIPS_MAX,
+            // An old list may hold more; the new entry needs a place too.
+            count: value.length - CHIPS_MAX + 1,
+          })}
         </p>
       )}
     </div>

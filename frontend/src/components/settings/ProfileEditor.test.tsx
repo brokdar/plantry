@@ -70,6 +70,13 @@ describe("AllergiesInput", () => {
     )
   })
 
+  it("says how many entries of an old, longer list must go", () => {
+    show(Array.from({ length: 33 }, (_, i) => `chip ${i}`))
+    expect(screen.getByTestId("chips-full")).toHaveTextContent(
+      "The list takes 30 entries. Remove 4 to add another."
+    )
+  })
+
   function show(value: string[], allergens?: Record<string, string[]>) {
     render(
       <AllergiesInput

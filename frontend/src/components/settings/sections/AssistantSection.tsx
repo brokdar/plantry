@@ -207,6 +207,7 @@ function ChefCapRow() {
 function NotesRow() {
   const { t } = useTranslation()
   const { data: profile } = useProfile()
+  const { data: items } = useSettingItems()
   const patch = usePatchProfile()
   const { saved, markSaved } = useSavedNote()
   const [draft, setDraft] = useState<string | null>(null)
@@ -226,7 +227,12 @@ function NotesRow() {
   return (
     <SettingRow
       label={t("settings_page.assistant.notes_label")}
-      description={t("settings_page.assistant.notes_effect")}
+      // The Chef's search, which then finds the new recipes, reads no notes.
+      description={t(
+        items?.["chef.enabled"]?.value === "true"
+          ? "settings_page.assistant.notes_effect_chef"
+          : "settings_page.assistant.notes_effect"
+      )}
       saved={saved}
       htmlFor="assistant-notes"
     >

@@ -291,10 +291,22 @@ describe("AssistantSection", () => {
     )
   })
 
-  it("says who reads the notes and that they are no rule", async () => {
+  // With the Chef on, its search finds the new recipes and the daily one, and
+  // that search reads no notes.
+  it.each([
+    [
+      "false",
+      /^The chat, the daily suggestion and Discover recipes read these notes\./,
+    ],
+    ["true", /^The chat reads these notes\./],
+  ])("says who reads the notes, Chef on: %s", async (chef, readers) => {
+    serveSettings([
+      { key: "ai.provider", value: "fake", source: "db" },
+      { key: "chef.enabled", value: chef, source: "db" },
+    ])
     renderSection()
     await screen.findByLabelText("Notes to your assistant")
-    const text = screen.getByText(/^The assistant reads these notes in the/)
+    const text = screen.getByText(readers)
     expect(text).toHaveTextContent("The automatic weekly plan does not read")
     expect(text).toHaveTextContent("allergy written here is not checked")
   })
