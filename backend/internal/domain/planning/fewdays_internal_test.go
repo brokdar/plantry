@@ -241,6 +241,19 @@ func TestFewDays_NoMealIsFedByABrokenRule(t *testing.T) {
 	}
 }
 
+// A week is planned again while a kept Sunday dinner holds the day's one cooking
+// time, at breakfast: the dish for the days after it cooks in that time too.
+func TestFewDays_AKeptCookTakesTheDishForTheDaysAfterBesideIt(t *testing.T) {
+	in := pwFew(2, 6)
+	in = pwEaten(in, 1, pwCell(1, pwBreakfast), nil, []int{1})
+	in.State.Sessions[0].Portions = 1
+	in.Target.Cells = slices.DeleteFunc(slices.Clone(in.Target.Cells), pwCell(1, pwDinner).Equal)
+	_, merged, _ := pwFewPlan(t, in)
+	for _, c := range emptyMeals(merged, in.Target) {
+		assert.Equal(t, "Sat", c.Date.Format("Mon"), "only the first Saturday, with nothing cooked before it, stays empty")
+	}
+}
+
 // One dish cooked on Sunday, the household's only cooking day, and kept for the
 // whole week feeds every lunch and dinner until the next one: the week's dish
 // limit (S8, 3 meals here) gives way to meals that would stay empty. Two dishes

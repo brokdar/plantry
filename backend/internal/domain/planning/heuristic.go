@@ -648,7 +648,9 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey, an
 			break // a dish that keeps that long is for a meal nothing else feeds
 		}
 		occ := h.occasions[dayOf(o.Date)]
-		again := noCook && !anew && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
+		// A cooking time the plan holds already takes one more dish.
+		beside := h.x.occasions[dayOf(o.Date)][idOf(o)]
+		again := noCook && !anew && occ[idOf(o)] && (full || !beside)
 		until, isForced := forced[idOf(o)]
 		if again && isForced && plate.Before(until, c, h.order) {
 			isForced = false
