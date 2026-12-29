@@ -272,7 +272,8 @@ type FoodFacts struct {
 	// Leaves is a recipe's leaf grams per portion by leaf food id (S9's
 	// duplicate-of-the-main check).
 	Leaves map[int64]float64
-	// Ingredients are the names of a recipe's ingredients (food rules).
+	// Ingredients are the names of a recipe's ingredients, in every language
+	// stored (food rules).
 	Ingredients []string
 	// Groups are the DGE food groups in a portion (leaf: 100 g), see FoodGroups.
 	Groups FoodGroups

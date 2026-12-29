@@ -799,8 +799,9 @@ func spreadAdds(y *index, merged State, date time.Time, cands []optCand, used ma
 			if held[c.opt.FoodID] {
 				continue
 			}
-			// The candidates were checked against the day's last plate: each plate has its own fit.
-			if f := merged.Foods[c.opt.FoodID]; !f.Composed() && !merged.addOnFits(merged.Plates[pi], f, slotName(merged, merged.Plates[pi].SlotID)) {
+			// The candidates were checked against the day's last plate: each plate
+			// has its own fit and its own rules.
+			if f := merged.Foods[c.opt.FoodID]; merged.barredAt(f, merged.Plates[pi].Cell()) || (!f.Composed() && !merged.addOnFits(merged.Plates[pi], f, slotName(merged, merged.Plates[pi].SlotID))) {
 				continue
 			}
 			c.plate = pi

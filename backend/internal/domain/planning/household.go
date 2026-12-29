@@ -62,7 +62,7 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 	}
 	ff.Ingredients = nil
 	for _, in := range d.Ingredients {
-		ff.Ingredients = append(ff.Ingredients, in.Name)
+		ff.Ingredients = append(append(ff.Ingredients, in.Name), in.Other...)
 	}
 	ff.Allergens = nil
 	for _, a := range food.AllergensIn(ings) {
