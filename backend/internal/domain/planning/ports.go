@@ -280,6 +280,15 @@ type RunCounts struct {
 	CookDays int
 }
 
+// WeekNote is what the planner noted when it planned a week: the lines of the
+// run's notes, those about the user's wish first. Wish: the run had one.
+type WeekNote struct {
+	RunID     int64
+	PlannedAt time.Time
+	Wish      bool
+	Lines     []string
+}
+
 // Runs reads generation runs back.
 type Runs interface {
 	// PlanRun returns a generate or regenerate run, or domain.ErrNotFound.

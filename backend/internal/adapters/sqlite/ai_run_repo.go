@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 )
 
 // maxStepResultBytes caps the stored size of a step's args_json and result_json
@@ -33,6 +36,7 @@ func NewAIRunRepo(db *sql.DB) *AIRunRepo {
 var (
 	_ airun.Store      = (*AIRunRepo)(nil)
 	_ planning.Runs    = (*AIRunRepo)(nil)
+	_ planview.Notes   = (*AIRunRepo)(nil)
 	_ airun.SpendStore = (*AIRunRepo)(nil)
 )
 
@@ -64,6 +68,26 @@ func (r *AIRunRepo) PlanRun(ctx context.Context, id int64) (planning.RunRecord, 
 		return planning.RunRecord{}, fmt.Errorf("plan run %d window_end: %w", id, err)
 	}
 	return rec, nil
+}
+
+// WeekNote returns the note of the latest run that planned the window and
+// still has meals on it; nil without one or when it noted nothing.
+func (r *AIRunRepo) WeekNote(ctx context.Context, w window.Window) (*planning.WeekNote, error) {
+	from, to := w.Start.Format(time.DateOnly), w.End.Format(time.DateOnly)
+	row, err := r.queriesFor(ctx).GetWeekNoteRun(ctx, sqlcgen.GetWeekNoteRunParams{
+		FromDate: from, ToDate: to, WindowStart: sql.NullString{String: from, Valid: true},
+	})
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && row.Notes.String == "") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read week note: %w", err)
+	}
+	at, err := time.Parse(timeLayout, row.FinishedAt.String)
+	if err != nil {
+		return nil, fmt.Errorf("ai run %d finished_at: %w", row.ID, err)
+	}
+	return &planning.WeekNote{RunID: row.ID, PlannedAt: at, Wish: row.Wish != 0, Lines: strings.Split(row.Notes.String, "\n")}, nil
 }
 
 // PlanRunCounts counts the plates and sessions a run wrote that still exist

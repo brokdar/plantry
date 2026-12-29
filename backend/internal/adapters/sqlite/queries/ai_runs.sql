@@ -71,6 +71,20 @@ WHERE status = 'running';
 SELECT id, kind, status, chooser, notes, error_key, scope_json, violations_json, score_json, window_start, window_end
 FROM ai_runs WHERE id = ? AND kind IN ('generate', 'regenerate');
 
+-- name: GetWeekNoteRun :one
+-- The run whose notes the week starting on window_start shows: it planned the
+-- week or its empty meals, and meals it wrote are still on the plan (an undone
+-- run has none). The latest first; one that only filled empty meals, without a
+-- wish, comes after the runs that planned the whole week.
+SELECT r.id, r.finished_at, r.notes, CAST(TRIM(COALESCE(r.instruction, '')) <> '' AS INTEGER) AS wish
+FROM ai_runs r
+WHERE r.id IN (SELECT p.ai_run_id FROM plates p WHERE p.date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date))
+  AND r.window_start = sqlc.arg(window_start)
+  AND r.kind IN ('generate', 'regenerate') AND r.status IN ('ok', 'partial')
+  AND json_extract(r.scope_json, '$.kind') IN ('window', 'empty_cells')
+ORDER BY (json_extract(r.scope_json, '$.kind') = 'window' OR TRIM(COALESCE(r.instruction, '')) <> '') DESC, r.id DESC
+LIMIT 1;
+
 -- name: CountPlanRunRows :one
 -- What a generation run wrote that still exists (B6). A recipe made without
 -- heat (planning.NoHeat: "needs no cooking", else a cooking time of 0) makes

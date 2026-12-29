@@ -61,8 +61,12 @@ func newGenAPI(t *testing.T) *genAPI {
 	deps.RunLog, deps.Runs = planning.RecorderLog{Recorder: rec}, sqlite.NewAIRunRepo(db)
 	deps.Go = func(f func()) { a.queued = append(a.queued, f) }
 	a.svc = planning.NewService(deps)
+	plates, avail := testsvc.Plan(db)
 	a.router = transport.NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), http.NotFoundHandler(), transport.Handlers{
-		Plates:       handlers.NewPlateHandler(testsvc.Plates(db)),
+		Plates:       handlers.NewPlateHandler(plates),
+		Availability: handlers.NewAvailabilityHandler(avail),
+		PlanRead:     handlers.NewPlanReadHandler(testsvc.PlanView(db)),
+		PlanWrite:    handlers.NewPlanWriteHandler(plates),
 		PlanGenerate: handlers.NewPlanGenerateHandler(a.svc),
 	})
 	return a

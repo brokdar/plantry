@@ -54,6 +54,8 @@ type Plan struct {
 	// evaluation as Issues and Soft (planning.Verdicts); nil without a kcal
 	// target. Each day's own verdict is Day.Verdict.
 	Verdict *planning.WeekVerdict
+	// Note is what the planner noted when it planned the week, nil for none.
+	Note *planning.WeekNote
 	// RunningRunID is the generation running for the window, nil when none.
 	RunningRunID *int64
 	// PrepAhead is the prep-ahead mark of a session's recipe by session id
@@ -186,6 +188,11 @@ func (s *Service) plan(ctx context.Context, start *time.Time, today time.Time) (
 			if v, ok := byDay[p.Days[i].Date.Format(time.DateOnly)]; ok {
 				p.Days[i].Verdict = &v
 			}
+		}
+	}
+	if s.d.Notes != nil {
+		if p.Note, err = s.d.Notes.WeekNote(ctx, w); err != nil {
+			return nil, err
 		}
 	}
 	if s.d.Progress != nil {

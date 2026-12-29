@@ -526,6 +526,46 @@ func (q *Queries) GetPlanRun(ctx context.Context, id int64) (GetPlanRunRow, erro
 	return i, err
 }
 
+const getWeekNoteRun = `-- name: GetWeekNoteRun :one
+SELECT r.id, r.finished_at, r.notes, CAST(TRIM(COALESCE(r.instruction, '')) <> '' AS INTEGER) AS wish
+FROM ai_runs r
+WHERE r.id IN (SELECT p.ai_run_id FROM plates p WHERE p.date BETWEEN ?1 AND ?2)
+  AND r.window_start = ?3
+  AND r.kind IN ('generate', 'regenerate') AND r.status IN ('ok', 'partial')
+  AND json_extract(r.scope_json, '$.kind') IN ('window', 'empty_cells')
+ORDER BY (json_extract(r.scope_json, '$.kind') = 'window' OR TRIM(COALESCE(r.instruction, '')) <> '') DESC, r.id DESC
+LIMIT 1
+`
+
+type GetWeekNoteRunParams struct {
+	FromDate    string
+	ToDate      string
+	WindowStart sql.NullString
+}
+
+type GetWeekNoteRunRow struct {
+	ID         int64
+	FinishedAt sql.NullString
+	Notes      sql.NullString
+	Wish       int64
+}
+
+// The run whose notes the week starting on window_start shows: it planned the
+// week or its empty meals, and meals it wrote are still on the plan (an undone
+// run has none). The latest first; one that only filled empty meals, without a
+// wish, comes after the runs that planned the whole week.
+func (q *Queries) GetWeekNoteRun(ctx context.Context, arg GetWeekNoteRunParams) (GetWeekNoteRunRow, error) {
+	row := q.db.QueryRowContext(ctx, getWeekNoteRun, arg.FromDate, arg.ToDate, arg.WindowStart)
+	var i GetWeekNoteRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.FinishedAt,
+		&i.Notes,
+		&i.Wish,
+	)
+	return i, err
+}
+
 const listAIRunStepViews = `-- name: ListAIRunStepViews :many
 SELECT seq, type, name, is_error, duration_ms, input_tokens, output_tokens, web_search_requests,
        started_at, ttft_ms, cache_read_tokens, cache_write_tokens, reasoning_tokens, thinking_chars, served_model, provider_request_id, caller, caller_tool_id,
