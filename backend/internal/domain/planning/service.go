@@ -1245,11 +1245,12 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	if n, limited := base.weekCookLimit(); limited {
 		cin.MaxCookDays = n
 	}
-	var wishNote string
+	var wishRead, wishNote string
 	var wishFailed bool
 	if j.wish && strings.TrimSpace(j.instruction) != "" && j.side == nil {
 		var c Constraints
 		c, wishNote, wishFailed = s.readWish(ctx, base, j.instruction)
+		wishRead = readNote(c, noteLang(base.Profile.Locale))
 		base.Light = MergeLight(base.Light, c.Light)
 		j.light = MergeLight(j.light, c.Light)
 		for d, n := range c.Eaters {
@@ -1544,7 +1545,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
 		}
 	}
-	prop.Notes = joinNotes(append(append([]string{prop.Notes}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)...)
+	prop.Notes = joinNotes(append(append([]string{prop.Notes, wishRead}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)...)
 	prop.Notes = joinNotes(append([]string{prop.Notes}, j.findNotes...)...)
 	merged := Merge(base, j.target, prop)
 	issues := savedIssues(Check(merged, j.target))

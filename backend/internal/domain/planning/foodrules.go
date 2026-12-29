@@ -3,9 +3,11 @@ package planning
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
@@ -439,7 +441,8 @@ type ruleWords struct {
 	classes               map[string]string
 	quote, part           string
 	more                  string
-	unused, unmet, kept   string
+	read, unused          string
+	unmet, kept           string
 	empty                 string
 	noMeal, household     string
 	unclear               string
@@ -447,6 +450,8 @@ type ruleWords struct {
 	light, hearty         string
 	lights                string
 	guests, quick, cooks  string
+	eaters, to            string
+	daily, once           string
 	date                  string
 	why                   map[unmetWhy]string
 }
@@ -456,14 +461,16 @@ var wishRuleWords = map[string]ruleWords{
 		never: "no %s", noMeat: "no meat", noFish: "no fish",
 		classes: map[string]string{foodMeat: "meat", foodFish: "fish", string(diet.Vegetarian): "vegetarian", string(diet.Vegan): "vegan"},
 		quote:   `"%s"`, part: "%s: %s (%s)", more: "and %d more",
+		read:   "Read from your wish: %s.",
 		unused: "Not used from your wish: %s.",
 		unmet:  "Your wish could not be met everywhere: %s.",
 		kept:   "Not as you wished: %s. The plan does not change a routine or kept meal: change it or keep it.",
 		empty:  "Left empty: %s. No dish is left there that keeps to your wish (%s).",
 		noMeal: "no such meal in this plan", household: "your diet, allergies or never items", unclear: "not clear what is meant",
 		unread: "the wish could not be read",
-		light:  "a light meal or day (%s)", hearty: "a filling meal or day (%s)", lights: "light or filling meals",
-		guests: "guests on %s", quick: "meals of at most %d minutes", cooks: "%d cooking days", date: "2 Jan 2006",
+		light:  "light food (%s)", hearty: "filling food (%s)", lights: "light or filling meals",
+		guests: "guests on %s", quick: "at most %d minutes", cooks: "cooking days: at most %d", date: "2 Jan 2006",
+		eaters: "%s at the table (%s)", to: "%s to %s", daily: "every day", once: "once this week",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "no such recipe in your library", unmetRule: "your wish also rules it out", unmetHousehold: "your diet, allergies or never items",
 			unmetTime: "does not fit the cooking times", unmetRecent: "every such recipe was eaten or planned shortly before", unmetKept: "that meal was planned already", unmetOther: "did not fit the plan",
@@ -473,6 +480,7 @@ var wishRuleWords = map[string]ruleWords{
 		never: "ohne %s", noMeat: "kein Fleisch", noFish: "kein Fisch",
 		classes: map[string]string{foodMeat: "Fleisch", foodFish: "Fisch", string(diet.Vegetarian): "vegetarisch", string(diet.Vegan): "vegan"},
 		quote:   "„%s“", part: "%s: %s (%s)", more: "und %d weitere",
+		read:   "Aus deinem Wunsch gelesen: %s.",
 		unused: "Nicht verwendet aus deinem Wunsch: %s.",
 		unmet:  "Dein Wunsch ließ sich nicht überall erfüllen: %s.",
 		kept:   "Anders als gewünscht: %s. Der Plan ändert keine Routine- oder behaltene Mahlzeit: ändere sie oder behalte sie.",
@@ -480,7 +488,8 @@ var wishRuleWords = map[string]ruleWords{
 		noMeal: "keine solche Mahlzeit in diesem Plan", household: "deine Ernährung, Allergien oder was du nie isst", unclear: "nicht klar, was gemeint ist",
 		unread: "der Wunsch ließ sich nicht lesen",
 		light:  "leichtes Essen (%s)", hearty: "deftiges Essen (%s)", lights: "leichte oder deftige Mahlzeiten",
-		guests: "Gäste am %s", quick: "Mahlzeiten mit höchstens %d Minuten", cooks: "%d Kochtage", date: "2.1.2006",
+		guests: "Gäste am %s", quick: "höchstens %d Minuten", cooks: "Kochtage: höchstens %d", date: "2.1.2006",
+		eaters: "%s am Tisch (%s)", to: "%s bis %s", daily: "jeden Tag", once: "einmal diese Woche",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "kein solches Rezept vorhanden", unmetRule: "dein Wunsch schließt es auch aus", unmetHousehold: "deine Ernährung, Allergien oder was du nie isst",
 			unmetTime: "passt nicht in die Kochzeiten", unmetRecent: "jedes solche Rezept gab es kurz vorher schon", unmetKept: "diese Mahlzeit war schon geplant", unmetOther: "passte nicht in den Plan",
@@ -520,6 +529,95 @@ func (w ruleWords) list(parts []string) string {
 		parts = append(slices.Clone(parts[:maxWishParts]), fmt.Sprintf(w.more, n))
 	}
 	return strings.Join(parts, "; ")
+}
+
+// when names the meals of a rule or limit: the slot and the days, none for every
+// day.
+func (w ruleWords) when(slot string, weekdays []string, none, lang string) string {
+	var days []string
+	for i := range 7 { // Monday first; three or more in a row are a span
+		d := time.Weekday((i + 1) % 7)
+		if !slices.ContainsFunc(weekdays, func(s string) bool { return strings.EqualFold(s, d.String()[:3]) }) {
+			days = append(days, "")
+			continue
+		}
+		days = append(days, lightWords[lang].weekdays[d])
+	}
+	var parts []string
+	if slot != "" {
+		parts = append(parts, cmp.Or(noteTexts[lang].slots[slot], slot))
+	}
+	switch {
+	case len(weekdays) == 0:
+		return strings.Join(append(parts, none), ", ")
+	case !slices.Contains(days, ""):
+		return strings.Join(append(parts, w.daily), ", ")
+	}
+	for i := 0; i < len(days); i++ {
+		end := i
+		for end < len(days) && days[end] != "" {
+			end++
+		}
+		if end-i > 2 {
+			parts = append(parts, fmt.Sprintf(w.to, days[i], days[end-1]))
+			i = end
+		} else if days[i] != "" {
+			parts = append(parts, days[i])
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// readNote says how a wish was read: every part of it the run plans by, ""
+// for none.
+func readNote(c Constraints, lang string) string {
+	w := wishRuleWords[lang]
+	var parts []string
+	for _, r := range c.Rules {
+		none := w.daily
+		if (planFoodRule{FoodRule: r}).weekly() {
+			none = w.once
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s)", w.text(r), w.when(r.Slot, r.Weekdays, none, lang)))
+	}
+	if q := c.Quick; q != nil {
+		parts = append(parts, fmt.Sprintf(w.quick+" (%s)", q.Minutes, w.when(strings.ToLower(strings.TrimSpace(q.Slot)), q.Weekdays, w.daily, lang)))
+	}
+	day := func(date string) string {
+		d, _ := time.Parse(time.DateOnly, date) // validated by ParseConstraints
+		return noteDay(d, lang)
+	}
+	var light, hearty []string
+	for _, l := range c.Light {
+		at := day(l.Date)
+		if l.Scope == LightScopeMeal {
+			at += " " + lightWords[lang].slots[l.Slot]
+		}
+		if l.TargetKcal > 0 {
+			at += " " + kcalNum(l.TargetKcal, lang) + " kcal"
+		}
+		if l.Hearty() {
+			hearty = append(hearty, at)
+		} else {
+			light = append(light, at)
+		}
+	}
+	if len(light) > 0 {
+		parts = append(parts, fmt.Sprintf(w.light, strings.Join(light, ", ")))
+	}
+	if len(hearty) > 0 {
+		parts = append(parts, fmt.Sprintf(w.hearty, strings.Join(hearty, ", ")))
+	}
+	for _, d := range slices.Sorted(maps.Keys(c.Eaters)) {
+		parts = append(parts, fmt.Sprintf(w.eaters, numL(c.Eaters[d], lang), day(d)))
+	}
+	if c.MaxCookDays > 0 {
+		parts = append(parts, fmt.Sprintf(w.cooks, c.MaxCookDays))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(w.read, w.list(parts))
 }
 
 // unmetWhy is why a want has no meal.

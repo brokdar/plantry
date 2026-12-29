@@ -285,3 +285,50 @@ func TestWhyUnmet(t *testing.T) {
 		})
 	}
 }
+
+// The note says every part of a wish the run plans by, in the notes' language.
+func TestReadNote(t *testing.T) {
+	workdays := []string{"mon", "tue", "wed", "thu", "fri"}
+	for _, tt := range []struct {
+		name   string
+		c      Constraints
+		en, de string
+	}{
+		{"nothing", Constraints{Ignored: []string{"x"}}, "", ""},
+		{
+			"rules and a time limit",
+			Constraints{Rules: []FoodRule{{Weekdays: []string{"fri"}, Food: "meat"}, {Weekdays: []string{"tue"}, Want: true, Food: "fish"}}, Quick: &QuickLimit{Minutes: 25, Slot: "dinner", Weekdays: workdays}},
+			"Read from your wish: no meat (Fri); fish (Tue); at most 25 minutes (dinner, Mon to Fri).",
+			"Aus deinem Wunsch gelesen: kein Fleisch (Fr); Fisch (Di); höchstens 25 Minuten (Abendessen, Mo bis Fr).",
+		},
+		{
+			"without a day",
+			Constraints{Rules: []FoodRule{{Food: "Pilze"}, {Want: true, Food: "fish"}, {Want: true, Food: "vegan"}}, Quick: &QuickLimit{Minutes: 30}},
+			`Read from your wish: no "Pilze" (every day); fish (once this week); vegan (every day); at most 30 minutes (every day).`,
+			"Aus deinem Wunsch gelesen: ohne „Pilze“ (jeden Tag); Fisch (einmal diese Woche); vegan (jeden Tag); höchstens 30 Minuten (jeden Tag).",
+		},
+		{
+			"days in a row, single and all",
+			Constraints{Rules: []FoodRule{{Weekdays: []string{"sun", "mon", "sat", "fri"}, Food: "fish"}, {Weekdays: []string{"tue", "mon"}, Want: true, Food: "meat"}, {Slot: "lunch", Weekdays: append([]string{"sat", "sun"}, workdays...), Want: true, Food: "vegetarian"}, {Slot: "lunch", Want: true, Food: "Pasta"}}},
+			`Read from your wish: no fish (Mon, Fri to Sun); meat (Mon, Tue); vegetarian (lunch, every day); "Pasta" (lunch, once this week).`,
+			"Aus deinem Wunsch gelesen: kein Fisch (Mo, Fr bis So); Fleisch (Mo, Di); vegetarisch (Mittagessen, jeden Tag); „Pasta“ (Mittagessen, einmal diese Woche).",
+		},
+		{
+			"light, guests and cooking days",
+			Constraints{Light: []LightIntent{{Date: "2026-11-10", Scope: LightScopeMeal, Slot: "dinner"}, {Date: "2026-11-11", Scope: LightScopeDay, TargetKcal: 1500}, {Date: "2026-11-14", Scope: LightScopeDay, Level: LevelHearty}}, Eaters: map[string]float64{"2026-11-12": 6}, MaxCookDays: 2},
+			"Read from your wish: light food (Tue dinner, Wed 1500 kcal); filling food (Sat); 6 at the table (Thu); cooking days: at most 2.",
+			"Aus deinem Wunsch gelesen: leichtes Essen (Di Abendessen, Mi 1.500 kcal); deftiges Essen (Sa); 6 am Tisch (Do); Kochtage: höchstens 2.",
+		},
+		{
+			"more than a note names",
+			Constraints{Rules: []FoodRule{{Food: "meat"}, {Food: "fish"}, {Food: "Reis"}, {Food: "Soja"}, {Food: "Mais"}}, MaxCookDays: 3},
+			`Read from your wish: no meat (every day); no fish (every day); no "Reis" (every day); no "Soja" (every day); and 2 more.`,
+			"Aus deinem Wunsch gelesen: kein Fleisch (jeden Tag); kein Fisch (jeden Tag); ohne „Reis“ (jeden Tag); ohne „Soja“ (jeden Tag); und 2 weitere.",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.en, readNote(tt.c, "en"))
+			assert.Equal(t, tt.de, readNote(tt.c, "de"))
+		})
+	}
+}

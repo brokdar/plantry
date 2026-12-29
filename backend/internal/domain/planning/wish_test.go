@@ -154,7 +154,7 @@ func TestParseConstraints_DropsWhatCannotBeUsed(t *testing.T) {
 	assert.Zero(t, c.MaxCookDays)
 	assert.Equal(t, []planning.FoodRule{{Food: name}}, c.Rules)
 	assert.Equal(t, map[string]float64{sun: 4}, c.Eaters)
-	assert.Equal(t, []string{"a light meal or day (1 Jan 2031)", "99 cooking days", "guests on 1 Jan 2031", `no "it" (not clear what is meant)`}, c.Ignored)
+	assert.Equal(t, []string{"light food (1 Jan 2031)", "cooking days: at most 99", "guests on 1 Jan 2031", `no "it" (not clear what is meant)`}, c.Ignored)
 	assert.Equal(t, planning.Constraints{Ignored: []string{"the wish could not be read"}}, planning.ParseConstraints(s, "", json.RawMessage(`nope`)))
 }
 

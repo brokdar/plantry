@@ -102,7 +102,7 @@ func wishSchema() string {
   "max_cook_days":{"type":"integer","minimum":1,"maximum":7,"description":"Only when the wish limits the days on which anything is cooked (for example: I can only cook on two days): that number."},
   "max_cook_days_words":{"type":"string","description":"With max_cook_days: the words of the wish it comes from, exactly as written."},
   "quick":{"type":"object","required":["minutes","words"],"properties":{` + words + `"minutes":{"type":"integer","minimum":5,"maximum":180},"slot":{"type":"string","description":"lunch or dinner; leave out for every meal"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]},"description":"the days of the week it applies to (Monday to Friday: mon to fri); leave out for every day"}},"description":"Only when the wish limits how long meals may take (quick weekday dinners, at most 30 minutes): the minutes, the slot and the weekdays."},
-  "food_rules":{"type":"array","maxItems":10,"items":{"type":"object","required":["words","rule","food"],"properties":{` + words + `"rule":{"type":"string","enum":["never","want"]},"food":{"type":"string","description":"meat, fish, vegetarian or vegan; else the name of a dish or an ingredient, copied from the wish as written, in its language, never translated (pizza, Pilzen)"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]}},"slot":{"type":"string"}}},"description":"What is eaten, or is not, on some days, at some meals or at all; weekdays and slot as in quick. Leave weekdays out when the wish names no day: a never then holds all week, a want of meat, fish or a dish is one meal of the week. Every day: all seven weekdays. No mushrooms, or not the lentil curry: never, without weekdays. No meat on Fridays: never meat, fri. Meat only at the weekend: never meat, mon to fri. Only fish on Friday: want fish, fri. A vegetarian day: want vegetarian, that day. Vegetarian lunches: want vegetarian, slot lunch."},
+  "food_rules":{"type":"array","maxItems":10,"items":{"type":"object","required":["words","rule","food"],"properties":{` + words + `"rule":{"type":"string","enum":["never","want"]},"food":{"type":"string","description":"meat, fish, vegetarian or vegan; else the name of a dish or an ingredient, copied from the wish as written, in its language, never translated (pizza, Pilzen)"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]}},"slot":{"type":"string"}}},"description":"What is eaten, or is not, on some days, at some meals or at all; weekdays and slot as in quick. Leave weekdays out when the wish names no day: a never then holds all week, a want of meat, fish or a dish is one meal of the week. Every day: all seven weekdays. No mushrooms, or not the lentil curry: never, without weekdays. No meat on Fridays and fish on Tuesday: never meat, fri; want fish, tue. Meat only at the weekend: never meat, mon to fri. Only fish on Friday: want fish, fri. Vegetarian lunches: want vegetarian, slot lunch."},
   "eaters":{"type":"array","maxItems":14,"items":{"type":"object","required":["words","date","count"],"properties":{` + words + `"date":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"count":{"type":"number","minimum":1,"maximum":20}}},"description":"The number of people eating on a date when the wish names guests."},
   "unused":{"type":"array","maxItems":5,"items":{"type":"string"},"description":"Fill this last: only what is left of the wish when all other fields are filled, nothing an entry above holds. Each part in the user's exact words, at most 80 characters."}
 }}`
@@ -256,8 +256,8 @@ func ParseConstraints(s State, instruction string, raw json.RawMessage) Constrai
 	}
 	for _, q := range in.Unused[:min(len(in.Unused), maxUnused)] {
 		q = strings.TrimSpace(q)
-		if from, _ := wish.at(q); food.Data(q) == "" || from < 0 || wish.used(q) {
-			continue // not the user's words, or named already
+		if from, _ := wish.at(q); food.Data(q) == "" || from < 0 || wish.used(q) || polite(q) {
+			continue // not the user's words, named already or no part of the wish
 		}
 		wish.use(q, "")
 		if r := []rune(q); len(r) > maxQuote {
@@ -324,6 +324,13 @@ func (t *wishText) food(raw string) string {
 		}
 	}
 	return out
+}
+
+// polite reports whether the text is only a please or thank you.
+func polite(text string) bool {
+	return !slices.ContainsFunc(diet.Words(diet.Fold(text)), func(w string) bool {
+		return !slices.Contains([]string{"please", "thanks", "thank", "you", "bitte", "danke", "vielen", "dank"}, w)
+	})
 }
 
 // foodClass is the class a word names, in English or German, "" for none.
