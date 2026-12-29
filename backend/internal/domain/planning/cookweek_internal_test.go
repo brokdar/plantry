@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // The week's cooking days (plan.max_cook_days_per_week, H2 too_many_cook_days)
@@ -189,6 +190,7 @@ func pwMinutes(minutes []int, monday bool, limit int) ChooseInput {
 // Every limit with every shape of the kitchen's minutes: the week keeps to it,
 // and one more cooking day never leaves more meals empty.
 func TestHeuristic_WeekCookDaysAndMinutesByDay(t *testing.T) {
+	testhelper.Slow(t, "plans 224 weeks, every cooking-day limit with every shape of the minutes; one goroutine, nothing for -race to find")
 	short, long := 1, 4
 	for _, minutes := range [][]int{
 		{60, 60, 60, 60, 60, 60, 60}, {15, 60, 15, 60, 60, 60, 60}, {15, 15, 90, 15, 15, 60, 90}, {25, 25, 25, 25, 25, 60, 60},

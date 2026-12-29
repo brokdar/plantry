@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -146,6 +147,7 @@ func (e *svcEnv) hardOf() map[string]int {
 // the dish-a-day limit, which plans twice itself, changes nothing about it. A
 // replan of any day or lunch of that week does as well as without the wish.
 func TestService_TheWishCostsNoRuleAndNoDay(t *testing.T) {
+	testhelper.Slow(t, "compares saved weeks and replans with and without the wish; the other service tests race the run itself")
 	rules := func(e *svcEnv) {
 		e.exec(`UPDATE foods SET archived = 1 WHERE id IN (?, ?)`, e.mains[8], e.mains[9])
 		for i, k := range []int{1, 3, 4, 4, 5, 4, 5, 1} {

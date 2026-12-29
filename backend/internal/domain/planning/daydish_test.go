@@ -11,6 +11,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -97,6 +98,7 @@ func dayLimitFigures(ev planning.Evaluation, light int64) map[string]float64 {
 // the week without the limit is saved. The run log names why for every meal the
 // saved plan still repeats.
 func TestService_DayLimitWorsensNothing(t *testing.T) {
+	testhelper.Slow(t, "compares 16 saved weeks with and without the limit; the other service tests race the run itself")
 	plain := func(*llmEnv) {}
 	setting := func(k, v string) func(*llmEnv) {
 		return func(e *llmEnv) {
