@@ -17,26 +17,19 @@ import (
 // stop reading the list.
 type productKind struct {
 	keywords []string
-	may      []string
-	not      *strings.Replacer
+	// replaces are the adjectives that make one of nouns a product of the kind,
+	// anywhere in the same part of the name ("vegane Hackbällchen", "Hack, vegan").
+	replaces, nouns []string
+	may             []string
+	not             *strings.Replacer
 }
 
 // Words that say a product replaces meat or milk. "Vegan" clears egg, dairy
 // and fish as always; what is used instead is the open question.
 var (
-	veganAdjectives      = []string{"vegan", "vegane", "veganer", "veganes", "plant based", "pflanzlich", "pflanzliche", "pflanzlicher", "pflanzliches"}
-	vegetarianAdjectives = []string{"vegetarian", "vegetarische", "vegetarischer", "vegetarisches", "veggie", "meatless", "meat free", "fleischlose", "fleischloser", "fleischloses"}
+	veganAdjectives      = []string{"^vegan", "plant based", "^pflanzlich"}
+	vegetarianAdjectives = []string{"^vegetari", "=veggie", "=meatless", "meat free", "^fleischlos"}
 )
-
-// pairs are the phrases "adjective noun" and, with keywords, the words given.
-func pairs(adjectives, nouns []string, keywords ...string) []string {
-	for _, a := range adjectives {
-		for _, n := range nouns {
-			keywords = append(keywords, a+" "+n)
-		}
-	}
-	return keywords
-}
 
 // productKinds is worked out from what such products commonly hold (the
 // groups of EU 1169/2011 Annex II). A group the name shows already
@@ -47,18 +40,29 @@ var productKinds = []productKind{
 		keywords: []string{
 			"wurst", "wuerst", "sausage", "salami", "chorizo", "mortadella", "leberkaese", "fleischkaese", "frankfurter", "=wiener", "knacker", "kabanos",
 			"cabanossi", "debreziner", "cervelat", "pepperoni", "merguez", "landjaeger", "nduja", "aufschnitt", "cold cuts", "lunch meat", "luncheon meat",
-			"pastete", "=pate", "frikadelle", "bulette", "meatball", "hackbaellchen", "fleischpflanzerl", "cevapcici", "koettbullar", "gyros", "doener", "kebab",
+			"pastete", "=pate", "frikadelle", "bulette", "meatball", "hackbaellchen", "fleischpflanzerl", "cevapcici", "koettbullar", "gyros", "doener", "kebab", "lyoner", "hot dog", "hotdog",
 		},
 		may: []string{"dairy", "gluten", "soy", "celery", "mustard"},
-		not: strings.NewReplacer("wurstkraut", " ", "gyrosgewuerz", " ", "doenergewuerz", " ", "sausage casing", " ", "wurstdarm", " "),
+		not: strings.NewReplacer("wurstkraut", " ", "gyrosgewuerz", " ", "doenergewuerz", " ", "sausage casing", " ", "wurstdarm", " ", "wiener schnitzel", " ", "wiener kalbsschnitzel", " ", "wiener boden", " ", "lyoner art", " ",
+			"hot dog bun", " bun", "hot dog roll", " bread roll", "hot dog broetchen", " broetchen", "hotdogbroetchen", " broetchen", "hot dog relish", " relish",
+			// The German chilli, often written with two p.
+			"pepperoni pepper", " ", "pepperoni chil", " ", "pepperonischote", " ", "pepperoni schote", " ", "pepperoni frisch", " ", "pepperoni eingelegt", " ", "eingelegte pepperoni", " ",
+			"pepperoni gruen", " ", "gruene pepperoni", " ", "pepperoni rot", " ", "rote pepperoni", " ", "pepperoni mild", " ", "milde pepperoni", " ", "pepperoni scharf", " ", "scharfe pepperoni", " "),
 	},
-	{keywords: pairs(vegetarianAdjectives, []string{"wurst", "wuerst", "sausage", "aufschnitt", "cold cuts"}, "veggiewurst"), may: []string{"egg"}},
+	{keywords: []string{"veggiewurst"}, replaces: vegetarianAdjectives, nouns: []string{"wurst", "wuerst", "sausage", "aufschnitt", "cold cuts", "salami", "=wiener", "lyoner"}, may: []string{"egg"}},
 	{
-		keywords: pairs(slices.Concat(veganAdjectives, vegetarianAdjectives),
-			[]string{"hack", "mince", "ground", "meat", "fleisch", "chicken", "haehnchen", "beef", "patt", "burger", "bratling", "schnitzel", "nugget", "steak", "filet", "bacon", "speck", "ball", "frikadelle"},
+		replaces: slices.Concat(veganAdjectives, vegetarianAdjectives),
+		nouns: []string{
+			"^hack", "^mince", "^meat", "^fleisch", "^chicken", "^haehnchen", "^beef", "^patt", "^burger", "^schnitzel", "-schnitzel", "^nugget", "^steak", "-steak", "^filet",
+			"^bacon", "^speck", "^frikadelle",
+		},
+		keywords: []string{
 			"falafel", "bratling", "veggieburger", "gemueseburger", "gemuesefrikadelle", "fleischersatz", "fleischalternative", "meat substitute", "meat alternative",
-			"meat analog", "pflanzenhack", "veggiehack", "quorn"),
+			"meat analog", "pflanzenhack", "veggiehack", "quorn", "vegan ground", "plant based ground",
+		},
 		may: []string{"egg", "gluten", "soy", "celery", "mustard", "sesame"},
+		not: strings.NewReplacer("burger bun", " ", "burgerbroetchen", " ", "burger broetchen", " ", "burgersauce", " ", "burgersosse", " ", "burger sauce", " ", "steaksauce", " ", "steaksosse", " ", "steak sauce", " ",
+			"chicken stock", " ", "chicken broth", " ", "beef stock", " ", "beef broth", " ", "beef tomato", " "),
 	},
 	{keywords: []string{"seitan"}, may: []string{"soy"}},
 	{keywords: []string{"nugget", "paniert", "breaded", "fischstaebchen", "fish finger", "fish stick", "cordon bleu"}, may: []string{"dairy", "soy", "celery", "mustard"}},
@@ -115,7 +119,11 @@ var productKinds = []productKind{
 	},
 
 	// Seasoning, soups and ready meals.
-	{keywords: []string{"currypulver", "curry pulver", "curry powder", "kraeutersalz", "herb salt", "herbed salt"}, may: []string{"celery", "mustard"}},
+	{
+		// "Curry" alone is the spice.
+		keywords: []string{"=curry", "currypulver", "kraeutersalz", "herb salt", "herbed salt"}, may: []string{"celery", "mustard"},
+		not: strings.NewReplacer("curry leaf", " ", "curry leaves", " ", "curry blaetter", " ", "curry blatt", " ", "curry kraut", " ", "curry paste", " ", "curry sauce", " ", "curry sosse", " "),
+	},
 	{
 		keywords: []string{
 			"gewuerzmischung", "gewuerzsalz", "gewuerzzubereitung", "-gewuerz", "seasoning", "seasoned salt", "spice mix", "spice blend", "spice rub", "dry rub", "bbq rub", "barbecue rub",
@@ -127,14 +135,17 @@ var productKinds = []productKind{
 	{
 		keywords: []string{"brueh", "bouillon", "broth", "=stock", "=stocks", "=fond", "-fond", "suppenwuerfel", "demi glace", "demiglace"},
 		may:      []string{"dairy", "gluten", "soy", "celery"},
-		not:      strings.NewReplacer("dashi broth", " ", "dashi stock", " ", "dashibrueh", " ", "dashi brueh", " "),
+		not:      strings.NewReplacer("dashi broth", " ", "dashi stock", " ", "dashibrueh", " ", "dashi brueh", " ", "soup stock fish", " ", "japanese soup stock", " "),
 	},
 	{
 		keywords: []string{
 			"-suppe", "=suppen", "=soup", "=soups", "suppenpulver", "eintopf", "fertiggericht", "ready meal", "tv dinner", "pfannengemuese",
+			"instantnudel", "instant nudel", "instant noodle", "^ramen", "=pizza", "=pizzas", "=pizzen", "-pizza",
 		},
 		may: []string{"dairy", "gluten", "soy", "celery", "mustard"},
-		not: strings.NewReplacer("soup bone", " ", "soup green", " ", "soup vegetable", " ", "soup meat", " ", "soup stock", " ", "soup beef broth", " ", "soup chicken broth", " ", "soup bouillon", " "),
+		not: strings.NewReplacer("soup bone", " ", "soup green", " ", "soup vegetable", " ", "soup meat", " ", "soup stock", " ", "soup beef broth", " ", "soup chicken broth", " ", "soup bouillon", " ",
+			"pizza sauce", " ", "pizza sosse", " ", "pizza teig", " ", "pizza dough", " ", "pizza crust", " ", "pizza base", " ", "pizza boden", " ", "pizza mehl", " ", "pizza flour", " ",
+			"pizza kaese", " ", "pizza cheese", " ", "pizza tomat", " ", "pizza gewuerz", " ", "pizza seasoning", " ", "fuer pizza", " ", "for pizza", " ", "pizza stone", " "),
 	},
 
 	// Bread, pasta and dough.
@@ -197,26 +208,69 @@ var productKinds = []productKind{
 	// What stands in for milk.
 	{keywords: []string{"margarine"}, may: []string{"dairy", "soy"}},
 	{
-		keywords: pairs(append(veganAdjectives, "pflanzen"), []string{"kaese", "cheese", "feta", "mozzarella", "parmesan", "sahne", "cream", "creme", "joghurt", "yogurt", "yoghurt", "quark", "milch", "milk", "drink"},
-			"pflanzenmilch", "pflanzendrink", "pflanzensahne", "plant milk"),
-		may: []string{"nuts", "gluten", "soy"},
+		replaces: slices.Concat(veganAdjectives, []string{"=pflanzen"}),
+		nouns: []string{
+			"^kaese", "-kaese", "cheese", "^feta", "^mozzarella", "^parmesan", "^sahne", "-sahne", "^cream", "^creme", "^joghurt", "=yogurt", "=yoghurt", "^quark", "=milch", "=milk",
+			"^drink",
+		},
+		keywords: []string{"pflanzenmilch", "pflanzendrink", "pflanzensahne", "plant milk"},
+		may:      []string{"nuts", "gluten", "soy"},
+		not: strings.NewReplacer("ice cream", " ", "milk chocolate", " ", "coconut milk", " ", "coconut cream", " ", "cream of", " ", "oat milk", " ", "oat drink", " ", "rice milk", " ", "rice drink", " ",
+			"almond milk", " ", "almond drink", " ", "soy milk", " ", "soy drink", " ", "soya milk", " ", "soya drink", " "),
 	},
+}
+
+// is reports whether the folded name is of the kind.
+func (k productKind) is(folded string) bool {
+	in := func(s string) string {
+		if s = normal(s); k.not != nil {
+			s = k.not.Replace(s)
+		}
+		return s
+	}
+	return matches(in(folded), k.keywords) || slices.ContainsFunc(nameParts(folded), func(p string) bool {
+		return matches(in(p), k.replaces) && matches(in(p), k.nouns)
+	})
 }
 
 // kindsIn is what a product of the folded name's kinds may hold.
 func kindsIn(folded string) []string {
 	var may []string
-	n := normal(folded)
 	for _, k := range productKinds {
-		s := n
-		if k.not != nil {
-			s = k.not.Replace(s)
-		}
-		if matches(s, k.keywords) {
+		if k.is(folded) {
 			may = appendUnique(may, k.may...)
 		}
 	}
 	return may
+}
+
+// qualified is the folded name with each part that only qualifies another one
+// (heldIn), as "vegan" and "vegetarisch" do, joined to it: "hack, vegan" is
+// "vegan hack".
+func qualified(folded string) string {
+	var parts []string
+	first := ""
+	for _, p := range nameParts(folded) {
+		switch {
+		case !onlyFreeWords(p) && !onlyReplaces(p):
+			parts, first = append(parts, first+p), ""
+		case len(parts) > 0:
+			parts[len(parts)-1] = p + " " + parts[len(parts)-1]
+		default:
+			first += p + " "
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// onlyReplaces reports whether every word of a part says that the product
+// replaces meat or milk.
+func onlyReplaces(part string) bool {
+	adjectives := slices.Concat(veganAdjectives, vegetarianAdjectives)
+	if containsAny(normal(part), []string{" plant based ", " meat free "}) {
+		return len(words(part)) == 2
+	}
+	return !slices.ContainsFunc(words(part), func(w string) bool { return !anyWord([]string{w}, adjectives) })
 }
 
 // labelRead is what a name leaves to the label: the groups its kinds of
@@ -230,9 +284,13 @@ func labelOf(name string) labelRead {
 	if v, ok := labelReadByName.Load(name); ok {
 		return v.(labelRead)
 	}
-	folded := diet.Fold(name)
+	folded := qualified(diet.Fold(name))
+	kinds := kindsIn(folded)
+	if slices.Contains(kinds, "dairy") {
+		kinds = append(kinds, "lactose")
+	}
 	r := labelRead{may: heldIn(folded, kindsIn)}
-	for _, code := range append(kindsIn(folded), "lactose") {
+	for _, code := range kinds {
 		if !slices.Contains(r.may, code) {
 			r.free = append(r.free, code)
 		}

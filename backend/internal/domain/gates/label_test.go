@@ -65,6 +65,34 @@ func TestOpenAllergens_KindsOfProduct(t *testing.T) {
 		"Brotaufstrich":          "nuts dairy soy celery mustard sesame",
 		"Veganer Käse":           "nuts gluten soy",
 		"Vegan cream":            "nuts gluten soy",
+		// The adjective behind the noun.
+		"Hack, vegan":                  "gluten soy celery mustard sesame",
+		"Hack (vegan, glutenfrei)":     "soy celery mustard sesame",
+		"Burger patties, vegan":        "soy celery mustard sesame",
+		"Burger patties, plant-based":  "egg soy celery mustard sesame",
+		"Schnitzel vegetarisch":        "soy celery mustard sesame",
+		"Hähnchenfilet, fleischlos":    "egg gluten soy celery mustard sesame",
+		"Bratwurst (vegetarisch)":      "dairy egg gluten soy celery mustard",
+		"Käse (vegan)":                 "nuts gluten soy",
+		"Reibekäse, vegan":             "nuts gluten soy",
+		"Vegan, Joghurt":               "nuts gluten soy",
+		"Brot, vegan":                  "soy sesame lupin",
+		"Vegane Bolognese mit Zwiebel": "gluten celery",
+		// Ready-made.
+		"Lyoner":              "dairy gluten soy celery mustard",
+		"Hot dogs":            "dairy soy celery mustard",
+		"Hot dog buns":        "dairy egg soy sesame",
+		"Pepperoni":           "dairy gluten soy celery mustard",
+		"Pizza":               "soy celery mustard", // dairy and gluten are assumed
+		"Pizza Margherita":    "soy celery mustard",
+		"Steinofenpizza, TK":  "soy celery mustard",
+		"Pizzagewürz":         "dairy soy celery mustard", // as any seasoning; gluten is assumed
+		"Curry":               "celery mustard",
+		"Curry, mild":         "celery mustard",
+		"Instantnudeln":       "dairy soy celery mustard",
+		"Instant noodles":     "dairy egg soy celery mustard",
+		"Ramen":               "dairy soy celery mustard",
+		"Paniertes Schnitzel": "dairy soy celery mustard",
 	} {
 		assert.Equal(t, want, strings.Join(OpenAllergens([]string{name}, nil, AllergenCodes), " "), name)
 	}
@@ -77,6 +105,8 @@ func TestOpenAllergens_KindsOfProduct(t *testing.T) {
 		"Suppenhuhn", "Lachs", "Garnelen", "Eier", "Milch", "Butter", "Gouda", "Hafermilch", "Kokosmilch", "Mandeln", "Erdnüsse", "Pfannkuchen", "Johannisbrotkernmehl",
 		// Condiments and spices of one thing.
 		"Salz", "Olivenöl", "Rapsöl", "Zucker", "Honig", "Essig", "Senf", "Sojasauce", "Sambal Oelek", "Paprikapulver", "Kreuzkümmel", "Gewürznelken", "Curryblätter",
+		"Curry leaves, dried", "Pepperoni peppers", "Pepperoni (Chili)", "Pepperoni, eingelegt", "Wiener Schnitzel", "Wiener Schnitzel (Kalb), roh", "Pizzateig", "Pizza dough",
+		"Mozzarella für Pizza", "Kartoffeln Lyoner Art", "Coconut milk, vegan", "Hafermilch, vegan", "Tofu, vegan", "Hartkäse (vegetarisch)",
 		"Lebkuchengewürz", "Italienische Kräuter", "Italian seasoning", "Cream of tartar", "Hefe", "Kakao", "Speisestärke", "Apfelmus",
 	} {
 		assert.Empty(t, OpenAllergens([]string{name}, nil, AllergenCodes), name)
@@ -98,6 +128,7 @@ func TestOpenAllergens_WhatCloses(t *testing.T) {
 		{"any name says what it is", []string{"Nürnberger", "Pork sausage"}, nil, []string{"celery"}, []string{"celery"}},
 		{"any name shows the group", []string{"Bratwurst", "Sausage with mustard"}, nil, []string{"celery", "mustard"}, []string{"celery"}},
 		{"any name says free of it", []string{"Vegane Wurst", "Sausage"}, nil, []string{"dairy", "celery"}, []string{"celery"}},
+		{"dashi by its catalogue names", []string{"Dashi", "Soup, stock, fish, home-prepared"}, nil, []string{"dairy", "gluten"}, nil},
 		{"free of one part only", []string{"Glutenfreie Bratwurst"}, nil, []string{"gluten", "celery"}, []string{"celery"}},
 		{"said to hold it", []string{"Ketchup"}, map[string]bool{"celery": true}, []string{"celery"}, nil},
 		{"said not to hold it", []string{"Ketchup"}, map[string]bool{"celery": false}, []string{"celery"}, nil},
@@ -108,6 +139,11 @@ func TestOpenAllergens_WhatCloses(t *testing.T) {
 		{"milk sugar, so milk", []string{"Bratwurst"}, map[string]bool{"lactose": true}, []string{"dairy", "lactose"}, nil},
 		{"no milk sugar leaves the milk open", []string{"Bratwurst"}, map[string]bool{"lactose": false}, []string{"dairy", "lactose"}, []string{"dairy"}},
 		{"lactose-free leaves the milk open", []string{"Laktosefreie Wurst"}, nil, []string{"dairy", "lactose"}, []string{"dairy"}},
+		{"another name says nothing about milk sugar", []string{"Nürnberger", "Pork sausage"}, nil, []string{"lactose"}, []string{"lactose"}},
+		{"a kind without milk says nothing about it", []string{"Ketchup", "Tomato soup"}, nil, []string{"lactose"}, []string{"lactose"}},
+		{"any name says lactose-free", []string{"Laktosefreie Wurst", "Pork sausage"}, nil, []string{"lactose"}, nil},
+		{"any name says vegan", []string{"Hack, vegan", "Veggie mince"}, nil, []string{"egg", "soy"}, []string{"soy"}},
+		{"a vegan sauce beside real cheese", []string{"Vegane Bolognese mit Käse"}, nil, []string{"nuts", "celery"}, []string{"celery"}},
 		{"lactose-free closes the milk sugar", []string{"Laktosefreie Wurst"}, nil, []string{"lactose"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
