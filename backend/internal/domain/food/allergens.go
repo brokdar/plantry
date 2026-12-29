@@ -19,6 +19,18 @@ func (l LeafName) AllergenGroups() []gates.Allergen {
 // hold.
 func (f *Food) AllergenGroups() []gates.Allergen { return ingredientName(f).AllergenGroups() }
 
+// AllergensInName lists the allergen groups leaf f's names show, whatever the
+// user said.
+func (f *Food) AllergensInName() []string {
+	l := ingredientName(f)
+	l.Said = nil
+	codes := []string{}
+	for _, a := range l.AllergenGroups() {
+		codes = append(codes, a.Code)
+	}
+	return codes
+}
+
 // HeldAllergen is an allergen group a recipe holds, with the ingredient that
 // brings it.
 type HeldAllergen struct {

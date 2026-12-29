@@ -59,6 +59,27 @@ func TestFoodHandler_Allergens_SetAndClear(t *testing.T) {
 	assert.Equal(t, []any{leafGroup("celery", true, "user")}, getFood(t, r, ketchup)["allergens"])
 }
 
+// The stored words and what the names show are listed apart from what follows
+// from them: the editor must not take "lactose, because of dairy" for the
+// user's own word on lactose.
+func TestFoodHandler_Allergens_WordsAndNamesApart(t *testing.T) {
+	r := setupFoodRouter(t)
+	broth := createLeaf(t, r, "Gemüsebrühe")
+	before := getFood(t, r, broth)
+	assert.Equal(t, map[string]any{}, before["allergen_words"], "an object, never null")
+	assert.Equal(t, []any{"gluten", "celery"}, before["allergens_in_name"])
+
+	require.Equal(t, http.StatusOK, putAllergens(t, r, broth, `{"allergens":{"dairy":true,"celery":false}}`).Code)
+	got := getFood(t, r, broth)
+	assert.Equal(t, map[string]any{"dairy": true, "celery": false}, got["allergen_words"])
+	assert.Equal(t, []any{"gluten", "celery"}, got["allergens_in_name"], "the names show it still")
+	assert.Contains(t, got["allergens"], leafGroup("lactose", true, "user"))
+
+	rice := createLeaf(t, r, "Reis")
+	assert.Equal(t, []any{}, getFood(t, r, rice)["allergens_in_name"], "a list, never null")
+	assert.NotContains(t, getFood(t, r, createRecipe(t, r, "Reispfanne", rice)), "allergen_words", "ingredients only")
+}
+
 // A recipe holds what its ingredients hold, those of a recipe inside it too,
 // each group with the ingredient that brings it; a denied group is not listed.
 func TestFoodHandler_Allergens_RecipeNamesTheIngredient(t *testing.T) {
