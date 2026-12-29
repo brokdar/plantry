@@ -45,7 +45,7 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 			// The week's meat budget and one fish meal, by verified swaps
 			// (the picks above only weigh them as tie-breaks).
 			var notes []string
-			prop, notes = guardWeek(in.State, in.Target, prop, idSet(in.Exclude), true, sidePickerFor(in, prop))
+			prop, notes = guardWeek(in.State, in.Target, prop, idSet(in.Exclude), in.wantsFish(), sidePickerFor(in, prop))
 			prop = varyBatches(in.State, in.Target, prop, idSet(in.Exclude))
 			prop.Notes = joinNotes(append([]string{prop.Notes}, notes...)...)
 		}
@@ -337,7 +337,7 @@ func (h *planner) plan() (Proposal, error) {
 				return false
 			}
 			if h.s.Settings.BatchCooking && !h.feedsNoMeal(c) {
-				if _, shared := h.pickMain(c); shared {
+				if _, shared := h.pickNew(c); shared {
 					return false
 				}
 			}
@@ -961,7 +961,7 @@ func (h *planner) batchReaches(c plate.CellKey, eaters float64) bool {
 // dinner), unless the last-resort fill of eatAnyway is at work.
 func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
 	role := h.s.Foods[sup.food].Role
-	if f := h.s.Foods[sup.food]; h.s.refusesAt(f, c) || (!h.allowMeat && !h.wantsOff && missed(h.openWants(c), f) > 0) {
+	if f := h.s.Foods[sup.food]; h.s.refusesAt(f, c) || (!h.allowMeat && !h.wantsOff && h.wantsElse(c, f)) {
 		return false
 	}
 	if h.x.mealOf(c.SlotID) == mealFull {
@@ -1201,19 +1201,29 @@ func (h *planner) place(pp ProposedPlate, code string) {
 	h.expose(pp)
 }
 
+// pickNew is pickMain, at a meal of noRepeat without the dishes that come again
+// too soon.
+func (h *planner) pickNew(c plate.CellKey) (id int64, ok bool) {
+	if !h.in.noRepeat[idOf(c)] {
+		return h.pickMain(c)
+	}
+	exclude := h.exclude
+	defer func() { h.exclude = exclude }()
+	h.exclude = maps.Clone(exclude)
+	for id, ok = h.pickMain(c); ok && h.repeatsMore(id, c); id, ok = h.pickMain(c) {
+		h.exclude[id] = true
+	}
+	return id, ok
+}
+
 // cook starts a session (plus a side for a main) on c and places the plates
 // it covers.
 func (h *planner) cook(c plate.CellKey) error {
-	main, ok := h.pickMain(c)
-	if ok && len(h.s.foodRules) > 0 && h.repeatsMore(main, c) {
-		// Only a dish that comes again too soon is left: a batch feeds the meal,
-		// else it stays empty. One such repeat (H8) and the run saves nothing, and
-		// it can come at any meal of a run with rules, not only at one a rule
-		// names: the others took the dishes this one would have had.
-		if h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
-			return nil
-		}
-		ok = false
+	main, ok := h.pickNew(c)
+	// Rules that leave no dish are told of the finished plan (foodRuleNotes).
+	ruled := h.s.ruledAt(c) || h.in.noRepeat[idOf(c)]
+	if !ok && ruled && h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
+		return nil
 	}
 	if !ok && hasRecipes(h.s) {
 		// No recipe can be cooked here (a library of standalone recipes, a
@@ -1230,6 +1240,7 @@ func (h *planner) cook(c plate.CellKey) error {
 		}
 		day, meal := h.weekday(c.Date), slotWord(h.s, c.SlotID, h.lang())
 		switch mins := h.onlyTimeBlocks(c); {
+		case ruled:
 		case mins > 0:
 			h.notes = append(h.notes, fmt.Sprintf(h.text(textNoRecipeTime), day, meal, mins))
 		case h.x.mealOf(c.SlotID) != mealFull:
@@ -1534,7 +1545,7 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 		if full && !isMain(h.s.Foods[cook.FoodID].Role, mealFull) {
 			continue // a standalone recipe is no lunch or dinner
 		}
-		if h.s.refusesAt(h.s.Foods[cook.FoodID], o) || missed(h.openWants(o), h.s.Foods[cook.FoodID]) > 0 {
+		if h.s.refusesAt(h.s.Foods[cook.FoodID], o) || h.wantsElse(o, h.s.Foods[cook.FoodID]) {
 			continue
 		}
 		if !full && h.s.Foods[cook.FoodID].Role != food.RoleStandalone && h.hasLightRecipe(o) {

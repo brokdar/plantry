@@ -20,10 +20,13 @@ import (
 const maxBalancedNotes = 8
 
 // noFish matches an instruction that rules fish out (vegetarian, vegan, no
-// fish). It is for a plan a model made from the raw instruction only: the guard
-// then places no fish meal. A wish read into rules is asked instead
-// (State.takesFish).
+// fish): the guard then places no fish meal.
 var noFish = regexp.MustCompile(`(?i)vegetar|vegan|fleischlos|meatless|(kein|ohne|no|without)\s+fisch|(no|without)\s+fish|fish.free`)
+
+// wantsFish reports whether the week guard may place a fish meal: the rules of
+// a wish a model read say where (State.takesFish), the words of any other
+// instruction whether at all.
+func (in ChooseInput) wantsFish() bool { return in.wishRead || !noFish.MatchString(in.Instruction) }
 
 // finishProposal is what a generated plan goes through after the chooser, in
 // one place for the service and the evaluation: the portion cap, the cooking
@@ -37,7 +40,6 @@ func finishProposal(in ChooseInput, prop Proposal) (Proposal, []string) {
 	}
 	// The light requests the proposal states stand for the passes below, like the checker's.
 	in.State.Light = MergeLight(in.State.Light, prop.Light)
-	fish := !noFish.MatchString(in.Instruction)
 	skip := idSet(in.Exclude)
 	var notes []string
 	prop, capNotes := capPortions(in.State, prop)
@@ -52,12 +54,12 @@ func finishProposal(in ChooseInput, prop Proposal) (Proposal, []string) {
 	notes = append(notes, n...)
 	prop, n = guardDayMains(in.State, in.Target, prop, skip)
 	notes = append(notes, n...)
-	prop, n = guardWeek(in.State, in.Target, prop, skip, fish, sidePickerFor(in, prop))
+	prop, n = guardWeek(in.State, in.Target, prop, skip, in.wantsFish(), sidePickerFor(in, prop))
 	notes = append(notes, n...)
 	prop, n = balancePlan(in, prop)
 	notes = append(notes, n...)
 	// Raised portions may have passed the week's meat limit again.
-	prop, n = guardWeek(in.State, in.Target, prop, skip, fish, sidePickerFor(in, prop))
+	prop, n = guardWeek(in.State, in.Target, prop, skip, in.wantsFish(), sidePickerFor(in, prop))
 	notes = append(notes, n...)
 	// A wish's time limit outlives the swaps above (V72).
 	prop, n = fixQuick(in, prop)
@@ -88,7 +90,7 @@ func plannerView(in ChooseInput, prop Proposal, offered bool) (map[string]any, E
 			ev.Issues[i].Options = nil
 		}
 	}
-	if noFish.MatchString(in.Instruction) {
+	if !in.wantsFish() {
 		// The instruction rules fish out and the guard places none: nothing to act on.
 		ev.Issues = slices.DeleteFunc(ev.Issues, func(is Issue) bool { return is.Code == CodeWeekFishBelowDGE })
 	}

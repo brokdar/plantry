@@ -212,3 +212,9 @@ func FitKeeps(s State, before, after Evaluation) bool {
 	_, ok := fitKeeps(before, after, PolicyOf(s.Profile))
 	return ok
 }
+
+// WishRead is in with its wish read by a model.
+func WishRead(in ChooseInput) ChooseInput {
+	in.wishRead = true
+	return in
+}

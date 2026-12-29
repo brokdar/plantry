@@ -82,6 +82,73 @@ func TestBarredAt(t *testing.T) {
 	}
 }
 
+// What the words of a rule name: kinds of a food too, in both languages.
+func TestFoodsNamed(t *testing.T) {
+	for _, c := range []struct {
+		rule, food string
+		want       bool
+	}{
+		{"Tomaten", "Kirschtomaten", true},
+		{"Käse", "Ziegenkäse", true},
+		{"Reis", "Basmatireis", true},
+		{"Reis", "Preiselbeeren", false},
+		{"Nudeln", "Gulasch mit Bandnudeln", true},
+		{"Nudeln", "Schinken-Nudelauflauf", true},
+		{"Zwiebeln", "Frühlingszwiebeln", true},
+		{"nuts", "Walnuts", true},
+		{"nuts", "Coconut milk", false},
+		{"Nüsse", "Haselnuss", true},
+		{"Rind", "Tamarinde", false},
+		{"peas", "Chickpeas", false},
+		{"Auberginen", "Gefüllte Aubergine", true},
+		{"mushrooms", "Champignons", true},
+		{"peppers", "Red pepper", true},
+		{"peppers", "Steak with black pepper", false},
+		{"Paprika", "Pepper, black", false},
+		{"black pepper", "Black pepper", true},
+		{"Chili (hot & red)", "Chili, hot & red", true},
+		{"&&&", "Steak", false},
+	} {
+		s := State{Foods: map[int64]FoodFacts{1: {ID: 1, Name: "Pan", Ingredients: []string{"Salt", c.food}}, 2: {ID: 2, Name: c.food}}}
+		got := s.foodsNamed(FoodRule{Food: c.rule})
+		assert.Equal(t, c.want, got[1] && got[2], "%s: %s", c.rule, c.food)
+		assert.Equal(t, got[1], got[2])
+	}
+}
+
+// A rule leaves no meal empty that the plan without it fills, even one nothing
+// in the library matches.
+func TestFoodRules_ARuleForNothingEmptiesNoMeal(t *testing.T) {
+	i := slices.IndexFunc(pwVariants(), func(v pwVariant) bool { return v.name == "every day, 2 a day, no batch cooking" })
+	in, one := pwVariants()[i].input(), 1
+	in.State.Profile.MeatDaysPerWeekMax = &one
+	free, err := Heuristic{}.Choose(t.Context(), in)
+	require.NoError(t, err)
+	got, err := Heuristic{}.Choose(t.Context(), pwRuled(in, FoodRule{Weekdays: []string{"mon"}, Food: "Pilze"}))
+	require.NoError(t, err)
+	assert.Equal(t, free, got)
+}
+
+// One meal of the week meets a want without a day; every day is seven of them.
+func TestFoodRules_AWantWithoutADayIsOnce(t *testing.T) {
+	const lasagne = int64(7)
+	count := func(rule FoodRule) (n int, s State) {
+		in := pwRuled(pwInput(pwLibrary), rule)
+		prop, _ := pwPlan(t, in)
+		return len(slices.DeleteFunc(slices.Clone(prop.Plates), func(p ProposedPlate) bool {
+			return !slices.ContainsFunc(p.Components, func(c ProposedComponent) bool { return c.FoodID == lasagne })
+		})), Merge(in.State, in.Target, prop)
+	}
+	n, s := count(FoodRule{Want: true, Food: "Lasagne"})
+	assert.Positive(t, n)
+	assert.Len(t, s.wants(), 1)
+	assert.Equal(t, 1, s.wantsMet())
+	_, s = count(FoodRule{Weekdays: pwDays, Want: true, Food: "Lasagne"})
+	assert.Len(t, s.wants(), 7)
+	_, s = count(FoodRule{Want: true, Food: "vegetarian"})
+	assert.Len(t, s.wants(), 14, "a diet stays every lunch and dinner")
+}
+
 // A rule counts where a meal is eaten: the batch of Thursday's lunch feeds
 // Thursday's dinner, no longer Friday's lunch.
 func TestFoodRules_ALeftoverIsKeptOffTheDay(t *testing.T) {
@@ -144,13 +211,16 @@ func TestFoodRules_OnlyTheMealsOfARuleStayEmpty(t *testing.T) {
 
 // Random rules over the planner's fixtures: no meal of the plan breaks a never.
 func TestFoodRules_NoMealEverBreaksANever(t *testing.T) {
-	testhelper.Slow(t, "plans 32 households under 6 sets of rules each")
+	testhelper.Slow(t, "plans 32 households under 8 sets of rules each")
 	r := rand.New(rand.NewSource(1))
 	foods := []string{"meat", "vegetarian", "vegan", "lentil", "chicken", "pasta", "salad"}
 	broken := 0
 	for _, v := range pwVariants() {
-		for n := range 6 {
+		for n := range 8 {
 			var rules []FoodRule
+			if n > 5 { // a side without heat joins any meal of a day short of energy
+				rules = append(rules, FoodRule{Slot: []string{"lunch", "breakfast"}[n-6], Food: "meat"})
+			}
 			for range 1 + r.Intn(3) {
 				rule := FoodRule{Want: r.Intn(3) == 0, Slot: []string{"", "lunch", "dinner"}[r.Intn(3)], Food: foods[r.Intn(len(foods))]}
 				if rule.class() != "" {
@@ -161,7 +231,11 @@ func TestFoodRules_NoMealEverBreaksANever(t *testing.T) {
 				}
 				rules = append(rules, rule)
 			}
-			in := v.input()
+			in, kcal := v.input(), 1800+400*float64(n%4)
+			in.State.Profile.KcalTarget, in.State.Settings.PlateFit = &kcal, n < 4
+			ham := FoodFacts{ID: 90, Name: "Ham salad", Kind: food.KindComposed, Role: food.RoleSideVeg, DietClass: diet.Omnivore, Groups: FoodGroups{MeatG: 40}, NutritionComplete: true, ReferencePortions: 2, NoHeat: true, NoCook: true}
+			ham.Macros.Kcal, ham.Macros.Protein, ham.Macros.Fat, ham.Macros.Carbs = 300, 25, 12, 25
+			in.State.Foods[90], in.State.NoCook = ham, append(in.State.NoCook, 90)
 			free, _ := pwPlan(t, in)
 			in = pwRuled(in, rules...)
 			broken += len(newIndex(Merge(in.State, in.Target, free), in.Target).ruleBreaks())
@@ -184,25 +258,30 @@ func TestWhyUnmet(t *testing.T) {
 		prep func(*State)
 		why  string
 	}{
-		{"no recipe", FoodRule{Slot: "dinner", Want: true, Food: "Sushi"}, func(*State) {}, `"Sushi": Sat dinner, Sun dinner, Mon dinner, Tue dinner, and 3 more (no such recipe in your library)`},
+		{"no recipe", FoodRule{Weekdays: pwDays[:5], Slot: "dinner", Want: true, Food: "Sushi"}, func(*State) {}, `"Sushi": Sat dinner, Sun dinner, Mon dinner, Tue dinner, and 1 more (no such recipe in your library)`},
 		{"never item", want, func(s *State) { f := s.Foods[lasagne]; f.Never = true; s.Foods[lasagne] = f }, `"Lasagne": Mon dinner (your diet, allergies or never items)`},
 		{"no cooking day", want, func(s *State) { s.Profile.CookDays = pwSunWed }, `"Lasagne": Mon dinner (does not fit the cooking times)`},
 		{"eaten last week", want, func(s *State) {
 			f, d := s.Foods[lasagne], pwStart.AddDate(0, 0, -3)
 			f.LastEaten = &d
 			s.Foods[lasagne] = f
-		}, `"Lasagne": Mon dinner (every such recipe is on the plan already or was recently)`},
+		}, `"Lasagne": Mon dinner (every such recipe was eaten or planned shortly before)`},
 		{"a kept meal", want, func(s *State) {
 			at := pwCell(2, pwDinner)
 			s.Plates = []Plate{{ID: 1, Date: at.Date, SlotID: at.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}}}
 		}, `"Lasagne": Mon dinner (that meal was planned already)`},
-		{"the week", want, func(*State) {}, `"Lasagne": Mon dinner (nothing that suits fitted the week)`},
+		{"later the same week", want, func(s *State) {
+			at := pwCell(4, pwDinner)
+			s.Plates = []Plate{{ID: 1, Date: at.Date, SlotID: at.SlotID, Eaters: 1, Components: []Component{{FoodID: lasagne, Portions: &one}}}}
+		}, `"Lasagne": Mon dinner (did not fit the plan)`},
+		{"once in the week", FoodRule{Want: true, Food: "Lasagne"}, func(*State) {}, `"Lasagne" (did not fit the plan)`},
+		{"the week", want, func(*State) {}, `"Lasagne": Mon dinner (did not fit the plan)`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := pwInput(pwLibrary)
 			c.prep(&in.State)
 			notes := foodRuleNotes(in.State.WithFoodRules([]FoodRule{c.rule}), in.Target, "en")
-			assert.Equal(t, []string{"Your wish could not be met everywhere: " + c.why + "."}, notes)
+			assert.Equal(t, "Your wish could not be met everywhere: "+c.why+".", notes[0])
 		})
 	}
 }

@@ -68,6 +68,12 @@ type ChooseInput struct {
 	// (cookCold).
 	coldBan    map[cellID]bool
 	coldStrict bool
+	// noRepeat are the meals that take no dish that comes again too soon
+	// (planner.cook): those that did in the plan with food rules before.
+	noRepeat map[cellID]bool
+	// wishRead says a model read the wish into rules: its words are not guessed
+	// at any more (fishAsked).
+	wishRead bool
 	// spread is how a walk under the day's dish limit (S12) is run
 	// (spreadDishes): 0 without it, n for the breakfasts and snacks and the
 	// lunches and dinners of the window's first n-1 days.

@@ -148,13 +148,13 @@ func TestParseConstraints_DropsWhatCannotBeUsed(t *testing.T) {
 	s.SlotNames = map[int64]string{dinner: "slot.dinner"}
 	name := f.Name
 	raw := json.RawMessage(`{"light":[{"date":"2031-01-01","scope":"day"},{"date":"` + sat + `","scope":"meal","slot":"dinner"}],
-		"max_cook_days":99,"avoid_foods":["` + name + `","No such dish"],"eaters":[{"date":"` + sun + `","count":4},{"date":"2031-01-01","count":4}]}`)
+		"max_cook_days":99,"food_rules":[{"rule":"never","food":"` + name + `"},{"rule":"never","food":"it"}],"eaters":[{"date":"` + sun + `","count":4},{"date":"2031-01-01","count":4}]}`)
 	c := planning.ParseConstraints(s, "", raw)
 	assert.Equal(t, []planning.LightIntent{{Date: sat, Scope: "meal", Slot: "dinner"}}, c.Light)
 	assert.Zero(t, c.MaxCookDays)
-	assert.Equal(t, []int64{100}, c.Avoid)
+	assert.Equal(t, []planning.FoodRule{{Food: name}}, c.Rules)
 	assert.Equal(t, map[string]float64{sun: 4}, c.Eaters)
-	assert.Equal(t, []string{"a light meal or day (1 Jan 2031)", "99 cooking days", `leaving out "No such dish" (not exactly one recipe)`, "guests on 1 Jan 2031"}, c.Ignored)
+	assert.Equal(t, []string{"a light meal or day (1 Jan 2031)", "99 cooking days", "guests on 1 Jan 2031", `no "it" (not clear what is meant)`}, c.Ignored)
 	assert.Equal(t, planning.Constraints{Ignored: []string{"the wish could not be read"}}, planning.ParseConstraints(s, "", json.RawMessage(`nope`)))
 }
 

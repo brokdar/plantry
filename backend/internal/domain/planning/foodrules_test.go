@@ -52,6 +52,45 @@ func TestParseConstraints_FoodRules(t *testing.T) {
 	}
 }
 
+// What a model really answered to made-up wishes: every part it made an entry of
+// it also named as unused, or it lost or translated a word.
+func TestParseConstraints_RealAnswers(t *testing.T) {
+	never := func(food string, days ...string) planning.FoodRule {
+		return planning.FoodRule{Weekdays: days, Food: food}
+	}
+	want := func(food string, days ...string) planning.FoodRule {
+		return planning.FoodRule{Weekdays: days, Want: true, Food: food}
+	}
+	workdays := []string{"mon", "tue", "wed", "thu", "fri"}
+	for _, c := range []struct {
+		wish, raw string
+		rules     []planning.FoodRule
+		ignored   []string
+	}{
+		{"No meat on Fridays and fish on Tuesday please.", `{"food_rules":[{"words":"No meat on Fridays","rule":"never","food":"meat","weekdays":["fri"]},{"words":"fish on Tuesday","rule":"want","food":"fish","weekdays":["tue"]}],"unused":["No meat on Fridays and fish on Tuesday please."]}`, []planning.FoodRule{never("meat", "fri"), want("fish", "tue")}, nil},
+		{"Meat only at the weekend.", `{"food_rules":[{"rule":"never","food":"meat","weekdays":["mon","tue","wed","thu","fri"]}],"unused":["Meat only at the weekend."]}`, []planning.FoodRule{never("meat", workdays...)}, nil},
+		{"Vegetarian lunches this week, and something with pasta on Wednesday.", `{"food_rules":[{"rule":"want","food":"vegetarian","slot":"lunch"},{"rule":"want","food":"pasta","weekdays":["wed"]}],"unused":["something with pasta on Wednesday"]}`, []planning.FoodRule{{Slot: "lunch", Want: true, Food: "vegetarian"}, want("pasta", "wed")}, nil},
+		{"I'd like pizza on Saturday evening and please no mushrooms at all.", `{"food_rules":[{"words":"I'd like pizza on Saturday evening and please no mushrooms at all.","rule":"want","food":"pizza","weekdays":["sat"],"slot":"dinner"},{"words":"no mushrooms at all","rule":"never","food":"mushrooms"}],"unused":["I'd like pizza on Saturday evening","please no mushrooms at all"]}`, []planning.FoodRule{{Weekdays: []string{"sat"}, Slot: "dinner", Want: true, Food: "pizza"}, never("mushrooms")}, nil},
+		{"Quick dinners on weekdays, max 25 minutes, no pork, and light the candles on Sunday.", `{"quick":{"words":"Quick dinners on weekdays, max 25 minutes","minutes":25,"slot":"dinner"},"food_rules":[{"words":"no pork","rule":"never","food":"pork"}],"unused":["max 25 minutes","light the candles on Sunday"]}`, []planning.FoodRule{never("pork")}, []string{`"light the candles on Sunday"`}},
+		{"Not vegetarian every day please, but Monday should be vegan.", `{"food_rules":[{"words":"Not vegetarian every day","rule":"never","food":"vegetarian"},{"words":"Monday should be vegan","rule":"want","food":"vegan","weekdays":["mon"]}],"unused":["Not vegetarian every day please"]}`, []planning.FoodRule{want("vegan", "mon")}, []string{"no vegetarian (not clear what is meant)"}},
+		{"Soup when it is cold outside, otherwise surprise me.", `{"unused":["Soup when it is cold outside, otherwise surprise me."]}`, nil, []string{`"Soup when it is cold outside, otherwise surprise me."`}},
+		{"Freitags kein Fleisch, dienstags Fisch.", `{"food_rules":[{"rule":"never","food":"Fleisch","weekdays":["fri"]},{"rule":"want","food":"Fisch","weekdays":["tue"]}],"unused":["Freitags kein Fleisch, dienstags Fisch."]}`, []planning.FoodRule{never("meat", "fri"), want("fish", "tue")}, nil},
+		{"Mittags vegetarisch, am Mittwoch irgendwas mit Nudeln.", `{"food_rules":[{"rule":"want","food":"vegetarisch","slot":"lunch"},{"rule":"want","food":"pasta","weekdays":["wed"]}],"unused":["Mittags vegetarisch","am Mittwoch irgendwas mit Nudeln"]}`, []planning.FoodRule{{Slot: "lunch", Want: true, Food: "vegetarian"}, want("Nudeln", "wed")}, nil},
+		{"Am Montag einen veganen Tag, Donnerstag kommen Freunde, wir sind zu sechst.", `{"eaters":[{"words":"Donnerstag kommen Freunde, wir sind zu sechst","date":"2026-11-12","count":6}],"food_rules":[{"rule":"want","food":"veganen","weekdays":["mon"]}],"unused":["Am Montag einen veganen Tag","Donnerstag kommen Freunde, wir sind zu sechst"]}`, []planning.FoodRule{want("vegan", "mon")}, nil},
+		{"Bitte nichts mit Pilzen und am Sonntag was Richtiges, Braten oder so.", `{"food_rules":[{"rule":"never","food":"mushrooms"},{"rule":"want","food":"Braten","weekdays":["sun"]}],"unused":["am Sonntag was Richtiges, Braten oder so"]}`, []planning.FoodRule{never("Pilzen"), want("Braten", "sun")}, nil},
+		{"Donnerstag ist Omas Geburtstag, da essen wir auswärts.", `{"unused":["Donnerstag ist Omas Geburtstag, da essen wir auswärts."]}`, nil, []string{`"Donnerstag ist Omas Geburtstag, da essen wir auswärts."`}},
+		{"Cook on two days at most.", `{"max_cook_days":2,"max_cook_days_words":"Cook on two days","unused":["on two days at most"]}`, nil, nil},
+	} {
+		t.Run(c.wish, func(t *testing.T) {
+			s := baseState()
+			s.SlotNames = map[int64]string{lunch: "slot.lunch", dinner: "slot.dinner"}
+			got := planning.ParseConstraints(s, c.wish, json.RawMessage(c.raw))
+			assert.Equal(t, c.rules, got.Rules)
+			assert.Equal(t, c.ignored, got.Ignored)
+		})
+	}
+}
+
 // A rule only tightens: a want of an allergen, a never item or something
 // outside the diet is named as not used, and even as a rule places none.
 func TestFoodRules_LiftNoRuleOfTheHousehold(t *testing.T) {
@@ -154,6 +193,14 @@ func TestService_FoodRulesOfAWish(t *testing.T) {
 		}
 		assert.NotContains(t, end.Notes, "wish")
 	})
+	t.Run("a leaf stored in two languages", func(t *testing.T) {
+		e := newSvcEnv(t)
+		pan := e.main("Creamy pan", "Eggplant", 200, 20)
+		e.exec(`INSERT INTO food_names (food_id, lang, name) SELECT child_id, 'de', 'Aubergine' FROM food_components WHERE parent_id = ?`, pan)
+		end := e.wishRun("Samstag Auberginen", planning.Constraints{Rules: []planning.FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "Auberginen"}}})
+		assert.Contains(t, e.eats(sat, e.lunch, e.dinner), pan)
+		assert.NotContains(t, end.Notes, "wish")
+	})
 	t.Run("pizza on Saturday", func(t *testing.T) {
 		e := newSvcEnv(t)
 		pizza := e.main("Pizza Margherita", "Pizzateig", 250, 9)
@@ -163,10 +210,45 @@ func TestService_FoodRulesOfAWish(t *testing.T) {
 	})
 }
 
-// The week's fish meal was off for every wish with "no fish" in its words; now
-// only the meals of the rule hold none.
+// Meals a rule leaves no dish for get a cold plate, never the barred food; without
+// one they stay empty, and the note says so once.
+func TestService_ARuleThatLeavesNoDish(t *testing.T) {
+	workdays := planning.Constraints{Rules: []planning.FoodRule{{Weekdays: []string{"mon", "tue", "wed", "thu", "fri"}, Food: "meat"}}}
+	for _, cold := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cold plate %t", cold), func(t *testing.T) {
+			e := newSvcEnv(t)
+			for i := 1; i < 10; i += 2 { // no dish without meat is left
+				e.exec(`UPDATE foods SET archived = 1 WHERE id = ?`, e.mains[i])
+			}
+			if !cold {
+				e.exec(`DELETE FROM foods WHERE name = 'Gouda Käse'`)
+			}
+			end := e.wishRun("Meat only at the weekend", workdays)
+			w, empty := e.window(), 0
+			for _, d := range []string{mon, tue, wed, "2026-11-12", fri} {
+				for _, sl := range []int64{e.lunch, e.dinner} {
+					p := w[key(d, sl)]
+					if len(p.Components) == 0 {
+						empty++
+					}
+					for _, c := range p.Components {
+						i := slices.Index(e.mains, c.FoodID)
+						assert.False(t, i >= 0 && i%2 == 0, "%s: meat", d)
+					}
+				}
+			}
+			assert.Equal(t, cold, empty == 0, "%d empty: %s", empty, end.Notes)
+			assert.Equal(t, !cold, strings.Contains(end.Notes, "No dish is left there that keeps to your wish (no meat)."), end.Notes)
+			assert.NotContains(t, end.Notes, "No main recipe available")
+			assert.LessOrEqual(t, strings.Count(end.Notes, "Left empty"), 1)
+		})
+	}
+}
+
+// The week's fish meal is off for a wish with "no fish" in its words that no
+// model read; of one a model read only the meals of the rule hold none.
 func TestGuardWeek_NoFishOnADayLeavesTheWeekItsFishMeal(t *testing.T) {
-	plan := func(rules ...planning.FoodRule) (string, planning.Proposal) {
+	plan := func(wish func(planning.ChooseInput) planning.ChooseInput, rules ...planning.FoodRule) (string, planning.Proposal) {
 		s := meatyWeek()
 		for id := int64(104); id <= 116; id++ { // the fish dish was eaten last, so only the guard takes it
 			f, eaten := s.Foods[id], day(sat).AddDate(0, 0, -60)
@@ -176,18 +258,20 @@ func TestGuardWeek_NoFishOnADayLeavesTheWeekItsFishMeal(t *testing.T) {
 			f.LastEaten = &eaten
 			s.Foods[id] = f
 		}
-		p := choose(t, planning.ChooseInput{State: s.WithFoodRules(rules), Target: windowTarget(s), Instruction: "No fish on Fridays"})
+		p := choose(t, wish(planning.ChooseInput{State: s.WithFoodRules(rules), Target: windowTarget(s), Instruction: "No fish on Fridays"}))
 		return p.Notes, p
 	}
-	notes, p := plan(planning.FoodRule{Weekdays: []string{"fri"}, Food: "fish"})
+	notes, p := plan(planning.WishRead, planning.FoodRule{Weekdays: []string{"fri"}, Food: "fish"})
 	assert.Contains(t, notes, "Weekly fish: Saturday")
 	for _, pl := range p.Plates {
 		if pl.Date.Equal(day(fri)) {
 			assert.False(t, slices.ContainsFunc(pl.Components, func(c planning.ProposedComponent) bool { return c.FoodID == 109 }))
 		}
 	}
-	notes, _ = plan(planning.FoodRule{Food: "fish"})
+	notes, _ = plan(planning.WishRead, planning.FoodRule{Food: "fish"})
 	assert.NotContains(t, notes, "Weekly fish")
+	notes, _ = plan(func(in planning.ChooseInput) planning.ChooseInput { return in })
+	assert.NotContains(t, notes, "Weekly fish", "a wish no model read")
 }
 
 // What a wish could not get is named with its day and reason, in the profile's
