@@ -435,6 +435,7 @@ func run() error {
 		Diets:        foodSvc,
 		Light:        planLight,
 		Accepted:     planAccepts,
+		Notes:        aiRunRepo,
 		Never:        neverFoods,
 		Progress:     planningSvc,
 		Prep: func(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {

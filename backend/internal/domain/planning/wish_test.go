@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,7 +134,7 @@ func TestService_CookDayLimitIsKeptOrSaid(t *testing.T) {
 	assert.NotEqual(t, airun.StatusError, end.Status, end.ErrorKey)
 	assert.LessOrEqual(t, cookDays(e), cookDays(free), "never more cooking days than without the limit")
 	if cookDays(e) > limit {
-		assert.Contains(t, end.Notes, "cooking day beyond your limit")
+		assert.Contains(t, strings.Split(end.Notes, "\n")[1], "cooking day beyond your limit", "beside the wish")
 	}
 }
 
@@ -188,6 +189,9 @@ func TestService_OpenHardIssueFallsBackToTheHeuristicPlan(t *testing.T) {
 	assert.Equal(t, airun.StatusOK, end.Status, "%s %s", end.ErrorKey, end.ViolationsJSON)
 	assert.Contains(t, end.Notes, "heuristic plan instead")
 	assert.JSONEq(t, `[]`, end.ViolationsJSON)
+
+	e.exec(`UPDATE user_profile SET locale = 'de' WHERE id = 1`)
+	assert.Contains(t, e.runs.end(e.generate(req)).Notes, "Der Plan des Modells hielt nicht alles ein: Portionen")
 }
 
 // KR7: a replanned day does not cook a main that a neighbouring day cooks or

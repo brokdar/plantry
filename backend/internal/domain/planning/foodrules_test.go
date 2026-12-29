@@ -320,6 +320,72 @@ func TestService_FoodRuleNotes(t *testing.T) {
 	}
 }
 
+// The note opens with the lines about the wish: read, not met, not used. A light
+// request is named once, and what the wish could not have is among them: a meal
+// that is not light, more cooking days than the setting. The run counts them.
+func TestService_TheWishComesFirstInTheNote(t *testing.T) {
+	const read, unmet, unused = "Read from your wish: ", "Your wish could not be met everywhere: ", "Not used from your wish: "
+	for name, c := range map[string]struct {
+		foods    string
+		cookDays int
+		want     []string
+	}{
+		"met":               {"", 0, []string{read, unmet, unused}},
+		"too heavy":         {"kcal_100g = kcal_100g * 4", 0, []string{read, unmet, "Not light: Wed dinner ", unused}},
+		"more cooking days": {"", 5, []string{read, unmet, "The week cooks on 4 days because your wish allows up to 5", unused}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSvcEnv(t)
+			e.maxCookDays("3")
+			e.exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)
+			if c.foods != "" {
+				e.exec(`UPDATE foods SET ` + c.foods)
+			}
+			end := e.wishRun("sushi on Saturday, a light dinner on Wednesday, candles", planning.Constraints{
+				Rules:       []planning.FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "Sushi"}},
+				Light:       []planning.LightIntent{{Date: wed, Scope: planning.LightScopeMeal, Slot: "dinner"}},
+				MaxCookDays: c.cookDays, Ignored: []string{`"candles"`},
+			})
+			lines := strings.Split(end.Notes, "\n")
+			require.GreaterOrEqual(t, len(lines), len(c.want), end.Notes)
+			for i, want := range c.want {
+				assert.True(t, strings.HasPrefix(lines[i], want), end.Notes)
+			}
+			assert.Contains(t, lines[0], "light food (Wed dinner)")
+			assert.NotContains(t, "\n"+end.Notes, "\nLight: ", "the first line says it")
+			assert.Contains(t, end.ScopeJSON, fmt.Sprintf(`"wish_lines":%d`, len(c.want)))
+		})
+	}
+}
+
+// A long wish is read in more parts than the line lists: the light request it
+// leaves out has its own line, still among those about the wish.
+func TestService_ALongWishStillNamesTheLightRequest(t *testing.T) {
+	e := newSvcEnv(t)
+	var rules []planning.FoodRule
+	for _, food := range []string{"A", "B", "C", "D"} {
+		rules = append(rules, planning.FoodRule{Food: food})
+	}
+	end := e.wishRun("a long wish", planning.Constraints{Rules: rules, Light: []planning.LightIntent{{Date: wed, Scope: planning.LightScopeMeal, Slot: "dinner"}}})
+	lines := strings.Split(end.Notes, "\n")
+	assert.Contains(t, lines[0], "and 1 more.")
+	assert.Equal(t, "Light: Wed dinner", lines[1])
+	assert.Contains(t, end.ScopeJSON, `"wish_lines":2`)
+}
+
+// A run without a wish keeps the lines of a light request: nothing else names it.
+func TestService_ALightRequestWithoutAWishIsNamed(t *testing.T) {
+	e := newSvcEnv(t)
+	e.exec(`UPDATE user_profile SET kcal_target = 2000 WHERE id = 1`)
+	e.exec(`UPDATE foods SET kcal_100g = kcal_100g * 4`)
+	req := e.req()
+	req.Light = []planning.LightIntent{{Date: wed, Scope: planning.LightScopeMeal, Slot: "dinner"}}
+	end := e.runs.end(e.generate(req))
+	assert.Contains(t, end.Notes, "Light: Wed dinner")
+	assert.Contains(t, end.Notes, "Not light: Wed dinner")
+	assert.NotContains(t, end.ScopeJSON, "wish_lines")
+}
+
 // A run whose wish no model read says so; one without a wish (the button
 // "different meals", a replanned day) says nothing of a wish.
 func TestService_OnlyAWishIsSaidToBeUnread(t *testing.T) {

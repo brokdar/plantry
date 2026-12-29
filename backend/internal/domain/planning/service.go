@@ -1054,6 +1054,8 @@ type scopeRecord struct {
 	// saved.
 	AlsoChanged []plate.AlsoChanged `json:"also_changed,omitempty"`
 	Undo        *plate.Undo         `json:"undo,omitempty"`
+	// WishLines is how many lines at the top of the notes are about the wish.
+	WishLines int `json:"wish_lines,omitempty"`
 }
 
 func (j job) record() scopeRecord {
@@ -1245,12 +1247,13 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	if n, limited := base.weekCookLimit(); limited {
 		cin.MaxCookDays = n
 	}
+	lang := noteLang(base.Profile.Locale)
 	var wishRead, wishNote string
 	var wishFailed bool
 	if j.wish && strings.TrimSpace(j.instruction) != "" && j.side == nil {
 		var c Constraints
 		c, wishNote, wishFailed = s.readWish(ctx, base, j.instruction)
-		wishRead = readNote(c, noteLang(base.Profile.Locale))
+		wishRead = readNote(c, lang)
 		base.Light = MergeLight(base.Light, c.Light)
 		j.light = MergeLight(j.light, c.Light)
 		for d, n := range c.Eaters {
@@ -1268,9 +1271,9 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			// of them lift the hard limit, fewer aim under it.
 			cin.MaxCookDays, base.WishCookDays = c.MaxCookDays, c.MaxCookDays
 		}
-		cin.State, cin.EatersByDate, cin.wishRead = base, j.eaters, !wishFailed
+		cin.State, cin.EatersByDate, cin.wishRead, cin.wishLight = base, j.eaters, !wishFailed, c.Light
 	} else if strings.TrimSpace(j.instruction) != "" && j.side == nil && isHeuristic(j.chooser) {
-		wishNote = wishTexts[noteLang(base.Profile.Locale)] // no model read it
+		wishNote = wishTexts[lang] // no model read it
 	}
 	if j.side != nil || hasOpenCell(base, j.target) {
 		stage(StageChoosing)
@@ -1460,13 +1463,12 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			hprop, hlog := finishPlan(hc, hlast)
 			hprop, hlog, hlast = withinWish(hc, hprop, hlog, hlast)
 			if hopen := openHard(Merge(base, j.target, hprop), j.target); len(hopen) < len(open) {
-				what := openRules(open)
-				if what == "" {
-					what = "left meals empty"
-				} else {
-					what = "broke " + what
+				w := noteTexts[lang]
+				what := w.modelEmpty
+				if rules := openRulesIn(open, lang); rules != "" {
+					what = fmt.Sprintf(w.modelBroke, rules)
 				}
-				hprop.Notes = joinNotes(hprop.Notes, "The model's plan "+what+"; this is the heuristic plan instead.")
+				hprop.Notes = joinNotes(hprop.Notes, fmt.Sprintf(w.modelPlan, what))
 				prop, runLog, last, fillsRan = hprop, hlog, hlast, true
 			}
 		}
@@ -1530,6 +1532,11 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	// An allergen, a never item, a dish outside the diet, meat over the week's
 	// limit, a cook on a day without cooking or too many cooking days on a routine or kept meal is the
 	// user's choice there, not the run's: it stays open, and the notes name it.
+	// told are the open rules a line of the note names, by hardKey.
+	told := map[string]bool{}
+	for _, is := range still {
+		told[hardKey(is)] = is.SlotID != nil || is.Code == CodeMeatDaysExceeded // a pinned batch with no meal is not named
+	}
 	still, keptNote := unplannedHouseholdBreaks(Merge(base, j.target, prop), prop, still, base.Profile.Locale)
 	if keptNote != "" {
 		prop.Notes = joinNotes(prop.Notes, keptNote)
@@ -1545,9 +1552,18 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
 		}
 	}
-	prop.Notes = joinNotes(append(append([]string{prop.Notes, wishRead}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)...)
-	prop.Notes = joinNotes(append([]string{prop.Notes}, j.findNotes...)...)
+	for _, is := range still {
+		told[hardKey(is)] = false
+	}
 	merged := Merge(base, j.target, prop)
+	// The wish comes first: how it was read, what of it was not met, what not used.
+	wishLines := append([]string{wishRead}, foodRuleNotes(merged, j.target, lang)...)
+	if cin.wishRead {
+		wishLines = append(wishLines, mealNote(merged, j.target, lang))
+	}
+	wishLines = append(append(wishLines, weekWishLine(merged, lang)), prop.wishNotes...)
+	wish := joinNotes(append(wishLines, wishNote)...)
+	prop.Notes = joinNotes(append([]string{wish, prop.Notes}, j.findNotes...)...)
 	issues := savedIssues(Check(merged, j.target))
 	stage(StageChecking, issueAttrs(issues)...)
 
@@ -1605,9 +1621,15 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	end := RunEnd{Status: airun.StatusOK, Notes: joinNotes(prop.Notes, movedNotes(base, moved)), RepairAttempts: prop.RepairAttempts}
 	if len(violations) > 0 {
 		end.Status = airun.StatusPartial
-		if open := openRules(violations); open != "" {
+		if openRules(violations) != "" {
 			end.ErrorKey = keyHardRuleOpen
-			end.Notes = joinNotes(end.Notes, "A hard rule is still open in the saved plan: "+open+".")
+		}
+		// The day minimum (floorNote) and the breaks of kept meals have a line.
+		untold := slices.DeleteFunc(slices.Clone(violations), func(is Issue) bool {
+			return told[hardKey(is)] || (is.Code == CodeKcalBelowFloor && j.side == nil)
+		})
+		if open := openRulesIn(untold, lang); open != "" {
+			end.Notes = joinNotes(end.Notes, fmt.Sprintf(noteTexts[lang].stillOpen, open))
 		}
 	}
 	if wishFailed && end.Status == airun.StatusOK {
@@ -1617,6 +1639,9 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	// the save back (day and plate scopes, and the fill of a re-plan).
 	rec := j.record()
 	rec.AlsoChanged = moved
+	if wish != "" {
+		rec.WishLines = strings.Count(wish, "\n") + 1
+	}
 	if (j.scope.Kind == ScopeDay || j.scope.Kind == ScopePlate || j.scope.Kind == ScopeEmptyCells) && undo.FirstEventID > 0 {
 		rec.Undo = &undo
 	}
@@ -1682,18 +1707,28 @@ func varietyKeptNote(s State, h8 []Issue) string {
 }
 
 func openRules(violations []Issue) string {
+	return ruleDays(violations, func(code string) string { return PlainText(code).Label }, func(date string) string { return date })
+}
+
+// openRulesIn is openRules in the words of a note, with its day names.
+func openRulesIn(violations []Issue, lang string) string {
+	return ruleDays(violations, func(code string) string { return ruleLabel(code, lang) }, func(date string) string { return noteDay(dateOf(date), lang) })
+}
+
+// ruleDays lists the rules of the violations, each with its days.
+func ruleDays(violations []Issue, labelOf, dayName func(string) string) string {
 	days := map[string][]string{}
 	var order []string
 	for _, is := range violations {
 		if is.Code == CodeMissingPlate {
 			continue
 		}
-		label := PlainText(is.Code).Label
+		label := labelOf(is.Code)
 		if _, ok := days[label]; !ok {
 			order = append(order, label)
 		}
-		if is.Date != "" && !slices.Contains(days[label], is.Date) {
-			days[label] = append(days[label], is.Date)
+		if is.Date != "" && !slices.Contains(days[label], dayName(is.Date)) {
+			days[label] = append(days[label], dayName(is.Date))
 		}
 		if _, ok := days[label]; !ok {
 			days[label] = nil

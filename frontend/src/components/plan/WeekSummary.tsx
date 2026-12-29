@@ -5,14 +5,21 @@ import {
   CookingPot,
   Hourglass,
   Info,
+  NotebookText,
   Plus,
   Sparkles,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useEffectEvent, useId, useState } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+  type ReactNode,
+} from "react"
 import { useTranslation } from "react-i18next"
 
-import type { Plan } from "@/lib/api/plan"
+import type { Plan, PlannerNote } from "@/lib/api/plan"
 import { todayISO } from "@/lib/dates"
 import type { Board } from "@/lib/plan/board"
 import { formatAmount } from "@/lib/plan/format"
@@ -45,17 +52,21 @@ type WeekHint =
  * a hint marks its tiles; "Eiweiß erhöhen" opens the assistant with that
  * request. Below them, folded, the soft hints about the week as a whole
  * (its averages, meat, fish, a dish too often) and every hint the user
- * kept, each with Keep or its way back.
+ * kept, each with Keep or its way back, and what the planner noted when it
+ * planned the week.
  */
 export function WeekSummary({
   plan,
   board,
+  followed,
   freezing,
   onMark,
   onAsk,
 }: {
   plan: Plan
   board: Board
+  /** The run the board was opened with (`?run=`). */
+  followed?: number
   /** `plan.freezing_enabled`: freezing is among the ways out. */
   freezing: boolean
   /** The tiles to mark, or null to mark none. */
@@ -70,6 +81,13 @@ export function WeekSummary({
   // that is gone (its count reached 0) marks nothing.
   const [pinned, setPinned] = useState<string | null>(null)
   const [pointed, setPointed] = useState<string | null>(null)
+  const note = plan.planner_note
+  // The newest note that is no news here: the one the board opened on, unless
+  // it opened to show that run.
+  const [known] = useState(note && note.run_id !== followed ? note.run_id : 0)
+  // How the user left the note of a run: it stays so when the note goes and
+  // comes back (the week cleared, then Undo).
+  const [toggled, setToggled] = useState<{ run: number; open: boolean }>()
 
   const cells = board.days.flatMap((d) => d.cells)
   const verdict = plan.verdict
@@ -289,7 +307,75 @@ export function WeekSummary({
         </div>
       )}
       <WeekHints board={board} />
+      {note && (
+        <WeekNote
+          note={note}
+          fresh={note.wish_lines > 0 && note.run_id > known}
+          toggled={toggled?.run === note.run_id ? toggled.open : undefined}
+          onToggle={(open) => setToggled({ run: note.run_id, open })}
+        />
+      )}
     </section>
+  )
+}
+
+/** One quiet line of the card that opens to what it names. */
+function Foldout({
+  id,
+  icon: Icon,
+  label,
+  region = label,
+  testId,
+  listTestId,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  icon: LucideIcon
+  label: string
+  /** The accessible name of the opened part, where the label is no name. */
+  region?: string
+  testId: string
+  listTestId: string
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-[1_1_100%] flex-col items-start gap-2 text-small">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        data-testid={testId}
+        onClick={onToggle}
+        className="-mx-1 inline-flex min-h-[30px] items-center gap-1.5 rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+      >
+        <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        {label}
+        <ChevronDown
+          className={cn(
+            "size-4 transition-transform duration-150 ease-out motion-reduce:transition-none",
+            open && "rotate-180"
+          )}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div
+          id={id}
+          role="region"
+          aria-label={region}
+          data-testid={listTestId}
+          tabIndex={-1}
+          className="max-w-[70ch] outline-none"
+        >
+          {children}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -310,41 +396,82 @@ function WeekHints({ board }: { board: Board }) {
     keptCount > 0 && t("plan.hint.kept", { count: keptCount }),
   ].filter((p) => p !== false)
   return (
-    <div className="flex flex-[1_1_100%] flex-col items-start gap-2 text-small">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        data-testid="soft-hints"
-        onClick={() => setOpen(!open)}
-        className="-mx-1 inline-flex min-h-[30px] items-center gap-1.5 rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
-      >
-        <Info className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        {parts.join(", ")}
-        <ChevronDown
-          className={cn(
-            "size-4 transition-transform duration-150 ease-out motion-reduce:transition-none",
-            open && "rotate-180"
-          )}
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
-      </button>
-      {open && (
-        <div
-          id={id}
-          role="region"
-          aria-label={t("plan.hint.list")}
-          data-testid="soft-hint-list"
-          className="max-w-[70ch]"
+    <Foldout
+      id={id}
+      icon={Info}
+      label={parts.join(", ")}
+      region={t("plan.hint.list")}
+      testId="soft-hints"
+      listTestId="soft-hint-list"
+      open={open}
+      onToggle={() => setOpen(!open)}
+    >
+      <HintList
+        hints={hints}
+        keepStart={board.readOnly ? undefined : board.start}
+        id={`${id}-hint`}
+      />
+    </Foldout>
+  )
+}
+
+/**
+ * What the planner noted when it planned the week, with the day it did: the
+ * plan may have been edited since. `fresh`, a run with a wish just now, opens
+ * it once, so a wish read wrong is seen where the plan is; with the lines about
+ * the wish only, as all of them push the plan far down on a phone. `toggled` is
+ * how the user left it.
+ */
+function WeekNote({
+  note,
+  fresh,
+  toggled,
+  onToggle,
+}: {
+  note: PlannerNote
+  fresh: boolean
+  toggled?: boolean
+  onToggle: (open: boolean) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const open = toggled ?? fresh
+  const lines = toggled ? note.lines : note.lines.slice(0, note.wish_lines)
+  const more = note.lines.length - lines.length
+  const date = new Intl.DateTimeFormat(i18n.language, {
+    day: "numeric",
+    month: "long",
+  }).format(new Date(note.planned_at))
+  return (
+    <Foldout
+      id={useId()}
+      icon={NotebookText}
+      label={t("plan.week.note")}
+      testId="week-note"
+      listTestId="week-note-list"
+      open={open}
+      onToggle={() => onToggle(!open)}
+    >
+      <p className="mb-1.5 text-ink-muted">
+        {t("plan.week.note_date", { date })}
+      </p>
+      <ul className="flex flex-col gap-1.5 wrap-anywhere text-ink">
+        {lines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <button
+          type="button"
+          onClick={(e) => {
+            // The button goes: the focus stays with the note.
+            e.currentTarget.parentElement?.focus()
+            onToggle(true)
+          }}
+          className="-mx-1 mt-1.5 inline-flex min-h-[30px] items-center rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
         >
-          <HintList
-            hints={hints}
-            keepStart={board.readOnly ? undefined : board.start}
-            id={`${id}-hint`}
-          />
-        </div>
+          {t("plan.hint.more", { n: more })}
+        </button>
       )}
-    </div>
+    </Foldout>
   )
 }

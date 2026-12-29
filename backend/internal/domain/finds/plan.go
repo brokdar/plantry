@@ -331,7 +331,7 @@ func (s *Service) Stage(ctx context.Context, n int, windowStart time.Time) ([]in
 		if f.Draft != nil {
 			name = f.Draft.Name
 		}
-		notes = append(notes, fmt.Sprintf("The ready new dish %s waits for a later week: %s.", name, why))
+		notes = append(notes, passNote(name, why, h.Lang))
 		return s.d.Store.Pass(ctx, f.ID, windowStart)
 	}
 	for i := range ready {
@@ -362,10 +362,10 @@ func (s *Service) Stage(ctx context.Context, n int, windowStart time.Time) ([]in
 				if derr := s.d.Store.FailReady(ctx, f.ID, "recipe_save_refused"); derr != nil {
 					return ids, notes, derr
 				}
-				notes = append(notes, fmt.Sprintf("The ready new dish %s could not be added as a recipe.", findName(f)))
+				notes = append(notes, refusedNote(findName(f), h.Lang))
 				continue
 			}
-			if err := pass(f, "it could not be added as a recipe"); err != nil {
+			if err := pass(f, unfitRefused); err != nil {
 				return ids, notes, err
 			}
 			continue

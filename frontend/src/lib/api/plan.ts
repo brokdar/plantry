@@ -287,6 +287,15 @@ export interface WeekLedger {
   produce_g_per_day?: number
 }
 
+export interface PlannerNote {
+  run_id: number
+  planned_at: string
+  /** How many of the lines, the first ones, are about the user's wish. */
+  wish_lines: number
+  /** Plain text in the household's language. */
+  lines: string[]
+}
+
 export interface Plan {
   window: PlanWindow
   slots: PlanSlot[]
@@ -306,6 +315,9 @@ export interface Plan {
   /** Whether the week fits the targets, from the same issues as `issues`
    *  and `soft`; null without a kcal target. */
   verdict: WeekVerdict | null
+  /** What the planner noted when it planned the week; null without a run
+   *  that still has meals on it. */
+  planner_note: PlannerNote | null
   /** The generation running for this window, if any (D9). */
   running_run_id: number | null
 }

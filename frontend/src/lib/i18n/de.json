@@ -2811,6 +2811,8 @@
     },
     "week": {
       "label": "Wochenübersicht",
+      "note": "Notiz zur Planung",
+      "note_date": "Geplant am {{date}}",
       "verdict_fits": "Die Woche passt zu deinen Zielen.",
       "verdict_near": "Die Woche passt fast zu deinen Zielen.",
       "verdict_unjudged": "Noch ist kein Tag vollständig geplant, deshalb ist die Woche nicht bewertet.",

@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/settings"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 )
 
 // PlateReader loads plates for a date range with components and feedback in
@@ -85,6 +86,12 @@ type Accepted interface {
 	List(ctx context.Context, start time.Time) (planning.Accepted, error)
 }
 
+// Notes reads what the planner noted when it planned a window; nil without a
+// note.
+type Notes interface {
+	WeekNote(ctx context.Context, w window.Window) (*planning.WeekNote, error)
+}
+
 // Progress reports the generation running for a window (D9). The planning
 // runner implements it; it never touches the database.
 type Progress interface {
@@ -110,6 +117,8 @@ type Deps struct {
 	// Accepted reads the breaks the user accepted in a window
 	// (planning.AcceptStore); nil: none is accepted.
 	Accepted Accepted
+	// Notes reads the planner's note of a window; nil: there is none.
+	Notes Notes
 	// Never lists the food ids the household never eats (the kitchen's
 	// never items); nil: none.
 	Never func(ctx context.Context) (map[int64]bool, error)

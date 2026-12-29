@@ -111,8 +111,19 @@ type planResponse struct {
 	Week *planning.WeekEval `json:"week"`
 	// Verdict is whether the week fits the targets, from the same issues as
 	// Issues and Soft; null without a kcal target.
-	Verdict      *planning.WeekVerdict `json:"verdict"`
-	RunningRunID *int64                `json:"running_run_id"`
+	Verdict *planning.WeekVerdict `json:"verdict"`
+	// PlannerNote is what the planner noted when it planned the week, null
+	// without a run that still has meals on it.
+	PlannerNote  *plannerNoteResponse `json:"planner_note"`
+	RunningRunID *int64               `json:"running_run_id"`
+}
+
+type plannerNoteResponse struct {
+	RunID     int64     `json:"run_id"`
+	PlannedAt time.Time `json:"planned_at"`
+	// WishLines is how many of the lines, the first ones, are about the wish.
+	WishLines int      `json:"wish_lines"`
+	Lines     []string `json:"lines"`
 }
 
 // boardIssue is an issue of the board with its accepted mark: true while the
@@ -198,6 +209,9 @@ func toPlanResponse(p *planview.Plan) planResponse {
 			TargetKcal: d.TargetKcal, Light: d.Light, LightSlot: d.LightSlot, LightLevel: d.LightLevel,
 			Verdict: d.Verdict,
 		}
+	}
+	if n := p.Note; n != nil {
+		resp.PlannerNote = &plannerNoteResponse{RunID: n.RunID, PlannedAt: n.PlannedAt, WishLines: n.WishLines, Lines: n.Lines}
 	}
 	if t := p.Targets; t != nil {
 		resp.Targets = &planTargetsResponse{Kcal: t.Kcal, ProteinG: t.ProteinG, FatG: t.FatG, CarbsG: t.CarbsG}

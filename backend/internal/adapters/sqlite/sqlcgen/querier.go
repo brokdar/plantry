@@ -182,6 +182,11 @@ type Querier interface {
 	GetTasteItemByRef(ctx context.Context, arg GetTasteItemByRefParams) (TasteItem, error)
 	GetThemeSuggestion(ctx context.Context, windowStart string) (WeekThemeSuggestion, error)
 	GetTimeSlot(ctx context.Context, id int64) (TimeSlot, error)
+	// The run whose notes the week starting on window_start shows: it planned the
+	// week or its empty meals, and meals it wrote are still on the plan (an undone
+	// run has none). The latest first; one that only filled empty meals, without a
+	// wish, comes after the runs that planned the whole week.
+	GetWeekNoteRun(ctx context.Context, arg GetWeekNoteRunParams) (GetWeekNoteRunRow, error)
 	// Whether any plate was ever planned: the household has cook history (a
 	// planned meal counts as eaten, plan redesign D1).
 	HasAnyPlate(ctx context.Context) (bool, error)

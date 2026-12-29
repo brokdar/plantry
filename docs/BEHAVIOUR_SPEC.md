@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.24 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.24 is a copy of v1.23 with the row below. A wish read wrong was said in the run's notes only, under Settings > Assistant > Insights, not where the plan is. Everything not listed below is v1.23 unchanged.
+
+## Changelog v1.23 -> v1.24
+
+| ID | Change |
+|---|---|
+| PL2 (shown) | The week's summary on the plan page shows what the planner noted when it planned the week, the lines about the wish first, with the day it was planned: folded, open once with the lines about the wish right after a run with one. It is the note of the latest run that planned the week and still has meals on it; a run that only filled empty meals takes its place only with a wish of its own, a replanned day or meal never. |
+
+---
 # Plantry assistant: behaviour spec v1.23 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.23 is a copy of v1.22 with the rows below. "No meat on Fridays", "fish on Tuesday" or "vegetarian lunches" in the wish of a run were lost and nobody was told, and "no fish on Fridays" took the fish meal of the whole week. Everything not listed below is v1.22 unchanged; where a row below and the v1.22 text disagree, the row below wins.

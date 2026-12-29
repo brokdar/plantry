@@ -94,6 +94,7 @@ func PlanView(db *sql.DB) *planview.Service {
 		Diets:        food.NewService(foods),
 		Light:        sqlite.NewPlanLightRepo(db),
 		Accepted:     sqlite.NewPlanAcceptRepo(db),
+		Notes:        sqlite.NewAIRunRepo(db),
 		Never:        NeverFoods(db),
 		Tx:           sqlite.NewTxRunner(db),
 	})
