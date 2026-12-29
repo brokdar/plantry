@@ -84,3 +84,37 @@ func TestSubstitution_HouseholdFiltersOptions(t *testing.T) {
 	require.NoError(t, e.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM foods WHERE LOWER(name) LIKE '%spring onion%'`).Scan(&n))
 	assert.Zero(t, n, "a refused substitute is not added")
 }
+
+// The user's word on a stored substitute goes before its name, for one of the
+// catalogue and for one Options added before.
+func TestSubstitution_UsersAllergenWordFiltersOptions(t *testing.T) {
+	e := newSubEnv(t)
+	ctx := context.Background()
+	offered := func(allergen string) []substitution.Option {
+		t.Helper()
+		opts, _, err := e.catalogueService(gates.Household{Allergens: []string{allergen}}).Options(ctx, e.onion.ID, []int64{e.b})
+		require.NoError(t, err)
+		return opts
+	}
+	say := func(id int64, code string, holds bool) {
+		t.Helper()
+		_, err := e.foods.SetAllergens(ctx, id, map[string]*bool{code: &holds})
+		require.NoError(t, err)
+	}
+	opts := offered("celery")
+	require.Len(t, opts, 3)
+	require.Equal(t, "Schalotte", opts[0].Name)
+	say(opts[0].FoodID, "celery", true)
+	say(opts[1].FoodID, "celery", true)
+	left := optionNames(offered("celery"))
+	assert.NotContains(t, left, opts[0].Name)
+	assert.NotContains(t, left, opts[1].Name)
+	assert.Contains(t, left, opts[2].Name)
+
+	// A name of the shallot accuses it of peanut, until the user says no.
+	_, err := e.db.ExecContext(ctx, `INSERT INTO food_names (food_id, lang, name) VALUES (?, 'source', 'Shallots with peanut')`, e.shallot.ID)
+	require.NoError(t, err)
+	require.NotContains(t, optionNames(offered("peanut")), "Schalotte")
+	say(e.shallot.ID, "peanut", false)
+	assert.Contains(t, optionNames(offered("peanut")), "Schalotte")
+}

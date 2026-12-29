@@ -189,16 +189,21 @@ func (s *Service) Options(ctx context.Context, fromID int64, sessionIDs []int64)
 		if len(out) == maxOptions {
 			break
 		}
-		if h != nil && !fitsHousehold(food.SynonymName(row.To), 0, *h) {
+		to := catalogueLeaf(leaves, row.To)
+		if to == nil {
+			if to, err = s.addedLeaf(ctx, row.To); err != nil {
+				return nil, nil, err
+			}
+		}
+		if h != nil && !fitsHousehold(food.SynonymName(row.To), to, *h) {
 			continue
 		}
-		to := catalogueLeaf(leaves, row.To)
 		if to == nil {
 			if to, err = s.provision(ctx, row.To); err != nil {
 				return nil, nil, err
 			}
 		}
-		if to == nil || to.ID == fromID || (h != nil && !fitsHousehold(to.Name, to.ID, *h)) {
+		if to == nil || to.ID == fromID || (h != nil && !fitsHousehold(to.Name, to, *h)) {
 			continue
 		}
 		opt := Option{FoodID: to.ID, Name: to.Name, Ratio: row.Ratio, NoteEN: row.NoteEN, NoteDE: row.NoteDE}
@@ -781,6 +786,9 @@ func substituteOrigin(id string) food.Origin {
 // addedLeaf returns the leaf Options added earlier for synonym entry id, nil
 // when there is none.
 func (s *Service) addedLeaf(ctx context.Context, id string) (*food.Food, error) {
+	if s.origins == nil {
+		return nil, nil
+	}
 	ids, err := s.origins.OriginLeaves(ctx, substituteOrigin(id))
 	if err != nil || len(ids) == 0 {
 		return nil, err
@@ -793,17 +801,13 @@ func (s *Service) addedLeaf(ctx context.Context, id string) (*food.Food, error) 
 }
 
 // provision adds the catalogue leaf of synonym entry id (a table substitute
-// the catalogue lacks) through the matching path, as an import does, and
-// reuses the one added before. It returns nil when nothing is configured or
-// the matching finds no food of its own (a pick that is another catalogue
-// food is no substitute).
+// the catalogue lacks) through the matching path, as an import does. It
+// returns nil when nothing is configured or the matching finds no food of its
+// own (a pick that is another catalogue food is no substitute).
 func (s *Service) provision(ctx context.Context, id string) (*food.Food, error) {
 	name := food.SynonymName(id)
 	if s.matcher == nil || s.origins == nil || name == "" {
 		return nil, nil
-	}
-	if f, err := s.addedLeaf(ctx, id); f != nil || err != nil {
-		return f, err
 	}
 	res, err := s.matcher.Match(ctx, food.MatchRequest{Lang: "en", Lines: []food.MatchLine{{Name: name, Amount: 100, Unit: "g"}}})
 	if err != nil {
@@ -825,9 +829,13 @@ func (s *Service) provision(ctx context.Context, id string) (*food.Food, error) 
 }
 
 // fitsHousehold runs the household gates over a recipe of just the
-// substitute.
-func fitsHousehold(name string, foodID int64, h gates.Household) bool {
-	r := gates.Recipe{Name: "substitute", Portions: 1, Ingredients: []gates.Ingredient{{FoodID: foodID, Name: name, Grams: 100, Matched: true}}, Steps: []string{"Mix."}}
+// substitute; leaf is its catalogue food, nil when it has none yet.
+func fitsHousehold(name string, leaf *food.Food, h gates.Household) bool {
+	in := gates.Ingredient{Name: name, Grams: 100, Matched: true}
+	if leaf != nil {
+		in.FoodID, in.Stored = leaf.ID, leaf.GateAllergens()
+	}
+	r := gates.Recipe{Name: "substitute", Portions: 1, Ingredients: []gates.Ingredient{in}, Steps: []string{"Mix."}}
 	for _, b := range gates.Check(r, h).Blocks {
 		if b.Code == "never_item" || b.Code == "allergen" || b.Code == "diet_conflict" {
 			return false

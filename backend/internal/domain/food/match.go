@@ -158,11 +158,38 @@ func (m *Matcher) WithoutPicker() *Matcher {
 
 // Match matches every line of one recipe.
 func (m *Matcher) Match(ctx context.Context, req MatchRequest) (*MatchResult, error) {
-	lines, err := m.Gather(ctx, req)
+	leaves, err := listLeavesOf(ctx, m.repo)
 	if err != nil {
 		return nil, err
 	}
-	return m.Decide(ctx, req, lines)
+	res, err := m.Decide(ctx, req, m.gather(ctx, req, leaves))
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range res.Lines {
+		if l.Pick < 0 {
+			continue
+		}
+		c := &l.Candidates[l.Pick]
+		if f := leafOf(leaves, *c); f != nil {
+			c.Stored = f.GateAllergens()
+		}
+	}
+	return res, nil
+}
+
+// leafOf is the catalogue leaf EnsureLeaf returns for c, nil when it would
+// add one.
+func leafOf(leaves []catalogueLeaf, c Candidate) *Food {
+	if c.ExistingID == nil {
+		return duplicateLeaf(leaves, c)
+	}
+	for _, l := range leaves {
+		if l.food.ID == *c.ExistingID {
+			return l.food
+		}
+	}
+	return nil
 }
 
 // Gather runs the ladder for every line: candidates and the confident
@@ -172,6 +199,10 @@ func (m *Matcher) Gather(ctx context.Context, req MatchRequest) ([]LineMatch, er
 	if err != nil {
 		return nil, err
 	}
+	return m.gather(ctx, req, leaves), nil
+}
+
+func (m *Matcher) gather(ctx context.Context, req MatchRequest, leaves []catalogueLeaf) []LineMatch {
 	out := make([]LineMatch, len(req.Lines))
 	sem := make(chan struct{}, matchParallel)
 	var wg sync.WaitGroup
@@ -184,7 +215,7 @@ func (m *Matcher) Gather(ctx context.Context, req MatchRequest) ([]LineMatch, er
 		}()
 	}
 	wg.Wait()
-	return out, nil
+	return out
 }
 
 // Decide settles each line: the provider's pick when it is confident, else
