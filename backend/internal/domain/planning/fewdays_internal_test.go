@@ -395,6 +395,11 @@ func TestCookDayLines_TheReasonIsTheTrueOne(t *testing.T) {
 		}
 		return out
 	}
+	freezes := func(in *ChooseInput) {
+		f := in.State.Foods[3]
+		f.Freezable = true
+		in.State.Foods[3] = f
+	}
 	// lines are the notes of a week cooked on Wednesday whose Sunday lunch,
 	// four days later, is empty.
 	lines := func(set func(in *ChooseInput), lang string) string {
@@ -418,9 +423,28 @@ func TestCookDayLines_TheReasonIsTheTrueOne(t *testing.T) {
 			"freezing would do", "keeps 1. With freezing on, portions frozen on the cooking day before can feed them.",
 			"hält 1. Mit Einfrieren können am Kochtag davor eingefrorene Portionen für sie reichen.",
 			func(in *ChooseInput) {
-				f := in.State.Foods[3]
-				f.Freezable = true
-				in.State.Foods[3] = f
+				freezes(in)
+				in.Target.Cells = []plate.CellKey{pwCell(4, pwDinner), pwCell(6, pwLunch), pwCell(6, pwDinner)}
+			},
+		},
+		{
+			"last week's cooking day cannot freeze any more", "keeps 1. With freezing on, portions frozen this week can feed them from next week on.",
+			"hält 1. Mit Einfrieren können diese Woche eingefrorene Portionen ab nächster Woche für sie reichen.",
+			func(in *ChooseInput) {
+				freezes(in)
+				in.Target.Cells = append(in.Target.Cells, pwCell(4, pwDinner))
+			},
+		},
+		{
+			"the run does not plan the cooking day", "keeps 1. Another cooking day closer to them can feed them.",
+			"hält 1. Ein weiterer Kochtag näher an ihnen kann für sie reichen.",
+			freezes,
+		},
+		{
+			"the week's cooking days are used up", "keeps 1.", "hält 1.",
+			func(in *ChooseInput) {
+				in.State.Settings.MaxCookDaysPerWeek = 1
+				*in = pwEaten(*in, 2, pwCell(4, pwLunch), []int{4}, nil)
 			},
 		},
 		{
@@ -479,6 +503,10 @@ func TestCookDayLines_TheReasonIsTheTrueOne(t *testing.T) {
 			assert.Contains(t, en, c.en)
 			assert.Contains(t, lines(c.set, "de"), c.de)
 			assert.NotContains(t, en, "\n", "one line for one reason")
+			if c.name == "the week's cooking days are used up" {
+				assert.NotContains(t, en, "Another cooking day")
+			}
+			assert.Equal(t, strings.Contains(c.en, "With freezing on"), strings.Contains(en, "With freezing on"), en)
 			assert.Equal(t, c.name == "a second dish would do", strings.Contains(en, "Cooking sessions per day"))
 			assert.Equal(t, c.name == "nothing was cooked" || c.name == "last week's cooking is eaten", strings.Contains(en, "nothing cooked last week is left"))
 		})

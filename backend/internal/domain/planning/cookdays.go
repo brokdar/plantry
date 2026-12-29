@@ -457,8 +457,9 @@ func cookDayNames(s State) string {
 // cookDayWords are the cooking-day note in the notes' languages: [0] the days
 // and the meals, [1] the meals that stay empty for another reason, [2] a batch
 // cooked for the next week too, [3] what one more cooking time a day gives, [4]
-// what freezing gives, [5] what another cooking day gives.
-var cookDayWords = map[string][6]string{
+// what freezing gives, [5] what another cooking day gives, [6] what freezing
+// gives when it is too late for this week.
+var cookDayWords = map[string][7]string{
 	"en": {
 		"You cook on %s only: %s stay empty.",
 		"%s stay empty too.",
@@ -466,6 +467,7 @@ var cookDayWords = map[string][6]string{
 		` "Cooking sessions per day" is 1, so a cooking day cooks one dish: at 2 it can cook a second dish for them.`,
 		" With freezing on, portions frozen on the cooking day before can feed them.",
 		" Another cooking day closer to them can feed them.",
+		" With freezing on, portions frozen this week can feed them from next week on.",
 	},
 	"de": {
 		"Du kochst nur %s: %s bleiben leer.",
@@ -474,6 +476,7 @@ var cookDayWords = map[string][6]string{
 		` „Kochtermine pro Tag“ steht auf 1, deshalb kocht ein Kochtag ein Gericht: bei 2 kann er ein zweites für sie kochen.`,
 		" Mit Einfrieren können am Kochtag davor eingefrorene Portionen für sie reichen.",
 		" Ein weiterer Kochtag näher an ihnen kann für sie reichen.",
+		" Mit Einfrieren können diese Woche eingefrorene Portionen ab nächster Woche für sie reichen.",
 	},
 }
 
@@ -533,7 +536,8 @@ type emptyWhy struct {
 // whyEmpty is why the meal c of a day without cooking stays empty in the
 // finished plan h was made of, with the days a batch would have to keep for it
 // and the most a main keeps. A setting is named only when a dish of the library
-// would then feed the meal within every other rule.
+// would then feed the meal within every other rule: one that changes what a
+// cooking day cooks only when this run plans that day.
 func (h *planner) whyEmpty(c plate.CellKey, barred []plate.CellKey) (why emptyWhy, gap, keep int) {
 	gap = daysSinceCooking(h.s, c.Date)
 	from := plate.CellKey{Date: c.Date.AddDate(0, 0, -gap), SlotID: c.SlotID}
@@ -558,6 +562,9 @@ func (h *planner) whyEmpty(c plate.CellKey, barred []plate.CellKey) (why emptyWh
 		return slices.ContainsFunc(h.s.Sessions, func(ss Session) bool { return ss.FoodID == f.ID && ss.CookDate.Equal(from.Date) })
 	}
 	free := func(f FoodFacts, o plate.CellKey) bool { return !h.repeatsAt(f, o) && !h.overMeat(f, c) }
+	plans := func(d time.Time) bool {
+		return !h.x.weekFull(d) && slices.ContainsFunc(h.x.t.Cells, func(o plate.CellKey) bool { return o.Date.Equal(d) })
+	}
 	switch {
 	case !h.s.Settings.BatchCooking:
 		return emptyWhy{why: emptyNoBatches}, gap, keep
@@ -582,16 +589,21 @@ func (h *planner) whyEmpty(c plate.CellKey, barred []plate.CellKey) (why emptyWh
 		why.why = emptyMeat
 	case from.Date.Before(h.s.Window.Start): // last week's cooking is done
 		return emptyWhy{why: emptyNoneLeft}, gap, keep
-	case h.s.Settings.MaxCookOccasionsPerDay == 1 && len(h.x.occasions[dayOf(from.Date)]) > 0 &&
-		slices.ContainsFunc(h.x.t.Cells, func(o plate.CellKey) bool { return o.Date.Equal(from.Date) }): // this run plans that day
+	case h.s.Settings.MaxCookOccasionsPerDay == 1 && len(h.x.occasions[dayOf(from.Date)]) > 0 && plans(from.Date):
 		return emptyWhy{help: 3}, gap, keep
 	}
-	switch set := h.s.Settings; {
-	case !set.FreezingEnabled && gap <= set.FreezerKeepDays && some(from, func(f FoodFacts) bool {
+	next := plate.CellKey{Date: from.Date.AddDate(0, 0, 7), SlotID: c.SlotID}
+	canFreeze := !h.s.Settings.FreezingEnabled && gap <= h.s.Settings.FreezerKeepDays
+	switch {
+	case canFreeze && plans(from.Date) && some(from, func(f FoodFacts) bool {
 		return f.Freezable && (free(f, from) || (cooked(f) && !h.overMeat(f, c)))
 	}):
 		why.help = 4
-	case some(c, func(f FoodFacts) bool { return free(f, c) }):
+	case canFreeze && from.Date.Before(h.s.Window.Start) && plans(next.Date) && some(next, func(f FoodFacts) bool {
+		return f.Freezable && (free(f, next) || cooked(f))
+	}):
+		why.help = 6
+	case !h.x.weekFull(c.Date) && some(c, func(f FoodFacts) bool { return free(f, c) }):
 		why.help = 5
 	}
 	return why, gap, keep
