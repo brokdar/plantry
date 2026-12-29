@@ -41,6 +41,7 @@ func pwCold(in ChooseInput, bowl bool) ChooseInput {
 // and dinner keep the day's cooking times. With one cooking time the dinner is
 // filled by the dish made without heat, when the library has one.
 func TestHeuristic_WithoutLeftoversBreakfastAndSnackAreMadeWithoutHeat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		limit int
@@ -209,6 +210,7 @@ func TestHeuristic_ABreakfastCookedAheadDoesNotJoinAFillMadeWithoutHeat(t *testi
 // The walk and the generation's check count the same cooking times, whatever
 // the walk filled without heat.
 func TestHeuristic_TheWalkCountsTheCookingTimesTheCheckCounts(t *testing.T) {
+	t.Parallel()
 	for _, batch := range []bool{true, false} {
 		for limit := 1; limit <= 3; limit++ {
 			for _, bowl := range []bool{false, true} {

@@ -77,6 +77,7 @@ func TestHeuristic_BreakfastRecipeLeavesTheCookingTimeToLunchAndDinner(t *testin
 // left over. Before, the day was filled in meal order and the breakfast (then
 // the snack) took the cooking times, so lunches and dinners stayed empty.
 func TestHeuristic_WithoutLeftoversLunchAndDinnerCookFirst(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		limit int

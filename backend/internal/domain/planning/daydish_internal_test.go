@@ -144,6 +144,7 @@ func TestHeuristic_DayLimitThreePlansAsBefore(t *testing.T) {
 // A day eats a dish less often and nothing ranked higher pays for it, with and
 // without breakfast recipes made without heat, whatever the cooking times are.
 func TestHeuristic_DayLimitSpreadsADishAtNoCost(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		in   func() ChooseInput
@@ -176,6 +177,7 @@ func TestHeuristic_DayLimitSpreadsADishAtNoCost(t *testing.T) {
 // breakfast (lightAhead), and a breakfast or snack is one made without heat
 // before it is the dish of the day's lunch and dinner (coldInstead).
 func TestHeuristic_DayLimitMeans(t *testing.T) {
+	t.Parallel()
 	eats := func(in ChooseInput, prop Proposal, day int, slotID int64) FoodFacts {
 		for _, p := range prop.Plates {
 			if dayOf(p.Date) == dayOf(pwStart)+day && p.SlotID == slotID {

@@ -207,6 +207,7 @@ func TestFitWeek_LeavesNewDishesAndKeptPlatesAlone(t *testing.T) {
 // a quarter portion off and puts a protein food in its place, and the week's
 // protein comes closer to its target inside the calorie range.
 func TestFitWeek_MakesRoomForProtein(t *testing.T) {
+	t.Parallel()
 	s := fitState()
 	s.Profile.WeightKg, s.Profile.ProteinGPerKg = f64(100), f64(1)
 	s.Foods[skyr] = planning.FoodFacts{

@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // The week's cooking days (plan.max_cook_days_per_week, H2 too_many_cook_days)
@@ -28,6 +29,7 @@ func pwCookDays(in ChooseInput, prop Proposal) []string {
 }
 
 func TestHeuristic_WeekCookDaysNoLimitPlansAsBefore(t *testing.T) {
+	t.Parallel()
 	in := pwCold(pwWithSnack(pwInput(pwLibrary)), true)
 	before, _ := pwPlan(t, in)
 	in.State.Settings.MaxCookDaysPerWeek = 7
@@ -36,6 +38,7 @@ func TestHeuristic_WeekCookDaysNoLimitPlansAsBefore(t *testing.T) {
 }
 
 func TestHeuristic_WeekCookDaysStaysWithinTheLimit(t *testing.T) {
+	t.Parallel()
 	for _, limit := range []int{1, 2, 3, 4, 5, 6} {
 		for _, batch := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%d days, batch %t", limit, batch), func(t *testing.T) {
@@ -82,6 +85,7 @@ func TestHeuristic_WeekCookDaysSpreadOverTheWeek(t *testing.T) {
 // up to the next one without a batch takes a main that keeps that long
 // (feederFor), although the day's one cooking time is used.
 func TestHeuristic_WeekCookDaysPicksAMainThatKeepsUntilTheNextCookingDay(t *testing.T) {
+	t.Parallel()
 	in := pwInput(pwLibrary)
 	in.State.Settings.MaxCookDaysPerWeek, in.MaxCookDays = 3, 3
 	short, long := 1, 3
@@ -142,6 +146,7 @@ func TestHeuristic_WeekCookDaysForcesACookForTheLastDayItFeeds(t *testing.T) {
 // Two cooking days (cook_days) under a limit of three: the two days cook, the
 // limit adds none and closes none.
 func TestHeuristic_WeekCookDaysOverFewerPossibleDays(t *testing.T) {
+	t.Parallel()
 	in := pwInput(pwLibrary)
 	in.State.Profile.CookDays = pwSunWed
 	in.State.coldCounts = true
@@ -189,6 +194,7 @@ func pwMinutes(minutes []int, monday bool, limit int) ChooseInput {
 // Every limit with every shape of the kitchen's minutes: the week keeps to it,
 // and one more cooking day never leaves more meals empty.
 func TestHeuristic_WeekCookDaysAndMinutesByDay(t *testing.T) {
+	testhelper.Slow(t, "plans 224 weeks, every cooking-day limit with every shape of the minutes; one goroutine, nothing for -race to find")
 	short, long := 1, 4
 	for _, minutes := range [][]int{
 		{60, 60, 60, 60, 60, 60, 60}, {15, 60, 15, 60, 60, 60, 60}, {15, 15, 90, 15, 15, 60, 90}, {25, 25, 25, 25, 25, 60, 60},
@@ -248,6 +254,7 @@ func TestHeuristic_ADayTooShortToCookEatsABatch(t *testing.T) {
 // Of the picks that feed the week the days with the most minutes cook, and the
 // days that cook already count first.
 func TestCloseDays_PrefersTheDaysWithTime(t *testing.T) {
+	t.Parallel()
 	minutes := []int{15, 15, 90, 15, 15, 60, 90}
 	one := 1.0
 	pin := func(day int) func(*ChooseInput) {

@@ -118,6 +118,7 @@ func violations(is []Issue) []Issue {
 // its target and no day is further above its band than the same week without
 // the salad.
 func TestHeuristic_HeavyMainsStillGetAVegetableSide(t *testing.T) {
+	t.Parallel()
 	for name, in := range map[string]ChooseInput{
 		"all cells":  pwInput(pwLibrary),
 		"none cells": pwInput(pwLibrary, pwCell(1, pwLunch), pwCell(3, pwDinner), pwCell(5, pwLunch)),
