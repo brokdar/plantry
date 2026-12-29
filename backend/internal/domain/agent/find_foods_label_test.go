@@ -9,6 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Every chat request carries the description: check_label took the place of what
+// the schema says already.
+func TestFindFoods_DescriptionStaysShort(t *testing.T) {
+	t.Parallel()
+	tool, ok := describe(newPlanToolEnv(t).ts, "find_foods")
+	require.True(t, ok)
+	assert.LessOrEqual(t, len(tool.Description), 2004)
+	assert.Contains(t, tool.Description, "Never call the food free of it or safe")
+}
+
 // "Is this safe for us?" is answered from find_foods: it names the ingredients
 // that may hold one of the household's allergens, in a list search too, until
 // the user has said what the label shows.
