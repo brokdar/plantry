@@ -233,6 +233,14 @@ func TestScore_PreferenceFit(t *testing.T) {
 
 // B5-AC2
 func TestScore_WastePortions(t *testing.T) {
+	// The window is Sat-Fri and the chili keeps 3 days: cooked on Tuesday it is
+	// good to its last day, cooked on Wednesday beyond it.
+	batchOn := func(cook string, portions float64) planning.Proposal {
+		return planning.Proposal{
+			Sessions: []planning.ProposedSession{session("s1", chili, cook, lunch, portions)},
+			Plates:   []planning.ProposedPlate{pplate(cook, lunch, onKey(chili, "s1")), pplate(cook, dinner, onKey(chili, "s1"))},
+		}
+	}
 	batch := func(portions, frozen float64) planning.Proposal {
 		ss := session("s1", chili, sat, dinner, portions)
 		ss.FrozenPortions = frozen
@@ -252,6 +260,8 @@ func TestScore_WastePortions(t *testing.T) {
 		{"unfrozen surplus", batch(5, 0), 2},
 		{"frozen surplus is not waste", batch(6, 2), 1},
 		{"all surplus frozen", batch(5, 2), 0},
+		{"surplus good to the last day of the window", batchOn(tue, 4), 2},
+		{"surplus that keeps into the next week is not waste", batchOn(wed, 4), 0},
 		{"fresh component without a session", planning.Proposal{Plates: []planning.ProposedPlate{pplate(sat, dinner, fresh(curry))}}, 0},
 	}
 	for _, tc := range tests {

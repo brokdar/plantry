@@ -281,11 +281,9 @@ func (x *index) usage(ss Session) plate.Usage {
 }
 
 // spare is what no plate eats of a session: portions for fresh and leftover
-// plates, and frozen ones. A batch that shrank with a removed plate may still
-// count more portions as frozen than it has left.
+// plates, and frozen ones.
 func (x *index) spare(ss Session) (free, frozen float64) {
-	use := x.usage(ss)
-	return min(ss.Portions-ss.FrozenPortions-(use.Total-use.Frozen), ss.Portions-use.Total), min(ss.FrozenPortions-use.Frozen, ss.Portions-use.Total)
+	return x.usage(ss).Spare(ss.CookSession)
 }
 
 // varietyRole reports whether H8 applies to a recipe of role r: mains,
