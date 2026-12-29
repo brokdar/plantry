@@ -27,6 +27,7 @@ type Querier interface {
 	// counts a correction.
 	AIRunWrites(ctx context.Context, arg AIRunWritesParams) ([]AIRunWritesRow, error)
 	AddBasicAtHome(ctx context.Context, foodID int64) error
+	AddFoodRule(ctx context.Context, arg AddFoodRuleParams) error
 	AddLibraryGap(ctx context.Context, arg AddLibraryGapParams) error
 	AddLiveRequestStat(ctx context.Context, arg AddLiveRequestStatParams) error
 	AddNeverItem(ctx context.Context, foodID int64) error
@@ -104,6 +105,7 @@ type Querier interface {
 	DeleteFoodInstructions(ctx context.Context, foodID int64) error
 	DeleteFoodNames(ctx context.Context, foodID int64) error
 	DeleteFoodPortion(ctx context.Context, arg DeleteFoodPortionParams) (sql.Result, error)
+	DeleteFoodRules(ctx context.Context) error
 	DeleteFoodTags(ctx context.Context, foodID int64) error
 	DeleteHiddenVariant(ctx context.Context, foodID int64) error
 	DeleteLibraryGap(ctx context.Context, kind string) error
@@ -244,6 +246,7 @@ type Querier interface {
 	ListFoodNames(ctx context.Context, ids []int64) ([]FoodName, error)
 	ListFoodOriginLeaves(ctx context.Context, arg ListFoodOriginLeavesParams) ([]int64, error)
 	ListFoodPortions(ctx context.Context, foodID int64) ([]FoodPortion, error)
+	ListFoodRules(ctx context.Context) ([]ListFoodRulesRow, error)
 	ListFoodTags(ctx context.Context, foodID int64) ([]FoodTag, error)
 	ListFoodTagsByFoodIDs(ctx context.Context, ids []int64) ([]FoodTag, error)
 	// The recipe each of the foods is a hidden variant of.

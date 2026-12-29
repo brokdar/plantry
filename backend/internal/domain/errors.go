@@ -105,6 +105,15 @@ var (
 	// ErrInvalidSameDish: a slot cannot eat one dish for the asked days in a
 	// row: not 0 or 2 to 5, a breakfast or snack, or a meal without leftovers.
 	ErrInvalidSameDish = errors.New("invalid same dish days")
+	// Standing food rules (foodrule.Service.Replace): too many of them, a day or
+	// meal that does not exist, a food that names nothing (or a diet ruled out),
+	// one rule twice, and two of which one rules out what the other asks for.
+	ErrTooManyFoodRules    = errors.New("too many food rules")
+	ErrInvalidFoodRuleDay  = errors.New("invalid food rule day")
+	ErrFoodRuleSlotUnknown = errors.New("food rule slot unknown")
+	ErrInvalidFoodRuleFood = errors.New("invalid food rule food")
+	ErrDuplicateFoodRule   = errors.New("duplicate food rule")
+	ErrFoodRulesClash      = errors.New("food rules contradict each other")
 	// ErrAvailabilitySlotUnknown and ErrAvailabilityPresetUnknown name a
 	// slot or preset in a request body that does not exist (400, not 404).
 	ErrAvailabilitySlotUnknown   = errors.New("availability slot unknown")
@@ -269,6 +278,12 @@ var messageKeys = []struct {
 	{ErrSlotInactive, "error.availability.slot_inactive"},
 	{ErrInvalidSlotBands, "error.slot.invalid_bands"},
 	{ErrInvalidSameDish, "error.slot.invalid_same_dish"},
+	{ErrTooManyFoodRules, "error.food_rule.too_many"},
+	{ErrInvalidFoodRuleDay, "error.food_rule.invalid_day"},
+	{ErrFoodRuleSlotUnknown, "error.food_rule.slot_unknown"},
+	{ErrInvalidFoodRuleFood, "error.food_rule.invalid_food"},
+	{ErrDuplicateFoodRule, "error.food_rule.duplicate"},
+	{ErrFoodRulesClash, "error.food_rule.clash"},
 	{ErrAvailabilitySlotUnknown, "error.availability.slot_unknown"},
 	{ErrAvailabilityPresetUnknown, "error.availability.preset_unknown"},
 	{ErrCellUnavailable, "error.plate.cell_unavailable"},
