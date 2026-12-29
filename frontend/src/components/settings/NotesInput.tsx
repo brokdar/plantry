@@ -33,6 +33,8 @@ export function NotesInput({
       <Textarea
         id={id}
         rows={4}
+        // A long text scrolls inside, so its count and message stay in view.
+        className="max-h-72"
         placeholder={t("settings_page.assistant.notes_placeholder")}
         value={value}
         disabled={disabled}
