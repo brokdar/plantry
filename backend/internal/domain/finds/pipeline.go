@@ -702,8 +702,12 @@ func gateRecipe(d *importer.Draft, versions int) gates.Recipe {
 			if m.Grams != nil {
 				g.Grams = *m.Grams
 			}
-			if m.Pick >= 0 && m.Pick < len(m.Candidates) && m.Candidates[m.Pick].ExistingID != nil {
-				g.FoodID = *m.Candidates[m.Pick].ExistingID
+			if m.Pick >= 0 && m.Pick < len(m.Candidates) {
+				c := m.Candidates[m.Pick]
+				g.Stored = c.Stored
+				if c.ExistingID != nil {
+					g.FoodID = *c.ExistingID
+				}
 			}
 		}
 		r.Ingredients = append(r.Ingredients, g)

@@ -183,3 +183,45 @@ func TestPlanAlternatives_BlockTheHouseholdsAllergensAndNeverItems(t *testing.T)
 		assert.Equal(t, code, breaks[0].(map[string]any)["code"])
 	}
 }
+
+// The user's word on an ingredient counts at once in the saved week and in
+// the next edit: "Ketchup holds celery" opens the break on the planned meal
+// and blocks the dish as an alternative, clearing it takes both back; "this
+// broth holds no celery" closes the break its name opened. No meal is deleted
+// or changed by it.
+func TestEditIssues_TheUsersWordOnAnIngredientCountsAtOnce(t *testing.T) {
+	a := newEditAPI(t)
+	a.restrictions(`["Sellerie"]`)
+	fries, ketchup := a.householdDish("Pommes", "Ketchup")
+	soup, broth := a.householdDish("Kartoffelsuppe", "Gemüsebrühe")
+	say := func(leaf int64, word string) {
+		t.Helper()
+		code, body := a.do(http.MethodPut, fmt.Sprintf("/api/foods/%d/allergens", leaf), `{"allergens":{"celery":`+word+`}}`)
+		require.Equal(t, http.StatusOK, code, body)
+	}
+	plate, fresh := a.placeOn(mon, a.dinner, fries)
+	require.Empty(t, fresh, "ketchup names no celery")
+	require.Empty(t, a.boardIssues())
+
+	say(ketchup, "true")
+	board := a.boardIssues()
+	require.Len(t, board, 1)
+	is := board[0].(map[string]any)
+	assert.Equal(t, "allergen", is["code"])
+	assert.EqualValues(t, plate, is["plate_id"])
+	assert.Equal(t, "Ketchup", is["params"].(map[string]any)["ingredient"])
+	_, fresh = a.placeOn(tue, a.dinner, fries)
+	require.Len(t, fresh, 1, "the hand edit reports it")
+	assert.Equal(t, "allergen", fresh[0]["code"])
+	other, _ := a.placeOn("2030-01-09", a.dinner, a.chili)
+	_, blocked := a.blockedDishes(other, "2030-01-05")
+	assert.NotNil(t, blocked[fries], "an alternative with the word is blocked")
+	assert.NotNil(t, blocked[soup], "so is one read from the name")
+
+	say(ketchup, "null")
+	assert.Empty(t, a.boardIssues(), "both meals are still planned and clean again")
+	_, fresh = a.placeOn("2030-01-10", a.dinner, soup)
+	require.Len(t, fresh, 1, "%v", fresh)
+	say(broth, "false")
+	assert.Empty(t, a.boardIssues(), "the user says this broth holds none")
+}

@@ -298,7 +298,7 @@ type FoodFacts struct {
 	// none.
 	NeverItem string
 	// Allergens maps each allergen code (gates.AllergenCodes) the food's
-	// ingredients hold by name to the first ingredient holding it.
+	// ingredients hold (food.AllergensIn) to the first ingredient holding it.
 	Allergens map[string]string
 	// Staple: a recipe the household has made its own (THEME-1): learned
 	// from its cook sessions and signals, or pinned by the favourite star.

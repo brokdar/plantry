@@ -343,3 +343,28 @@ func TestEnsureLeaf_ParallelCreateIsReused(t *testing.T) {
 	assert.False(t, created)
 	assert.Equal(t, rival.ID, id)
 }
+
+// TestMatch_PickCarriesTheStoredAllergens: a picked line knows what its
+// catalogue leaf holds by the user's word, also when the pick is an external
+// food EnsureLeaf will reuse that leaf for.
+func TestMatch_PickCarriesTheStoredAllergens(t *testing.T) {
+	ctx := context.Background()
+	repo := sqlite.NewFoodRepo(testhelper.NewTestDB(t))
+	ketchup := addLeaf(t, repo, "Ketchup", 110)
+	src, fdc := food.SourceFDC, "170934"
+	blend := &food.Food{Name: "Hausmischung", Kind: food.KindLeaf, Source: &src, FdcID: &fdc, Kcal100g: kcal(310)}
+	require.NoError(t, repo.Create(ctx, blend))
+	yes := true
+	for _, id := range []int64{ketchup, blend.ID} {
+		_, err := repo.SetAllergens(ctx, id, map[string]*bool{"celery": &yes})
+		require.NoError(t, err)
+	}
+	m := food.NewMatcher(repo, stubFDC{cs: []food.Candidate{{Name: "Spices, saffron", Source: food.SourceFDC, FdcID: 170934, Kcal100g: kcal(310)}}}, nil)
+	res, err := m.Match(ctx, food.MatchRequest{Lang: "en", Lines: []food.MatchLine{{Name: "ketchup", Amount: 20, Unit: "g"}, {Name: "saffron", Amount: 1, Unit: "g"}}})
+	require.NoError(t, err)
+	for _, l := range res.Lines {
+		require.GreaterOrEqual(t, l.Pick, 0, "%s: %s", l.Name, l.Reason)
+		assert.Equal(t, map[string]bool{"celery": true}, l.Candidates[l.Pick].Stored, l.Name)
+	}
+	assert.Nil(t, res.Lines[1].Candidates[res.Lines[1].Pick].ExistingID, "found by the source, not in the catalogue")
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/finds"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
@@ -102,7 +103,7 @@ type rig struct {
 	store  *sqlite.FindRepo
 	client *fake.Client
 	db     *sql.DB
-	// house sets the Cuisines, FirstWeek and Recipes of the household the rig
+	// house sets the Gates, Cuisines, FirstWeek and Recipes of the household the rig
 	// returns.
 	house finds.Household
 	// robots, when set, decides which sites the search may use.
@@ -130,7 +131,7 @@ func newRigWrapped(t *testing.T, wrap func(*fake.Client) llm.Client, web bool, m
 		Store: store, LLM: llm.StaticResolver(rec.Meter(provider, "fake"), "fake-model"), Runs: rec,
 		Fetcher: pageFetcher{t}, Extractor: importer.NewService(nil, jsonld.Extractor{}, nil, nil, nil), Matcher: m,
 		Household: func(context.Context) (finds.Household, error) {
-			return finds.Household{Lang: "en", Diet: "vegetarian", Portions: 2, Kitchen: kitchen, Cuisines: r.house.Cuisines, RatherNot: r.house.RatherNot, FirstWeek: r.house.FirstWeek, Recipes: r.house.Recipes}, nil
+			return finds.Household{Lang: "en", Diet: "vegetarian", Portions: 2, Gates: r.house.Gates, Kitchen: kitchen, Cuisines: r.house.Cuisines, RatherNot: r.house.RatherNot, FirstWeek: r.house.FirstWeek, Recipes: r.house.Recipes}, nil
 		},
 		Sites: func(context.Context) ([]settings.ChefSite, error) {
 			return []settings.ChefSite{
@@ -503,5 +504,73 @@ func TestPipeline_WeekOneIsMildAndFamiliar(t *testing.T) {
 		search, adapt = run(t, c.trigger, c.week, kitchen)
 		assert.NotContains(t, search, "german")
 		assert.NotContains(t, adapt, "mild")
+	}
+}
+
+// catalogueMatcher matches the lines the rig's own catalogue holds as the app
+// does, the others as lineMatcher.
+type catalogueMatcher struct {
+	lineMatcher
+	stored *food.Matcher
+}
+
+func (m *catalogueMatcher) Match(ctx context.Context, req food.MatchRequest) (*food.MatchResult, error) {
+	res, err := m.lineMatcher.Match(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := m.stored.Match(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	for i, l := range stored.Lines {
+		if l.Pick >= 0 {
+			res.Lines[i] = l
+		}
+	}
+	return res, nil
+}
+
+// The gates of a find read the user's word on an ingredient the catalogue
+// holds, not only the name on the page.
+func TestPipeline_UsersAllergenWordDecidesTheGate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	yes, no := true, false
+	for _, tc := range []struct {
+		name, source string
+		word         *bool
+		state        finds.State
+	}{
+		{"nothing said", "", nil, finds.StateReady},
+		{"the user says it holds nuts", "", &yes, finds.StateFailed},
+		{"a stored name says so", "Tofu with walnut", nil, finds.StateFailed},
+		{"the user says it does not", "Tofu with walnut", &no, finds.StateReady},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := &catalogueMatcher{}
+			r := newRig(t, true, m, kitchen, searchTurn(curryURLs...), adaptTurn(true, fitsKitchen))
+			r.house.Gates = gates.Household{Allergens: []string{"nuts"}}
+			repo := sqlite.NewFoodRepo(r.db)
+			m.stored = food.NewMatcher(repo, nil, nil)
+			src, n := food.SourceManual, 120.0
+			tofu := &food.Food{Name: "Firm tofu", Kind: food.KindLeaf, Source: &src, Kcal100g: &n, Protein100g: &n, Fat100g: &n, Carbs100g: &n}
+			if tc.source != "" {
+				tofu.Names = food.Names{"en": "Firm tofu", "source": tc.source}
+			}
+			require.NoError(t, repo.Create(ctx, tofu))
+			if tc.word != nil {
+				_, err := repo.SetAllergens(ctx, tofu.ID, map[string]*bool{"nuts": tc.word})
+				require.NoError(t, err)
+			}
+			f := r.run(t, finds.TriggerChat)
+			require.Equal(t, tc.state, f.State, "%v %v", f.Steps, f.Gates)
+			if tc.state == finds.StateFailed {
+				require.Len(t, f.Gates.Blocks, 1)
+				require.Equal(t, "allergen", f.Gates.Blocks[0].Code)
+				require.Equal(t, 0, f.Gates.Blocks[0].Ingredient)
+			}
+		})
 	}
 }

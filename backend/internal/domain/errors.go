@@ -176,6 +176,13 @@ var (
 
 	// ErrServingLeafOnly is a serving size on a recipe.
 	ErrServingLeafOnly = errors.New("serving sizes apply to ingredients only")
+
+	// ErrInvalidAllergen is an allergen group outside gates.AllergenCodes.
+	ErrInvalidAllergen = errors.New("unknown allergen group")
+
+	// ErrAllergenLeafOnly is an allergen word on a recipe: it holds what its
+	// ingredients hold.
+	ErrAllergenLeafOnly = errors.New("allergens are set on ingredients only")
 )
 
 // resourcePlaceholder in a message key is replaced by the caller's resource
@@ -197,6 +204,8 @@ var messageKeys = []struct {
 	{ErrInvalidDietClass, "error.food.invalid_diet_class"},
 	{ErrInvalidServing, "error.food.invalid_serving"},
 	{ErrServingLeafOnly, "error.food.serving_leaf_only"},
+	{ErrInvalidAllergen, "error.food.invalid_allergen"},
+	{ErrAllergenLeafOnly, "error.food.allergen_leaf_only"},
 	{ErrInvalidPortions, "error.food.invalid_portions"},
 	{ErrThemeLimit, "error.theme.limit"},
 	{ErrNotFound, "error.not_found"},

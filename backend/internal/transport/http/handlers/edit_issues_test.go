@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
@@ -66,6 +68,7 @@ func newEditAPIWith(t *testing.T, view issueView) *editAPI {
 		PlanRead:     handlers.NewPlanReadHandler(testsvc.PlanView(db)),
 		PlanAccept:   handlers.NewPlanAcceptHandler(accepts, time.Now),
 		PlanGenerate: handlers.NewPlanGenerateHandler(planning.NewService(testsvc.PlanningDeps(db))),
+		Foods:        handlers.NewFoodHandler(food.NewService(sqlite.NewFoodRepo(db)), food.NewNutritionResolver(sqlite.NewFoodRepo(db)), nil),
 	})
 	a.breakfast = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.breakfast', 'egg', 0, 1)`)
 	a.lunch = a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.lunch', 'sun', 1, 1)`)

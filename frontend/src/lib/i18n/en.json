@@ -1565,7 +1565,9 @@
       "shop_section_leaf_only": "Only ingredients have a store section.",
       "invalid_diet_class": "Unknown diet class.",
       "invalid_serving": "Serving size must be more than 0 g.",
-      "serving_leaf_only": "Only ingredients have a serving size."
+      "serving_leaf_only": "Only ingredients have a serving size.",
+      "invalid_allergen": "Unknown allergen.",
+      "allergen_leaf_only": "Allergens are set on ingredients only. A recipe contains what its ingredients contain."
     },
     "settings": {
       "unknown_key": "Unknown settings key.",

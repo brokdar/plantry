@@ -271,3 +271,52 @@ func TestRecipeChange_UndoVariantRefusedAfterManualEdit(t *testing.T) {
 	_, err = e.foods.Get(ctx, id)
 	require.NoError(t, err, "the edited variant stays")
 }
+
+// The user's word on a stored ingredient decides the check of a changed
+// recipe and of a recipe as it is: in a variant, which holds the same
+// ingredient, and after an Undo.
+func TestRecipeChange_UsersAllergenWordDecidesTheCheck(t *testing.T) {
+	t.Parallel()
+	nutty := askTurn(`{"kind":"variant","recipe":{"name":"Nutty curry","ingredients":["400 g chickpeas","300 g tomato","50 g walnuts"],"steps":["Simmer."],"changes":["Added walnuts for crunch."]}}`)
+	e := newRCEnv(t, nutty)
+	ctx := context.Background()
+	p, err := e.prof.Get(ctx)
+	require.NoError(t, err)
+	p.DietaryRestrictions = []string{"nuts allergy"}
+	_, err = e.prof.Update(ctx, p)
+	require.NoError(t, err)
+	say := func(name string, holds bool) {
+		t.Helper()
+		id, err := e.foods.LeafIDByName(ctx, name)
+		require.NoError(t, err)
+		_, err = e.foods.SetAllergens(ctx, id, map[string]*bool{"nuts": &holds})
+		require.NoError(t, err)
+	}
+	blocks := func(id int64) []any {
+		t.Helper()
+		code, out := e.do(t, http.MethodGet, e.path(id, "/check"), nil)
+		require.Equal(t, http.StatusOK, code, out)
+		return out["blocks"].([]any)
+	}
+
+	say("Walnuts", false)
+	code, out := e.do(t, http.MethodPost, e.path(e.curry.ID, "/ask"), map[string]string{"request": "crunchier"})
+	require.Equal(t, http.StatusOK, code, out)
+	variant := int64(out["variant"].(map[string]any)["food_id"].(float64))
+	require.NotZero(t, variant, "the user says these hold no nuts: %v", out)
+	assert.Empty(t, blocks(variant))
+	say("Walnuts", true)
+	assert.Len(t, blocks(variant), 1)
+
+	require.Empty(t, blocks(e.curry.ID))
+	say("Tomato", true)
+	require.Len(t, blocks(e.curry.ID), 1)
+	code, res := e.do(t, http.MethodPost, e.path(e.curry.ID, "/edit"), map[string]any{
+		"name": "Curry", "ingredients": []string{"400 g chickpeas"}, "steps": []string{"Simmer."}, "changes": []string{"No tomato."},
+	})
+	require.Equal(t, http.StatusOK, code, res)
+	require.Empty(t, blocks(e.curry.ID))
+	code, _ = e.do(t, http.MethodPost, "/api/food-events/revert", res["undo"])
+	require.Equal(t, http.StatusOK, code)
+	assert.Len(t, blocks(e.curry.ID), 1, "Undo brings the tomato back with its word")
+}

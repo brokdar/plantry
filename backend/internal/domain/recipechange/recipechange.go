@@ -343,22 +343,23 @@ func (s *Service) CheckRecipe(ctx context.Context, id int64) (Check, error) {
 		return Check{}, err
 	}
 	r := gateRecipe(base, base.Name, stepTexts(base.Instructions))
+	nodes, err := food.LoadTrees(ctx, s.foods, []int64{id})
+	if err != nil {
+		return Check{}, err
+	}
 	chk := Check{Lines: make([]Line, 0, len(base.Children))}
 	for _, c := range base.Children {
-		matched := c.ChildKind == food.KindComposed
-		if !matched {
-			leaf, err := s.foods.Get(ctx, c.ChildID)
-			if err != nil {
-				return Check{}, err
-			}
-			matched = leaf.Kcal100g != nil
+		child, ok := nodes[c.ChildID]
+		if !ok {
+			return Check{}, fmt.Errorf("%w: ingredient %d of recipe %d", domain.ErrNotFound, c.ChildID, id)
 		}
+		matched := c.ChildKind == food.KindComposed || child.Kcal100g != nil
 		ln := Line{Text: lineText(c), Matched: matched, FoodID: c.ChildID, FoodName: c.ChildName}
 		if !matched {
 			ln.Reason = food.ReasonNutrition
 		}
 		chk.Lines = append(chk.Lines, ln)
-		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: c.ChildID, Name: c.ChildName, Grams: c.Grams, ToTaste: c.ToTaste, Matched: matched})
+		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: c.ChildID, Name: c.ChildName, Grams: c.Grams, ToTaste: c.ToTaste, Matched: matched, Stored: food.GateAllergensOf(nodes, c.ChildID)})
 	}
 	res := gates.Check(r, h)
 	chk.Blocks, chk.Flags = nonNil(res.Blocks), nonNil(res.Flags)
@@ -491,9 +492,10 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal) (planne
 			ln.Text = d.Name
 		}
 		var id int64
+		var stored map[string]bool
 		if m.Pick >= 0 {
 			c := m.Candidates[m.Pick]
-			ln.FoodName = c.Name
+			ln.FoodName, stored = c.Name, c.Stored
 			if c.ExistingID != nil {
 				id = *c.ExistingID
 			}
@@ -510,7 +512,7 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal) (planne
 		if m.Grams != nil {
 			grams = *m.Grams
 		}
-		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: id, Name: d.Name, Grams: grams, ToTaste: d.ToTaste, Matched: ln.Matched})
+		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: id, Name: d.Name, Grams: grams, ToTaste: d.ToTaste, Matched: ln.Matched, Stored: stored})
 	}
 	res := gates.Check(r, h)
 	chk.Blocks, chk.Flags = nonNil(res.Blocks), nonNil(res.Flags)

@@ -34,6 +34,10 @@ type Candidate struct {
 	// Names are the names an external food gets when it becomes a leaf;
 	// Name is one of them, or the text of the search that found it.
 	Names Names `json:"names,omitempty"`
+	// Stored is what the catalogue leaf of a picked candidate holds
+	// (Food.GateAllergens), also of an external one EnsureLeaf would reuse a
+	// leaf for; nil for a food new to the catalogue.
+	Stored map[string]bool `json:"-"`
 	// leafNames are all names of a local candidate, for matching.
 	leafNames []leafName
 

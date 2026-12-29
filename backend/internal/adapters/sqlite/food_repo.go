@@ -93,6 +93,13 @@ func (r *FoodRepo) createWith(ctx context.Context, qtx *sqlcgen.Queries, f *food
 	if err := r.saveNewNames(ctx, qtx, f); err != nil {
 		return err
 	}
+	if f.Kind == food.KindLeaf {
+		for code, holds := range f.AllergenWords {
+			if err := putAllergen(ctx, qtx, f.ID, code, holds); err != nil {
+				return err
+			}
+		}
+	}
 
 	// A new leaf named like a basic joins the basics at home (KIT-4).
 	if f.Kind == food.KindLeaf && kitchen.IsBasicName(f.Name) {
@@ -321,7 +328,7 @@ func (r *FoodRepo) List(ctx context.Context, q food.ListQuery) (*food.ListResult
 		return nil, err
 	}
 
-	if err := r.attachNames(ctx, items); err != nil {
+	if err := r.attachLeafData(ctx, items); err != nil {
 		return nil, err
 	}
 
@@ -422,7 +429,8 @@ func (r *FoodRepo) LookupByIDs(ctx context.Context, ids []int64) (map[int64]*foo
 			f.HiddenBaseID = b.BaseFoodID.Int64
 		}
 	}
-	// A leaf's diet class reads all its names (food.SetDietClasses).
+	// A leaf's diet class and allergens read all its names
+	// (food.SetDietClasses, food.Food.AllergenGroups).
 	var leaves []int64
 	for id, f := range result {
 		if f.Kind == food.KindLeaf {
@@ -434,8 +442,12 @@ func (r *FoodRepo) LookupByIDs(ctx context.Context, ids []int64) (map[int64]*foo
 		if err != nil {
 			return nil, err
 		}
+		words, err := allergenWordsOf(ctx, r.queriesFor(ctx), leaves...)
+		if err != nil {
+			return nil, err
+		}
 		for _, id := range leaves {
-			result[id].Names = names[id]
+			result[id].Names, result[id].AllergenWords = names[id], words[id]
 		}
 	}
 	return result, nil
@@ -778,6 +790,54 @@ func (r *FoodRepo) SetDietClass(ctx context.Context, id int64, class *diet.Class
 	return &f, nil
 }
 
+// SetAllergens writes the user's word on allergen groups of leaf id: true or
+// false per group, nil clears it.
+func (r *FoodRepo) SetAllergens(ctx context.Context, id int64, words map[string]*bool) (*food.Food, error) {
+	var out *food.Food
+	err := r.inTx(ctx, func(ctx context.Context) error {
+		q := r.queriesFor(ctx)
+		for code, holds := range words {
+			var err error
+			if holds == nil {
+				err = q.DeleteFoodAllergen(ctx, sqlcgen.DeleteFoodAllergenParams{FoodID: id, Code: code})
+			} else {
+				err = putAllergen(ctx, q, id, code, *holds)
+			}
+			if isForeignKeyViolation(err) {
+				return fmt.Errorf("%w: id %d", domain.ErrNotFound, id)
+			}
+			if err != nil {
+				return fmt.Errorf("food %d allergen %s: %w", id, code, err)
+			}
+		}
+		var err error
+		out, err = r.Get(ctx, id)
+		return err
+	})
+	return out, err
+}
+
+func putAllergen(ctx context.Context, q *sqlcgen.Queries, id int64, code string, holds bool) error {
+	return q.PutFoodAllergen(ctx, sqlcgen.PutFoodAllergenParams{FoodID: id, Code: code, Holds: boolToInt(holds)})
+}
+
+// allergenWordsOf returns the user's words on the given leaves
+// (food.Food.AllergenWords), in one query.
+func allergenWordsOf(ctx context.Context, q *sqlcgen.Queries, ids ...int64) (map[int64]map[string]bool, error) {
+	rows, err := q.ListFoodAllergens(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("food allergens: %w", err)
+	}
+	out := map[int64]map[string]bool{}
+	for _, row := range rows {
+		if out[row.FoodID] == nil {
+			out[row.FoodID] = map[string]bool{}
+		}
+		out[row.FoodID][row.Code] = row.Holds != 0
+	}
+	return out, nil
+}
+
 // Exists reports whether a food with the given ID exists. Implements
 // food.ChildExistsChecker (used by plate + template services).
 func (r *FoodRepo) Exists(ctx context.Context, id int64) (bool, error) {
@@ -843,7 +903,8 @@ func (r *FoodRepo) insertComposedChildren(ctx context.Context, qtx *sqlcgen.Quer
 	return nil
 }
 
-// loadLeaf loads a leaf's portions and names; a recipe is left alone.
+// loadLeaf loads a leaf's portions, names and the user's allergen words; a
+// recipe is left alone.
 func (r *FoodRepo) loadLeaf(ctx context.Context, f *food.Food) error {
 	if f.Kind != food.KindLeaf {
 		return nil
@@ -858,6 +919,11 @@ func (r *FoodRepo) loadLeaf(ctx context.Context, f *food.Food) error {
 		return err
 	}
 	f.Names = names[f.ID]
+	words, err := allergenWordsOf(ctx, r.queriesFor(ctx), f.ID)
+	if err != nil {
+		return err
+	}
+	f.AllergenWords = words[f.ID]
 	return nil
 }
 

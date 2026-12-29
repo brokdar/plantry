@@ -20,6 +20,11 @@ type Ingredient struct {
 	Grams   float64 // 0 when unknown
 	ToTaste bool
 	Matched bool
+	// Stored is what the stored food of the line holds per allergen group
+	// (food.Food.GateAllergens), the user's word included; it goes before what
+	// Name shows. A group it does not list is read from Name; nil when the line
+	// is no stored food yet.
+	Stored map[string]bool
 }
 
 // Recipe is what the gates look at.
@@ -176,7 +181,8 @@ func (c *checker) household() {
 		}
 		for _, a := range c.h.Allergens {
 			a = diet.Fold(strings.TrimSpace(a))
-			if containsStr(allergens, a) {
+			holds, known := in.Stored[a]
+			if holds || (!known && containsStr(allergens, a)) {
 				c.block("allergen", i, -1, in.Name+" contains "+a+".", "name", in.Name, "allergen", a)
 			}
 		}

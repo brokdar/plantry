@@ -27,6 +27,16 @@ SELECT food_id, lang, name FROM food_names WHERE food_id IN (sqlc.slice(ids));
 -- name: CreateFoodName :exec
 INSERT INTO food_names (food_id, lang, name) VALUES (?, ?, ?);
 
+-- name: ListFoodAllergens :many
+SELECT food_id, code, holds FROM food_allergens WHERE food_id IN (sqlc.slice(ids));
+
+-- name: PutFoodAllergen :exec
+INSERT INTO food_allergens (food_id, code, holds) VALUES (?, ?, ?)
+ON CONFLICT (food_id, code) DO UPDATE SET holds = excluded.holds;
+
+-- name: DeleteFoodAllergen :exec
+DELETE FROM food_allergens WHERE food_id = ? AND code = ?;
+
 -- name: DeleteFoodNames :exec
 DELETE FROM food_names WHERE food_id = ?;
 

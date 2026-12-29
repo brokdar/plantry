@@ -1592,7 +1592,9 @@
       "shop_section_leaf_only": "Nur Zutaten haben einen Ladenbereich.",
       "invalid_diet_class": "Unbekannte Ernährungsform.",
       "invalid_serving": "Die Portionsgröße muss größer als 0 g sein.",
-      "serving_leaf_only": "Nur Zutaten haben eine Portionsgröße."
+      "serving_leaf_only": "Nur Zutaten haben eine Portionsgröße.",
+      "invalid_allergen": "Unbekanntes Allergen.",
+      "allergen_leaf_only": "Allergene gibst du bei den Zutaten an. Ein Rezept enthält, was seine Zutaten enthalten."
     },
     "settings": {
       "unknown_key": "Unbekannter Einstellungsschlüssel.",
