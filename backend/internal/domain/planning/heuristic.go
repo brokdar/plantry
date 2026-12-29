@@ -525,10 +525,15 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 	forced := map[cellID]plate.CellKey{}
 	maps.Copy(forced, h.forced)
 	kept, keptProp := h, prop
+	var clean *planner // the best walk that breaks no hard rule
+	var cleanProp Proposal
 	for err == nil {
 		h.empty, h.crowded = h.stranded, nil
 		if in.State.fewDays() {
 			h.empty, h.crowded = h.unfed(prop)
+			if (clean == nil || h.fedBetter(clean)) && !h.breaksRule(prop) {
+				clean, cleanProp = h, prop
+			}
 			if h == kept || h.fedBetter(kept) {
 				kept, keptProp = h, prop
 			} else if len(kept.empty) == 0 {
@@ -563,8 +568,25 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 	}
 	if err == nil && in.State.fewDays() {
 		h, prop = kept, keptProp
+		if clean != nil && clean != kept {
+			// A dish that repeats too soon may still give way to another one.
+			if fixed, _ := fixVariety(in, prop); h.breaksRule(fixed) {
+				h, prop = clean, cleanProp
+			}
+		}
 	}
 	return h, prop, err
+}
+
+// breaksRule reports whether prop breaks a hard rule that would keep the run
+// from saving it: an empty meal and the energy minimum do not, and a repeat made
+// without heat is taken back by the next walk (walkWeek).
+func (h *planner) breaksRule(prop Proposal) bool {
+	cold := h.coldRepeatOpen(prop)
+	return slices.ContainsFunc(openHard(Merge(h.s, h.in.Target, prop), h.in.Target), func(is Issue) bool {
+		return is.Code != CodeMissingPlate && is.Code != CodeKcalBelowFloor &&
+			(is.SlotID == nil || !slices.Contains(cold, idOf(plate.CellKey{Date: dateOf(is.Date), SlotID: *is.SlotID})))
+	})
 }
 
 // unfed is what the plan prop of a household that cooks on some days only

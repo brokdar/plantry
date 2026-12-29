@@ -138,6 +138,17 @@ func (h *planner) trimKeeps(was, now *DayKcal) bool {
 	return t <= 0 || now.ProteinG >= min(t, was.ProteinG)-epsilon
 }
 
+// eatMore cooks n more portions (fewer when negative) of the proposed session si
+// for plate p, frozen ones when p eats it frozen.
+func (h *planner) eatMore(si int, p ProposedPlate, n float64) {
+	ss := &h.prop.Sessions[si]
+	ss.Portions += n
+	cook := plate.CookSession{FoodID: ss.FoodID, CookDate: ss.CookDate, CookSlotID: ss.CookSlotID}
+	if plate.Classify(plate.CellKey{Date: p.Date, SlotID: p.SlotID}, cook, h.x.keepDays(ss.FoodID)) == plate.KindFrozen {
+		ss.FrozenPortions += n
+	}
+}
+
 // trimStep lowers one raised component of dk's day by a quarter portion
 // when that keeps the day at or above its band bottom and brings it closer
 // to the band top; false when no component does.
@@ -160,14 +171,14 @@ func (h *planner) trimStep(dk *DayKcal) bool {
 			c.Portions -= roundPortions
 			si, ok := sessions[c.SessionKey]
 			if ok {
-				h.prop.Sessions[si].Portions -= p.eaters(h.s) * roundPortions
+				h.eatMore(si, *p, -p.eaters(h.s)*roundPortions)
 			}
 			if now := h.dayNow(dk.Date); now != nil && h.trimKeeps(dk, now) {
 				return true
 			}
 			c.Portions += roundPortions
 			if ok {
-				h.prop.Sessions[si].Portions += p.eaters(h.s) * roundPortions
+				h.eatMore(si, *p, p.eaters(h.s)*roundPortions)
 			}
 		}
 	}
@@ -362,7 +373,7 @@ func (h *planner) growLightStep(date time.Time, ev Evaluation, need float64) boo
 				continue
 			}
 			c.Portions += roundPortions
-			h.prop.Sessions[si].Portions += p.eaters(h.s) * roundPortions
+			h.eatMore(si, *p, p.eaters(h.s)*roundPortions)
 			return true
 		}
 	}
@@ -942,7 +953,7 @@ func (h *planner) topUpDaySkip(date time.Time, need float64, roundUp, leanOnly b
 				}
 			}
 			if si >= 0 {
-				h.prop.Sessions[si].Portions += eaters * (raised - c.Portions)
+				h.eatMore(si, *p, eaters*(raised-c.Portions))
 			}
 			c.Portions = raised
 		}

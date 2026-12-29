@@ -2,6 +2,7 @@ package planning
 
 import (
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,40 @@ func TestFewDays_ABreakfastIsMadeWithoutHeatBeforeItEatsTheBatch(t *testing.T) {
 		}
 		assert.Equal(t, want, heat, "week %d: breakfasts that eat a lunch or dinner dish", week+1)
 		in = pwNextWeek(in, merged)
+	}
+}
+
+// Four weeks in a row use up the dishes that keep, in households drawn at
+// random. A walk that feeds more meals by breaking a rule is not taken (the run
+// could not save it), a portion raised on a frozen meal is frozen too, and
+// nothing is eaten after it stopped keeping.
+func TestFewDays_NoMealIsFedByABrokenRule(t *testing.T) {
+	sets := [][]int{{0}, {2}, {6}, {2, 6}, {0, 3}, {4, 5, 6}}
+	for _, seed := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 35, 44, 45, 121, 145, 161, 169, 248} { // the last nine failed before
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			r := rand.New(rand.NewSource(seed))
+			in := pwFew(sets[r.Intn(len(sets))]...)
+			for id := range int64(11) {
+				f := in.State.Foods[id+1]
+				keep := 1 + r.Intn(4)
+				f.KeepDays, f.Freezable = &keep, r.Intn(2) == 0
+				in.State.Foods[id+1] = f
+			}
+			for range r.Intn(4) {
+				delete(in.State.Foods, 1+r.Int63n(11))
+			}
+			set := &in.State.Settings
+			set.FreezingEnabled = r.Intn(2) == 0
+			set.MaxCookOccasionsPerDay, set.MaxDishMealsPerWeek = 1+r.Intn(2), 3+r.Intn(3)
+			for week := range 4 {
+				_, merged, ev := pwFewPlan(t, in)
+				for _, is := range violations(savedIssues(ev.Issues)) {
+					assert.Contains(t, []string{CodeMissingPlate, CodeKcalBelowFloor}, is.Code, "week %d: %s", week+1, is.Date)
+				}
+				assert.Empty(t, spoiled(merged), "week %d", week+1)
+				in = pwNextWeek(in, merged)
+			}
+		})
 	}
 }
 
