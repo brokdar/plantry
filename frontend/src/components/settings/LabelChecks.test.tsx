@@ -59,7 +59,7 @@ describe("LabelChecks", () => {
   it("counts the ingredients and names what they could contain", async () => {
     renderWithRouter(<LabelChecks />)
     expect(await screen.findByTestId("label-checks")).toHaveTextContent(
-      "2 ingredients in your recipes could contain celery or dairy. Check the labels."
+      "2 ingredients in your recipes could contain celery or dairy. Check the labels"
     )
   })
 

@@ -20,8 +20,10 @@ import { cn } from "@/lib/utils"
 /** The recipes named under an ingredient; the others are counted. */
 const RECIPES_SHOWN = 3
 
-const LINK =
-  "w-fit rounded-sm text-left text-ink underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+const TEXT_BUTTON =
+  "w-fit rounded-sm text-left text-small focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+
+const UNDERLINED = "text-ink underline underline-offset-2"
 
 /** The quiet line under the household's allergies: how many ingredients only
  *  the label can settle, opening the list to answer. Nothing open, no line:
@@ -47,7 +49,7 @@ export function LabelChecks() {
           {t("allergens.label.load_failed")}{" "}
           <button
             type="button"
-            className={LINK}
+            className={cn(TEXT_BUTTON, UNDERLINED)}
             onClick={() => void checks.refetch()}
           >
             {t("common.retry")}
@@ -58,7 +60,7 @@ export function LabelChecks() {
         <button
           ref={line}
           type="button"
-          className={cn(LINK, "text-small")}
+          className={cn(TEXT_BUTTON, "text-ink-muted")}
           onClick={() => {
             setRows(items)
             setOpen(true)
@@ -68,7 +70,10 @@ export function LabelChecks() {
           {t("allergens.label.line", {
             count: items.length,
             allergens: or.format(allergens.map((c) => allergenName(c, t))),
-          })}
+          })}{" "}
+          <span className={UNDERLINED}>
+            {t("allergens.label.open", { count: items.length })}
+          </span>
         </button>
       )}
       <Sheet open={open} onOpenChange={setOpen}>
@@ -169,23 +174,26 @@ function LabelCheckList({ rows }: { rows: LabelCheck[] }) {
                   {allergenName(code, t)}
                 </span>
                 <span className="flex gap-2">
-                  {[true, false].map((contains) => (
-                    <button
-                      key={String(contains)}
-                      type="button"
-                      aria-pressed={
-                        answers[`${row.food_id}:${code}`] === contains
-                      }
-                      onClick={() => set(row, code, contains)}
-                      className="min-h-9 rounded-cell border border-line bg-panel px-3 text-body font-medium text-ink transition-colors duration-150 ease-out hover:bg-panel-sunken focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel focus-visible:outline-none aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-panel pointer-coarse:min-h-11"
-                    >
-                      {t(
-                        contains
-                          ? "allergens.contains"
-                          : "allergens.contains_not"
-                      )}
-                    </button>
-                  ))}
+                  {[true, false].map((contains) => {
+                    const chosen =
+                      answers[`${row.food_id}:${code}`] === contains
+                    return (
+                      <Button
+                        key={String(contains)}
+                        type="button"
+                        variant={chosen ? "default" : "outline"}
+                        className="min-h-9 pointer-coarse:min-h-11"
+                        aria-pressed={chosen}
+                        onClick={() => set(row, code, contains)}
+                      >
+                        {t(
+                          contains
+                            ? "allergens.contains"
+                            : "allergens.contains_not"
+                        )}
+                      </Button>
+                    )
+                  })}
                 </span>
               </div>
             ))}

@@ -3546,8 +3546,10 @@
     },
     "save_failed": "{{name}} is saved, but without your allergens. Check them and save again.",
     "label": {
-      "line_one": "{{count}} ingredient in your recipes could contain {{allergens}}. Check the label.",
-      "line_other": "{{count}} ingredients in your recipes could contain {{allergens}}. Check the labels.",
+      "line_one": "{{count}} ingredient in your recipes could contain {{allergens}}.",
+      "line_other": "{{count}} ingredients in your recipes could contain {{allergens}}.",
+      "open_one": "Check the label",
+      "open_other": "Check the labels",
       "title": "Check the label",
       "intro": "Going by the name, Plantry can't tell whether these contain one of your allergens. Until you answer, it can still plan dishes with them.",
       "used_in": "In {{recipes}}",
