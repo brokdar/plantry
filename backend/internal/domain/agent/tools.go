@@ -578,7 +578,7 @@ func slotName(ctx context.Context, svc Services, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return t.NameKey, nil
+	return food.Data(t.NameKey), nil
 }
 
 // guardComponentDate is guardDate on the date of the component's plate.

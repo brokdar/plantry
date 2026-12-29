@@ -635,9 +635,10 @@ SSE event types (`llm/events.go`): `conversation_ready`, `message_start`, the mo
 Built on every turn (prompt `v6`):
 
 1. Plantry role description (static).
-2. User profile JSON (targets, restrictions, preferences, custom system_prompt).
+2. User profile (targets, restrictions).
 3. Today and the window (`start`), with a compact plan summary (`planning.RenderPlanSummary`) and the board issues (`planning.BoardIssues`, shared with the board and `get_plan`).
-4. Tool usage rules, including unlock and regenerate.
+4. The household's notes (`system_prompt`), quoted line by line; they give way when the prompt is full.
+5. Tool usage rules, including unlock and regenerate.
 
 Capped at 4k tokens. Rebuild every turn (cheap; keeps context fresh).
 

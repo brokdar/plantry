@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
@@ -77,6 +78,16 @@ type Scope struct {
 	PlateID     int64
 	ComponentID int64
 	From, To    time.Time
+}
+
+// MaxInstructionRunes caps Request.Instruction (the plan wizard's note).
+const MaxInstructionRunes = 500
+
+func checkInstruction(s string) error {
+	if n := utf8.RuneCountInString(s); n > MaxInstructionRunes {
+		return fmt.Errorf("%w: %d characters, at most %d", domain.ErrInstructionTooLong, n, MaxInstructionRunes)
+	}
+	return nil
 }
 
 // Request starts a generation of the window that starts on Start.
@@ -277,6 +288,9 @@ func (s *Service) start(ctx context.Context, kind airun.Kind, req Request, held 
 			s.wg.Done()
 		}
 	}()
+	if err := checkInstruction(req.Instruction); err != nil {
+		return 0, err
+	}
 	sd, err := plate.IntSetting(ctx, s.d.Settings, settings.KeyPlanShoppingDay)
 	if err != nil {
 		return 0, err

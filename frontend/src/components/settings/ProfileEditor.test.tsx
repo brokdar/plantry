@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -45,6 +45,36 @@ describe("AllergiesInput", () => {
     )
     await user.click(screen.getByRole("button", { name: "Remove gluten" }))
     expect(onChange).toHaveBeenLastCalledWith([])
+  })
+
+  it("counts a long entry and takes no more than 30", () => {
+    show(Array.from({ length: 29 }, (_, i) => `chip ${i}`))
+    const input = screen.getByLabelText("Allergies and restrictions")
+    fireEvent.change(input, { target: { value: "ä".repeat(89) } })
+    expect(screen.queryByTestId("char-count")).toBeNull()
+    fireEvent.change(input, { target: { value: "ä".repeat(95) } })
+    expect(screen.getByTestId("char-count")).toHaveTextContent(
+      "95 of 100 characters"
+    )
+    expect(input).toHaveAttribute("maxlength", "100")
+    expect(screen.queryByTestId("chips-full")).toBeNull()
+  })
+
+  it("asks to remove an entry once the list is full", () => {
+    show(Array.from({ length: 30 }, (_, i) => `chip ${i}`))
+    expect(screen.getByLabelText("Allergies and restrictions")).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Remove chip 3" })).toBeEnabled()
+    expect(screen.getByTestId("chips-full")).toHaveTextContent(
+      "The list takes 30 entries. Remove one to add another."
+    )
+  })
+
+  it("says how many entries of an old, longer list must go", () => {
+    show(Array.from({ length: 33 }, (_, i) => `chip ${i}`))
+    expect(screen.getByTestId("chips-full")).toHaveTextContent(
+      "The list takes 30 entries. Remove 4 to add another."
+    )
   })
 
   function show(value: string[], allergens?: Record<string, string[]>) {

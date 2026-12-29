@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -289,6 +289,74 @@ describe("AssistantSection", () => {
         })
       )
     )
+  })
+
+  // With the Chef on, its search finds the new recipes and the daily one, and
+  // that search reads no notes.
+  it.each([
+    [
+      "false",
+      /^The chat, the daily suggestion and Discover recipes read these notes\./,
+    ],
+    ["true", /^The chat reads these notes\./],
+  ])("says who reads the notes, Chef on: %s", async (chef, readers) => {
+    serveSettings([
+      { key: "ai.provider", value: "fake", source: "db" },
+      { key: "chef.enabled", value: chef, source: "db" },
+    ])
+    renderSection()
+    await screen.findByLabelText("Notes to your assistant")
+    const text = screen.getByText(readers)
+    expect(text).toHaveTextContent("The automatic weekly plan does not read")
+    expect(text).toHaveTextContent("allergy written here is not checked")
+  })
+
+  it("keeps notes over the limit in the field until they are short enough", async () => {
+    const user = userEvent.setup()
+    renderSection()
+    const notes = await screen.findByLabelText("Notes to your assistant")
+    await waitFor(() => expect(notes).toBeEnabled())
+    expect(screen.queryByTestId("char-count")).toBeNull()
+
+    // An emoji counts as one character, as on the server.
+    fireEvent.change(notes, { target: { value: "🧀".repeat(2001) } })
+    expect(screen.getByTestId("char-count")).toHaveTextContent(
+      "2,001 of 2,000 characters"
+    )
+    expect(
+      screen.getByText("Not saved yet: shorten the text to 2,000 characters.")
+    ).toBeInTheDocument()
+    expect(notes).toBeInvalid()
+    fireEvent.blur(notes)
+    expect(updateProfile).not.toHaveBeenCalled()
+    expect(notes).toHaveValue("🧀".repeat(2001))
+
+    fireEvent.change(notes, { target: { value: "🧀".repeat(2000) } })
+    expect(screen.queryByText(/^Not saved yet/)).toBeNull()
+    await user.click(notes)
+    await user.tab()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ system_prompt: "🧀".repeat(2000) })
+      )
+    )
+  })
+
+  it("says that old long notes are saved but read only at the start", async () => {
+    const long = "a".repeat(2500)
+    vi.mocked(getProfile).mockResolvedValue({
+      ...mockProfile,
+      system_prompt: long,
+    })
+    renderSection()
+    const notes = await screen.findByLabelText("Notes to your assistant")
+    await waitFor(() => expect(notes).toHaveValue(long))
+    expect(
+      screen.getByText(/^This text is over 2,000 characters. It stays saved/)
+    ).toBeInTheDocument()
+    expect(notes).toBeValid()
+    fireEvent.change(notes, { target: { value: long + "b" } })
+    expect(screen.getByText(/^Not saved yet/)).toBeInTheDocument()
   })
 
   it("turns the daily suggestion off", async () => {

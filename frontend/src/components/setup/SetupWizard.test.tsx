@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -251,6 +251,9 @@ describe("SetupWizard", () => {
       expect(screen.getByRole("radio", { name: heat })).not.toBeChecked()
     }
     expect(screen.getByLabelText("Notes to your assistant")).toHaveValue("")
+    expect(
+      screen.getByText(/^The chat, the daily suggestion and Discover recipes/)
+    ).toBeInTheDocument()
     // Provider "Disabled": nothing reads the notes or runs the daily search.
     expect(screen.getByLabelText("Daily suggestion")).toBeDisabled()
     expect(screen.getByLabelText("Notes to your assistant")).toBeDisabled()
@@ -771,5 +774,37 @@ describe("SetupWizard", () => {
     expect(screen.queryByTestId("setup-assistant-later")).toBeNull()
     expect(screen.getByLabelText("Notes to your assistant")).toBeEnabled()
     expect(screen.getByLabelText("Daily suggestion")).toBeEnabled()
+  })
+
+  it("does not finish with new notes over the limit, but does with old ones", async () => {
+    const long = "a".repeat(2500)
+    serve({}, { system_prompt: long })
+    vi.mocked(listSettings).mockResolvedValue(
+      mockSettingsList([
+        { key: "ai.provider", value: "fake", source: "env" },
+        { key: "chef.enabled", value: "true", source: "db" },
+      ])
+    )
+    const u = user()
+    renderWizard()
+    await screen.findByText("Step 1 of 7")
+    for (let step = 2; step <= 7; step++) await next(u, step)
+
+    const notes = screen.getByLabelText("Notes to your assistant")
+    expect(screen.getByText(/^The chat reads these notes/)).toBeInTheDocument()
+    expect(screen.getByText(/^This text is over/)).toBeInTheDocument()
+    fireEvent.change(notes, { target: { value: long + "b" } })
+    vi.mocked(updateProfile).mockClear()
+    await u.click(screen.getByTestId("setup-next"))
+    expect(screen.getByText(/^Not saved yet/)).toBeInTheDocument()
+    expect(notes).toHaveFocus()
+    expect(updateProfile).not.toHaveBeenCalled()
+
+    fireEvent.change(notes, { target: { value: long } })
+    await u.click(screen.getByTestId("setup-next"))
+    await screen.findByTestId("setup-finish")
+    expect(updateProfile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ system_prompt: long })
+    )
   })
 })

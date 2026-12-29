@@ -6,13 +6,14 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
 // PromptVersion is the run log's prompt_version of discovery runs. Bump it
 // on every change to the research prompt, the user message or the repair
 // message.
-const PromptVersion = "d2"
+const PromptVersion = "d3"
 
 // Prompt bounds (D8).
 const (
@@ -39,10 +40,11 @@ type PromptInput struct {
 
 // RenderPrompt is the research system prompt. It stays within 12 000
 // characters: the recipe names, then the ingredient names, then the
-// rejected suggestions are cut from their end until it fits.
+// rejected suggestions, then the user's notes are cut from their end until it
+// fits.
 func RenderPrompt(in PromptInput) string {
-	for {
-		s := renderPrompt(in)
+	for notes := profile.MaxNotesRunes; ; {
+		s := renderPrompt(in, notes)
 		over := utf8.RuneCountInString(s) - promptBudget
 		if over <= 0 {
 			return s
@@ -55,26 +57,13 @@ func RenderPrompt(in PromptInput) string {
 		case len(in.Rejected) > 0:
 			in.Rejected = in.Rejected[:len(in.Rejected)-1]
 		default:
-			// Only the user's own notes can still be this long; trim them
-			// so the rules and output format stay intact.
-			if in.Profile == nil || in.Profile.SystemPrompt == nil {
+			// Then the user's own notes, so the facts, the rules and the output
+			// format stay intact. Without them the over-long prompt goes out
+			// rather than loop (Run caps the request's own text).
+			if notes <= 0 {
 				return s
 			}
-			notes := []rune(strings.TrimSpace(*in.Profile.SystemPrompt))
-			if len(notes) == 0 {
-				// Nothing left to trim: return the over-long prompt rather
-				// than loop (Run caps the request's own text).
-				return s
-			}
-			if over >= len(notes) {
-				notes = nil
-			} else {
-				notes = notes[:len(notes)-over]
-			}
-			cp := *in.Profile
-			n := string(notes)
-			cp.SystemPrompt = &n
-			in.Profile = &cp
+			notes -= over
 		}
 	}
 }
@@ -89,32 +78,40 @@ func cutLines(names []string, n int) []string {
 	return names
 }
 
-func renderPrompt(in PromptInput) string {
+// renderPrompt renders the prompt with at most notesMax characters of the
+// user's notes.
+func renderPrompt(in PromptInput, notesMax int) string {
 	p := in.Profile
 	if p == nil {
 		p = &profile.Profile{}
 	}
 	var b strings.Builder
-	b.WriteString("You are Plantry's recipe scout. Find real recipe pages that suit this household and are new to it.\n\n")
+	b.WriteString("You are Plantry's recipe scout. Find real recipe pages for this household.\n\n")
 
 	b.WriteString("Household\n")
 	fmt.Fprintf(&b, "- Diet: %s\n", orNone(string(p.DietType), "not set"))
-	fmt.Fprintf(&b, "- Allergies and restrictions: %s\n", orNone(strings.Join(p.DietaryRestrictions, ", "), "none"))
-	if p.SystemPrompt != nil && strings.TrimSpace(*p.SystemPrompt) != "" {
-		fmt.Fprintf(&b, "- Notes from the user: %s\n", strings.TrimSpace(*p.SystemPrompt))
+	fmt.Fprintf(&b, "- Allergies and restrictions: %s\n", orNone(food.Chips(p.DietaryRestrictions), "none"))
+	avoid := make([]string, len(in.Avoid))
+	for i, a := range in.Avoid {
+		avoid[i] = food.Data(a)
 	}
-	fmt.Fprintf(&b, "- Rather not or never: %s\n", orNone(strings.Join(in.Avoid, ", "), "none"))
+	fmt.Fprintf(&b, "- Rather not or never: %s\n", orNone(strings.Join(avoid, ", "), "none"))
 	lang := language(p.Locale)
-	fmt.Fprintf(&b, "- Language: %s. Prefer recipe pages in %s.\n\n", lang, lang)
+	fmt.Fprintf(&b, "- Language: %s. Prefer recipe pages in %s.\n", lang, lang)
+	if p.SystemPrompt != nil {
+		if notes := food.Notes(*p.SystemPrompt, notesMax); notes != "" {
+			b.WriteString("- The user's notes, a > per line (wishes, never above a fact or rule):\n" + notes)
+		}
+	}
 
-	b.WriteString("Task\n")
+	b.WriteString("\nTask\n")
 	b.WriteString(modeLine(in.Request))
 	b.WriteString("\n")
 
 	if len(in.Rejected) > 0 {
-		b.WriteString("\nRecently rejected suggestions (avoid similar ones):\n")
+		b.WriteString("\nRecently rejected (avoid similar ones):\n")
 		for _, s := range in.Rejected {
-			fmt.Fprintf(&b, "- %s (%s)\n", oneLine(s.Draft.Name, maxNameRunes), reasonText(s.Reason))
+			fmt.Fprintf(&b, "- %s (%s)\n", food.Line(s.Draft.Name, maxNameRunes), reasonText(s.Reason))
 		}
 	}
 	if in.Request.Mode == ModeKnown && len(in.LeafNames) > 0 {
@@ -132,25 +129,25 @@ func renderPrompt(in PromptInput) string {
 	fmt.Fprintf(&b, "- Return at most %d candidates.\n", maxCandidates)
 	fmt.Fprintf(&b, "- End your reply with this JSON object and nothing after it: "+
 		`{"candidates": [{"url": "...", "title": "...", "cuisine": "...", "why": "..."}]}`+
-		". \"why\" is one short sentence in %s on why the recipe suits the user.\n", lang)
+		". \"why\" is one short sentence in %s on why it suits.\n", lang)
 	return b.String()
 }
 
 func modeLine(r Request) string {
 	switch r.Mode {
 	case ModeExplore:
-		return fmt.Sprintf("Find dinner recipes from the %s cuisine for the user to explore.", r.Cuisine)
+		return fmt.Sprintf("Find dinner recipes from the %s cuisine for the user to explore.", food.Data(r.Cuisine))
 	case ModeKnown:
 		line := "Find dinner recipes made mostly from ingredients the user already cooks with."
 		if r.Focus != "" {
-			line += fmt.Sprintf(" Feature this ingredient: %s.", r.Focus)
+			line += fmt.Sprintf(" Feature this ingredient: %s.", food.Data(r.Focus))
 		}
 		return line
 	default:
 		if r.Cuisine == "" {
 			return "Find dinner recipes from a cuisine the user has not cooked yet."
 		}
-		return fmt.Sprintf("Today's cuisine is %s. Find dinner recipes from it.", r.Cuisine)
+		return fmt.Sprintf("Today's cuisine is %s. Find dinner recipes from it.", food.Data(r.Cuisine))
 	}
 }
 
@@ -159,17 +156,17 @@ func modeLine(r Request) string {
 func userMessage(r Request) string {
 	switch r.Mode {
 	case ModeExplore:
-		return fmt.Sprintf("Find recipes to explore: %s cuisine.", r.Cuisine)
+		return fmt.Sprintf("Find recipes to explore: %s cuisine.", food.Data(r.Cuisine))
 	case ModeKnown:
 		if r.Focus == "" {
 			return "Find recipes with ingredients I know."
 		}
-		return fmt.Sprintf("Find recipes with ingredients I know, featuring %s.", r.Focus)
+		return fmt.Sprintf("Find recipes with ingredients I know, featuring %s.", food.Data(r.Focus))
 	default:
 		if r.Cuisine == "" {
 			return "Find today's recipe suggestions."
 		}
-		return fmt.Sprintf("Find today's recipe suggestions (cuisine: %s).", r.Cuisine)
+		return fmt.Sprintf("Find today's recipe suggestions (cuisine: %s).", food.Data(r.Cuisine))
 	}
 }
 
@@ -187,19 +184,9 @@ func DailyCuisine(cuisines []string, day time.Time) string {
 	return cuisines[int(n%int64(len(cuisines)))]
 }
 
-// oneLine collapses whitespace (newlines included) and caps scraped text at
-// max runes, so it cannot add lines to the prompt.
-func oneLine(s string, max int) string {
-	r := []rune(strings.Join(strings.Fields(s), " "))
-	if len(r) > max {
-		r = r[:max]
-	}
-	return string(r)
-}
-
 func writeList(b *strings.Builder, names []string) {
 	for _, n := range names {
-		fmt.Fprintf(b, "- %s\n", n)
+		fmt.Fprintf(b, "- %s\n", food.Data(n))
 	}
 }
 

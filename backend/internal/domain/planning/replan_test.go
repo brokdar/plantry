@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -629,4 +630,19 @@ func (e *replanEnv) weekState() map[string]string {
 		out["plate "+k] = s
 	}
 	return out
+}
+
+// A note over the limit stops the re-plan before a plate is gone.
+func TestReplan_NoteTooLongRemovesNothing(t *testing.T) {
+	e := newReplanEnv(t, false)
+	var before, after int
+	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM plates`).Scan(&before))
+	_, err := e.svc.Replan(e.ctx, planning.ReplanRequest{
+		ReplanQuery: e.query(), UnlockConfirmed: true, Spare: planning.SpareKeep, Regenerate: true, Chooser: airun.ChooserHeuristic,
+		Instruction: strings.Repeat("x", planning.MaxInstructionRunes+1),
+	})
+	assert.ErrorIs(t, err, domain.ErrInstructionTooLong)
+	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM plates`).Scan(&after))
+	assert.Equal(t, before, after)
+	assert.Positive(t, before)
 }

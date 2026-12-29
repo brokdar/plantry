@@ -193,6 +193,9 @@ func (s *Service) Replan(ctx context.Context, req ReplanRequest) (*ReplanResult,
 		return nil, fmt.Errorf("%w: spare %q", domain.ErrInvalidInput, req.Spare)
 	}
 	if req.Regenerate {
+		if err := checkInstruction(req.Instruction); err != nil {
+			return nil, err
+		}
 		if err := s.startable(ctx, req.Chooser); err != nil {
 			return nil, err
 		}

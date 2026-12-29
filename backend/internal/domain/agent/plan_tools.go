@@ -243,7 +243,8 @@ func planOutput(p *planview.Plan) planOut {
 	for i, c := range p.Cells {
 		out.Cells[i] = planCellOut{
 			Date: c.Date.Format(time.DateOnly), SlotID: c.SlotID, CellMode: string(c.Mode),
-			PresetName: c.PresetName, Note: c.Note,
+			PresetName: linePtr(c.PresetName, food.Data),
+			Note:       linePtr(c.Note, func(s string) string { return food.Line(s, availability.MaxNoteLen) }),
 		}
 		if c.Plate != nil {
 			out.Cells[i].Plate = planPlate(c.Plate, batch)
@@ -253,6 +254,25 @@ func planOutput(p *planview.Plan) planOut {
 		out.Sessions[i] = planSession(v)
 	}
 	return out
+}
+
+// linePtr is an optional text the household wrote, as a model reads it.
+func linePtr(s *string, line func(string) string) *string {
+	if s == nil {
+		return nil
+	}
+	out := line(*s)
+	return &out
+}
+
+// runNotes are a run's notes, one line each, as a model reads them: a line
+// about a new dish names it as its web page does.
+func runNotes(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = food.Line(l, len(l))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func planSession(v plate.SessionView) planSessionOut {
@@ -496,7 +516,7 @@ func unlockRows(plates []plate.Plate) []llm.UnlockRow {
 	for i, p := range sorted {
 		names := make([]string, len(p.Components))
 		for j, c := range p.Components {
-			names[j] = c.FoodName
+			names[j] = food.Data(c.FoodName)
 		}
 		rows[i] = llm.UnlockRow{Date: p.DateString(), SlotID: p.SlotID, Names: names}
 	}
@@ -583,7 +603,7 @@ func toolRegenerate(svc Services) Tool {
 				return nil, ToolEffectNone, err
 			}
 			out := regenerateOut{
-				RunID: id, Status: string(v.Status), ErrorKey: v.ErrorKey, Notes: v.Notes, Issues: v.Issues,
+				RunID: id, Status: string(v.Status), ErrorKey: v.ErrorKey, Notes: runNotes(v.Notes), Issues: v.Issues,
 				Counts:  regenerateCounts{Plates: v.Counts.Plates, Sessions: v.Counts.Sessions, CookDays: v.Counts.CookDays, KeptConfirmed: v.Counts.KeptConfirmed},
 				Changed: []changedPlateOut{},
 			}
@@ -642,7 +662,7 @@ func regenerateParams(ctx context.Context, svc Services, sc planning.Scope) (map
 		if err != nil {
 			return nil, nil, err
 		}
-		return map[string]any{"name": pc.FoodName, "date": p.DateString(), "slot": slotKey}, p, nil
+		return map[string]any{"name": food.Data(pc.FoodName), "date": p.DateString(), "slot": slotKey}, p, nil
 	default:
 		return map[string]any{}, nil, nil
 	}

@@ -201,6 +201,21 @@ func TestProfileHandler_Update_InvalidNutritionPolicyFields(t *testing.T) {
 	})
 }
 
+func TestProfileHandler_Update_TextLimits(t *testing.T) {
+	quoted := func(n int) string { return `"` + strings.Repeat("ö", n) + `"` }
+	for key, payload := range map[string]string{
+		"error.profile.notes_too_long":        `{"system_prompt":` + quoted(2001) + `}`,
+		"error.profile.restriction_too_long":  `{"dietary_restrictions":[` + quoted(101) + `]}`,
+		"error.profile.too_many_restrictions": `{"dietary_restrictions":["x"` + strings.Repeat(`,"x"`, 30) + `]}`,
+	} {
+		code, body := putProfile(t, setupProfileRouter(t), payload)
+		assert.Equal(t, http.StatusBadRequest, code, key)
+		assert.Equal(t, key, body["message_key"])
+	}
+	code, body := putProfile(t, setupProfileRouter(t), `{"system_prompt":`+quoted(2000)+`,"dietary_restrictions":[`+quoted(100)+`]}`)
+	require.Equal(t, http.StatusOK, code, "%v", body)
+}
+
 func TestProfileHandler_Update_InvalidPlanningPrefs(t *testing.T) {
 	cases := []struct {
 		name    string

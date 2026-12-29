@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { notesTooLong } from "@/lib/api/profile"
 import { useChefSpend, useStartLibraryLabelling } from "@/lib/queries/chef"
 import { usePatchProfile, useProfile } from "@/lib/queries/profile"
 import { useSetSetting, useSettingItems } from "@/lib/queries/settings"
@@ -13,6 +13,7 @@ import { useSetSetting, useSettingItems } from "@/lib/queries/settings"
 import { AIProviderControls } from "../AIProviderControls"
 import { ChefOnDialog } from "../ChefOnDialog"
 import { ChefSites } from "../ChefSites"
+import { NotesInput } from "../NotesInput"
 import { formatUSD } from "../insights/format"
 import { PricesEditor } from "../PricesEditor"
 import { NumberField, SettingsGroup, Switch } from "../controls"
@@ -201,10 +202,12 @@ function ChefCapRow() {
   )
 }
 
-/** `profile.system_prompt`, saved on blur. */
+/** `profile.system_prompt`, saved on blur; a text over the limit stays in the
+ *  field instead. */
 function NotesRow() {
   const { t } = useTranslation()
   const { data: profile } = useProfile()
+  const { data: items } = useSettingItems()
   const patch = usePatchProfile()
   const { saved, markSaved } = useSavedNote()
   const [draft, setDraft] = useState<string | null>(null)
@@ -212,7 +215,7 @@ function NotesRow() {
   const text = draft ?? stored
 
   function commit() {
-    if (draft === null) return
+    if (draft === null || notesTooLong(draft, stored)) return
     setDraft(null)
     if (draft === stored) return
     patch.mutate(
@@ -224,19 +227,22 @@ function NotesRow() {
   return (
     <SettingRow
       label={t("settings_page.assistant.notes_label")}
-      description={t("settings_page.assistant.notes_effect")}
+      // The Chef's search, which then finds the new recipes, reads no notes.
+      description={t(
+        items?.["chef.enabled"]?.value === "true"
+          ? "settings_page.assistant.notes_effect_chef"
+          : "settings_page.assistant.notes_effect"
+      )}
       saved={saved}
       htmlFor="assistant-notes"
     >
-      <Textarea
+      <NotesInput
         id="assistant-notes"
-        rows={4}
-        placeholder={t("settings_page.assistant.notes_placeholder")}
         value={text}
+        stored={stored}
         disabled={!profile}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={setDraft}
         onBlur={commit}
-        data-testid="assistant-notes"
       />
     </SettingRow>
   )

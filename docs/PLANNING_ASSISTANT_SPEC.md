@@ -149,7 +149,7 @@ Every food gets a **diet class**, ordered from most to least restrictive: `vegan
 - **Matching the profile:** `profile.diet_type` is one of the four classes. A food is compatible when its class ≤ the user's type. A recipe that is at least a class above the user's type is a violation too, whatever its other children are. Any other `unknown` is a checker warning, not a violation.
 - **Meat rule:** the optional structured rule `profile.meat_days_per_week_max` counts days that contain any `omnivore`-class food.
 
-Everything else ("meat once a day", "no fish on Mondays") stays free text in `profile.system_prompt`. It is given to the LLM and judged softly (§6.5).
+Everything else ("meat once a day", "no fish on Mondays") stays free text in `profile.system_prompt`. The chat reads it as a preference and, with the Chef off, so do the daily suggestion and Discover; the Chef's search and the automatic weekly plan do not (BEHAVIOUR_SPEC v1.22).
 
 ### 3.7 Eating history (replaces cook counters)
 

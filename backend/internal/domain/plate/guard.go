@@ -7,6 +7,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 )
 
 // The draft guard (Phase 4 D5): the agent changes drafts only. Under
@@ -73,7 +74,7 @@ func rowsConfirmed(rows []string) error {
 func describePlate(p Plate) string {
 	names := make([]string, len(p.Components))
 	for i, c := range p.Components {
-		names[i] = c.FoodName
+		names[i] = food.Data(c.FoodName)
 	}
 	return fmt.Sprintf("plate %d (%s slot %d: %s)", p.ID, p.DateString(), p.SlotID, strings.Join(names, ", "))
 }
@@ -84,5 +85,5 @@ func (s *Service) describeSession(ctx context.Context, sess CookSession) (string
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("session %d (%s, cooks %s slot %d)", sess.ID, f.Name, sess.CookDate.Format(dateLayout), sess.CookSlotID), nil
+	return fmt.Sprintf("session %d (%s, cooks %s slot %d)", sess.ID, food.Data(f.Name), sess.CookDate.Format(dateLayout), sess.CookSlotID), nil
 }

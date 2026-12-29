@@ -237,7 +237,7 @@ func TestService_DailyRunWithSearch(t *testing.T) {
 
 	r := h.run(t, id)
 	assert.Equal(t, "discovery", r.Kind)
-	assert.Equal(t, "d2", r.PromptVersion)
+	assert.Equal(t, "d3", r.PromptVersion)
 	assert.JSONEq(t, `{"mode":"daily","cuisine":"persian"}`, r.ScopeJSON)
 	assert.Equal(t, "persian", r.Instruction)
 	assert.Equal(t, "ok", r.Status, r.ErrorKey)

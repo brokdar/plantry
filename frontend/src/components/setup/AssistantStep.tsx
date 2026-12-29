@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { AIProviderControls } from "@/components/settings/AIProviderControls"
 import { Switch } from "@/components/settings/controls"
 import { HeatPicker } from "@/components/settings/KitchenFields"
-import { Textarea } from "@/components/ui/textarea"
+import { NotesInput } from "@/components/settings/NotesInput"
 import { useSettingItems } from "@/lib/queries/settings"
 
 import { SetupField } from "./SetupField"
@@ -13,9 +13,12 @@ import type { AssistantDraft } from "./wizard-draft"
  *  notes and the daily suggestion are saved on Next. */
 export function AssistantStep({
   value,
+  storedNotes,
   onChange,
 }: {
   value: AssistantDraft
+  /** The notes as saved, to tell old ones from a change over the limit. */
+  storedNotes: string
   onChange: (next: AssistantDraft) => void
 }) {
   const { t } = useTranslation()
@@ -57,17 +60,20 @@ export function AssistantStep({
 
       <SetupField
         label={t("settings_page.assistant.notes_label")}
-        description={t("settings_page.assistant.notes_effect")}
+        description={t(
+          items?.["chef.enabled"]?.value === "true"
+            ? "settings_page.assistant.notes_effect_chef"
+            : "settings_page.assistant.notes_effect"
+        )}
         htmlFor="setup-assistant-notes"
       >
         {noProvider && <NeedsProvider />}
-        <Textarea
+        <NotesInput
           id="setup-assistant-notes"
-          rows={4}
-          placeholder={t("settings_page.assistant.notes_placeholder")}
-          disabled={noProvider}
           value={value.notes}
-          onChange={(e) => set({ notes: e.target.value })}
+          stored={storedNotes}
+          disabled={noProvider}
+          onChange={(notes) => set({ notes })}
         />
       </SetupField>
 
