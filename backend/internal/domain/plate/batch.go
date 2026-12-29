@@ -98,6 +98,15 @@ func Consumption(s CookSession, links []Link, keepDays int) Usage {
 	return u
 }
 
+// Spare is what no meal eats of a session's portions: free ones, for a meal
+// within use-by, and frozen ones. Neither is more than the session has left
+// in all: a batch that shrank with a removed plate may still count more
+// portions as frozen than it has left. Negative where too few are cooked.
+func (u Usage) Spare(s CookSession) (free, frozen float64) {
+	left := s.Portions - u.Total
+	return min(s.Portions-s.FrozenPortions-(u.Total-u.Frozen), left), min(s.FrozenPortions-u.Frozen, left)
+}
+
 // OrderLinks returns a copy of links sorted by cell, with Portions, Kind and
 // Position filled in (D12).
 func OrderLinks(s CookSession, links []Link, keepDays int, order SlotOrder) []Link {

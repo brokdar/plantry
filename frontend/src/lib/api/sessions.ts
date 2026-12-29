@@ -51,6 +51,8 @@ export interface Session {
   consumed: number
   frozen_consumed: number
   surplus: number
+  /** The part of `surplus` that is not frozen: it spoils after `use_by`. */
+  spare_unfrozen: number
   links: SessionLink[]
   meals: number
   warnings: SessionWarning[]

@@ -524,6 +524,7 @@ export const mockSession: Session = {
   consumed: 6,
   frozen_consumed: 0,
   surplus: 0,
+  spare_unfrozen: 0,
   links: [
     {
       plate_id: 1,
@@ -566,6 +567,7 @@ export const mockSessionWithWarnings: Session = {
   id: 8,
   portions: 4,
   surplus: 0,
+  spare_unfrozen: 0,
   warnings: [
     { code: "deficit", plate_id: null },
     { code: "leftover_before_cook", plate_id: 2 },

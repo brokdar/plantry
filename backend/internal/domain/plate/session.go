@@ -67,10 +67,13 @@ type SessionView struct {
 	Consumed       float64
 	FrozenConsumed float64
 	// Surplus is Portions − Consumed, never below 0.
-	Surplus  float64
-	Links    []Link
-	Meals    int
-	Warnings []Warning
+	Surplus float64
+	// SpareUnfrozen is the part of Surplus that is not frozen: after UseBy it
+	// is no longer good.
+	SpareUnfrozen float64
+	Links         []Link
+	Meals         int
+	Warnings      []Warning
 	// Routine is set by the read models when the session cooks on a routine
 	// cell: a routine is no cooking occasion (spec §3.2, §6.4 H2).
 	Routine bool
@@ -87,6 +90,10 @@ func BuildView(s CookSession, foodName string, freezable *bool, keepDays int, li
 	if surplus < 0 {
 		surplus = 0
 	}
+	free, _ := use.Spare(s)
+	if !exceeds(free, 0) {
+		free = 0
+	}
 	return SessionView{
 		CookSession:    s,
 		FoodName:       foodName,
@@ -96,6 +103,7 @@ func BuildView(s CookSession, foodName string, freezable *bool, keepDays int, li
 		Consumed:       use.Total,
 		FrozenConsumed: use.Frozen,
 		Surplus:        surplus,
+		SpareUnfrozen:  free,
 		Links:          ordered,
 		Meals:          len(ordered),
 		Warnings:       Warnings(s, ordered, keepDays, set.For(freezable != nil && *freezable), order),

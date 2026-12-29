@@ -342,7 +342,7 @@ Violations that remain after repair don't abort the generation. They are persist
 | cook_occasions | per day; days with ≥1 leftover/prepared meal ("always one prepared meal" signal) |
 | variety | distinct recipes; repeats within `variety_weeks`; explore quota met |
 | preference_fit | Σ favorite/liked − disliked tag hits |
-| waste | surplus portions not frozen and not consumed |
+| waste | surplus portions not frozen and not consumed that keep no longer than the window; what still keeps after it is for the next week |
 | unknown_data | share of foods with unknown diet class or incomplete nutrition |
 
 Free-text notes ("meat once a day") cannot be checked deterministically. An optional LLM-judge pass was specified here (0–5 with reasons, stored separately, off by default). **It was not built** (D20): `ai_runs.judge_json` stays unused and no judge is planned; free-text notes reach the LLM chooser as prompt context only.

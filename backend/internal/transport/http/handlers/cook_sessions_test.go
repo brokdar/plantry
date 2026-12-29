@@ -190,6 +190,7 @@ func TestCookSessionsHTTP_Edits(t *testing.T) {
 	assert.EqualValues(t, 5, body["portions"])
 	assert.Equal(t, "spicy", body["note"])
 	assert.EqualValues(t, 3, body["surplus"])
+	assert.EqualValues(t, 3, body["spare_unfrozen"])
 
 	code, body = a.do(http.MethodPut, path, `{"portions":5,"frozen_portions":2}`)
 	assert.Equal(t, http.StatusConflict, code)

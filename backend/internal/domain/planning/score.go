@@ -6,6 +6,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
 // Score holds the quality components of a plan (spec §6.5, D23). There is
@@ -22,8 +23,9 @@ type Score struct {
 	// PreferenceFit sums, over the target's cooks, 1 per favorite plus the
 	// recipe's taste score (FoodFacts.Taste).
 	PreferenceFit float64 `json:"preference_fit"`
-	// WastePortions are the target sessions' portions neither frozen nor
-	// eaten fresh.
+	// WastePortions are the target sessions' portions no meal eats, not
+	// frozen and good no longer than the window: they spoil. What still keeps
+	// after it is there for the next week (carryAhead).
 	WastePortions float64 `json:"waste_portions"`
 	// UnknownDataShare is the share of foods on target plates with an
 	// unknown diet class or incomplete nutrition.
@@ -117,9 +119,8 @@ func (x *index) coverage() float64 {
 	return float64(filled) / float64(cells)
 }
 
-// cook is one cook event on a target cell with its waste: a session's
-// portions neither frozen nor eaten fresh; 0 for a component cooked fresh
-// for its plate.
+// cook is one cook event on a target cell with its waste (WastePortions); 0
+// for a component cooked fresh for its plate.
 type cook struct {
 	foodID  int64
 	waste   float64
@@ -135,8 +136,10 @@ func (x *index) targetCooks() []cook {
 		c := cook{foodID: ev.foodID, routine: x.routine(ev.cell)}
 		if ev.session >= 0 {
 			ss := x.s.Sessions[ev.session]
-			use := x.usage(ss)
-			c.waste = math.Max(0, (ss.Portions-ss.FrozenPortions)-(use.Total-use.Frozen))
+			if !plate.UseBy(ss.CookSession, x.keepDays(ss.FoodID)).After(x.s.Window.End) {
+				free, _ := x.spare(ss)
+				c.waste = math.Max(0, free)
+			}
 		}
 		out = append(out, c)
 	}

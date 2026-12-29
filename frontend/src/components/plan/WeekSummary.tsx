@@ -2,8 +2,8 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  Clock,
   CookingPot,
+  Hourglass,
   Info,
   Plus,
   Sparkles,
@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next"
 import type { Plan } from "@/lib/api/plan"
 import { todayISO } from "@/lib/dates"
 import type { Board } from "@/lib/plan/board"
+import { formatAmount } from "@/lib/plan/format"
 import { isOpenHint } from "@/lib/plan/hints"
 import {
   calmOf,
@@ -49,11 +50,14 @@ type WeekHint =
 export function WeekSummary({
   plan,
   board,
+  freezing,
   onMark,
   onAsk,
 }: {
   plan: Plan
   board: Board
+  /** `plan.freezing_enabled`: freezing is among the ways out. */
+  freezing: boolean
   /** The tiles to mark, or null to mark none. */
   onMark: (keys: string[] | null) => void
   /** Absent when the assistant is off. */
@@ -85,7 +89,15 @@ export function WeekSummary({
   const open = cells.filter(
     (c) => !c.plate && c.mode === "plan" && c.date >= today
   )
-  const expiring = cells.filter((c) => c.eatToday)
+  // Batches with portions no meal eats that are good no longer than this week:
+  // what still keeps after it is for the next one, and what is past its day
+  // nobody can save any more (so a past week shows none).
+  const spoiling = plan.sessions.filter(
+    (s) =>
+      s.spare_unfrozen > 0 &&
+      s.use_by >= plan.window.today &&
+      s.use_by <= plan.window.end
+  )
   // How often the week cooks, as the cooking limit counts it: a meal made
   // without heat (muesli) is prepared, not cooked.
   const cooks = cells.filter(
@@ -103,16 +115,35 @@ export function WeekSummary({
       tip: tip(t("plan.week.hint_open_title"), t("plan.week.hint_open_tip")),
     })
   }
-  if (expiring.length > 0) {
+  if (spoiling.length > 0) {
+    const count = spoiling.reduce((sum, s) => sum + s.spare_unfrozen, 0)
     hints.push({
       kind: "mark",
-      id: "expiring",
-      keys: expiring.map((c) => c.key),
-      icon: Clock,
-      label: t("plan.week.hint_expiring", { count: expiring.length }),
+      id: "spoil",
+      // The meal a batch is cooked with (from its links: `cookOf` leaves out
+      // routines), where its portions are changed. Without one here (cooked
+      // the week before, or ahead of its first meal) the meals it feeds, and
+      // for a batch that feeds none any more the place it was cooked at.
+      keys: spoiling.flatMap((s) => {
+        const meals = cells.filter((c) => c.sessionIds.includes(s.id))
+        const cook = meals.filter((c) =>
+          s.links.some((l) => l.kind === "fresh" && l.plate_id === c.plate?.id)
+        )
+        if (meals.length === 0) return [`${s.cook_date}|${s.cook_slot_id}`]
+        return (cook.length > 0 ? cook : meals).map((c) => c.key)
+      }),
+      icon: Hourglass,
+      label: t("plan.week.hint_spoil", {
+        count,
+        amount: formatAmount(count, i18n),
+      }),
       tip: tip(
-        t("plan.week.hint_expiring_title"),
-        t("plan.week.hint_expiring_tip")
+        t("plan.week.hint_spoil_title"),
+        t(
+          freezing && spoiling.some((s) => s.freezable === true)
+            ? "plan.week.hint_spoil_tip_freeze"
+            : "plan.week.hint_spoil_tip"
+        )
       ),
     })
   }
