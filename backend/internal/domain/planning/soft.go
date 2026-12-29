@@ -208,7 +208,7 @@ func (x *index) dgeIssues(w *WeekEval) []Issue {
 	}
 	dt := diet.Class(x.s.Profile.DietType)
 	meatOK := dt == "" || diet.Compatible(diet.Omnivore, dt)
-	fishOK := dt == "" || diet.Compatible(diet.Pescetarian, dt)
+	fishOK := (dt == "" || diet.Compatible(diet.Pescetarian, dt)) && !x.s.neverFish()
 	if meatOK && w.MeatG > DGEMeatMaxG*float64(w.Days)/weekDays {
 		is := issue("S7", CodeWeekMeatAboveDGE, SeveritySoft).
 			with("days", w.Days).with("meat_g", math.Round(w.MeatG)).with("max_g", math.Round(DGEMeatMaxG*float64(w.Days)/weekDays))
@@ -282,6 +282,7 @@ func (x *index) softIssues(ev Evaluation, t Target) []Issue {
 	out = append(out, x.addOnIssues()...)
 	out = append(out, x.slotBandIssues(ev)...)
 	out = append(out, x.kitchenIssues()...)
+	out = append(out, x.unmetRuleIssues()...)
 	// S4: the weekly average outside the policy's week band. No date and no
 	// options: the model decides which days to move.
 	if w := ev.Week; w != nil && w.Days >= MinWeekDays {

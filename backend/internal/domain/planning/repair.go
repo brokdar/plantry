@@ -217,6 +217,8 @@ func (r *repairer) describe(v Issue, seen map[string]bool) string {
 	case "H5." + CodeDietIncompatible:
 		return fmt.Sprintf("H5: %s uses %s (diet class %v) but the diet type is %v. Fix: replace it with a compatible recipe.",
 			where, foodName(r.s, intParam(v, "food_id")), v.Params["diet_class"], v.Params["diet_type"])
+	case "H5." + CodeFoodRule:
+		return fmt.Sprintf("H5: %s holds %s, but the user's food rule there is: %v. Fix: choose a dish that keeps to it.", where, foodName(r.s, intParam(v, "food_id")), v.Params["rule"])
 	case "H5." + CodeMeatDaysExceeded:
 		_, runDays := meatOf(r.s, "en") // the days of routine and kept meals are not the model's to change
 		return fmt.Sprintf("H5: %d days of the week have an omnivore recipe, at most %d are allowed. Fix: replace the omnivore recipes of %d day(s) with vegetarian, vegan or pescetarian ones.",

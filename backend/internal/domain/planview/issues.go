@@ -203,6 +203,13 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 			return planning.State{}, err
 		}
 	}
+	if s.d.FoodRules != nil {
+		rules, err := s.d.FoodRules(ctx)
+		if err != nil {
+			return planning.State{}, fmt.Errorf("food rules: %w", err)
+		}
+		st = st.WithStandingRules(rules)
+	}
 	return st, nil
 }
 

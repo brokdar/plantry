@@ -41,6 +41,9 @@ const (
 	// CodeNeverFood: a food is or holds a never item (H5; params food_id,
 	// name, never).
 	CodeNeverFood = "never_food"
+	// CodeFoodRule: a meal eats a food a standing food rule never wants there
+	// (H5; params food_id, name, rule, rule_de).
+	CodeFoodRule = "food_rule"
 	// CodeNoCookingDay: a meal cooks on a day the household does not cook on
 	// (H2, Profile.CookDays).
 	CodeNoCookingDay = "no_cooking_day"
@@ -100,6 +103,9 @@ const (
 	CodeWeekLegumesBelow    = "week_legumes_below_dge"
 	// CodeKitchenMinutes: a day cooks longer than its kitchen minutes, as the
 	// kitchen counts them (S11, soft, no options; kitchenminutes.go).
+	// CodeFoodRuleUnmet: a standing food rule asks for a food no planned meal has
+	// (S13, soft, no options; params rule, rule_de).
+	CodeFoodRuleUnmet  = "food_rule_unmet"
 	CodeKitchenMinutes = "kitchen_minutes_exceeded"
 )
 
@@ -208,7 +214,7 @@ func FilterBoardIssues(s State, issues []Issue) []Issue {
 }
 
 // BoardSoftIssues keeps the soft issues the board shows as hints of issues,
-// Evaluate's Issues over WindowTarget(s): S2 to S9, S11 and S12, a dated one only from
+// Evaluate's Issues over WindowTarget(s): S2 to S9 and S11 to S13, a dated one only from
 // today on (past days are history), without their options (the board does
 // not offer them). They never block saving.
 func BoardSoftIssues(s State, issues []Issue) []Issue {
@@ -219,7 +225,7 @@ func BoardSoftIssues(s State, issues []Issue) []Issue {
 			continue
 		}
 		switch is.Rule {
-		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9", "S11", "S12":
+		case "S2", "S3", "S4", "S5", "S6", "S6b", "S7", "S8", "S9", "S11", "S12", "S13":
 			is.Options = nil
 			out = append(out, is)
 		}
@@ -525,7 +531,8 @@ func (x *index) meatDays() map[int][]int64 {
 // h5: every food on a target plate fits the diet type (BreaksDiet; an unknown
 // class that is not known to break it is a warning), is no never item and
 // holds none (CodeNeverFood) nor an allergen the restriction chips list
-// (CodeAllergen, one per allergen), and the window's days with an omnivore
+// (CodeAllergen, one per allergen), breaks no standing food rule (ruleIssues),
+// and the window's days with an omnivore
 // food stay within meat_days_per_week_max.
 func (x *index) h5() []Issue {
 	var out []Issue
@@ -562,6 +569,7 @@ func (x *index) h5() []Issue {
 			}
 		}
 	}
+	out = append(out, x.ruleIssues()...)
 	if limit := x.s.Profile.MeatDaysPerWeekMax; limit != nil && len(meatDays) > *limit {
 		out = append(out, issue("H5", CodeMeatDaysExceeded, SeverityViolation).
 			onDate(x.s.Window.Start).with("days", len(meatDays)).with("max", *limit))

@@ -15,6 +15,7 @@ import (
 //     protein): rule, code, date and meal;
 //   - a rule about a food (a repeated dish, a food outside the diet, an
 //     extra): also the food, so another dish on the same meal asks again;
+//   - a food rule of the household: also the rule in words;
 //   - a rule of the whole week: rule and code;
 //   - a day under its range with a meal still empty (IsOpenDay): also
 //     "open", so keeping it never keeps the finished day's own S2.
@@ -39,6 +40,9 @@ func AcceptKey(is Issue) string {
 	}
 	if a, ok := is.Params["allergen"].(string); ok && a != "" {
 		key += "|" + a // one food may hold several listed allergens
+	}
+	if r, ok := is.Params["rule"].(string); ok && r != "" {
+		key += "|" + r // the rule as it was accepted: a changed one asks again
 	}
 	return key
 }

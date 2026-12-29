@@ -430,7 +430,7 @@ func (s *State) meatOver(foodID int64, days int) bool {
 // freezing is on, the main freezes and c is within the freezer keep days.
 func carries(s State, foodID int64, cook plate.CookSession, c plate.CellKey) (plate.LinkKind, bool) {
 	f := s.Foods[foodID]
-	if !f.Composed() || !isMain(f.Role, mealFull) || s.refusesBatch(f, c.SlotID) {
+	if !f.Composed() || !isMain(f.Role, mealFull) || s.refusesAt(f, c) {
 		return "", false
 	}
 	switch k := plate.Classify(c, cook, s.Settings.KeepDays(f.KeepDays)); k {

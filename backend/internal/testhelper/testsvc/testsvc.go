@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/feedback"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/kitchen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planaccept"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
@@ -96,6 +97,7 @@ func PlanView(db *sql.DB) *planview.Service {
 		Accepted:     sqlite.NewPlanAcceptRepo(db),
 		Notes:        sqlite.NewAIRunRepo(db),
 		Never:        NeverFoods(db),
+		FoodRules:    FoodRules(db).List,
 		Tx:           sqlite.NewTxRunner(db),
 	})
 }
@@ -145,7 +147,13 @@ func BuilderDeps(db *sql.DB, avail *availability.Service) planning.BuilderDeps {
 		Presets: sqlite.NewPresetRepo(db), Slots: sqlite.NewSlotRepo(db), Settings: Settings(db),
 		Profile: profile.NewService(sqlite.NewProfileRepo(db)), Corrections: sqlite.NewPlateEventRepo(db),
 		Light: sqlite.NewPlanLightRepo(db), Attributes: sqlite.NewFoodAttributeRepo(db), Version: sqlite.NewDataVersion(db), Never: NeverFoods(db),
+		FoodRules: FoodRules(db).List,
 	}
+}
+
+// FoodRules returns the food rule service over db, wired like main.go.
+func FoodRules(db *sql.DB) *foodrule.Service {
+	return foodrule.NewService(sqlite.NewFoodRuleRepo(db), sqlite.NewSlotRepo(db), sqlite.NewTxRunner(db))
 }
 
 // NeverFoods reads the ids of the household's never items, like main.go.

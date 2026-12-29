@@ -28,8 +28,9 @@ type State struct {
 	// cook); unknown minutes do not meet it. A leftover eaten there costs no
 	// time and is free.
 	MaxMinutes map[cellID]int
-	// foodRules are what a wish says about the food of some meals (planner runs
-	// only, WithFoodRules).
+	// foodRules are what the household's standing rules say about the food of
+	// some meals (WithStandingRules), and behind them, in a planner run, what the
+	// wish says (WithFoodRules).
 	foodRules []planFoodRule
 	// Avoid are foods the user removed earlier in the conversation: no way,
 	// option or alternative adds them again (set by the chat tools).

@@ -12,6 +12,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -29,11 +30,16 @@ type FoodRule struct {
 	// Food is a class (meat, fish, vegetarian, vegan), else the words of a dish
 	// or an ingredient.
 	Food string
+	// Standing is a rule of the household (foodrule.Rule), kept by every run and
+	// checked on every plan; else it is a wish's and holds for one run.
+	Standing bool
+	// SlotID is the slot of a standing rule; Slot is its name in a note.
+	SlotID int64
 }
 
 const (
-	foodMeat = "meat"
-	foodFish = "fish"
+	foodMeat = foodrule.Meat
+	foodFish = foodrule.Fish
 )
 
 // class is the diet a vegetarian or vegan want keeps the whole plate to.
@@ -49,6 +55,12 @@ type planFoodRule struct {
 	FoodRule
 	cells map[cellID]bool
 	foods map[int64]bool
+	// eaten are the cells whose plates the rule judges and meets the foods that
+	// meet a want: cells and foods, for a standing rule also the routine meals
+	// and a dish that only holds the ingredient (the board knows no library, so it
+	// cannot tell that another dish has the name).
+	eaten map[cellID]bool
+	meets map[int64]bool
 }
 
 // meal is what c counts for: one meal of the week meets the want of a food
@@ -68,24 +80,74 @@ func (r planFoodRule) meal(c plate.CellKey) cellID {
 // weekly reports whether one meal of the week meets the want.
 func (r planFoodRule) weekly() bool { return r.Want && len(r.Weekdays) == 0 && r.class() == "" }
 
-// WithFoodRules is s with the rules of a run; its passes keep them.
+// WithFoodRules is s with the rules of a run beside the standing ones; its
+// passes keep them.
 func (s State) WithFoodRules(rules []FoodRule) State {
+	old := s.foodRules
 	s.foodRules = nil
+	for _, r := range old {
+		if r.Standing {
+			s.foodRules = append(s.foodRules, s.planRule(r.FoodRule))
+		}
+	}
 	for _, r := range rules {
 		s.foodRules = append(s.foodRules, s.planRule(r))
 	}
 	return s
 }
 
+// WithStandingRules is s with the household's rules, once its cells and foods
+// are known (the builder and the board).
+func (s State) WithStandingRules(rules []foodrule.Rule) State {
+	s.foodRules = nil
+	for _, r := range rules {
+		fr := FoodRule{Standing: true, Weekdays: r.Weekdays, SlotID: r.SlotID, Want: r.Want, Food: r.Food}
+		if r.SlotID != 0 {
+			fr.Slot = food.Data(slotName(s, r.SlotID))
+		}
+		s.foodRules = append(s.foodRules, s.planRule(fr))
+	}
+	return s
+}
+
 func (s State) planRule(r FoodRule) planFoodRule {
 	out := planFoodRule{FoodRule: r, cells: map[cellID]bool{}, foods: s.foodsNamed(r)}
-	x := newIndex(s, Target{})
-	for _, c := range s.plannedCells(r.Slot, r.Weekdays) {
-		if !r.Want || r.Slot != "" || x.mealOf(c.SlotID) == mealFull {
+	out.eaten, out.meets = out.cells, out.foods
+	x := index{s: s}
+	if !r.Standing {
+		for _, c := range s.plannedCells(r.Slot, r.Weekdays) {
+			if !r.Want || r.Slot != "" || x.mealOf(c.SlotID) == mealFull {
+				out.cells[idOf(c)] = true
+			}
+		}
+		return out
+	}
+	out.eaten = map[cellID]bool{}
+	means := func(c plate.CellKey) bool {
+		return r.onDay(c.Date) && (r.SlotID == c.SlotID || (r.SlotID == 0 && (!r.Want || x.mealOf(c.SlotID) == mealFull)))
+	}
+	for _, c := range s.Cells {
+		if k := c.Key(); means(k) && (!r.Want || s.Window.Contains(c.Date)) {
+			out.eaten[idOf(k)] = true
+			if c.Mode == availability.ModePlan {
+				out.cells[idOf(k)] = true
+			}
+		}
+	}
+	if r.Want && r.class() == "" && r.Food != foodMeat && r.Food != foodFish {
+		out.meets = s.foodsNamed(FoodRule{Food: r.Food})
+	}
+	for _, c := range slices.Concat(s.Ahead, s.AheadRun) { // a batch for the next week keeps its rules too
+		if !r.Want && means(c) {
 			out.cells[idOf(c)] = true
 		}
 	}
 	return out
+}
+
+// onDay reports whether the rule holds on the day.
+func (r FoodRule) onDay(d time.Time) bool {
+	return len(r.Weekdays) == 0 || slices.ContainsFunc(r.Weekdays, func(w string) bool { return strings.EqualFold(w, d.Weekday().String()[:3]) })
 }
 
 // plannedCells are the window's planned cells of the slot with the short name
@@ -94,9 +156,8 @@ func (s State) plannedCells(slotShort string, weekdays []string) []plate.CellKey
 	slotShort = strings.ToLower(strings.TrimSpace(slotShort))
 	var out []plate.CellKey
 	for _, c := range s.Cells {
-		onDay := func(w string) bool { return strings.EqualFold(w, c.Date.Weekday().String()[:3]) }
 		if s.Window.Contains(c.Date) && c.Mode == availability.ModePlan && (slotShort == "" || s.slotIs(c.SlotID, slotShort)) &&
-			(len(weekdays) == 0 || slices.ContainsFunc(weekdays, onDay)) {
+			(FoodRule{Weekdays: weekdays}).onDay(c.Date) {
 			out = append(out, c.Key())
 		}
 	}
@@ -154,15 +215,17 @@ func (f FoodFacts) isDish() bool { return f.Composed() && varietyRole(f.Role) }
 // or a vegetarian (vegan) want for what goes beside the dish. The want's dish
 // itself is a choice (openWants), not a bar.
 func (s State) barredAt(f FoodFacts, c plate.CellKey) bool {
-	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool {
-		if !r.cells[idOf(c)] {
-			return false
-		}
-		if r.Want {
-			return r.class() != "" && !f.isDish() && breaksClass(f, r.class())
-		}
-		return r.foods[f.ID]
-	})
+	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return r.bars(f, c) })
+}
+
+func (r planFoodRule) bars(f FoodFacts, c plate.CellKey) bool {
+	switch {
+	case !r.cells[idOf(c)]:
+		return false
+	case r.Want:
+		return r.class() != "" && !f.isDish() && breaksClass(f, r.class())
+	}
+	return r.foods[f.ID]
 }
 
 // ruledAt reports whether a rule holds at the meal c.
@@ -220,7 +283,9 @@ func (s State) allowedAt(cands []FoodFacts, cells []plate.CellKey) []FoodFacts {
 	missed := func(f FoodFacts) (n int) {
 		for _, r := range s.foodRules {
 			for _, c := range cells {
-				n += b2i(r.Want && !r.weekly() && r.cells[idOf(c)] && !r.foods[f.ID])
+				if r.Want && !r.weekly() && r.cells[idOf(c)] && !r.foods[f.ID] {
+					n += r.weight()
+				}
 			}
 		}
 		return n
@@ -249,7 +314,7 @@ func (s State) takesFish(t Target) bool {
 // metBy reports whether a plate of the foods holds what the want asks for.
 func (r planFoodRule) metBy(s State, ids []int64) bool {
 	if r.class() == "" {
-		return slices.ContainsFunc(ids, func(id int64) bool { return r.foods[id] })
+		return slices.ContainsFunc(ids, func(id int64) bool { return r.meets[id] })
 	}
 	return !slices.ContainsFunc(ids, func(id int64) bool {
 		f := s.Foods[id]
@@ -283,7 +348,7 @@ func (s State) wants() []ruleMeal {
 			}
 			m := &out[len(out)-1]
 			m.met = m.met || slices.ContainsFunc(s.Plates, func(p Plate) bool {
-				return p.Cell().Equal(c.Key()) && r.metBy(s, foodIDs(p))
+				return r.eaten[idOf(p.Cell())] && r.meal(p.Cell()) == r.meal(c.Key()) && r.metBy(s, foodIDs(p))
 			})
 		}
 	}
@@ -298,15 +363,119 @@ func foodIDs(p Plate) []int64 {
 	return out
 }
 
-// wantsMet counts the wants a plate meets.
+// neverFish reports a standing rule against fish at every meal: no hint asks for
+// a fish meal then.
+func (s State) neverFish() bool {
+	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool {
+		return r.Standing && !r.Want && r.Food == foodFish && len(r.Weekdays) == 0 && r.SlotID == 0
+	})
+}
+
+// weight is what a want counts when wants compete for a meal: a standing one
+// goes before every want of a wish.
+func (r FoodRule) weight() int {
+	if r.Standing {
+		return 100
+	}
+	return 1
+}
+
+// wantsMet counts the wants a plate meets, by weight.
 func (s State) wantsMet() (n int) {
 	for _, m := range s.wants() {
-		n += b2i(m.met)
+		if m.met {
+			n += m.rule.weight()
+		}
 	}
 	return n
 }
 
-// ruleBreaks are the plates of the run that hold a food a rule keeps off them.
+// ruleIssues are the target's meals that eat a food a standing rule never wants
+// there (CodeFoodRule, one per food and rule), whoever put it there: a rule is
+// about the meal that eats a food, also as a leftover. rule and rule_de are the
+// rule in words.
+func (x *index) ruleIssues() []Issue {
+	var out []Issue
+	for _, r := range x.s.foodRules {
+		if !r.Standing || r.Want {
+			continue
+		}
+		for _, p := range x.s.Plates {
+			if !r.eaten[idOf(p.Cell())] || !x.inTarget(p.Cell()) {
+				continue
+			}
+			seen := map[int64]bool{}
+			for _, c := range p.Components {
+				if r.foods[c.FoodID] && !seen[c.FoodID] {
+					seen[c.FoodID] = true
+					out = append(out, issue("H5", CodeFoodRule, SeverityViolation).onPlate(p).
+						with("food_id", c.FoodID).with("name", x.s.Foods[c.FoodID].Name).inWords(r.FoodRule))
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (i Issue) inWords(r FoodRule) Issue {
+	return i.with("rule", ruleText(r, "en")).with("rule_de", ruleText(r, "de"))
+}
+
+// unmetRuleIssues are the standing wants no meal meets (S13), one hint per rule
+// and week: the first from today on whose planned meals are all there, as an
+// empty meal may still meet it.
+func (x *index) unmetRuleIssues() []Issue {
+	var out []Issue
+	planned := func(c plate.CellKey) bool { return len(x.byCell[idOf(c)]) > 0 }
+	last := ""
+	for _, m := range x.s.wants() {
+		end := m.cells[len(m.cells)-1]
+		rule := ruleText(m.rule.FoodRule, "en")
+		if !m.rule.Standing || m.met || rule == last || end.Date.Before(x.s.Today) || slices.ContainsFunc(m.cells, func(c plate.CellKey) bool { return !planned(c) }) {
+			continue
+		}
+		last = rule
+		is := issue("S13", CodeFoodRuleUnmet, SeveritySoft).inWords(m.rule.FoodRule)
+		switch c := m.cells[0]; {
+		case m.rule.weekly():
+		case m.rule.meal(c) == idOf(c):
+			is = is.atCell(c)
+		default:
+			is = is.onDate(c.Date)
+		}
+		out = append(out, is)
+	}
+	return out
+}
+
+// ruleText is the rule in words with its meals ("no fish (Fri)").
+func ruleText(r FoodRule, lang string) string {
+	w := wishRuleWords[lang]
+	none := w.daily
+	if (planFoodRule{FoodRule: r}).weekly() {
+		none = w.weekly
+	}
+	return fmt.Sprintf("%s (%s)", w.text(r), w.when(r.Slot, r.Weekdays, none, lang))
+}
+
+// StandingRules are the household's food rules in words, for the models.
+func StandingRules(s State) []string {
+	var out []string
+	for _, r := range s.foodRules {
+		if !r.Standing {
+			continue
+		}
+		text := ruleText(r.FoodRule, "en")
+		if r.Want {
+			text = "wanted: " + text
+		}
+		out = append(out, text)
+	}
+	return out
+}
+
+// ruleBreaks are the plates of the run that hold a food a rule keeps off them,
+// but what a standing never does (ruleIssues tells it).
 // The planner's own passes read them as a hard issue (evaluateLean), so none of
 // them makes one; no saved plan, board or tool result shows them.
 func (x *index) ruleBreaks() []Issue {
@@ -316,8 +485,10 @@ func (x *index) ruleBreaks() []Issue {
 	}
 	for _, p := range x.s.Plates {
 		for _, c := range p.Components {
-			if c.Proposed && x.s.barredAt(x.s.Foods[c.FoodID], p.Cell()) {
-				out = append(out, issue("wish", "food_rule", SeverityViolation).onPlate(p).with("food_id", c.FoodID))
+			if c.Proposed && slices.ContainsFunc(x.s.foodRules, func(r planFoodRule) bool {
+				return (!r.Standing || r.Want) && r.bars(x.s.Foods[c.FoodID], p.Cell())
+			}) {
+				out = append(out, issue("wish", CodeFoodRule, SeverityViolation).onPlate(p).with("food_id", c.FoodID))
 			}
 		}
 	}
@@ -366,7 +537,7 @@ func (h *planner) wantMet(r planFoodRule, o plate.CellKey) bool {
 		return false // o is still open
 	}
 	met := func(c plate.CellKey, ids []int64) bool {
-		return r.cells[idOf(c)] && r.meal(c) == r.meal(o) && r.metBy(h.s, ids)
+		return r.eaten[idOf(c)] && r.meal(c) == r.meal(o) && r.metBy(h.s, ids)
 	}
 	return slices.ContainsFunc(h.s.Plates, func(p Plate) bool { return met(p.Cell(), foodIDs(p)) }) ||
 		slices.ContainsFunc(h.prop.Plates, func(p ProposedPlate) bool {
@@ -378,10 +549,12 @@ func (h *planner) wantMet(r planFoodRule, o plate.CellKey) bool {
 		})
 }
 
-// missed is how many of the wants a dish does not meet.
+// missed is how many of the wants a dish does not meet, by weight.
 func missed(wants []planFoodRule, f FoodFacts) (n int) {
 	for _, r := range wants {
-		n += b2i(!r.foods[f.ID])
+		if !r.foods[f.ID] {
+			n += r.weight()
+		}
 	}
 	return n
 }
@@ -451,9 +624,12 @@ type ruleWords struct {
 	lights                string
 	guests, quick, cooks  string
 	eaters, to            string
-	daily, once           string
+	daily, once, weekly   string
 	date                  string
-	why                   map[unmetWhy]string
+	// The same about the household's standing rules; yours names the one that
+	// rules out what a wish asks for.
+	unmetYours, emptyYours, yours string
+	why                           map[unmetWhy]string
 }
 
 var wishRuleWords = map[string]ruleWords{
@@ -470,7 +646,10 @@ var wishRuleWords = map[string]ruleWords{
 		unread: "the wish could not be read",
 		light:  "light food (%s)", hearty: "filling food (%s)", lights: "light or filling meals",
 		guests: "guests on %s", quick: "at most %d minutes", cooks: "cooking days: at most %d", date: "2 Jan 2006",
-		eaters: "%s at the table (%s)", to: "%s to %s", daily: "every day", once: "once this week",
+		eaters: "%s at the table (%s)", to: "%s to %s", daily: "every day", once: "once this week", weekly: "once a week",
+		unmetYours: "Your food rules could not be met everywhere: %s.",
+		emptyYours: "Left empty: %s. No dish is left there that keeps to your food rules (%s).",
+		yours:      "your rule: %s",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "no such recipe in your library", unmetRule: "your wish also rules it out", unmetHousehold: "your diet, allergies or never items",
 			unmetTime: "does not fit the cooking times", unmetRecent: "every such recipe was eaten or planned shortly before", unmetKept: "that meal was planned already", unmetOther: "did not fit the plan",
@@ -489,7 +668,10 @@ var wishRuleWords = map[string]ruleWords{
 		unread: "der Wunsch ließ sich nicht lesen",
 		light:  "leichtes Essen (%s)", hearty: "deftiges Essen (%s)", lights: "leichte oder deftige Mahlzeiten",
 		guests: "Gäste am %s", quick: "höchstens %d Minuten", cooks: "Kochtage: höchstens %d", date: "2.1.2006",
-		eaters: "%s am Tisch (%s)", to: "%s bis %s", daily: "jeden Tag", once: "einmal diese Woche",
+		eaters: "%s am Tisch (%s)", to: "%s bis %s", daily: "jeden Tag", once: "einmal diese Woche", weekly: "einmal pro Woche",
+		unmetYours: "Deine Essensregeln ließen sich nicht überall erfüllen: %s.",
+		emptyYours: "Leer geblieben: %s. Dafür ist kein Gericht übrig, das zu deinen Essensregeln passt (%s).",
+		yours:      "deine Regel: %s",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "kein solches Rezept vorhanden", unmetRule: "dein Wunsch schließt es auch aus", unmetHousehold: "deine Ernährung, Allergien oder was du nie isst",
 			unmetTime: "passt nicht in die Kochzeiten", unmetRecent: "jedes solche Rezept gab es kurz vorher schon", unmetKept: "diese Mahlzeit war schon geplant", unmetOther: "passte nicht in den Plan",
@@ -643,29 +825,39 @@ const (
 	unmetKept
 )
 
-// foodRuleNotes name, for the plan s, the wants of the target's days no meal
-// meets, with the reason, the meals no dish was left for and the meals the run
-// did not plan that break a rule.
-func foodRuleNotes(s State, t Target, lang string) []string {
-	if len(s.foodRules) == 0 {
+// foodRuleNotes name, for the plan s, the wants of the wish in the target's days
+// no meal meets, with the reason, the meals no dish was left for and the meals
+// the run did not plan that break a rule.
+func foodRuleNotes(s State, t Target, lang string) []string { return ruleNotes(s, t, lang, false) }
+
+// standingRuleNotes are foodRuleNotes for the household's own rules; what a kept
+// meal breaks is an issue with its own line (unplannedHouseholdBreaks).
+func standingRuleNotes(s State, t Target, lang string) []string { return ruleNotes(s, t, lang, true) }
+
+func ruleNotes(s State, t Target, lang string, standing bool) []string {
+	of := func(r planFoodRule) bool { return r.Standing == standing }
+	if !slices.ContainsFunc(s.foodRules, of) {
 		return nil
 	}
 	w, x := wishRuleWords[lang], newIndex(s, t)
+	if standing {
+		w.unmet, w.empty = w.unmetYours, w.emptyYours
+	}
 	days := map[int]bool{}
 	for _, c := range t.Cells {
 		days[dayOf(c.Date)] = true
 	}
 	type group struct {
 		text string
-		why  unmetWhy
+		why  string
 	}
 	var order []group
 	meals := map[group][]string{}
 	for _, m := range s.wants() {
-		if m.met || !slices.ContainsFunc(m.cells, func(c plate.CellKey) bool { return days[dayOf(c.Date)] }) {
+		if m.met || !of(m.rule) || !slices.ContainsFunc(m.cells, func(c plate.CellKey) bool { return days[dayOf(c.Date)] }) {
 			continue
 		}
-		g := group{w.text(m.rule.FoodRule), x.whyUnmet(m)}
+		g := group{w.text(m.rule.FoodRule), x.whyUnmet(m, lang)}
 		if _, ok := meals[g]; !ok {
 			order = append(order, g)
 		}
@@ -682,13 +874,13 @@ func foodRuleNotes(s State, t Target, lang string) []string {
 	for _, g := range order {
 		at := meals[g]
 		if len(at) == 0 {
-			unmet = append(unmet, fmt.Sprintf("%s (%s)", g.text, w.why[g.why]))
+			unmet = append(unmet, fmt.Sprintf("%s (%s)", g.text, g.why))
 			continue
 		}
 		if n := len(at) - maxWishParts; n > 0 {
 			at = append(at[:maxWishParts:maxWishParts], fmt.Sprintf(w.more, n))
 		}
-		unmet = append(unmet, fmt.Sprintf(w.part, g.text, strings.Join(at, ", "), w.why[g.why]))
+		unmet = append(unmet, fmt.Sprintf(w.part, g.text, strings.Join(at, ", "), g.why))
 	}
 	if len(unmet) > 0 {
 		out = append(out, fmt.Sprintf(w.unmet, w.list(unmet)))
@@ -697,6 +889,12 @@ func foodRuleNotes(s State, t Target, lang string) []string {
 	for _, c := range emptyMeals(s, t) {
 		if !s.Profile.CookDays.Cooks(c.Date.Weekday()) || (!s.ruledAt(c) && capUsed(s, t, c.Date)) {
 			continue // the lines of the cooking times name it
+		}
+		ruled := func(standing bool) bool {
+			return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return r.Standing == standing && r.cells[idOf(c)] })
+		}
+		if ruled(true) && !ruled(false) != standing {
+			continue // named once: beside the wish when one of its rules is there too
 		}
 		empty = append(empty, cellIn(s, c.Date, c.SlotID, lang))
 		for _, r := range s.foodRules {
@@ -709,6 +907,9 @@ func foodRuleNotes(s State, t Target, lang string) []string {
 		out = append(out, strings.Replace(fmt.Sprintf(w.empty, w.list(empty), w.list(rules)), " ()", "", 1))
 	}
 	for _, p := range s.Plates {
+		if standing {
+			break
+		}
 		for _, r := range s.foodRulesAt(p, days) {
 			for _, c := range p.Components {
 				if !r.Want && !c.Proposed && r.foods[c.FoodID] {
@@ -723,26 +924,46 @@ func foodRuleNotes(s State, t Target, lang string) []string {
 	return out
 }
 
-// foodRulesAt are the rules a plate the run did not plan is under: a routine
+// foodRulesAt are the wish's rules a plate the run did not plan is under: a routine
 // meal is no planned cell, but the user's rule means it too.
 func (s State) foodRulesAt(p Plate, days map[int]bool) []planFoodRule {
 	if !days[dayOf(p.Date)] {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(s.foodRules), func(r planFoodRule) bool {
-		onDay := func(d string) bool { return strings.EqualFold(d, p.Date.Weekday().String()[:3]) }
-		return (len(r.Weekdays) > 0 && !slices.ContainsFunc(r.Weekdays, onDay)) || (r.Slot != "" && !s.slotIs(p.SlotID, r.Slot))
+		return r.Standing || !r.onDay(p.Date) || (r.Slot != "" && !s.slotIs(p.SlotID, r.Slot))
 	})
 }
 
 // whyUnmet is why the want m has no meal: what no dish passes, unmetOther when
-// one does not fit for this and another for that.
-func (x *index) whyUnmet(m ruleMeal) unmetWhy {
+// one does not fit for this and another for that. A standing rule that rules it
+// out is named: a wish never lifts one.
+func (x *index) whyUnmet(m ruleMeal, lang string) string {
+	why, by := x.unmetBy(m)
+	if by != nil {
+		return fmt.Sprintf(wishRuleWords[lang].yours, ruleText(by.FoodRule, lang))
+	}
+	return wishRuleWords[lang].why[why]
+}
+
+// unmetBy is why the want has no meal, and for unmetRule the standing rule that
+// is it, nil for a rule of the wish.
+func (x *index) unmetBy(m ruleMeal) (unmetWhy, *planFoodRule) {
+	// against is a rule that keeps the dish off the meal: a bar, or against a
+	// wish a standing want of that meal the dish does not meet.
+	against := func(f FoodFacts, c plate.CellKey) *planFoodRule {
+		for i, r := range x.s.foodRules { // the standing ones are first
+			if r.bars(f, c) || (r.Standing && r.Want && !m.rule.Standing && r.cells[idOf(c)] && r.meal(c) == idOf(c) && !r.foods[f.ID]) {
+				return &x.s.foodRules[i]
+			}
+		}
+		return nil
+	}
 	if !slices.ContainsFunc(m.cells, func(c plate.CellKey) bool {
 		at := x.byCell[idOf(c)]
 		return len(at) == 0 || x.s.Plates[at[0]].Proposed()
 	}) {
-		return unmetKept
+		return unmetKept, nil
 	}
 	since := x.s.Window.Start.AddDate(0, 0, -7*x.s.Settings.VarietyWeeks)
 	type step struct {
@@ -754,7 +975,7 @@ func (x *index) whyUnmet(m ruleMeal) unmetWhy {
 			return f.Composed() && !f.Archived && isMain(f.Role, x.mealOf(c.SlotID))
 		}},
 		{unmetHousehold, func(f FoodFacts, _ plate.CellKey) bool { return x.s.barred(f) == "" }},
-		{unmetRule, func(f FoodFacts, c plate.CellKey) bool { return !x.s.barredAt(f, c) }},
+		{unmetRule, func(f FoodFacts, c plate.CellKey) bool { return against(f, c) == nil }},
 	}
 	last := []step{
 		{unmetTime, func(f FoodFacts, c plate.CellKey) bool {
@@ -775,22 +996,29 @@ func (x *index) whyUnmet(m ruleMeal) unmetWhy {
 		}
 	}
 	for _, st := range steps {
-		if left = slices.DeleteFunc(left, func(o option) bool { return !st.ok(o.f, o.c) }); len(left) == 0 {
-			return st.why
+		was := slices.Clone(left)
+		if left = slices.DeleteFunc(left, func(o option) bool { return !st.ok(o.f, o.c) }); len(left) > 0 {
+			continue
 		}
+		if st.why == unmetRule && len(was) > 0 {
+			if by := against(was[0].f, was[0].c); by.Standing {
+				return st.why, by
+			}
+		}
+		return st.why, nil
 	}
 	for _, st := range last {
 		if !slices.ContainsFunc(left, func(o option) bool { return st.ok(o.f, o.c) }) {
-			return st.why
+			return st.why, nil
 		}
 	}
-	return unmetOther
+	return unmetOther, nil
 }
 
 // in reports whether the text names the rule's food.
 func (r FoodRule) in(text string) bool {
 	return slices.ContainsFunc(diet.Words(text), func(w string) bool {
-		if c := foodClass(w); c != "" {
+		if c := foodrule.ClassOf(w); c != "" {
 			return c == r.Food
 		}
 		return slices.ContainsFunc(diet.Words(r.Food), func(f string) bool { return len(f) > 3 && diet.NamesFood(diet.Fold(w), f) })

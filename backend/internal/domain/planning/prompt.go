@@ -21,7 +21,7 @@ import (
 
 // PromptVersion is the run log's prompt_version of LLM runs: bump it on
 // every change to the prompt or the submit_plan schema.
-const PromptVersion = "p35"
+const PromptVersion = "p36"
 
 // PromptTokenBudget caps the estimated input tokens of the system prompt
 // (D18): candidates beyond it are left out.
@@ -195,6 +195,9 @@ func RenderPlanSummary(s State, issues []Issue) string {
 	writeSettings(&settings, ChooseInput{State: s})
 	// The chat reads cooking times; the planner's own prompt keeps its words.
 	b.WriteString(strings.ReplaceAll(settings.String(), "cooking occasions", "cooking times"))
+	for _, r := range StandingRules(s) {
+		b.WriteString("- food rule of the user: " + r + "\n")
+	}
 	x := newIndex(s, Target{})
 	writeSummaryCells(&b, x)
 	writeSummarySessions(&b, x)
@@ -393,6 +396,9 @@ Hard rules (a checker rejects violations):
 		fmt.Fprintf(b, "H5 every recipe's diet class fits the diet type (%s)%s.\n", s.Profile.DietType, meatLimit(s.Profile))
 	} else if s.Profile.MeatDaysPerWeekMax != nil {
 		fmt.Fprintf(b, "H5 at most %d days of the week have an omnivore recipe.\n", *s.Profile.MeatDaysPerWeekMax)
+	}
+	if rules := StandingRules(s); len(rules) > 0 {
+		fmt.Fprintf(b, "H5 the user's own food rules hold at every meal they name, also for a leftover; one that is wanted is met where a candidate fits: %s.\n", strings.Join(rules, "; "))
 	}
 	b.WriteString("H6 fixed plates and sessions stay as they are; propose sessions only on fill cells.\n")
 	b.WriteString("H7 sessions and components are candidate recipes, portions are positive and at most 1.5 per eater, every plate has a component.\n")
