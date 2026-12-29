@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,36 @@ func holdsNamed(f planning.FoodFacts, name string) bool {
 	return strings.Contains(strings.ToLower(f.Name), name)
 }
 
+// planByRules plans the household's week under the rules and checks that it is
+// saved and that no meal of it holds what a never keeps off it.
+func planByRules(t *testing.T, h string, start time.Time, rules []planning.FoodRule) {
+	t.Helper()
+	e := newEnv(t, "gen-"+h, start)
+	e.deps.Extractor = ruleReader{rules}
+	svc := planning.NewService(e.deps)
+	id, err := svc.Generate(e.ctx, planning.Request{Start: start, Today: today, Chooser: airun.ChooserLLM, Instruction: "food rules"})
+	require.NoError(t, err)
+	run, err := e.deps.Runs.PlanRun(e.ctx, id)
+	require.NoError(t, err)
+	t.Logf("%+v\n%s %s\n%s", rules, run.Status, run.ErrorKey, run.Notes)
+	require.NotEqual(t, airun.StatusError, run.Status, run.Notes)
+	s := e.st()
+	for _, p := range s.Plates {
+		if p.Confirmed || !s.Window.Contains(p.Date) {
+			continue
+		}
+		for _, rule := range rules {
+			if rule.Want || (rule.Slot != "" && rule.Slot != slotWord(s, p.SlotID)) ||
+				(len(rule.Weekdays) > 0 && !slices.Contains(rule.Weekdays, strings.ToLower(p.Date.Weekday().String()[:3]))) {
+				continue
+			}
+			for _, c := range p.Components {
+				assert.False(t, holdsNamed(s.Foods[c.FoodID], rule.Food), "%s %s: %s on a meal without %s", p.Date.Format("Mon"), slotWord(s, p.SlotID), s.Foods[c.FoodID].Name, rule.Food)
+			}
+		}
+	}
+}
+
 // PL (v1.23): no meal a run plans holds a food its wish keeps off that meal,
 // whatever the rules, the household and the week; the run still saves its plan.
 func TestPL_NoPlannedMealBreaksANever(t *testing.T) {
@@ -45,7 +76,6 @@ func TestPL_NoPlannedMealBreaksANever(t *testing.T) {
 		for wi, start := range plannerWks {
 			t.Run(fmt.Sprintf("%s/%s", h, start.Format("01-02")), func(t *testing.T) {
 				t.Parallel()
-				e := newEnv(t, "gen-"+h, start)
 				r := rand.New(rand.NewSource(int64(10*hi + wi)))
 				var rules []planning.FoodRule
 				for range 1 + r.Intn(3) {
@@ -59,30 +89,23 @@ func TestPL_NoPlannedMealBreaksANever(t *testing.T) {
 					}
 					rules = append(rules, rule)
 				}
-				e.deps.Extractor = ruleReader{rules}
-				svc := planning.NewService(e.deps)
-				id, err := svc.Generate(e.ctx, planning.Request{Start: start, Today: today, Chooser: airun.ChooserLLM, Instruction: "food rules"})
-				require.NoError(t, err)
-				run, err := e.deps.Runs.PlanRun(e.ctx, id)
-				require.NoError(t, err)
-				t.Logf("%+v\n%s %s\n%s", rules, run.Status, run.ErrorKey, run.Notes)
-				require.NotEqual(t, airun.StatusError, run.Status, run.Notes)
-				s := e.st()
-				for _, p := range s.Plates {
-					if p.Confirmed || !s.Window.Contains(p.Date) {
-						continue
-					}
-					for _, rule := range rules {
-						if rule.Want || (rule.Slot != "" && rule.Slot != slotWord(s, p.SlotID)) ||
-							(len(rule.Weekdays) > 0 && !slices.Contains(rule.Weekdays, strings.ToLower(p.Date.Weekday().String()[:3]))) {
-							continue
-						}
-						for _, c := range p.Components {
-							assert.False(t, holdsNamed(s.Foods[c.FoodID], rule.Food), "%s %s: %s on a meal without %s", p.Date.Format("Mon"), slotWord(s, p.SlotID), s.Foods[c.FoodID].Name, rule.Food)
-						}
-					}
-				}
+				planByRules(t, h, start, rules)
 			})
 		}
 	}
+}
+
+// Weeks where the rules leave a meal only a dish that repeats too soon or a meat
+// day too many: such a meal eats a batch or stays empty, the week is saved.
+func TestPL_RulesNeverKeepAWeekFromBeingSaved(t *testing.T) {
+	t.Run("the dinners' rule uses up a lunch's dishes", func(t *testing.T) {
+		planByRules(t, "newuser", plannerWks[3], []planning.FoodRule{{Slot: "dinner", Food: "tomat"}})
+	})
+	t.Run("a meat day too many", func(t *testing.T) {
+		planByRules(t, "dev", plannerWks[1], []planning.FoodRule{
+			{Weekdays: []string{"mon", "tue", "sun"}, Slot: "dinner", Food: "reis"},
+			{Slot: "dinner", Want: true, Food: "meat"},
+			{Weekdays: []string{"tue", "wed"}, Slot: "dinner", Food: "tomat"},
+		})
+	})
 }

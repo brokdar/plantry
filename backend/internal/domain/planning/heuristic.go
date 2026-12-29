@@ -1205,9 +1205,11 @@ func (h *planner) place(pp ProposedPlate, code string) {
 // it covers.
 func (h *planner) cook(c plate.CellKey) error {
 	main, ok := h.pickMain(c)
-	if ok && h.s.ruledAt(c) && h.repeatsMore(main, c) {
-		// The wish's rules leave only a dish that comes again too soon: a batch
-		// feeds the meal, else it stays empty.
+	if ok && len(h.s.foodRules) > 0 && h.repeatsMore(main, c) {
+		// Only a dish that comes again too soon is left: a batch feeds the meal,
+		// else it stays empty. One such repeat (H8) and the run saves nothing, and
+		// it can come at any meal of a run with rules, not only at one a rule
+		// names: the others took the dishes this one would have had.
 		if h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
 			return nil
 		}
