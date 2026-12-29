@@ -737,7 +737,7 @@ func (s *State) feedsUntil(f FoodFacts, from, c plate.CellKey) bool {
 // eatAnyway fills c from a batch even if that adds a meat day past the
 // limit, when the day's cooking cap leaves nothing else.
 func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
-	if len(h.s.foodRules) > 0 {
+	if h.s.ruledAt(c) {
 		// What a want asks for gives way before any limit does.
 		h.wantsOff = true
 		sup, grow := h.supplyFor(c, eaters), false
@@ -755,7 +755,7 @@ func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
 	place := func(sup *supply, grow bool) bool {
 		h.allowMeat = false
 		if h.supplyOverMeat(sup, c) {
-			if len(h.s.foodRules) > 0 {
+			if h.s.ruledAt(c) {
 				return false // a wish breaks no limit: the meal stays empty
 			}
 			h.notes = append(h.notes, fmt.Sprintf(h.text(textMeatOver), h.weekday(c.Date), *h.s.Profile.MeatDaysPerWeekMax))
@@ -1205,7 +1205,7 @@ func (h *planner) place(pp ProposedPlate, code string) {
 // it covers.
 func (h *planner) cook(c plate.CellKey) error {
 	main, ok := h.pickMain(c)
-	if ok && len(h.s.foodRules) > 0 && h.repeatsMore(main, c) {
+	if ok && h.s.ruledAt(c) && h.repeatsMore(main, c) {
 		// The wish's rules leave only a dish that comes again too soon: a batch
 		// feeds the meal, else it stays empty.
 		if h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {

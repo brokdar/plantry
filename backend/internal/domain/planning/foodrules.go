@@ -147,6 +147,11 @@ func (s State) barredAt(f FoodFacts, c plate.CellKey) bool {
 	})
 }
 
+// ruledAt reports whether a rule holds at the meal c.
+func (s State) ruledAt(c plate.CellKey) bool {
+	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return r.cells[idOf(c)] })
+}
+
 func breaksClass(f FoodFacts, c diet.Class) bool {
 	return diet.Valid(f.dietFloor()) && !diet.Compatible(f.dietFloor(), c)
 }
@@ -363,13 +368,15 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 	}
 	here := h.openWants(c)
 	ahead, scarce := map[int64]bool{}, map[int64]bool{}
+	limit, limited := h.s.cookLimit(c.Date)
+	last := limited && len(h.occasions[dayOf(c.Date)]) >= limit-1 // c takes its day's last cooking time
 	for _, r := range h.s.foodRules {
 		if !r.Want {
 			continue
 		}
 		var open []plate.CellKey
 		for _, o := range h.open {
-			if r.cells[idOf(o)] && !h.done[idOf(o)] && plate.Before(c, o, h.order) && !(r.daily && (dayOf(o.Date) == dayOf(c.Date) || h.wantMetOn(r, o.Date))) {
+			if r.cells[idOf(o)] && !h.done[idOf(o)] && plate.Before(c, o, h.order) && (!r.daily || (dayOf(o.Date) != dayOf(c.Date) && !h.wantMetOn(r, o.Date))) {
 				open = append(open, o)
 			}
 		}
@@ -382,7 +389,7 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 			}
 		}
 		for _, o := range open {
-			if h.s.cooksOn(o.Date) || slices.ContainsFunc(h.supplies, func(sup *supply) bool {
+			if (h.s.cooksOn(o.Date) && (!last || dayOf(o.Date) != dayOf(c.Date))) || slices.ContainsFunc(h.supplies, func(sup *supply) bool {
 				return r.foods[sup.food] && h.s.feedsUntil(h.s.Foods[sup.food], sup.cook.CookCell(), o)
 			}) {
 				continue
