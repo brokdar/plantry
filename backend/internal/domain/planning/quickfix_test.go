@@ -85,11 +85,11 @@ func TestParseConstraints_QuickLimit(t *testing.T) {
 	e := newSvcEnv(t)
 	st, err := e.deps.Builder.Build(e.ctx, window.Window{Start: e.start, End: e.start.AddDate(0, 0, 6)}, day(svcToday), e.start, e.start.AddDate(0, 0, 6))
 	require.NoError(t, err)
-	c := planning.ParseConstraints(st, []byte(`{"quick":{"minutes":30,"slot":"dinner","weekdays":["mon","tue","wed","thu","fri"]}}`))
+	c := planning.ParseConstraints(st, "", []byte(`{"quick":{"minutes":30,"slot":"dinner","weekdays":["mon","tue","wed","thu","fri"]}}`))
 	require.NotNil(t, c.Quick)
 	assert.Equal(t, 30, c.Quick.Minutes)
 	assert.Empty(t, c.Ignored)
-	none := planning.ParseConstraints(st, []byte(`{"quick":{"minutes":30,"slot":"supper"}}`))
+	none := planning.ParseConstraints(st, "", []byte(`{"quick":{"minutes":30,"slot":"supper"}}`))
 	assert.Nil(t, none.Quick)
 	assert.NotEmpty(t, none.Ignored, "a limit that names no planned cell is said, not dropped silently")
 }

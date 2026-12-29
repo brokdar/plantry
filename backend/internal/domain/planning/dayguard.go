@@ -231,7 +231,7 @@ func (x *index) coldFirstMeal(base State, t Target, in Proposal, merged State, e
 			aim *= LightMealShare
 		}
 	}
-	comps, ok := merged.composeColdPlate(skip, aim, dayTarget)
+	comps, ok := merged.composeColdPlate(merged.barredFoods(skip, ep.Cell()), aim, dayTarget)
 	if !ok {
 		return in, "", false, "No cold plate could be made from the no-cook foods of the household."
 	}

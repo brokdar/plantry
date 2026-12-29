@@ -103,6 +103,9 @@ func (s State) eatenAtMeals(match func(FoodFacts) bool) bool {
 // addOnFits reports whether leaf f may be added to plate p (slot is the
 // plate's slot short name).
 func (s State) addOnFits(p Plate, f FoodFacts, slot string) bool {
+	if s.barredAt(f, p.Cell()) {
+		return false
+	}
 	if !s.PairAddOns {
 		return true
 	}

@@ -99,7 +99,7 @@ func MatchesWord(folded string, alts []Alt) bool {
 	if len(alts) == 1 && len(alts[0].Word) >= 5 && strings.Contains(folded, alts[0].Word) {
 		return true
 	}
-	for _, w := range strings.FieldsFunc(folded, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range Words(folded) {
 		for _, a := range alts {
 			if a.Exact {
 				if namesMember(w, a.Word) {
@@ -111,4 +111,47 @@ func MatchesWord(folded string, alts []Alt) bool {
 		}
 	}
 	return false
+}
+
+// Words are the words of a text: its runs of letters and digits.
+func Words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// nuts are the endings that make a word a nut ("walnuts", "Haselnüsse").
+var nuts = []string{"nut", "nuss", "nuesse"}
+
+// notKinds are the words that end like a food they are no kind of.
+var notKinds = []string{"coconut", "kokosnuss", "kokosnuesse", "muskatnuss", "butternut", "doughnut", "tamarind", "leberkaese", "fleischkaese"}
+
+// NamesFood reports whether the folded text names the food of the typed word or
+// a kind of it: MatchesWord, or a word that ends in the food ("tomaten" finds
+// "Kirschtomaten", "auberginen" "Aubergine").
+func NamesFood(folded, word string) bool {
+	alts := SearchAlternatives(word)
+	if MatchesWord(folded, alts) {
+		return true
+	}
+	ends := []string{}
+	for _, a := range alts {
+		if !a.Exact && len(a.Word) >= 4 {
+			ends = append(ends, a.Word)
+		}
+	}
+	if len(alts) == 1 { // no word of the table: its singular too
+		for _, p := range pluralSuffixes {
+			if one, ok := strings.CutSuffix(alts[0].Word, p); ok && len(one) >= 4 {
+				ends = append(ends, one)
+			}
+		}
+		if slices.ContainsFunc(nuts, func(n string) bool { return namesMember(alts[0].Word, n) }) {
+			ends = nuts
+		}
+	}
+	return slices.ContainsFunc(Words(folded), func(w string) bool {
+		return slices.ContainsFunc(ends, func(e string) bool {
+			at := strings.LastIndex(w, e)
+			return at >= 0 && namesMember(w[at:], e)
+		}) && !slices.ContainsFunc(notKinds, func(n string) bool { return namesMember(w, n) })
+	})
 }

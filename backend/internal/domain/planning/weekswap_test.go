@@ -101,7 +101,7 @@ func TestGuardWeek_SwapsMeatAndPlacesFish(t *testing.T) {
 
 	s := meatyWeek()
 	target := windowTarget(s)
-	got, notes := planning.GuardWeek(s, target, prop, nil, "")
+	got, notes := planning.GuardWeek(s, target, prop, nil)
 	assert.LessOrEqual(t, meatOf(s, got), 300.0+1e-9)
 	assert.NotEmpty(t, notes)
 	for _, n := range notes {
@@ -132,7 +132,7 @@ func TestGuardWeek_Limits(t *testing.T) {
 
 	t.Run("nothing is forced without a suitable main, and the issue says so", func(t *testing.T) {
 		s := over // every main holds meat: no swap lowers it
-		got, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+		got, notes := planning.GuardWeek(s, windowTarget(s), prop, nil)
 		assert.Empty(t, notes)
 		assert.InDelta(t, meatOf(s, prop), meatOf(s, got), 1e-9)
 		ev := planning.EvaluateWeek(planning.Merge(s, windowTarget(s), got), windowTarget(s))
@@ -150,13 +150,13 @@ func TestGuardWeek_Limits(t *testing.T) {
 	t.Run("a vegetarian diet is untouched", func(t *testing.T) {
 		s := meatyWeek()
 		s.Profile.DietType = profile.DietVegetarian
-		got, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+		got, notes := planning.GuardWeek(s, windowTarget(s), prop, nil)
 		assert.Empty(t, notes)
 		assert.Equal(t, prop, got)
 	})
-	t.Run("a vegetarian instruction places no fish", func(t *testing.T) {
-		s := meatyWeek()
-		_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "vegetarisch diese Woche, high protein")
+	t.Run("a vegetarian week places no fish", func(t *testing.T) {
+		s := meatyWeek().WithFoodRules([]planning.FoodRule{{Food: "fish"}})
+		_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil)
 		for _, n := range notes {
 			assert.False(t, strings.HasPrefix(n, "Weekly fish"), n)
 		}
@@ -164,7 +164,7 @@ func TestGuardWeek_Limits(t *testing.T) {
 	t.Run("excluded foods are not placed", func(t *testing.T) {
 		s := meatyWeek()
 		skip := map[int64]bool{108: true, 109: true, 110: true, 111: true, 112: true, 113: true, 114: true, 115: true, 116: true}
-		got, _ := planning.GuardWeek(s, windowTarget(s), prop, skip, "")
+		got, _ := planning.GuardWeek(s, windowTarget(s), prop, skip)
 		assert.InDelta(t, meatOf(s, prop), meatOf(s, got), 1e-9)
 	})
 }
@@ -279,7 +279,7 @@ func TestGuardWeek_SwapsWholeBatchesAndKeepsCookingDays(t *testing.T) {
 	target := windowTarget(s)
 	require.Greater(t, meatOf(s, prop), 300.0)
 	daysBefore := cookDaysOf(s, prop)
-	got, notes := planning.GuardWeek(s, target, prop, nil, "")
+	got, notes := planning.GuardWeek(s, target, prop, nil)
 	assert.LessOrEqual(t, meatOf(s, got), 300.0+1e-9)
 	assert.LessOrEqual(t, len(got.Sessions), len(prop.Sessions), "no session is added")
 	assert.LessOrEqual(t, cookDaysOf(s, got), daysBefore, "no cooking day is added")
@@ -337,7 +337,7 @@ func TestGuardWeek_KeepsTheNewDish(t *testing.T) {
 	s, prop := newDishWeek(t)
 	target := windowTarget(s)
 	require.Greater(t, meatOf(s, prop), 300.0)
-	got, notes := planning.GuardWeek(s, target, prop, nil, "")
+	got, notes := planning.GuardWeek(s, target, prop, nil)
 	assert.LessOrEqual(t, meatOf(s, got), 300.0+1e-9)
 	assert.True(t, slices.ContainsFunc(got.Sessions, func(ss planning.ProposedSession) bool { return ss.FoodID == 101 }), "the new dish stays: %v", notes)
 }
@@ -350,7 +350,7 @@ func TestGuardWeek_NewDishOverTheMeatGuidelineStays(t *testing.T) {
 	withGroups(s, 102, planning.FoodGroups{})
 	target := windowTarget(s)
 	require.Greater(t, meatOf(s, prop), 300.0)
-	got, notes := planning.GuardWeek(s, target, prop, nil, "")
+	got, notes := planning.GuardWeek(s, target, prop, nil)
 	assert.True(t, slices.ContainsFunc(got.Sessions, func(ss planning.ProposedSession) bool { return ss.FoodID == 101 }), "the new dish stays: %v", notes)
 	assert.False(t, slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "Weekly meat") }), "%v", notes)
 }
@@ -379,7 +379,7 @@ func TestGuardWeek_ChefOnSwapsNoSlowRecipeOntoAWeekday(t *testing.T) {
 		s.Foods[id] = f
 		slow[id] = !planned[id]
 	}
-	got, _ := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+	got, _ := planning.GuardWeek(s, windowTarget(s), prop, nil)
 	for _, ss := range planning.Merge(s, windowTarget(s), got).Sessions {
 		wd := ss.CookDate.Weekday()
 		if slow[ss.FoodID] && wd != time.Saturday && wd != time.Sunday {

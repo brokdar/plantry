@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
-	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
@@ -22,7 +22,7 @@ import (
 // a meal.
 
 // WishVersion is the run log's prompt version of the extraction.
-const WishVersion = "x1"
+const WishVersion = "x2"
 
 const (
 	wishToolName  = "set_constraints"
@@ -36,13 +36,14 @@ type Constraints struct {
 	Light []LightIntent
 	// MaxCookDays is the most days to cook on (0: none stated).
 	MaxCookDays int
-	// Avoid are recipes the plan must not hold.
-	Avoid []int64
 	// Eaters is the number of eaters per date (guests).
 	Eaters map[string]float64
 	// Quick is a time limit on meals (quick dinners on weekdays); nil: none.
 	Quick *QuickLimit
-	// Ignored says, in words, what of the wish could not be used.
+	// Rules are what is eaten, or is not, at some meals.
+	Rules []FoodRule
+	// Ignored says, in words of the notes' language, what of the wish could not
+	// be used.
 	Ignored []string
 }
 
@@ -95,19 +96,22 @@ func (e *LLMExtractor) Ready(ctx context.Context) error {
 }
 
 func wishSchema() string {
+	const words = `"words":{"type":"string","description":"the words of the wish this comes from, exactly as written"},`
 	return `{"type":"object","additionalProperties":false,"properties":{
-  ` + LightSchema(false) + `,
+  ` + strings.Replace(LightSchema(false), `"level":`, words+`"level":`, 1) + `,
   "max_cook_days":{"type":"integer","minimum":1,"maximum":7,"description":"Only when the wish limits the days on which anything is cooked (for example: I can only cook on two days): that number."},
-  "avoid_foods":{"type":"array","maxItems":10,"items":{"type":"string"},"description":"Names of dishes the wish says to leave out (I do not want the lentil curry), exactly as named."},
-  "quick":{"type":"object","required":["minutes"],"properties":{"minutes":{"type":"integer","minimum":5,"maximum":180},"slot":{"type":"string","description":"lunch or dinner; leave out for every meal"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]},"description":"the days of the week it applies to (Monday to Friday: mon to fri); leave out for every day"}},"description":"Only when the wish limits how long meals may take (quick weekday dinners, at most 30 minutes): the minutes, the slot and the weekdays."},
-  "eaters":{"type":"array","maxItems":14,"items":{"type":"object","required":["date","count"],"properties":{"date":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"count":{"type":"number","minimum":1,"maximum":20}}},"description":"The number of people eating on a date when the wish names guests."}
+  "max_cook_days_words":{"type":"string","description":"With max_cook_days: the words of the wish it comes from, exactly as written."},
+  "quick":{"type":"object","required":["minutes","words"],"properties":{` + words + `"minutes":{"type":"integer","minimum":5,"maximum":180},"slot":{"type":"string","description":"lunch or dinner; leave out for every meal"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]},"description":"the days of the week it applies to (Monday to Friday: mon to fri); leave out for every day"}},"description":"Only when the wish limits how long meals may take (quick weekday dinners, at most 30 minutes): the minutes, the slot and the weekdays."},
+  "food_rules":{"type":"array","maxItems":10,"items":{"type":"object","required":["words","rule","food"],"properties":{` + words + `"rule":{"type":"string","enum":["never","want"]},"food":{"type":"string","description":"meat, fish, vegetarian or vegan; else the name of a dish or an ingredient, copied from the wish as written, in its language, never translated (pizza, Pilzen)"},"weekdays":{"type":"array","items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]}},"slot":{"type":"string"}}},"description":"What is eaten, or is not, on some days, at some meals or at all; weekdays and slot as in quick. Leave weekdays out when the wish names no day: a never then holds all week, a want of meat, fish or a dish is one meal of the week. Every day: all seven weekdays. No mushrooms, or not the lentil curry: never, without weekdays. No meat on Fridays and fish on Tuesday: never meat, fri; want fish, tue. Meat only at the weekend: never meat, mon to fri. Only fish on Friday: want fish, fri. Vegetarian lunches: want vegetarian, slot lunch."},
+  "eaters":{"type":"array","maxItems":14,"items":{"type":"object","required":["words","date","count"],"properties":{` + words + `"date":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"count":{"type":"number","minimum":1,"maximum":20}}},"description":"The number of people eating on a date when the wish names guests."},
+  "unused":{"type":"array","maxItems":5,"items":{"type":"string"},"description":"Fill this last: only what is left of the wish when all other fields are filled, nothing an entry above holds. Each part in the user's exact words, at most 80 characters."}
 }}`
 }
 
 func wishTool() llm.Tool {
 	return llm.Tool{
 		Name:        wishToolName,
-		Description: "Record what the user's wish for the week asks for, only what it states: light or filling meals or days, a limit on cooking days, how long meals may take, dishes to leave out, guests. Leave a field out when the wish does not say it. You never plan meals.",
+		Description: "Record what the user's wish for the week asks for, only what it states: light or filling meals or days, a limit on cooking days, how long meals may take, food to eat or to leave out, guests. Leave a field out when the wish does not say it. You never plan meals.",
 		Schema:      json.RawMessage(wishSchema()),
 	}
 }
@@ -142,67 +146,89 @@ func (e *LLMExtractor) Extract(ctx context.Context, s State, instruction string)
 	}
 	for _, b := range resp.Message.Content {
 		if b.Type == llm.ContentTypeToolUse && b.ToolUseName == wishToolName {
-			return ParseConstraints(s, b.ToolUseInput), nil
+			return ParseConstraints(s, instruction, b.ToolUseInput), nil
 		}
 	}
-	return Constraints{Ignored: []string{"the wish could not be read"}}, nil
+	return Constraints{Ignored: []string{wishRuleWords[noteLang(s.Profile.Locale)].unread}}, nil
 }
 
-// ParseConstraints validates a set_constraints input against the state: a
-// light entry the window or slots reject, a food name that is not exactly one
-// recipe, a date outside the window and a number out of range are left out
-// and named in Ignored. It never fails.
-func ParseConstraints(s State, raw json.RawMessage) Constraints {
+// ParseConstraints validates a set_constraints input for the wish instruction against the state: a
+// light entry the window or slots reject, a rule for no meal of the plan, a date
+// outside the window and a number out of range are left out and named in
+// Ignored, as is what the model says it did not use. It never fails.
+func ParseConstraints(s State, instruction string, raw json.RawMessage) Constraints {
 	var in struct {
-		Light       []LightIntent `json:"light"`
-		MaxCookDays int           `json:"max_cook_days"`
-		AvoidFoods  []string      `json:"avoid_foods"`
-		Eaters      []struct {
+		Light []struct {
+			LightIntent
+			Words string `json:"words"`
+		} `json:"light"`
+		MaxCookDays      int    `json:"max_cook_days"`
+		MaxCookDaysWords string `json:"max_cook_days_words"`
+		Eaters           []struct {
 			Date  string  `json:"date"`
 			Count float64 `json:"count"`
+			Words string  `json:"words"`
 		} `json:"eaters"`
 		Quick *struct {
 			Minutes  int      `json:"minutes"`
 			Slot     string   `json:"slot"`
 			Weekdays []string `json:"weekdays"`
+			Words    string   `json:"words"`
 		} `json:"quick"`
+		FoodRules []struct {
+			Rule     string   `json:"rule"`
+			Food     string   `json:"food"`
+			Slot     string   `json:"slot"`
+			Weekdays []string `json:"weekdays"`
+			Words    string   `json:"words"`
+		} `json:"food_rules"`
+		Unused []string `json:"unused"`
+	}
+	w, wish := wishRuleWords[noteLang(s.Profile.Locale)], wishText{words: diet.Words(instruction)}
+	date := func(raw string) string {
+		if d, err := time.Parse(time.DateOnly, raw); err == nil {
+			return d.Format(w.date)
+		}
+		return w.say(raw)
 	}
 	var c Constraints
 	if err := json.Unmarshal(raw, &in); err != nil {
-		c.Ignored = append(c.Ignored, "the wish could not be read")
+		c.Ignored = append(c.Ignored, w.unread)
 		return c
 	}
-	if light, err := ValidateLight(in.Light); err == nil {
+	var lights []LightIntent
+	for _, l := range in.Light {
+		wish.use(l.Words, "")
+		lights = append(lights, l.LightIntent)
+	}
+	if light, err := ValidateLight(lights); err == nil {
 		for _, l := range light {
 			if err := ResolveLight(s, append(slices.Clone(c.Light), l)); err != nil {
-				c.Ignored = append(c.Ignored, err.Error())
+				text := w.light
+				if l.Hearty() {
+					text = w.hearty
+				}
+				c.Ignored = append(c.Ignored, fmt.Sprintf(text, date(l.Date)))
 				continue
 			}
 			c.Light = append(c.Light, l)
 		}
-	} else if len(in.Light) > 0 {
-		c.Ignored = append(c.Ignored, err.Error())
+	} else if len(lights) > 0 {
+		c.Ignored = append(c.Ignored, w.lights)
+	}
+	if in.MaxCookDays != 0 {
+		wish.use(in.MaxCookDaysWords, "")
 	}
 	if in.MaxCookDays >= 1 && in.MaxCookDays <= 7 {
 		c.MaxCookDays = in.MaxCookDays
-	}
-	for _, name := range in.AvoidFoods {
-		var ids []int64
-		for id, f := range s.Foods {
-			if f.Composed() && diet.Fold(f.Name) == diet.Fold(strings.TrimSpace(name)) {
-				ids = append(ids, id)
-			}
-		}
-		if len(ids) == 1 {
-			c.Avoid = append(c.Avoid, ids[0])
-		} else {
-			c.Ignored = append(c.Ignored, fmt.Sprintf("%q is not exactly one recipe", name))
-		}
+	} else if in.MaxCookDays != 0 {
+		c.Ignored = append(c.Ignored, fmt.Sprintf(w.cooks, in.MaxCookDays))
 	}
 	for _, e := range in.Eaters {
+		wish.use(e.Words, "")
 		d, err := time.Parse(time.DateOnly, e.Date)
 		if err != nil || !s.Window.Contains(d) || e.Count < 1 || e.Count > 20 {
-			c.Ignored = append(c.Ignored, fmt.Sprintf("guests on %s", e.Date))
+			c.Ignored = append(c.Ignored, fmt.Sprintf(w.guests, date(e.Date)))
 			continue
 		}
 		if c.Eaters == nil {
@@ -211,40 +237,150 @@ func ParseConstraints(s State, raw json.RawMessage) Constraints {
 		c.Eaters[e.Date] = e.Count
 	}
 	if q := in.Quick; q != nil {
+		wish.use(q.Words, "")
 		limit := QuickLimit{Minutes: q.Minutes, Slot: q.Slot, Weekdays: q.Weekdays}
 		if len(quickCells(s, limit)) == 0 {
-			c.Ignored = append(c.Ignored, fmt.Sprintf("meals of at most %d minutes", q.Minutes))
+			c.Ignored = append(c.Ignored, fmt.Sprintf(w.quick, q.Minutes))
 		} else {
 			c.Quick = &limit
 		}
 	}
+	for _, r := range in.FoodRules {
+		rule := FoodRule{Weekdays: r.Weekdays, Slot: strings.ToLower(strings.TrimSpace(r.Slot)), Want: r.Rule == "want", Food: wish.food(r.Food)}
+		wish.use(r.Words, rule.Food)
+		if why := s.refusedRule(rule, w); why != "" || (!rule.Want && r.Rule != "never") {
+			c.Ignored = append(c.Ignored, strings.TrimSuffix(fmt.Sprintf("%s (%s)", w.text(rule), why), " ()"))
+			continue
+		}
+		c.Rules = append(c.Rules, rule)
+	}
+	for _, q := range in.Unused[:min(len(in.Unused), maxUnused)] {
+		q = strings.TrimSpace(q)
+		if from, _ := wish.at(q); food.Data(q) == "" || from < 0 || wish.used(q) || polite(q) {
+			continue // not the user's words, named already or no part of the wish
+		}
+		wish.use(q, "")
+		if r := []rune(q); len(r) > maxQuote {
+			q = string(r[:maxQuote-1]) + "…"
+		}
+		c.Ignored = append(c.Ignored, w.say(q))
+	}
 	return c
+}
+
+// wishText is the user's wish in words, with the parts an entry of the model's
+// answer was made of. A model names such a part as unused all the same.
+type wishText struct {
+	words []string
+	parts []wishPart
+}
+
+// wishPart is the words an entry comes from, as the model quotes them, and the
+// food it is about.
+type wishPart struct{ words, food string }
+
+func (t *wishText) use(words, food string) { t.parts = append(t.parts, wishPart{words, food}) }
+
+// at is where in the wish the words are: from the first to before the last, -1
+// when they are not in it.
+func (t *wishText) at(quote string) (from, to int) {
+	q := diet.Words(diet.Fold(quote))
+	for i := 0; len(q) > 0 && i+len(q) <= len(t.words); i++ {
+		if slices.EqualFunc(t.words[i:i+len(q)], q, func(a, b string) bool { return diet.Fold(a) == b }) {
+			return i, i + len(q)
+		}
+	}
+	return -1, -1
+}
+
+// used reports whether an entry was made of the quote: it shares words with the
+// entry's part or names its food, or it is the whole wish. An entry whose part is
+// the whole wish says nothing about which words it used.
+func (t *wishText) used(quote string) bool {
+	from, to := t.at(quote)
+	whole := func(from, to int) bool { return to-from == len(t.words) }
+	return slices.ContainsFunc(t.parts, func(p wishPart) bool {
+		a, b := t.at(p.words)
+		return whole(from, to) || (a < to && from < b && !whole(a, b)) || (p.food != "" && (FoodRule{Food: p.food}).in(quote))
+	})
+}
+
+// food is a rule's food: the class it names in any language, else the user's own
+// words, also where the model used another one for the same food ("mushrooms"
+// for "Pilze").
+func (t *wishText) food(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if c := foodClass(raw); c != "" {
+		return c
+	}
+	out := raw
+	for _, w := range diet.Words(raw) {
+		i := slices.IndexFunc(t.words, func(u string) bool { return diet.Fold(u) == diet.Fold(w) })
+		if alts := diet.SearchAlternatives(w); i < 0 && len(alts) > 1 {
+			i = slices.IndexFunc(t.words, func(u string) bool { return diet.MatchesWord(diet.Fold(u), alts) })
+		}
+		if i >= 0 {
+			out = strings.Replace(out, w, t.words[i], 1)
+		}
+	}
+	return out
+}
+
+// polite reports whether the text is only a please or thank you.
+func polite(text string) bool {
+	return !slices.ContainsFunc(diet.Words(diet.Fold(text)), func(w string) bool {
+		return !slices.Contains([]string{"please", "thanks", "thank", "you", "bitte", "danke", "vielen", "dank"}, w)
+	})
+}
+
+// foodClass is the class a word names, in English or German, "" for none.
+func foodClass(word string) string {
+	word = diet.Fold(word)
+	switch {
+	case word == foodMeat || word == "fleisch":
+		return foodMeat
+	case word == foodFish || word == "fisch":
+		return foodFish
+	case strings.Contains(word, " "):
+		return ""
+	case strings.HasPrefix(word, "vegetari"):
+		return string(diet.Vegetarian)
+	case strings.HasPrefix(word, "vegan"):
+		return string(diet.Vegan)
+	}
+	return ""
+}
+
+// maxUnused and maxQuote bound the user's words the note repeats.
+const maxUnused, maxQuote = 5, 80
+
+// refusedRule is why a rule is not used, "" when it is: a rule that names no
+// meal of the plan, a never of a diet (which bars nothing a cook would name), and
+// a want of something the household does not eat.
+func (s State) refusedRule(r FoodRule, w ruleWords) string {
+	p := s.planRule(r)
+	if len(p.cells) == 0 {
+		return w.noMeal
+	}
+	if len(r.Food) < 3 || (!r.Want && r.class() != "") {
+		return w.unclear
+	}
+	eaten := func(id int64) bool { return s.barred(s.Foods[id]) == "" }
+	if r.Want && len(p.foods) > 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(p.foods)), eaten) {
+		return w.household
+	}
+	return ""
 }
 
 // quickCells is the cells of the window a time limit applies to: the planned
 // cells of slot (every slot when empty) on the weekdays (every day when none).
 func quickCells(s State, q QuickLimit) map[cellID]int {
-	minutes, slotName := q.Minutes, q.Slot
-	if minutes < 5 || minutes > 180 {
+	if q.Minutes < 5 || q.Minutes > 180 {
 		return nil
 	}
-	days := map[string]bool{}
-	for _, w := range q.Weekdays {
-		days[strings.ToLower(w)] = true
-	}
-	slotName = strings.ToLower(strings.TrimSpace(slotName))
 	out := map[cellID]int{}
-	for _, c := range s.Cells {
-		if !s.Window.Contains(c.Date) || c.Mode != availability.ModePlan {
-			continue
-		}
-		if slotName != "" && strings.TrimPrefix(s.SlotNames[c.SlotID], "slot.") != slotName {
-			continue
-		}
-		if len(days) > 0 && !days[strings.ToLower(c.Date.Weekday().String()[:3])] {
-			continue
-		}
-		out[idOf(c.Key())] = minutes
+	for _, c := range s.plannedCells(q.Slot, q.Weekdays) {
+		out[idOf(c)] = q.Minutes
 	}
 	return out
 }

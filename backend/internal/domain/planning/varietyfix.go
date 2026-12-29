@@ -121,6 +121,7 @@ func variantFor(in ChooseInput, merged State, prop Proposal, is Issue, skip map[
 	kitchen := x.kitchenDays()
 	overMinutes := func(f FoodFacts) bool { return x.overDayWith(kitchen, f, cell, merged.KitchenMinutes(old)) }
 	slices.SortStableFunc(cands, func(a, b FoodFacts) int { return boolCmp(overMinutes(a), overMinutes(b)) })
+	cands = merged.allowedAt(cands, eatingCells(prop, key, cell))
 	repeats := h8Count(before)
 	for tries, f := range cands {
 		if tries >= maxGuardTries*3 {

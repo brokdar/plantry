@@ -47,16 +47,20 @@ const (
 	reasonSameDishFill = "The day's dish again"
 )
 
-// fillEmptyMeals fills the short run's empty planned meals by KR7's fallbacks.
+// fillEmptyMeals fills the short run's empty planned meals by KR7's fallbacks,
+// and the meals of any run a wish's food rules left without a dish.
 // startOpen are the hard issues open before the run (SF1 (a)): only a day
 // under its minimum that already was under it at the start may stay so.
 func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal, []string) {
-	if distinctDays(in.Target) >= minDGEDays {
-		return prop, nil
-	}
+	week := distinctDays(in.Target) >= minDGEDays
 	skip := idSet(in.Exclude)
 	var notes []string
 	for _, c := range emptyMeals(Merge(in.State, in.Target, prop), in.Target) {
+		// Of a week only the meals the rules of a wish left without a dish.
+		ruled := in.State.ruledAt(c) || in.noRepeat[idOf(c)]
+		if week && !ruled {
+			continue
+		}
 		merged := Merge(in.State, in.Target, prop)
 		x := newIndex(merged, in.Target)
 		why := "no dish fits this meal"
@@ -74,7 +78,7 @@ func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal,
 		// (one no recipe suits has the chooser's own note), and never by
 		// moving the day's cook onto it.
 		light := x.mealOf(c.SlotID) != mealFull
-		if light && !capped {
+		if light && !capped && !ruled {
 			continue
 		}
 		if next, ok := x.coldMeal(in, prop, merged, c, skip, startOpen); ok {
@@ -170,7 +174,7 @@ func (x *index) coldMeal(in ChooseInput, prop Proposal, merged State, c plate.Ce
 			}
 		}
 	}
-	comps, ok := merged.composeColdPlate(skip, aim, dayTarget)
+	comps, ok := merged.composeColdPlate(merged.barredFoods(skip, c), aim, dayTarget)
 	if !ok {
 		return prop, false
 	}

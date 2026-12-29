@@ -268,6 +268,7 @@ func dayCostOf(in ChooseInput, p Proposal, walk bool) dayCost {
 	}
 	add("same_dish_days", "", -float64(ev.runs))
 	add("next_week_fed", "", -float64(ev.ahead))
+	add("wants_met", "", -float64(ev.wants))
 	return c
 }
 
@@ -356,7 +357,7 @@ func (x *index) nothingElse(c plate.CellKey, id int64) bool {
 	}
 	return !slices.ContainsFunc(x.s.Sessions, func(ss Session) bool {
 		f := x.s.Foods[ss.FoodID]
-		return ss.Proposed() && x.s.sameDish(ss.FoodID) != x.s.sameDish(id) && isMain(f.Role, x.mealOf(c.SlotID)) && !x.s.refusesBatch(f, c.SlotID) &&
+		return ss.Proposed() && x.s.sameDish(ss.FoodID) != x.s.sameDish(id) && isMain(f.Role, x.mealOf(c.SlotID)) && !x.s.refusesAt(f, c) &&
 			plate.Before(ss.CookCell(), c, x.s.SlotOrder) && reaches(f, ss.CookCell(), c, x.s.Settings)
 	})
 }
