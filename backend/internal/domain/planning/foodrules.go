@@ -439,7 +439,7 @@ var wishRuleWords = map[string]ruleWords{
 		guests: "guests on %s", quick: "meals of at most %d minutes", cooks: "%d cooking days", date: "2 Jan 2006",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "no such recipe in your library", unmetRule: "your wish also rules it out", unmetHousehold: "your diet, allergies or never items",
-			unmetTime: "does not fit the cooking times", unmetRecent: "was on the plan too recently", unmetKept: "that meal was planned already", unmetOther: "nothing that suits fitted the week",
+			unmetTime: "does not fit the cooking times", unmetRecent: "every such recipe is on the plan already or was recently", unmetKept: "that meal was planned already", unmetOther: "nothing that suits fitted the week",
 		},
 	},
 	"de": {
@@ -455,7 +455,7 @@ var wishRuleWords = map[string]ruleWords{
 		guests: "Gäste am %s", quick: "Mahlzeiten mit höchstens %d Minuten", cooks: "%d Kochtage", date: "2.1.2006",
 		why: map[unmetWhy]string{
 			unmetNoRecipe: "kein solches Rezept vorhanden", unmetRule: "dein Wunsch schließt es auch aus", unmetHousehold: "deine Ernährung, Allergien oder was du nie isst",
-			unmetTime: "passt nicht in die Kochzeiten", unmetRecent: "stand vor zu kurzer Zeit auf dem Plan", unmetKept: "diese Mahlzeit war schon geplant", unmetOther: "nichts Passendes ging in dieser Woche",
+			unmetTime: "passt nicht in die Kochzeiten", unmetRecent: "jedes solche Rezept steht schon auf dem Plan oder stand es vor Kurzem", unmetKept: "diese Mahlzeit war schon geplant", unmetOther: "nichts Passendes ging in dieser Woche",
 		},
 	},
 }

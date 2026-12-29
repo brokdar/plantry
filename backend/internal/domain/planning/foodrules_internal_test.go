@@ -191,7 +191,7 @@ func TestWhyUnmet(t *testing.T) {
 			f, d := s.Foods[lasagne], pwStart.AddDate(0, 0, -3)
 			f.LastEaten = &d
 			s.Foods[lasagne] = f
-		}, `"Lasagne": Mon dinner (was on the plan too recently)`},
+		}, `"Lasagne": Mon dinner (every such recipe is on the plan already or was recently)`},
 		{"a kept meal", want, func(s *State) {
 			at := pwCell(2, pwDinner)
 			s.Plates = []Plate{{ID: 1, Date: at.Date, SlotID: at.SlotID, Eaters: 1, Components: []Component{{FoodID: 6, Portions: &one}}}}
