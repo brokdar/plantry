@@ -344,9 +344,18 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		// On a day without cooking a breakfast or snack comes after the day's
 		// lunch and dinner: a batch cooked ahead for them is theirs first.
-		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.cooksOn(c.Date) && !h.lastOpenOfDay(c) {
-			later()
-			continue
+		// Where a batch reaches it, it comes after the whole week: the recipes made
+		// without heat go to the meals no batch reaches first.
+		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.cooksOn(c.Date) {
+			if h.s.fewDays() && h.batchReaches(c, eaters) {
+				queue = append(queue, c)
+				h.late[idOf(c)] = true
+				continue
+			}
+			if !h.lastOpenOfDay(c) {
+				later()
+				continue
+			}
 		}
 		h.relaxLight = false
 		sup := h.supplyFor(c, eaters)
@@ -360,8 +369,9 @@ func (h *planner) plan() (Proposal, error) {
 			// library has such a recipe (h60): muesli needs none. With batch
 			// cooking it keeps its way (a batch cooked ahead, a leftover, a batch
 			// shared with lunch and dinner): a cold recipe comes only where
-			// nothing feeds the meal (below, after eatAnyway).
-			if !h.s.Settings.BatchCooking && h.starves(c) {
+			// nothing feeds the meal (below, after eatAnyway), and first on a day
+			// without cooking: the batch is the lunch and dinner of that day already.
+			if (!h.s.Settings.BatchCooking && h.starves(c)) || (h.s.fewDays() && !h.s.cooksOn(c.Date) && (!h.late[idOf(c)] || !h.lastCold(c))) {
 				if ok, err := h.cookCold(c); err != nil {
 					return Proposal{}, err
 				} else if ok {
@@ -895,6 +905,14 @@ func (h *planner) growableBatch(c plate.CellKey, once bool) *supply {
 	return best
 }
 
+// batchReaches reports whether a batch of the plan could feed the breakfast or
+// snack c with a lunch or dinner dish.
+func (h *planner) batchReaches(c plate.CellKey, eaters float64) bool {
+	h.relaxLight = true
+	defer func() { h.relaxLight = false }()
+	return h.supplyFor(c, eaters) != nil || (h.s.Settings.BatchCooking && h.growable(c) != nil)
+}
+
 // supplySuits reports whether the dish of sup is a meal for cell c: a lunch or
 // dinner takes a main, never a standalone recipe (a batch of oats), and a
 // light cell takes a standalone recipe of the plan before the leftover of a
@@ -1302,6 +1320,18 @@ func (h *planner) cookCold(c plate.CellKey) (bool, error) {
 		h.coldLight, h.coldSkip = false, nil
 	}
 	return h.coldPick(c)
+}
+
+// lastCold reports whether one recipe made without heat is left that the
+// variety rule allows for the breakfast or snack c: the next week's meals no
+// batch reaches need it.
+func (h *planner) lastCold(c plate.CellKey) bool {
+	n := 0
+	for _, f := range h.s.Foods {
+		n += b2i(f.NoHeat && f.Role == food.RoleStandalone && h.mainCandidate(f, c) &&
+			h.usedDish[h.s.dish(f.ID)] == 0 && !h.recent(f.ID, c.Date, 7*h.s.Settings.VarietyWeeks))
+	}
+	return n == 1
 }
 
 // coldPick is cookCold over the recipes coldOnly and coldLight leave.

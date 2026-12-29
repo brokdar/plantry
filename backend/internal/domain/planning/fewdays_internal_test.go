@@ -183,6 +183,29 @@ func TestFewDays_NoMealStaysEmptyBesideABatch(t *testing.T) {
 	}
 }
 
+// On a day without cooking a breakfast is made without heat before it eats the
+// batch of the lunches and dinners. The meals no batch reaches come first, and
+// one recipe stays fresh for the next week's.
+func TestFewDays_ABreakfastIsMadeWithoutHeatBeforeItEatsTheBatch(t *testing.T) {
+	in := pwKeep(pwFew(2, 6), map[int64]int{pwOats: 1, pwMuesli: 1, pwQuark: 1})
+	for week, want := range [][]string{{"Tue"}, nil} { // the third recipe waits for the next Saturday
+		_, merged, _ := pwFewPlan(t, in)
+		var heat []string
+		for _, c := range in.Target.Cells {
+			if c.SlotID != pwBreakfast || in.State.Profile.CookDays.Cooks(c.Date.Weekday()) {
+				continue
+			}
+			i := slices.IndexFunc(merged.Plates, func(p Plate) bool { return p.Cell().Equal(c) })
+			require.GreaterOrEqual(t, i, 0, "week %d: %s", week+1, c.Date.Format("Mon"))
+			if !merged.Foods[merged.Plates[i].Components[0].FoodID].NoHeat {
+				heat = append(heat, c.Date.Format("Mon"))
+			}
+		}
+		assert.Equal(t, want, heat, "week %d: breakfasts that eat a lunch or dinner dish", week+1)
+		in = pwNextWeek(in, merged)
+	}
+}
+
 // One dish cooked on Sunday, the household's only cooking day, and kept for the
 // whole week feeds every lunch and dinner until the next one: the week's dish
 // limit (S8, 3 meals here) gives way to meals that would stay empty. Two dishes
