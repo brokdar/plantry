@@ -1,3 +1,19 @@
+# Plantry assistant: behaviour spec v1.25 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.25 is a copy of v1.24 with the rows below. "Never fish on Fridays" or "pizza on Saturday" holds every week, but could only be written into the wish of each single run. Everything not listed below is v1.24 unchanged; where a row below and the v1.24 text disagree, the row below wins.
+
+## Changelog v1.24 -> v1.25
+
+| ID | Change |
+|---|---|
+| H5 (standing rules) | The household may keep up to 20 food rules that hold every week. A rule never wants, or wants, a food on some weekdays (none: every day) at one meal (none: every meal, for a want the lunches and dinners). The food is meat, fish, vegetarian, vegan, or the words of a dish or an ingredient, read as in a wish (v1.23). A list with two equal rules, or with a pair that contradicts itself at a meal, is refused, so is a never of "vegetarian" or "vegan". A rule of a deleted meal goes with it. |
+| H5 `food_rule` | A meal that eats what a standing never keeps off it is one hard break per food and rule, whoever put it there: a run, a hand, a routine or a batch cooked on another day. It names the food and the rule. It is reported by an edit, shown on the board, kept, listed as blocked by the alternatives, refused by the assistant and counted by the verdict like an allergen, a never item or the diet. Another text of the rule asks again. A new rule changes no plan that is there; it marks what breaks it. PRED: a plate of the window on a day and meal of the rule holds a food the never names. |
+| S13 `food_rule_unmet` | A want no meal meets is a hint, at most one per rule and week, and only when all meals that could meet it are planned. Meat, fish or a dish asked for on days needs one lunch or dinner of the day, without a day one meal of the week; vegetarian or vegan holds for each meal the rule means. |
+| PL (standing rules) | Every run keeps the rules as it keeps those of a wish: the week, a day, a meal, the fills and what a batch feeds. A routine or kept meal stays as it is and is named in the note. A want goes before every want of a wish. |
+| PL2 (wish and rule) | A rule only tightens, whoever says it. A wish lifts no standing rule: what a rule rules out stays off the plan, and the note names the rule beside the wish's lines ("your rule: no fish (Fri)"). What a wish never wants this week stays off too, also against a standing want: the note then says that the want was not met. No rule lifts an allergen, a never item, the diet, an energy minimum or a cooking limit. |
+| SF (assistant) | The plan state and `get_plan` name the standing rules, one line each. The assistant does not change them. |
+
+---
 # Plantry assistant: behaviour spec v1.24 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.24 is a copy of v1.23 with the row below. A wish read wrong was said in the run's notes only, under Settings > Assistant > Insights, not where the plan is. Everything not listed below is v1.23 unchanged.
