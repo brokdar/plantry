@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // Slots that take no batch of a lunch or dinner dish (State.NoBatch, H2
@@ -33,6 +34,7 @@ func pwNoBatch(in ChooseInput, slots ...int64) ChooseInput {
 // cook it or with a dish made without heat it never used, and it names the
 // setting and the slot of each one left empty.
 func TestHeuristic_NoBatchMealsNeverEatFromABatch(t *testing.T) {
+	testhelper.Slow(t, "plans a week for every combination of settings; one goroutine, nothing for -race to find")
 	type set struct {
 		name  string
 		slots []int64
