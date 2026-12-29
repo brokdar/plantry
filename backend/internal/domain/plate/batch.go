@@ -124,6 +124,13 @@ type BatchSettings struct {
 	FreezerKeepDays int
 }
 
+// For returns the settings as they hold for a dish: only one that can be frozen
+// is eaten from the freezer.
+func (b BatchSettings) For(freezable bool) BatchSettings {
+	b.FreezingEnabled = b.FreezingEnabled && freezable
+	return b
+}
+
 // KeepDays resolves a food's keep days: its own value, else the default.
 func (b BatchSettings) KeepDays(foodKeepDays *int) int {
 	if foodKeepDays != nil {

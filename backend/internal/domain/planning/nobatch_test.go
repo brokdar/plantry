@@ -115,6 +115,64 @@ func TestService_NoBatchPinnedLeftoversDoNotStopTheRun(t *testing.T) {
 	}
 }
 
+// A pinned meal eats a batch after it stopped keeping, and the dish cannot be
+// frozen: the break is the user's own, so the run saves the week, leaves it open
+// and names it. The same batch of a dish that can be frozen is no break.
+func TestService_APinnedMealPastItsKeepDaysDoesNotStopTheRun(t *testing.T) {
+	for _, c := range []struct {
+		locale    string
+		freezable bool
+		want      string
+	}{
+		{"en", false, "Thu dinner: Main 05 no longer keeps by then."},
+		{"de", false, "Do Abendessen: Main 05 ist bis dahin nicht mehr haltbar."},
+		{"en", true, ""},
+	} {
+		t.Run(fmt.Sprintf("%s freezable=%t", c.locale, c.freezable), func(t *testing.T) {
+			e := newSvcEnv(t)
+			e.exec(`UPDATE user_profile SET locale = ? WHERE id = 1`, c.locale)
+			e.exec(`UPDATE app_settings SET value = 'true' WHERE key = 'plan.freezing_enabled'`)
+			e.exec(`UPDATE foods SET freezable = ? WHERE id = ?`, c.freezable, e.mains[4])
+			batch := e.cookedYesterday(e.mains[4])
+			one := 1.0
+			p, err := e.plates.Create(e.ctx, plate.PlateInput{Date: day(thu), SlotID: e.dinner, Components: []plate.PlateComponent{{FoodID: e.mains[4], Portions: &one, CookSessionID: &batch}}})
+			require.NoError(t, err)
+			_, err = e.plates.Confirm(e.ctx, plate.RowSet{PlateIDs: []int64{p.ID}})
+			require.NoError(t, err)
+			if c.freezable {
+				_, err = e.plates.SetSessionPortions(e.ctx, batch, plate.SessionPortions{Portions: 4, FrozenPortions: 1})
+				require.NoError(t, err)
+			}
+			late := func() []string {
+				b, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
+				require.NoError(t, err)
+				out := []string{}
+				for _, v := range b.Sessions {
+					for _, w := range v.Warnings {
+						for k, p := range e.window() {
+							if w.Code == plate.WarnPastKeepDays && p.ID == *w.PlateID {
+								out = append(out, k)
+							}
+						}
+					}
+				}
+				return out
+			}
+			want := []string{}
+			if !c.freezable {
+				want = append(want, key(thu, e.dinner))
+			}
+			require.Equal(t, want, late(), "the board shows the break")
+
+			end := finished(t, e, e.generate(e.req()))
+			assert.Equal(t, want, late(), "only the pinned one, still open")
+			assert.Contains(t, end.Notes, c.want)
+			assert.Equal(t, p.ID, e.window()[key(thu, e.dinner)].ID, "the pinned meal stays")
+			assert.Greater(t, len(e.window()), 15, "the week is planned around it")
+		})
+	}
+}
+
 // The rest of last week's batch feeds the lunches, never a dinner.
 func TestService_NoBatchDinnerLeavesLastWeeksBatchToTheLunches(t *testing.T) {
 	e := newSvcEnv(t)

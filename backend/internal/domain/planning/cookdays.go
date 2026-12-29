@@ -1,12 +1,14 @@
 package planning
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -186,9 +188,10 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 	if !s.Settings.BatchCooking || len(s.Ahead) == 0 {
 		return prop
 	}
-	// S8 caps the next week's meals a batch is cooked for, those of a run apart
-	// (runExempt): what this week ate of its days is no longer free.
-	capped := func(merged State, dish int64, fed []plate.CellKey, c plate.CellKey) bool {
+	// load is how many of the next week's meals that S8 counts the dish has with
+	// c, those of a run apart (runExempt): what this week ate of its days is no
+	// longer free.
+	load := func(merged State, dish int64, fed []plate.CellKey, c plate.CellKey) int {
 		meals := map[int64]int{c.SlotID: 1}
 		for _, o := range fed {
 			meals[o.SlotID]++
@@ -201,33 +204,84 @@ func carryAhead(s State, t Target, prop Proposal) Proposal {
 			}
 			n += max(0, m-free)
 		}
-		return n > s.Settings.MaxDishMeals()
+		return n
 	}
-	prop.Sessions = slices.Clone(prop.Sessions)
+	count := func(fed map[int][]plate.CellKey) (n int) {
+		for _, cells := range fed {
+			n += len(cells)
+		}
+		return n
+	}
+	// grow adds the portions for the first of the unfed meals a batch can feed: the
+	// batch of the run the meal goes on with, then the latest whose dish the week
+	// holds less often than S8 allows, then, before the meal stays empty, the one
+	// it holds the fewest times.
+	grow := func(merged State, fed map[int][]plate.CellKey, unfed []aheadMeal) (Proposal, bool) {
+		type feeder struct{ i, over int }
+		for _, u := range unfed {
+			var can []feeder
+			for i, ss := range merged.Sessions {
+				if _, ok := carries(s, ss.FoodID, ss.CookSession, u.cell); !ok || !ss.Proposed() || (u.run != i && u.behind) {
+					continue
+				}
+				over := max(0, load(merged, ss.FoodID, fed[i], u.cell)-s.Settings.MaxDishMeals())
+				if over > 0 && (u.behind || !s.fewDays()) {
+					continue
+				}
+				if u.run == i && over == 0 {
+					over = -1
+				}
+				can = append(can, feeder{i, over})
+			}
+			slices.SortStableFunc(can, func(a, b feeder) int {
+				return cmp.Or(cmp.Compare(a.over, b.over), plate.Compare(merged.Sessions[b.i].CookCell(), merged.Sessions[a.i].CookCell(), s.SlotOrder))
+			})
+			for _, f := range can {
+				kind, _ := carries(s, merged.Sessions[f.i].FoodID, merged.Sessions[f.i].CookSession, u.cell)
+				i := slices.IndexFunc(prop.Sessions, func(ps ProposedSession) bool { return ps.Key == merged.Sessions[f.i].Key })
+				next := prop
+				next.Sessions = slices.Clone(prop.Sessions)
+				next.Sessions[i].Portions += s.Profile.HouseholdPortions
+				if kind == plate.KindFrozen {
+					next.Sessions[i].FrozenPortions += s.Profile.HouseholdPortions
+				}
+				// The meals share the portions out again: one more must be fed.
+				if more, _ := aheadMeals(Merge(s, t, next), t); count(more) > count(fed) {
+					return next, true
+				}
+			}
+		}
+		return prop, false
+	}
 	for grew := true; grew; {
 		merged := Merge(s, t, prop)
 		fed, unfed := aheadMeals(merged, t)
-		grew = false
-		for _, u := range unfed {
-			c, best, kind := u.cell, -1, plate.LinkKind("")
-			for i, ss := range merged.Sessions {
-				if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && ss.Proposed() && (u.run == i || !u.behind) && !capped(merged, ss.FoodID, fed[i], c) &&
-					(u.run == i || best < 0 || plate.Before(merged.Sessions[best].CookCell(), ss.CookCell(), s.SlotOrder)) {
-					if best, kind = i, k; u.run == i {
-						break
-					}
-				}
-			}
-			if best < 0 {
+		if s.fewDays() {
+			prop = freshBatches(s, prop, unfed)
+			merged = Merge(s, t, prop)
+		}
+		prop, grew = grow(merged, fed, unfed)
+	}
+	return prop
+}
+
+// freshBatches gives each main that prop cooks for one plate alone (a swap's)
+// a batch of its own where that would feed one of the unfed meals, so that it
+// can grow.
+func freshBatches(s State, prop Proposal, unfed []aheadMeal) Proposal {
+	for i, p := range prop.Plates {
+		for j, c := range p.Components {
+			cook := plate.CookSession{FoodID: c.FoodID, CookDate: p.Date, CookSlotID: p.SlotID}
+			if p.PlateID != 0 || c.SessionKey != "" || c.SessionID != 0 || c.Portions <= 0 || !slices.ContainsFunc(unfed, func(u aheadMeal) bool {
+				_, ok := carries(s, c.FoodID, cook, u.cell)
+				return ok && !u.behind
+			}) {
 				continue
 			}
-			i := slices.IndexFunc(prop.Sessions, func(ps ProposedSession) bool { return ps.Key == merged.Sessions[best].Key })
-			prop.Sessions[i].Portions += s.Profile.HouseholdPortions
-			if kind == plate.KindFrozen {
-				prop.Sessions[i].FrozenPortions += s.Profile.HouseholdPortions
-			}
-			grew = true // the meals share the portions out again
-			break
+			prop = cloneProposal(prop)
+			key := fmt.Sprintf("ahead-%d", i+1)
+			prop.Sessions = append(prop.Sessions, ProposedSession{Key: key, FoodID: c.FoodID, CookDate: p.Date, CookSlotID: p.SlotID, Portions: c.Portions * p.eaters(s), Reason: "cooked for the next week too"})
+			prop.Plates[i].Components[j].SessionKey = key
 		}
 	}
 	return prop
@@ -244,7 +298,7 @@ type aheadMeal struct {
 
 // aheadMeals gives the lunches and dinners of State.Ahead the free portions of
 // the plan s's batches, saved and proposed, as the next week's generation eats
-// them (pickSupply): in order, each from the latest batch that has enough. A
+// them (pickSupply): in order, each from the first of eatFirst that has enough. A
 // meal of a slot with a run without a portion names the batch it would go on
 // with, and one behind State.Ahead is named for that batch only. fed holds the
 // meals per index of s.Sessions, unfed the meals left.
@@ -284,15 +338,19 @@ func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMe
 		}
 	}
 	n := s.Profile.HouseholdPortions
+	meat := map[int]bool{} // the next week's meat days so far (H5)
 	for at, c := range slices.Concat(s.Ahead, s.AheadRun) {
 		if x.mealOf(c.SlotID) != mealFull {
 			continue
 		}
-		best, kind := -1, plate.LinkKind("")
+		best, kind, until := -1, plate.LinkKind(""), time.Time{}
 		for i, ss := range s.Sessions {
-			if k, ok := carries(s, ss.FoodID, ss.CookSession, c); ok && free[i][k]+epsilon >= n &&
-				(best < 0 || plate.Before(s.Sessions[best].CookCell(), ss.CookCell(), s.SlotOrder)) {
-				best, kind = i, k
+			k, ok := carries(s, ss.FoodID, ss.CookSession, c)
+			if !ok || free[i][k]+epsilon < n || (s.fewDays() && !meat[dayOf(c.Date)] && s.meatOver(ss.FoodID, len(meat)+1)) {
+				continue
+			}
+			if u := s.until(s.Foods[ss.FoodID], ss.CookSession, k); best < 0 || s.eatFirst(ss.CookSession, s.Sessions[best].CookSession, u, until) {
+				best, kind, until = i, k, u
 			}
 		}
 		if best < 0 {
@@ -303,6 +361,9 @@ func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMe
 			continue
 		}
 		free[best][kind] -= n
+		if s.Foods[s.Sessions[best].FoodID].DietClass == diet.Omnivore {
+			meat[dayOf(c.Date)] = true
+		}
 		fed[best] = append(fed[best], c)
 		r := runs[c.SlotID]
 		if r.batch < 0 || s.mealDish(s.Sessions[r.batch].FoodID) != s.mealDish(s.Sessions[best].FoodID) {
@@ -311,6 +372,57 @@ func aheadMeals(s State, t Target) (fed map[int][]plate.CellKey, unfed []aheadMe
 		runs[c.SlotID] = run{best, r.meals + 1}
 	}
 	return fed, unfed
+}
+
+// aheadReach is how many of the next week's meals the window cooks for
+// (State.Ahead) a batch the plan cooks could feed.
+func (s State) aheadReach() (n int) {
+	if !s.fewDays() || len(s.Ahead) == 0 {
+		return 0
+	}
+	x := index{s: s}
+	for _, c := range s.Ahead {
+		n += b2i(x.mealOf(c.SlotID) == mealFull && slices.ContainsFunc(s.Sessions, func(ss Session) bool {
+			if !ss.Proposed() {
+				return false
+			}
+			_, ok := carries(s, ss.FoodID, ss.CookSession, c)
+			return ok
+		}))
+	}
+	return n
+}
+
+// keepsBatches reports whether a change keeps every meal that continues a run
+// (State.SameDish) and every meal of the next week a batch reaches.
+func (e Evaluation) keepsBatches(before Evaluation) bool {
+	return e.runs >= before.runs && e.ahead >= before.ahead
+}
+
+// eatFirst reports whether a meal eats from batch a before batch b, both of an
+// earlier week: the latest cooked one, on a household that cooks on some days
+// only the one that spoils first (untilA, untilB), so that the other still
+// feeds the days no fresh batch reaches.
+func (s *State) eatFirst(a, b plate.CookSession, untilA, untilB time.Time) bool {
+	if c := untilA.Compare(untilB); s.fewDays() && c != 0 {
+		return c < 0
+	}
+	return plate.Before(b.CookCell(), a.CookCell(), s.SlotOrder)
+}
+
+// until is the last day a batch of f cooked as cook feeds a meal as kind.
+func (s *State) until(f FoodFacts, cook plate.CookSession, kind plate.LinkKind) time.Time {
+	if kind == plate.KindFrozen {
+		return cook.CookDate.AddDate(0, 0, s.Settings.FreezerKeepDays)
+	}
+	return cook.CookDate.AddDate(0, 0, s.Settings.KeepDays(f.KeepDays))
+}
+
+// meatOver reports whether the dish on days days of a week is over its meat days
+// (H5).
+func (s *State) meatOver(foodID int64, days int) bool {
+	limit := s.Profile.MeatDaysPerWeekMax
+	return limit != nil && days > *limit && s.Foods[foodID].DietClass == diet.Omnivore
 }
 
 // carries reports how a batch of food cooked as cook may feed the meal c of
@@ -343,107 +455,215 @@ func cookDayNames(s State) string {
 }
 
 // cookDayWords are the cooking-day note in the notes' languages: [0] the days
-// and the meals, [1] why with batch cooking, [2] why when the longest-keeping
-// main does not keep that long, [3] why without batch cooking, [4] the meals
-// after the week's first cooking day when [0] named the ones before it, [5]
-// why for the meals before it, [6] why when a cooking day may cook once, [7]
-// a batch cooked for the next week too, [8] is [5] when a batch of last week
-// is left that they must not eat (barredBatchLines names it).
-var cookDayWords = map[string][9]string{
+// and the meals, [1] the meals that stay empty for another reason, [2] a batch
+// cooked for the next week too, [3] what one more cooking time a day gives, [4]
+// what freezing gives, [5] what another cooking day gives, [6] what freezing
+// gives when it is too late for this week.
+var cookDayWords = map[string][7]string{
 	"en": {
 		"You cook on %s only: %s stay empty.",
-		" No batch of a cooking day could feed them and no dish made without heat fits.",
-		" Leftovers would have to keep %d days, and the main that keeps longest in your library keeps %d.",
-		" Batch cooking is off, so on the other days only dishes made without heat can be planned, and none fits.",
 		"%s stay empty too.",
-		" These days come before this week's first cooking day, and nothing cooked last week is left for them.",
-		` "Cooking sessions per day" is 1, so a cooking day cooks one dish: at 2 it can cook a second dish for them.`,
 		"%s cooked on %s is enough for next week's %s too: next week's plan eats it first.",
-		" These days come before this week's first cooking day.",
+		` "Cooking sessions per day" is 1, so a cooking day cooks one dish: at 2 it can cook a second dish for them.`,
+		" With freezing on, portions frozen on the cooking day before can feed them.",
+		" Another cooking day closer to them can feed them.",
+		" With freezing on, portions frozen this week can feed them from next week on.",
 	},
 	"de": {
 		"Du kochst nur %s: %s bleiben leer.",
-		" Kein Vorrat eines Kochtags reicht dafür, und kein Gericht ohne Kochen passt.",
-		" Reste müssten %d Tage halten, und das am längsten haltbare Hauptgericht deiner Rezepte hält %d.",
-		" Vorkochen ist aus, deshalb gehen an den anderen Tagen nur Gerichte ohne Kochen, und keines passt.",
 		"%s bleiben auch leer.",
-		" Diese Tage liegen vor dem ersten Kochtag dieser Woche, und von letzter Woche ist nichts Gekochtes für sie übrig.",
-		` „Kochtermine pro Tag“ steht auf 1, deshalb kocht ein Kochtag ein Gericht: bei 2 kann er ein zweites für sie kochen.`,
 		"%s (gekocht %s) reicht auch für %s der nächsten Woche: der Plan der nächsten Woche isst es zuerst.",
-		" Diese Tage liegen vor dem ersten Kochtag dieser Woche.",
+		` „Kochtermine pro Tag“ steht auf 1, deshalb kocht ein Kochtag ein Gericht: bei 2 kann er ein zweites für sie kochen.`,
+		" Mit Einfrieren können am Kochtag davor eingefrorene Portionen für sie reichen.",
+		" Ein weiterer Kochtag näher an ihnen kann für sie reichen.",
+		" Mit Einfrieren können diese Woche eingefrorene Portionen ab nächster Woche für sie reichen.",
 	},
 }
 
-// cookDayOne turns a cookDayWords line about one meal into the singular.
+// emptyWords say why a meal between the cooking days stays empty (whyEmpty).
+// {days} is the days a dish would have to keep, {keep} the most a dish of the
+// library keeps, {weeks} the variety weeks.
+var emptyWords = map[string]map[emptyReason]string{
+	"en": {
+		emptyNoBatches: " Batch cooking is off, so on the other days only dishes made without heat can be planned, and none fits.",
+		emptyBarred:    " These days come before this week's first cooking day.",
+		emptyNoneLeft:  " These days come before this week's first cooking day, and nothing cooked last week is left for them.",
+		emptyKeep:      " Leftovers would have to keep {days} days, and the main that keeps longest in your library keeps {keep}.",
+		emptyVariety:   " Leftovers would have to keep {days} days, and every main that keeps that long is on the plan already, this week or in the last {weeks} weeks.",
+		emptyMeat:      " Leftovers would have to keep {days} days, and the mains that keep that long would go over your meat days.",
+		emptyColdUsed:  " Every recipe made without heat that fits there was already on the plan in the last {weeks} weeks.",
+		emptyOther:     " No batch of a cooking day could feed them and no dish made without heat fits.",
+	},
+	"de": {
+		emptyNoBatches: " Vorkochen ist aus, deshalb gehen an den anderen Tagen nur Gerichte ohne Kochen, und keines passt.",
+		emptyBarred:    " Diese Tage liegen vor dem ersten Kochtag dieser Woche.",
+		emptyNoneLeft:  " Diese Tage liegen vor dem ersten Kochtag dieser Woche, und von letzter Woche ist nichts Gekochtes für sie übrig.",
+		emptyKeep:      " Reste müssten {days} Tage halten, und das am längsten haltbare Hauptgericht deiner Rezepte hält {keep}.",
+		emptyVariety:   " Reste müssten {days} Tage halten, und jedes Hauptgericht, das so lange hält, steht schon auf dem Plan, diese Woche oder in den letzten {weeks} Wochen.",
+		emptyMeat:      " Reste müssten {days} Tage halten, und mit den Hauptgerichten, die so lange halten, wären es zu viele Fleischtage.",
+		emptyColdUsed:  " Jedes Rezept ohne Kochen, das dort passt, stand in den letzten {weeks} Wochen schon auf dem Plan.",
+		emptyOther:     " Kein Vorrat eines Kochtags reicht dafür, und kein Gericht ohne Kochen passt.",
+	},
+}
+
+// cookDayOne turns a cooking-day line about one meal into the singular.
 var cookDayOne = map[string]*strings.Replacer{
-	"en": strings.NewReplacer(" stay empty", " stays empty", "These days come", "This day comes", "feed them", "feed it", "for them", "for it"),
-	"de": strings.NewReplacer(" bleiben", " bleibt", "Diese Tage liegen", "Dieser Tag liegt", "für sie", "dafür"),
+	"en": strings.NewReplacer(" stay empty", " stays empty", "These days come", "This day comes", "feed them", "feed it", "for them", "for it", "closer to them", "closer to it"),
+	"de": strings.NewReplacer(" bleiben", " bleibt", "Diese Tage liegen", "Dieser Tag liegt", "für sie", "dafür", "näher an ihnen", "näher daran"),
+}
+
+// emptyReason is why a meal between the cooking days stays empty.
+type emptyReason int
+
+const (
+	emptyOther     emptyReason = iota
+	emptyNoBatches             // batch cooking is off
+	emptyBarred                // the household must not eat the batch that is left (barredBatchLines names it)
+	emptyNoneLeft              // before the first cooking day, and nothing cooked the week before is left
+	emptyKeep                  // no main keeps that long
+	emptyVariety               // the mains that do are on the plan already (H8)
+	emptyMeat                  // the mains that do would go over the meat days (H5)
+	emptyColdUsed              // a breakfast or snack whose recipes made without heat are used up
+)
+
+// emptyWhy is why a meal stays empty and the setting that would feed it: the
+// index of its line in cookDayWords, 0 for none.
+type emptyWhy struct {
+	why  emptyReason
+	help int
+}
+
+// whyEmpty is why the meal c of a day without cooking stays empty in the
+// finished plan h was made of, with the days a batch would have to keep for it
+// and the most a main keeps. A setting is named only when a dish of the library
+// would then feed the meal within every other rule: one that changes what a
+// cooking day cooks only when this run plans that day.
+func (h *planner) whyEmpty(c plate.CellKey, barred []plate.CellKey) (why emptyWhy, gap, keep int) {
+	gap = daysSinceCooking(h.s, c.Date)
+	from := plate.CellKey{Date: c.Date.AddDate(0, 0, -gap), SlotID: c.SlotID}
+	// some reports whether the household may cook such a main on o for c.
+	some := func(o plate.CellKey, ok func(FoodFacts) bool) bool {
+		for _, f := range h.s.Foods {
+			if isMain(f.Role, mealFull) && h.mainCandidate(f, o) && !h.s.refusesBatch(f, c.SlotID) && ok(f) {
+				return true
+			}
+		}
+		return false
+	}
+	keeps := func(f FoodFacts) bool {
+		days := h.s.Settings.KeepDays(f.KeepDays)
+		if h.s.Settings.FreezingEnabled && f.Freezable {
+			days = max(days, h.s.Settings.FreezerKeepDays)
+		}
+		keep = max(keep, days)
+		return days >= gap
+	}
+	cooked := func(f FoodFacts) bool {
+		return slices.ContainsFunc(h.s.Sessions, func(ss Session) bool { return ss.FoodID == f.ID && ss.CookDate.Equal(from.Date) })
+	}
+	free := func(f FoodFacts, o plate.CellKey) bool { return !h.repeatsAt(f, o) && !h.overMeat(f, c) }
+	plans := func(d time.Time) bool {
+		return !h.x.weekFull(d) && slices.ContainsFunc(h.x.t.Cells, func(o plate.CellKey) bool { return o.Date.Equal(d) })
+	}
+	switch {
+	case !h.s.Settings.BatchCooking:
+		return emptyWhy{why: emptyNoBatches}, gap, keep
+	case h.x.mealOf(c.SlotID) == mealLight:
+		if h.s.Settings.VarietyWeeks > 0 && h.coldUsedUp(h.x, c) {
+			why.why = emptyColdUsed
+		}
+		return why, gap, keep
+	case slices.ContainsFunc(barred, c.Equal):
+		return emptyWhy{why: emptyBarred}, gap, keep
+	case from.Date.Before(h.s.Window.Start) && !h.cookedSince(from.Date):
+		return emptyWhy{why: emptyNoneLeft}, gap, keep
+	case h.x.weekFull(from.Date): // the week's limit keeps the day from cooking
+		return why, gap, keep
+	case !some(from, keeps):
+		if keep < gap {
+			why.why = emptyKeep
+		}
+	case !some(from, func(f FoodFacts) bool { return keeps(f) && !h.repeatsAt(f, from) }):
+		why.why = emptyVariety
+	case !some(from, func(f FoodFacts) bool { return keeps(f) && free(f, from) }):
+		why.why = emptyMeat
+	case from.Date.Before(h.s.Window.Start): // last week's cooking is done
+		return emptyWhy{why: emptyNoneLeft}, gap, keep
+	case h.s.Settings.MaxCookOccasionsPerDay == 1 && len(h.x.occasions[dayOf(from.Date)]) > 0 && plans(from.Date):
+		return emptyWhy{help: 3}, gap, keep
+	}
+	next := plate.CellKey{Date: from.Date.AddDate(0, 0, 7), SlotID: c.SlotID}
+	canFreeze := !h.s.Settings.FreezingEnabled && gap <= h.s.Settings.FreezerKeepDays
+	switch {
+	case canFreeze && plans(from.Date) && some(from, func(f FoodFacts) bool {
+		return f.Freezable && (free(f, from) || (cooked(f) && !h.overMeat(f, c)))
+	}):
+		why.help = 4
+	case canFreeze && from.Date.Before(h.s.Window.Start) && plans(next.Date) && some(next, func(f FoodFacts) bool {
+		return f.Freezable && (free(f, next) || cooked(f))
+	}):
+		why.help = 6
+	case !h.x.weekFull(c.Date) && some(c, func(f FoodFacts) bool { return free(f, c) }):
+		why.help = 5
+	}
+	return why, gap, keep
+}
+
+// cookedSince reports whether the days from d until the window cooked or ate a
+// main of lunch or dinner.
+func (h *planner) cookedSince(d time.Time) bool {
+	for id, dates := range h.seen {
+		if isMain(h.s.Foods[id].Role, mealFull) && slices.ContainsFunc(dates, func(at time.Time) bool { return !at.Before(d) && at.Before(h.s.Window.Start) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // cookDayLines say which planned meals stay empty on days the household does
-// not cook on, and why: the setting, and what is missing. The meals before the
-// week's first cooking day are named apart: only a batch of the week before
-// can feed them (carryAhead). A last line names the batches cooked for the
-// next week too, also where the household cooks every day (fedAhead). barred are the meals a batch would have fed that the
+// not cook on, and why (whyEmpty), one line per reason. A last line names the
+// batches cooked for the next week too, also where the household cooks every
+// day (fedAhead). barred are the meals a batch would have fed that the
 // household must not eat (planner.barredCells).
 func cookDayLines(s State, t Target, lang string, barred ...plate.CellKey) []string {
 	if !s.someDays() {
 		return carryLines(s, t, lang)
 	}
-	first := s.Window.Start
-	for !s.Profile.CookDays.Cooks(first.Weekday()) && !first.After(s.Window.End) {
-		first = first.AddDate(0, 0, 1)
+	type group struct {
+		emptyWhy
+		cells     []string
+		gap, keep int
 	}
-	var before, after []plate.CellKey
+	var groups []*group
+	h := newPlanner(ChooseInput{State: s, Target: t})
 	for _, c := range emptyMeals(s, t) {
-		switch {
-		case s.Profile.CookDays.Cooks(c.Date.Weekday()):
-		case c.Date.Before(first) && s.Settings.BatchCooking:
-			before = append(before, c)
-		default:
-			after = append(after, c)
-		}
-	}
-	w := cookDayWords[lang]
-	days := cookDayShort(s, lang)
-	and := map[string]string{"en": " and ", "de": " und "}[lang]
-	keep := longestKeep(s)
-	var out []string
-	for i, cells := range [][]plate.CellKey{before, after} {
-		if len(cells) == 0 {
+		if s.Profile.CookDays.Cooks(c.Date.Weekday()) {
 			continue
 		}
-		var empty []string
-		gap := 0
-		for _, c := range cells {
-			empty = append(empty, cellIn(s, c.Date, c.SlotID, lang))
-			gap = max(gap, daysSinceCooking(s, c.Date))
+		why, gap, keep := h.whyEmpty(c, barred)
+		i := slices.IndexFunc(groups, func(g *group) bool { return g.emptyWhy == why })
+		if i < 0 {
+			i, groups = len(groups), append(groups, &group{emptyWhy: why})
 		}
-		empty = moreMeals(empty, lang)
-		line := fmt.Sprintf(w[0], joinAnd(days, and), joinAnd(empty, and))
-		if len(out) > 0 {
-			line = fmt.Sprintf(w[4], joinAnd(empty, and))
+		g := groups[i]
+		g.cells, g.gap, g.keep = append(g.cells, cellIn(s, c.Date, c.SlotID, lang)), max(g.gap, gap), max(g.keep, keep)
+	}
+	w := cookDayWords[lang]
+	and := map[string]string{"en": " and ", "de": " und "}[lang]
+	var out []string
+	for i, g := range groups {
+		empty := joinAnd(moreMeals(g.cells, lang), and)
+		line := fmt.Sprintf(w[1], empty)
+		if i == 0 {
+			line = fmt.Sprintf(w[0], joinAnd(cookDayShort(s, lang), and), empty)
 		}
-		switch {
-		case !s.Settings.BatchCooking:
-			line += w[3]
-		case i == 0:
-			if slices.ContainsFunc(cells, func(c plate.CellKey) bool { return slices.Contains(barred, c) }) {
-				line += w[8]
-			} else {
-				line += w[5]
-			}
-			if keep < gap {
-				line += fmt.Sprintf(w[2], gap, keep)
-			}
-		case keep < gap:
-			line += fmt.Sprintf(w[2], gap, keep)
-		case s.Settings.MaxCookOccasionsPerDay == 1:
-			line += w[6]
-		default:
-			line += w[1]
+		if g.help != 3 { // the line of the cooking times says why as well
+			line += strings.NewReplacer("{days}", strconv.Itoa(g.gap), "{keep}", strconv.Itoa(g.keep), "{weeks}", strconv.Itoa(s.Settings.VarietyWeeks)).Replace(emptyWords[lang][g.why])
 		}
-		if len(cells) == 1 {
+		if g.help > 0 {
+			line += w[g.help]
+		}
+		if len(g.cells) == 1 {
 			line = cookDayOne[lang].Replace(line)
 		}
 		out = append(out, line)
@@ -514,7 +734,7 @@ func weekCookLine(s State, t Target, lang string, closed bool, other ...plate.Ce
 	and := map[string]string{"en": " and ", "de": " und "}[lang]
 	line := fmt.Sprintf(w[2], joinAnd(days, and), joinAnd(moreMeals(empty, lang), and)) + why
 	if used && s.Settings.MaxCookOccasionsPerDay == 1 {
-		line += cookDayWords[lang][6]
+		line += cookDayWords[lang][3]
 	}
 	if len(empty) == 1 {
 		line = cookDayOne[lang].Replace(line)
@@ -572,7 +792,7 @@ func carryLines(s State, t Target, lang string) []string {
 		for _, c := range fed[i] {
 			cells = append(cells, cellIn(s, c.Date, c.SlotID, lang))
 		}
-		out = append(out, fmt.Sprintf(cookDayWords[lang][7], s.Foods[ss.FoodID].Name, cellIn(s, ss.CookDate, ss.CookSlotID, lang), joinAnd(cells, and)))
+		out = append(out, fmt.Sprintf(cookDayWords[lang][2], s.Foods[ss.FoodID].Name, cellIn(s, ss.CookDate, ss.CookSlotID, lang), joinAnd(cells, and)))
 	}
 	return out
 }
@@ -597,15 +817,4 @@ func daysSinceCooking(s State, d time.Time) int {
 		}
 	}
 	return 7
-}
-
-// longestKeep is the most keep days of a main the planner may cook.
-func longestKeep(s State) int {
-	out := 0
-	for _, f := range s.Foods {
-		if f.Composed() && f.Role == food.RoleMain && !f.Archived && !f.Never {
-			out = max(out, s.Settings.KeepDays(f.KeepDays))
-		}
-	}
-	return out
 }

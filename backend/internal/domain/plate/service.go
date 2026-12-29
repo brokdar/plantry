@@ -922,8 +922,7 @@ func (s *Service) view(ctx context.Context, sess *CookSession, e env) (*SessionV
 	if err != nil {
 		return nil, err
 	}
-	v := BuildView(*sess, f.Name, e.set.KeepDays(f.KeepDays), links, e.set, e.order)
-	v.Freezable = f.Freezable
+	v := BuildView(*sess, f.Name, f.Freezable, e.set.KeepDays(f.KeepDays), links, e.set, e.order)
 	return &v, nil
 }
 

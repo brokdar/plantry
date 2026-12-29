@@ -58,7 +58,11 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 // cooking cap left empty, for the kitchen minutes and for cold repeats.
 func walkWeek(in ChooseInput) (h *planner, prop Proposal, err error) {
 	walk := func() {
-		if h, prop, err = planWithForcedCooks(in, newPlanner(in)); err == nil {
+		next := newPlanner(in)
+		if h != nil && in.State.fewDays() {
+			next.forced = h.forced // the walk before found the cooks the gaps need
+		}
+		if h, prop, err = planWithForcedCooks(in, next); err == nil {
 			h, prop = planWithinMinutes(in, h, prop)
 		}
 	}
@@ -185,6 +189,8 @@ type planner struct {
 	// choices log what was chosen per cell and why (the run's
 	// heuristic.choices step).
 	choices []heuristicChoice
+	// empty and crowded are what the finished walk leaves to feed (unfed).
+	empty, crowded []plate.CellKey
 	// stranded are the cells left empty because their day's cooking cap was
 	// used and no batch could feed them; forced are cells that must cook
 	// (and are never covered by another cook) so the stranded cell they map to
@@ -338,9 +344,18 @@ func (h *planner) plan() (Proposal, error) {
 		}
 		// On a day without cooking a breakfast or snack comes after the day's
 		// lunch and dinner: a batch cooked ahead for them is theirs first.
-		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.cooksOn(c.Date) && !h.lastOpenOfDay(c) {
-			later()
-			continue
+		// Where a batch reaches it, it comes after the whole week: the recipes made
+		// without heat go to the meals no batch reaches first.
+		if h.x.mealOf(c.SlotID) == mealLight && !h.late[idOf(c)] && h.s.someDays() && !h.s.cooksOn(c.Date) {
+			if h.s.fewDays() && h.batchReaches(c, eaters) {
+				queue = append(queue, c)
+				h.late[idOf(c)] = true
+				continue
+			}
+			if !h.lastOpenOfDay(c) {
+				later()
+				continue
+			}
 		}
 		h.relaxLight = false
 		sup := h.supplyFor(c, eaters)
@@ -354,8 +369,9 @@ func (h *planner) plan() (Proposal, error) {
 			// library has such a recipe (h60): muesli needs none. With batch
 			// cooking it keeps its way (a batch cooked ahead, a leftover, a batch
 			// shared with lunch and dinner): a cold recipe comes only where
-			// nothing feeds the meal (below, after eatAnyway).
-			if !h.s.Settings.BatchCooking && h.starves(c) {
+			// nothing feeds the meal (below, after eatAnyway), and first on a day
+			// without cooking: the batch is the lunch and dinner of that day already.
+			if (!h.s.Settings.BatchCooking && h.starves(c)) || (h.s.fewDays() && !h.s.cooksOn(c.Date) && (!h.late[idOf(c)] || !h.lastCold(c))) {
 				if ok, err := h.cookCold(c); err != nil {
 					return Proposal{}, err
 				} else if ok {
@@ -507,10 +523,39 @@ func (h *planner) plan() (Proposal, error) {
 func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error) {
 	prop, err := h.plan()
 	forced := map[cellID]plate.CellKey{}
-	for err == nil && len(h.stranded) > 0 {
+	maps.Copy(forced, h.forced)
+	kept, keptProp := h, prop
+	var clean *planner // the best walk that breaks no hard rule
+	var cleanProp Proposal
+	for err == nil {
+		h.empty, h.crowded = h.stranded, nil
+		if in.State.fewDays() {
+			h.empty, h.crowded = h.unfed(prop)
+			if (clean == nil || h.fedBetter(clean)) && !h.breaksRule(prop) {
+				clean, cleanProp = h, prop
+			}
+			if h == kept || h.fedBetter(kept) {
+				kept, keptProp = h, prop
+			} else if len(kept.empty) == 0 {
+				break
+			}
+		}
 		more := false
-		for _, c := range h.stranded {
-			if f, ok := h.feederFor(c, forced); ok {
+		var fed []plate.CellKey // the cell forced last
+		for _, c := range h.empty {
+			// The batch for a later meal feeds the ones on the way to it too.
+			if len(fed) > 0 && plate.Before(fed[0], c, h.order) {
+				continue
+			}
+			if f, ok := h.feederFor(c, forced, false); ok {
+				forced[idOf(f)], more = c, true
+				if in.State.fewDays() {
+					fed = []plate.CellKey{f}
+				}
+			}
+		}
+		for _, c := range h.crowded {
+			if f, ok := h.feederFor(c, forced, true); ok {
 				forced[idOf(f)], more = c, true
 			}
 		}
@@ -518,10 +563,71 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 			break
 		}
 		h = newPlanner(in)
-		h.forced = forced
+		h.forced = maps.Clone(forced)
 		prop, err = h.plan()
 	}
+	if err == nil && in.State.fewDays() {
+		h, prop = kept, keptProp
+		if clean != nil && clean != kept {
+			// A dish that repeats too soon may still give way to another one.
+			if fixed, _ := fixVariety(in, prop); h.breaksRule(fixed) {
+				h, prop = clean, cleanProp
+			}
+		}
+	}
 	return h, prop, err
+}
+
+// breaksRule reports whether prop breaks a hard rule that would keep the run
+// from saving it: an empty meal and the energy minimum do not, and a repeat made
+// without heat is taken back by the next walk (walkWeek).
+func (h *planner) breaksRule(prop Proposal) bool {
+	cold := h.coldRepeatOpen(prop)
+	return slices.ContainsFunc(openHard(Merge(h.s, h.in.Target, prop), h.in.Target), func(is Issue) bool {
+		return is.Code != CodeMissingPlate && is.Code != CodeKcalBelowFloor &&
+			(is.SlotID == nil || !slices.Contains(cold, idOf(plate.CellKey{Date: dateOf(is.Date), SlotID: *is.SlotID})))
+	})
+}
+
+// unfed is what the plan prop of a household that cooks on some days only
+// leaves to feed: the empty meals, those the next week needs a batch for
+// included (carryAhead), and the meals that have a dish more often a week than
+// S8 allows because nothing else feeds them, the latest first.
+func (h *planner) unfed(prop Proposal) (empty, crowded []plate.CellKey) {
+	empty = slices.Clone(h.stranded)
+	merged := Merge(h.s, h.in.Target, carryAhead(h.s, h.in.Target, prop))
+	x := newIndex(merged, h.in.Target)
+	limit := h.s.Settings.MaxDishMeals()
+	counts := x.dishMeals()
+	plates := slices.Clone(merged.Plates)
+	slices.SortStableFunc(plates, func(a, b Plate) int { return plate.Compare(b.Cell(), a.Cell(), h.order) })
+	for _, p := range plates {
+		if id := merged.mealDish(merged.mainOf(p)); p.Proposed() && x.mealOf(p.SlotID) == mealFull && counts[id] > limit {
+			crowded = append(crowded, p.Cell())
+			counts[id]--
+		}
+	}
+	fed, left := aheadMeals(merged, h.in.Target)
+	for i, cells := range fed {
+		if merged.Sessions[i].Proposed() && len(cells) > limit {
+			crowded = append(crowded, cells[limit:]...)
+		}
+	}
+	for _, u := range left {
+		if !u.behind {
+			empty = append(empty, u.cell)
+		}
+	}
+	latest := func(a, b plate.CellKey) int { return plate.Compare(b, a, h.order) }
+	slices.SortFunc(empty, latest)
+	slices.SortFunc(crowded, latest)
+	return empty, crowded
+}
+
+// fedBetter reports whether h's plan leaves fewer meals empty than o's, or as
+// many and fewer with a dish past its weekly limit (unfed).
+func (h *planner) fedBetter(o *planner) bool {
+	return cmp.Or(cmp.Compare(len(h.empty), len(o.empty)), cmp.Compare(len(h.crowded), len(o.crowded))) < 0
 }
 
 // feederFor is the latest open cell before the stranded cell c that may cook
@@ -533,11 +639,18 @@ func planWithForcedCooks(in ChooseInput, h *planner) (*planner, Proposal, error)
 // may be forced as well, a breakfast's cook included, and again for a later
 // cell than before: it then takes a main that keeps until c and repeats no
 // dish (H8 refuses the plan, an empty meal does not).
-func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (plate.CellKey, bool) {
-	noCook := len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0
+func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey, anew bool) (plate.CellKey, bool) {
+	full := h.s.fewDays() && h.x.mealOf(c.SlotID) == mealFull
+	noCook := len(h.s.closed) > 0 || h.onlyTimeBlocks(c) > 0 || full
+	from := c.Date.AddDate(0, 0, -daysSinceCooking(h.s, c.Date))
 	for _, o := range slices.Backward(h.open) {
+		if anew && o.Date.Before(from) {
+			break // a dish that keeps that long is for a meal nothing else feeds
+		}
 		occ := h.occasions[dayOf(o.Date)]
-		again := noCook && occ[idOf(o)] && !h.x.occasions[dayOf(o.Date)][idOf(o)]
+		// A cooking time the plan holds already takes one more dish.
+		beside := h.x.occasions[dayOf(o.Date)][idOf(o)]
+		again := noCook && !anew && occ[idOf(o)] && (full || !beside)
 		until, isForced := forced[idOf(o)]
 		if again && isForced && plate.Before(until, c, h.order) {
 			isForced = false
@@ -545,11 +658,15 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey) (p
 		if !plate.Before(o, c, h.order) || isForced || h.x.routine(o) || (h.x.mealOf(o.SlotID) != mealFull && !again) {
 			continue
 		}
-		if !again && (occ[idOf(o)] || h.s.cookFull(o.Date, len(occ)-h.lightCooks(o.Date))) {
+		used := len(occ) - h.lightCooks(o.Date)
+		if full {
+			used += h.dishTimes(o.Date, forced)
+		}
+		if !again && (occ[idOf(o)] || h.s.cookFull(o.Date, used)) {
 			continue
 		}
 		for _, f := range h.s.Foods {
-			if h.mainCandidate(f, o) && !h.s.refusesBatch(f, c.SlotID) && reaches(f, o, c, h.s.Settings) && (!noCook || !h.repeatsAt(f, o)) {
+			if h.mainCandidate(f, o) && (!full || h.mayFeed(f, c)) && !h.s.refusesBatch(f, c.SlotID) && h.s.feedsUntil(f, o, c) && (!noCook || !h.repeatsAt(f, o)) {
 				return o, true
 			}
 		}
@@ -583,10 +700,36 @@ func (h *planner) lightCooks(d time.Time) int {
 	return n
 }
 
+// dishTimes is the cooking times of day d a further cook for the days after it
+// may not take although lightCooks frees them or the walk left them: the
+// breakfast or snack that cooks the day's lunch or dinner dish, and the cells
+// forced since.
+func (h *planner) dishTimes(d time.Time, forced map[cellID]plate.CellKey) int {
+	n := 0
+	for o := range h.occasions[dayOf(d)] {
+		if h.x.mealOf(o.slot) == mealLight && !h.x.occasions[dayOf(d)][o] && slices.ContainsFunc(h.prop.Sessions, func(ss ProposedSession) bool {
+			return idOf(plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}) == o && isMain(h.s.Foods[ss.FoodID].Role, mealFull)
+		}) {
+			n++
+		}
+	}
+	for o := range forced {
+		n += b2i(o.day == dayOf(d) && !h.occasions[o.day][o])
+	}
+	return n
+}
+
 // reaches reports whether a batch of f cooked on from still feeds c as a
 // leftover within f's keep days.
 func reaches(f FoodFacts, from, c plate.CellKey, set Settings) bool {
 	return plate.Classify(c, plate.CookSession{CookDate: from.Date, CookSlotID: from.SlotID}, set.KeepDays(f.KeepDays)) == plate.KindLeftover
+}
+
+// feedsUntil reports whether a batch of f cooked on from still feeds c: as a
+// leftover within f's keep days or, on a household that cooks on some days
+// only, frozen.
+func (s *State) feedsUntil(f FoodFacts, from, c plate.CellKey) bool {
+	return reaches(f, from, c, s.Settings) || (s.fewDays() && s.Settings.FreezingEnabled && f.Freezable && !c.Date.After(from.Date.AddDate(0, 0, s.Settings.FreezerKeepDays)))
 }
 
 // eatAnyway fills c from a batch even if that adds a meat day past the
@@ -607,6 +750,9 @@ func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
 	}
 	if h.s.Settings.BatchCooking {
 		if sup := h.growable(c); sup != nil {
+			if h.s.fewDays() {
+				sup.keep = h.s.Settings.KeepDays(h.s.Foods[sup.food].KeepDays) // without the side where that keeps shorter
+			}
 			place(sup, true)
 			return true
 		}
@@ -617,7 +763,7 @@ func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
 // supplyOverMeat reports whether eating sup (and its side) on c adds a meat
 // day past meat_days_per_week_max (H5): leftovers count as meat days too.
 func (h *planner) supplyOverMeat(sup *supply, c plate.CellKey) bool {
-	if h.allowMeat {
+	if h.allowMeat && !h.s.fewDays() {
 		return false
 	}
 	if h.overMeat(h.s.Foods[sup.food], c) {
@@ -656,13 +802,13 @@ func (h *planner) eaters(d time.Time) float64 {
 
 // kindAt tells how cell c may eat from sup: fresh, leftover or frozen, or
 // false when it may not (before the cook cell, past keep days without
-// freezing, or past the freezer keep days).
+// freezing or of a dish that cannot be frozen, or past the freezer keep days).
 func (h *planner) kindAt(sup *supply, c plate.CellKey) (plate.LinkKind, bool) {
 	if plate.Before(c, sup.cook.CookCell(), h.order) {
 		return "", false
 	}
 	k := plate.Classify(c, sup.cook, sup.keep)
-	if k == plate.KindFrozen && (!h.s.Settings.FreezingEnabled || c.Date.After(sup.cook.CookDate.AddDate(0, 0, h.s.Settings.FreezerKeepDays))) {
+	if k == plate.KindFrozen && (!h.s.Settings.FreezingEnabled || !h.s.Foods[sup.food].Freezable || c.Date.After(sup.cook.CookDate.AddDate(0, 0, h.s.Settings.FreezerKeepDays))) {
 		return "", false
 	}
 	return k, true
@@ -683,6 +829,7 @@ func (h *planner) supplyFor(c plate.CellKey, eaters float64) *supply {
 
 func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) *supply {
 	var best *supply
+	var until time.Time
 	for _, sup := range h.supplies {
 		if skipAvoided && sup.proposed < 0 && h.avoidBatch[sup.food] {
 			continue
@@ -695,9 +842,10 @@ func (h *planner) pickSupply(c plate.CellKey, eaters float64, skipAvoided bool) 
 		if h.supplyOverMeat(sup, c) || (h.exclude[sup.food] && !h.allowMeat) {
 			continue
 		}
-		if best == nil || (best.proposed >= 0 && sup.proposed < 0) ||
-			(best.proposed >= 0) == (sup.proposed >= 0) && plate.Before(best.cook.CookCell(), sup.cook.CookCell(), h.order) {
-			best = sup
+		k, _ := h.kindAt(sup, c)
+		if u := h.s.until(h.s.Foods[sup.food], sup.cook, k); best == nil || (best.proposed >= 0 && sup.proposed < 0) ||
+			(best.proposed >= 0) == (sup.proposed >= 0) && h.s.eatFirst(sup.cook, best.cook, u, until) {
+			best, until = sup, u
 		}
 	}
 	return best
@@ -750,9 +898,24 @@ func (h *planner) growable(c plate.CellKey) *supply { return h.growableBatch(c, 
 
 // growableBatch is growable, with once without the batches whose dish c's day
 // already holds as often as S12 allows.
+//
+// On a household that cooks on some days only the last resort of eatAnyway
+// also takes a batch whose side does not keep until c (c eats the dish alone)
+// or that c eats frozen, and of several the one whose dish the week holds the
+// fewest times.
 func (h *planner) growableBatch(c plate.CellKey, once bool) *supply {
 	var best *supply
+	last, meals := h.allowMeat && h.s.fewDays() && h.x.mealOf(c.SlotID) == mealFull, 0
 	for _, sup := range h.supplies {
+		if last {
+			if f := h.s.Foods[sup.food]; sup.proposed < 0 || !h.supplySuits(sup, c) || plate.Before(c, sup.cook.CookCell(), h.order) || !h.s.feedsUntil(f, sup.cook.CookCell(), c) || h.supplyOverMeat(sup, c) || h.exclude[sup.food] {
+				continue
+			}
+			if n := h.dishMeals(h.s.mealDish(sup.food)); best == nil || n < meals || (n == meals && plate.Before(best.cook.CookCell(), sup.cook.CookCell(), h.order)) {
+				best, meals = sup, n
+			}
+			continue
+		}
 		if sup.proposed < 0 || !h.supplySuits(sup, c) {
 			continue
 		}
@@ -764,6 +927,14 @@ func (h *planner) growableBatch(c plate.CellKey, once bool) *supply {
 		}
 	}
 	return best
+}
+
+// batchReaches reports whether a batch of the plan could feed the breakfast or
+// snack c with a lunch or dinner dish.
+func (h *planner) batchReaches(c plate.CellKey, eaters float64) bool {
+	h.relaxLight = true
+	defer func() { h.relaxLight = false }()
+	return h.supplyFor(c, eaters) != nil || (h.s.Settings.BatchCooking && h.growable(c) != nil)
 }
 
 // supplySuits reports whether the dish of sup is a meal for cell c: a lunch or
@@ -921,7 +1092,7 @@ func (h *planner) starves(c plate.CellKey) bool {
 		if left > 0 || h.supplyFor(o, h.eaters(o.Date)) != nil || h.growable(o) != nil {
 			continue
 		}
-		if _, fed := h.feederFor(o, h.forced); !fed {
+		if _, fed := h.feederFor(o, h.forced, false); !fed {
 			return true
 		}
 	}
@@ -1175,6 +1346,18 @@ func (h *planner) cookCold(c plate.CellKey) (bool, error) {
 	return h.coldPick(c)
 }
 
+// lastCold reports whether one recipe made without heat is left that the
+// variety rule allows for the breakfast or snack c: the next week's meals no
+// batch reaches need it.
+func (h *planner) lastCold(c plate.CellKey) bool {
+	n := 0
+	for _, f := range h.s.Foods {
+		n += b2i(f.NoHeat && f.Role == food.RoleStandalone && h.mainCandidate(f, c) &&
+			h.usedDish[h.s.dish(f.ID)] == 0 && !h.recent(f.ID, c.Date, 7*h.s.Settings.VarietyWeeks))
+	}
+	return n == 1
+}
+
 // coldPick is cookCold over the recipes coldOnly and coldLight leave.
 func (h *planner) coldPick(c plate.CellKey) (bool, error) {
 	repeats := func(p Proposal) int {
@@ -1403,7 +1586,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		}
 	}
 	for _, f := range h.s.Foods {
-		if !h.mainCandidate(f, c) || !h.reachesForced(f, c) || (h.coldOnly && (!f.NoHeat || h.coldSkip[f.ID] || (h.coldLight && f.Role != food.RoleStandalone))) {
+		if !h.mainCandidate(f, c) || (!h.s.fewDays() && !h.reachesForced(f, c)) || (h.coldOnly && (!f.NoHeat || h.coldSkip[f.ID] || (h.coldLight && f.Role != food.RoleStandalone))) {
 			continue
 		}
 		if shared && !isMain(f.Role, mealFull) {
@@ -1456,7 +1639,9 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 			runKey = -float64(len(h.runSpan(f, c, runSlot, h.s.runDays(runSlot))))
 		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
-			b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
+			// A household that cooks on few days keeps its meat days (H5)
+			// before the meal the cook is forced for.
+			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), tooLight, last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
@@ -1697,7 +1882,16 @@ func (h *planner) isForced(c plate.CellKey) bool {
 // cell a forced cook on c is for; true when c is not forced.
 func (h *planner) reachesForced(f FoodFacts, c plate.CellKey) bool {
 	target, ok := h.forced[idOf(c)]
-	return !ok || reaches(f, c, target, h.s.Settings)
+	if ok && h.s.fewDays() && h.x.mealOf(target.SlotID) == mealFull && !h.mayFeed(f, target) {
+		return false
+	}
+	return !ok || h.s.feedsUntil(f, c, target)
+}
+
+// mayFeed reports whether the main f may feed the lunch or dinner c and those of
+// the next week before it, on their meat days too (State.meatOver).
+func (h *planner) mayFeed(f FoodFacts, c plate.CellKey) bool {
+	return isMain(f.Role, mealFull) && !h.s.meatOver(f.ID, dayOf(c.Date)-dayOf(h.s.Window.End))
 }
 
 // pickSide ranks the side recipes for main (beside the plate's others)
@@ -1811,7 +2005,7 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 		if h.coldOnly && !f.NoHeat {
 			continue
 		}
-		if !f.Composed() || f.Archived || f.Never || !sideRole(f.Role) || f.ID == exclude || f.ID == main || slices.Contains(others, f.ID) || (fit && h.exclude[f.ID]) || h.s.RatherNot[f.ID] || !h.fits(f) || !h.reachesForced(f, c) || h.slotBlocked(f, c) || h.trialTaken(f) {
+		if !f.Composed() || f.Archived || f.Never || !sideRole(f.Role) || f.ID == exclude || f.ID == main || slices.Contains(others, f.ID) || (fit && h.exclude[f.ID]) || h.s.RatherNot[f.ID] || !h.fits(f) || (!h.reachesForced(f, c) && !h.s.fewDays()) || h.slotBlocked(f, c) || h.trialTaken(f) {
 			continue
 		}
 		last := 0.0
@@ -1824,7 +2018,7 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 		if over && h.sideInMinutes {
 			continue
 		}
-		keys := []float64{b2f(over), b2f(role != "" && f.Role != role), b2f(h.overMeat(f, c)), b2f(h.avoid[f.ID])}
+		keys := []float64{b2f(h.s.fewDays() && !h.reachesForced(f, c)), b2f(over), b2f(role != "" && f.Role != role), b2f(h.overMeat(f, c)), b2f(h.avoid[f.ID])}
 		if fit {
 			// With plate fit on, a side the day already serves on another
 			// plate comes after every other (no side twice a day).

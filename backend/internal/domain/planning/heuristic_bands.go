@@ -335,7 +335,7 @@ func (h *planner) applyMoves(meals []bandMeal, moves [][]bandMove, reloc *bandRe
 			if c.SessionKey != "" {
 				for si := range h.prop.Sessions {
 					if h.prop.Sessions[si].Key == c.SessionKey {
-						h.prop.Sessions[si].Portions += m.eaters * (mv.portions - c.Portions)
+						h.eatMore(si, *p, m.eaters*(mv.portions-c.Portions))
 					}
 				}
 			}

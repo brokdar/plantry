@@ -437,10 +437,16 @@ func (s *State) cookLimit(d time.Time) (int, bool) {
 	return n, n > 0
 }
 
+// fewDays reports whether the household cooks on set days of the week only
+// (Profile.CookDays): the days between them eat batches or stay empty.
+func (s *State) fewDays() bool {
+	return s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay
+}
+
 // someDays reports whether the household cooks on some days of the week only
-// (Profile.CookDays, or the days the planner closed for the week's limit).
+// (fewDays, or the days the planner closed for the week's limit).
 func (s *State) someDays() bool {
-	return (s.Profile.CookDays != 0 && s.Profile.CookDays != profile.EveryDay) || len(s.closed) > 0
+	return s.fewDays() || len(s.closed) > 0
 }
 
 // cookFull reports whether day d holds as many cooking times as it may

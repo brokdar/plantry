@@ -103,13 +103,12 @@ func TestHeuristic_CookDaysBatchesCoverTheGap(t *testing.T) {
 	assert.Less(t, plan(true), plan(false), "batches feed the days without cooking")
 }
 
-// The mains keep one day, the lentil stew two: one dish a cooking day feeds
-// that day and the next. With two cooking sessions a day the cooking day cooks
-// a second dish that keeps for the day after (feederFor), also where its
-// breakfast already took a cooking time (lightCooks). With one, the note names
-// the setting to raise.
-func TestHeuristic_CookDaysASecondDishFeedsTheDaysAfter(t *testing.T) {
-	plan := func(limit int) (empty []string, lines []string) {
+// The mains keep one day, the lentil stew and the risotto two. With one cooking
+// time a cooking day cooks the dish that keeps until the next one; with two it
+// may cook a second (feederFor), also where its breakfast already took a cooking
+// time (lightCooks). Either way the days after it are fed.
+func TestHeuristic_CookDaysADishThatKeepsFeedsTheDaysAfter(t *testing.T) {
+	for _, limit := range []int{1, 2} {
 		in := pwCold(pwInput(pwLibrary), false)
 		in.State.Profile.CookDays = pwSunWed
 		in.State.Settings.MaxCookOccasionsPerDay = limit
@@ -118,7 +117,7 @@ func TestHeuristic_CookDaysASecondDishFeedsTheDaysAfter(t *testing.T) {
 		for id, f := range in.State.Foods {
 			if f.Role == "main" {
 				f.KeepDays = &one
-				if id == 6 {
+				if id == 6 || id == 8 {
 					f.KeepDays = &two
 				}
 				in.State.Foods[id] = f
@@ -126,20 +125,10 @@ func TestHeuristic_CookDaysASecondDishFeedsTheDaysAfter(t *testing.T) {
 		}
 		prop, _ := pwPlan(t, in)
 		require.Zero(t, pwOffDayCooks(in, prop), "no cooking on a day without cooking")
-		merged := Merge(in.State, in.Target, prop)
-		for _, c := range emptyMeals(merged, in.Target) {
-			if c.Date.After(pwCell(1, 0).Date) { // after Sunday, the week's first cooking day
-				empty = append(empty, c.Date.Weekday().String())
-			}
+		for _, c := range emptyMeals(Merge(in.State, in.Target, prop), in.Target) {
+			assert.False(t, c.Date.After(pwCell(1, 0).Date), "%d a day: %s after Sunday, the week's first cooking day, is empty", limit, c.Date.Weekday())
 		}
-		return empty, cookDayLines(merged, in.Target, "en")
 	}
-	empty, lines := plan(1)
-	require.NotEmpty(t, empty, "one dish a cooking day leaves a day after it empty")
-	require.Len(t, lines, 2)
-	assert.Contains(t, lines[1], `"Cooking sessions per day" is 1`)
-	empty, _ = plan(2)
-	assert.Empty(t, empty, "a second dish feeds the day after the cooking day")
 }
 
 // pwMonFri cooks on Monday and Friday: in the pw week (Saturday to Friday)

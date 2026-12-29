@@ -168,6 +168,16 @@ func TestCheck_H2(t *testing.T) {
 	})
 }
 
+// freezes is a household that freezes, with a chili that can be frozen or not.
+func freezes(can bool) planning.State {
+	s := baseState()
+	s.Settings.FreezingEnabled = true
+	f := s.Foods[chili]
+	f.Freezable = can
+	s.Foods[chili] = f
+	return s
+}
+
 // B5-AC1: H3
 func TestCheck_H3(t *testing.T) {
 	batch := func(portions, frozen float64) planning.Proposal {
@@ -180,11 +190,7 @@ func TestCheck_H3(t *testing.T) {
 			},
 		}
 	}
-	freezing := func() planning.State {
-		s := baseState()
-		s.Settings.FreezingEnabled = true
-		return s
-	}
+	freezing := func() planning.State { return freezes(true) }
 	target := func(planning.State) planning.Target {
 		return targetCells(cell(sat, dinner), cell(sun, lunch), cell(sun, dinner))
 	}
@@ -220,6 +226,8 @@ func TestCheck_H4(t *testing.T) {
 		{name: "dinner to same-day lunch rejected", target: all, prop: leftover(sat, dinner, sat, lunch), want: []string{"leftover_before_cook"}},
 		{name: "on use-by day allowed", target: all, prop: leftover(sat, dinner, tue, dinner)},
 		{name: "past keep days rejected", target: all, prop: leftover(sat, dinner, wed, lunch), want: []string{"past_keep_days"}},
+		{name: "past keep days from the freezer allowed", state: func() planning.State { return freezes(true) }, target: all, prop: leftover(sat, dinner, wed, lunch)},
+		{name: "past keep days of a dish that cannot be frozen rejected", state: func() planning.State { return freezes(false) }, target: all, prop: leftover(sat, dinner, wed, lunch), want: []string{"past_keep_days"}},
 	})
 }
 

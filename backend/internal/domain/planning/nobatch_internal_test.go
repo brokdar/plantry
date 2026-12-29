@@ -285,7 +285,7 @@ func TestCarryAhead_SavedPortionsFeedTheNextWeekFirst(t *testing.T) {
 	assert.Empty(t, line)
 	n, line = plan(1)
 	assert.InDelta(t, 1, n, 0)
-	assert.Contains(t, line, "is enough for next week's Sat lunch too", "the latest batch feeds the first meal, Thursday's the next")
+	assert.Contains(t, line, "is enough for next week's Sat dinner too", "Thursday's batch spoils first and feeds the first meal, Friday's the next")
 }
 
 // Where no planned slot takes a batch, a cook feeds one meal: it gets the
