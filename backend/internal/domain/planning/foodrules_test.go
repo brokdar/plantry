@@ -28,11 +28,11 @@ func TestParseConstraints_FoodRules(t *testing.T) {
 	}{
 		{"a class on a weekday", wish, `{"food_rules":[{"rule":"never","food":"Meat","weekdays":["fri"]}]}`, []planning.FoodRule{{Weekdays: []string{"fri"}, Food: "meat"}}, nil},
 		{"a class at a meal", wish, `{"food_rules":[{"rule":"want","food":"vegetarian","slot":"Lunch"}]}`, []planning.FoodRule{{Slot: "lunch", Want: true, Food: "vegetarian"}}, nil},
-		{"words, a dish the library does not have", wish, `{"food_rules":[{"rule":"want","food":"pizza","weekdays":["sat"]}]}`, []planning.FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "pizza"}}, nil},
+		{"words, a dish the library does not have", wish, `{"food_rules":[{"rule":"want","food":"pizza","weekdays":["sat"]}]}`, []planning.FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "Pizza"}}, nil},
 		{"a contradiction is kept: the plan names it", wish, `{"food_rules":[{"rule":"never","food":"meat"},{"rule":"want","food":"meat"}]}`, []planning.FoodRule{{Food: "meat"}, {Want: true, Food: "meat"}}, nil},
 		{"a meal the plan does not have", wish, `{"food_rules":[{"rule":"never","food":"meat","slot":"brunch"}]}`, nil, []string{"no meat (no such meal in this plan)"}},
 		{"a day there is not", wish, `{"food_rules":[{"rule":"want","food":"fish","weekdays":["someday"]}]}`, nil, []string{"fish (no such meal in this plan)"}},
-		{"a rule there is not", wish, `{"food_rules":[{"rule":"maybe","food":"pizza"}]}`, nil, []string{`no "pizza"`}},
+		{"a rule there is not", wish, `{"food_rules":[{"rule":"maybe","food":"pizza"}]}`, nil, []string{`no "Pizza"`}},
 		{"a never of a diet", wish, `{"food_rules":[{"rule":"never","food":"vegan"}]}`, nil, []string{"no vegan (not clear what is meant)"}},
 		{"no food", wish, `{"food_rules":[{"rule":"want","food":" "}]}`, nil, []string{`"" (not clear what is meant)`}},
 		{"quotes of the wish, folded", wish, `{"unused":["use the good plates"]}`, nil, []string{`"use the good plates"`}},

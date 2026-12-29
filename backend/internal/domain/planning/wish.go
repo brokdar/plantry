@@ -306,8 +306,8 @@ func (t *wishText) used(quote string) bool {
 }
 
 // food is a rule's food: the class it names in any language, else the user's own
-// words where the model used another one for the same food ("mushrooms" for
-// "Pilze").
+// words, also where the model used another one for the same food ("mushrooms"
+// for "Pilze").
 func (t *wishText) food(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if c := foodClass(raw); c != "" {
@@ -315,10 +315,12 @@ func (t *wishText) food(raw string) string {
 	}
 	out := raw
 	for _, w := range diet.Words(raw) {
-		if alts := diet.SearchAlternatives(w); len(alts) > 1 && !slices.ContainsFunc(t.words, func(u string) bool { return diet.Fold(u) == diet.Fold(w) }) {
-			if i := slices.IndexFunc(t.words, func(u string) bool { return diet.MatchesWord(diet.Fold(u), alts) }); i >= 0 {
-				out = strings.Replace(out, w, t.words[i], 1)
-			}
+		i := slices.IndexFunc(t.words, func(u string) bool { return diet.Fold(u) == diet.Fold(w) })
+		if alts := diet.SearchAlternatives(w); i < 0 && len(alts) > 1 {
+			i = slices.IndexFunc(t.words, func(u string) bool { return diet.MatchesWord(diet.Fold(u), alts) })
+		}
+		if i >= 0 {
+			out = strings.Replace(out, w, t.words[i], 1)
 		}
 	}
 	return out
