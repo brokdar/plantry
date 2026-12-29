@@ -203,6 +203,7 @@ func TestHeuristic_TheSameDishAgainIsNoNewRun(t *testing.T) {
 // weekly limit; a dish the household likes better but that keeps a day only does
 // not cut the run.
 func TestHeuristic_SameDishRunIsOneBatch(t *testing.T) {
+	t.Parallel()
 	in := pwKeep(pwInput(pwLibrary), map[int64]int{1: 4, 3: 4, 6: 4, 2: 1, 5: 1, 9: 1})
 	for _, id := range []int64{2, 5, 9} {
 		f := in.State.Foods[id]

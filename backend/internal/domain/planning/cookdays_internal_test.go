@@ -31,6 +31,7 @@ func pwOffDayCooks(in ChooseInput, prop Proposal) int {
 }
 
 func TestHeuristic_CookDaysEveryDayPlansAsBefore(t *testing.T) {
+	t.Parallel()
 	in := pwCold(pwWithSnack(pwInput(pwLibrary)), true)
 	before, _ := pwPlan(t, in)
 	in.State.Profile.CookDays = profile.EveryDay

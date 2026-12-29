@@ -42,6 +42,7 @@ func balanceWeek(s planning.State, p planning.Proposal) *planning.WeekEval {
 }
 
 func TestBalancePlan(t *testing.T) {
+	t.Parallel()
 	t.Run("a plan short on energy is lifted into the week band, no hard issue, every change noted", func(t *testing.T) {
 		s := balanceState()
 		prop := freshPlan(s)
