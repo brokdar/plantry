@@ -6,6 +6,7 @@ import {
   acceptIssue,
   unacceptIssue,
   type Plan,
+  type PlannerNote,
   type SoftIssue,
   type VerdictFigure,
   type WeekVerdict,
@@ -539,5 +540,84 @@ describe("WeekSummary: the week's hints", () => {
   it("says so when only kept hints are left", () => {
     renderHints([{ ...meat, accepted: true }])
     expect(screen.getByTestId("soft-hints")).toHaveTextContent(/^1 kept hint$/)
+  })
+})
+
+describe("WeekSummary: the planner's note", () => {
+  const note: PlannerNote = {
+    run_id: 7,
+    planned_at: "2026-10-30T12:00:00Z",
+    wish: true,
+    lines: [
+      "Read from your wish: no meat (Fri).",
+      'Not used from your wish: "<b>candles</b>".',
+      "Light days (less food than planned for): Mon about 1700 kcal.",
+    ],
+  }
+  const summary = (planner_note: PlannerNote | null, followed?: number) => {
+    const plan = { ...planWith(), planner_note }
+    return (
+      <WeekSummary
+        plan={plan}
+        board={buildBoard(plan, i18n)}
+        followed={followed}
+        freezing={false}
+        onMark={vi.fn()}
+      />
+    )
+  }
+  const button = () => screen.getByRole("button", { name: /Note from|Notiz/ })
+
+  it("has no button in a week without one", () => {
+    render(summary(null))
+    expect(screen.queryByTestId("week-note")).toBeNull()
+  })
+
+  it("is folded, and opens to the day and the lines as plain text", async () => {
+    const user = userEvent.setup()
+    render(summary(note))
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText(note.lines[0])).toBeNull()
+
+    button().focus()
+    await user.keyboard("{Enter}")
+    const region = screen.getByRole("region", { name: "Note from planning" })
+    expect(region).toHaveTextContent("Planned on October 30")
+    const rows = within(region).getAllByRole("listitem")
+    expect(rows.map((r) => r.textContent)).toEqual(note.lines)
+
+    await user.click(button())
+    expect(region).not.toBeInTheDocument()
+  })
+
+  it("is open after the run the board was opened with, if it had a wish", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(summary(note, 7))
+    expect(button()).toHaveAttribute("aria-expanded", "true")
+    await user.click(button())
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+    unmount()
+
+    render(summary({ ...note, wish: false }, 7))
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("opens when a run with a wish finishes on the board, not when it is undone", () => {
+    const { rerender } = render(summary(note))
+    rerender(summary({ ...note, run_id: 9 }))
+    expect(button()).toHaveAttribute("aria-expanded", "true")
+    rerender(summary(note))
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+    rerender(summary({ ...note, run_id: 10, wish: false }))
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("speaks German", async () => {
+    await i18n.changeLanguage("de")
+    render(summary(note, 7))
+    expect(button()).toHaveTextContent("Notiz zur Planung")
+    expect(
+      screen.getByRole("region", { name: "Notiz zur Planung" })
+    ).toHaveTextContent("Geplant am 30. Oktober")
   })
 })

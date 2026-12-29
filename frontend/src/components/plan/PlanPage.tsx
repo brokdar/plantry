@@ -802,6 +802,7 @@ function PlanView({
               key={win.start}
               plan={plan}
               board={board}
+              followed={run}
               freezing={
                 settings.data?.["plan.freezing_enabled"]?.value === "true"
               }

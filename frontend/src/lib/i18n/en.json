@@ -2811,6 +2811,8 @@
     },
     "week": {
       "label": "Week summary",
+      "note": "Note from planning",
+      "note_date": "Planned on {{date}}",
       "verdict_fits": "The week fits your targets.",
       "verdict_near": "The week nearly fits your targets.",
       "verdict_unjudged": "No day is fully planned yet, so the week is not judged.",

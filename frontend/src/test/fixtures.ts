@@ -680,6 +680,7 @@ export const mockPlan: Plan = {
     breaks: 0,
     breaks_kept: 0,
   },
+  planner_note: null,
   running_run_id: null,
 }
 

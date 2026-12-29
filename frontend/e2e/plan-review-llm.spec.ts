@@ -161,9 +161,19 @@ test.describe("generated week on the LLM", () => {
       ).json()) as { steps: { type: string }[] }
       expect(detail.steps.filter((s) => s.type === "llm_call")).toHaveLength(1)
 
-      // The run's notes name what the note asked for: the light dinner (the
-      // board shows no planner notes any more, plan redesign D10).
+      // The run's notes name what the note asked for: the light dinner. The
+      // week shows them, open right after the run, folded after a reload.
       expect(run.notes).toMatch(/Light:.*dinner/)
+      const note = page.getByTestId("week-note")
+      const lines = page.getByTestId("week-note-list")
+      await expect(note).toHaveAttribute("aria-expanded", "true")
+      await expect(lines.getByRole("listitem").first()).toHaveText(
+        /^Read from your wish: light food \(.*dinner\)/
+      )
+      await page.reload()
+      await expect(note).toHaveAttribute("aria-expanded", "false")
+      await note.click()
+      await expect(lines).toContainText(/Light:.*dinner/)
 
       // The detail's reason line words the plate's reason (the heuristic's,
       // D19).
