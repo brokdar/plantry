@@ -62,6 +62,9 @@ const leafBase = z.object({
       z.coerce.number().positive().nullable()
     )
     .default(null),
+  // The user's word per allergen group (none = automatic). Saved through
+  // PUT /api/foods/{id}/allergens, not the food payload.
+  allergens: z.record(z.string(), z.boolean()).default({}),
   source: z.string().optional().default("manual"),
   barcode: z.string().nullable().optional(),
   off_id: z.string().nullable().optional(),

@@ -25,6 +25,7 @@ import {
   markTrialSeen,
   notForMe,
   type NotForMeReason,
+  setAllergens,
   setDietClass,
   setFoodAttributes,
   setNoCook,
@@ -45,9 +46,9 @@ import {
 import type { ShopSection } from "@/lib/api/shopping"
 import { ApiError } from "@/lib/api/client"
 import { queryClient } from "@/lib/query-client"
-import { toastError } from "@/lib/toast"
+import { toast, toastError } from "@/lib/toast"
 import { foodKeys, planKeys, setupKeys, shoppingKeys } from "./keys"
-import { useUndoToast } from "./plan"
+import { invalidatePlanViews, useUndoToast } from "./plan"
 
 export function useFoods(
   params?: FoodListParams,
@@ -154,16 +155,17 @@ export function useEnsureLeaf() {
   })
 }
 
+/** Saves a food. Its name and its ingredients say what it and every recipe
+ *  above it contain, and the plan is checked for that (H5), so all foods and
+ *  the plan views refetch. */
 export function useUpdateFood() {
   const { t } = useTranslation()
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: FoodInput }) =>
       updateFood(id, data),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: foodKeys.lists() })
-      void queryClient.invalidateQueries({
-        queryKey: foodKeys.detail(variables.id),
-      })
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: foodKeys.all })
+      void invalidatePlanViews(queryClient)
     },
     onError: (err) => toastError(err, t),
   })
@@ -263,6 +265,44 @@ export function useSetNoCook() {
         queryClient.invalidateQueries({ queryKey: planKeys.all }),
       ]),
     onError: (err) => toastError(err, t),
+  })
+}
+
+/** The next try takes the last failure off the screen. */
+const ALLERGENS_FAILED_ID = "allergens-failed"
+
+/** Stores the user's word on what an ingredient contains. Recipes show what
+ *  their ingredients hold and the plan is checked for it (H5), so all foods
+ *  and the plan views refetch. The ingredient itself is saved by then, which
+ *  the error says. */
+export function useSetAllergens() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      words,
+    }: {
+      id: number
+      name: string
+      words: Record<string, boolean | null>
+    }) => setAllergens(id, words),
+    onMutate: () => {
+      toast.dismiss(ALLERGENS_FAILED_ID)
+    },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: foodKeys.all }),
+        invalidatePlanViews(qc),
+      ]),
+    onError: (err, { name }) => {
+      toast.error(t("allergens.save_failed", { name }), {
+        description:
+          err instanceof ApiError ? t(err.messageKey, err.params) : undefined,
+        id: ALLERGENS_FAILED_ID,
+        duration: 10_000,
+      })
+    },
   })
 }
 
