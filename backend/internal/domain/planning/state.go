@@ -28,6 +28,9 @@ type State struct {
 	// cook); unknown minutes do not meet it. A leftover eaten there costs no
 	// time and is free.
 	MaxMinutes map[cellID]int
+	// foodRules are what a wish says about the food of some meals (planner runs
+	// only, WithFoodRules).
+	foodRules []planFoodRule
 	// Avoid are foods the user removed earlier in the conversation: no way,
 	// option or alternative adds them again (set by the chat tools).
 	Avoid map[int64]bool
@@ -269,6 +272,8 @@ type FoodFacts struct {
 	// Leaves is a recipe's leaf grams per portion by leaf food id (S9's
 	// duplicate-of-the-main check).
 	Leaves map[int64]float64
+	// Ingredients are the names of a recipe's ingredients (food rules).
+	Ingredients []string
 	// Groups are the DGE food groups in a portion (leaf: 100 g), see FoodGroups.
 	Groups FoodGroups
 	// Sweet: a leaf that is mostly sugar (see IsSweet); never a kcal filler.

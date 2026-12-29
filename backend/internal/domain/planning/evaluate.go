@@ -56,6 +56,8 @@ type Evaluation struct {
 	// ahead is how many of the next week's meals the window cooks for a batch
 	// reaches (State.aheadReach).
 	ahead int
+	// wants is how many wants of the run's food rules are met (State.wantsMet).
+	wants int
 }
 
 // WeekEval is the weekly kcal ledger per eater over the window's complete
@@ -230,9 +232,12 @@ func evaluateWith(s State, t Target, weekOpts, noOptions bool) Evaluation {
 	x.weekOpts, x.noOptions = weekOpts, noOptions
 	ev := Evaluation{
 		Days: []DayEval{}, Plates: []PlateEval{}, MeatDaysMax: s.Profile.MeatDaysPerWeekMax,
-		Issues: check(x), Light: s.Light, runs: x.runLinks(), ahead: s.aheadReach(),
+		Issues: check(x), Light: s.Light, runs: x.runLinks(), ahead: s.aheadReach(), wants: s.wantsMet(),
 	}
 	ev.Totals = totalsOf(ev.Issues)
+	if noOptions {
+		ev.Issues = append(ev.Issues, x.ruleBreaks()...)
+	}
 
 	for _, p := range s.Plates {
 		if !s.Window.Contains(p.Date) {

@@ -170,7 +170,7 @@ func (x *index) coldMeal(in ChooseInput, prop Proposal, merged State, c plate.Ce
 			}
 		}
 	}
-	comps, ok := merged.composeColdPlate(skip, aim, dayTarget)
+	comps, ok := merged.composeColdPlate(merged.barredFoods(skip, c), aim, dayTarget)
 	if !ok {
 		return prop, false
 	}

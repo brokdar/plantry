@@ -57,7 +57,7 @@ func TestService_WishIsExtractedAndTheHeuristicPlans(t *testing.T) {
 	end := e.runs.end(id)
 	assert.Equal(t, 1, fx.calls)
 	assert.NotEqual(t, airun.StatusError, end.Status, end.ErrorKey)
-	assert.Equal(t, "x1+"+planning.HeuristicVersion, e.runs.start(id).PromptVersion)
+	assert.Equal(t, planning.WishVersion+"+"+planning.HeuristicVersion, e.runs.start(id).PromptVersion)
 	for k, p := range e.window() {
 		if p.DateString() == sun {
 			assert.InDelta(t, 3, p.Eaters, 1e-9, k)
@@ -149,13 +149,13 @@ func TestParseConstraints_DropsWhatCannotBeUsed(t *testing.T) {
 	name := f.Name
 	raw := json.RawMessage(`{"light":[{"date":"2031-01-01","scope":"day"},{"date":"` + sat + `","scope":"meal","slot":"dinner"}],
 		"max_cook_days":99,"avoid_foods":["` + name + `","No such dish"],"eaters":[{"date":"` + sun + `","count":4},{"date":"2031-01-01","count":4}]}`)
-	c := planning.ParseConstraints(s, raw)
+	c := planning.ParseConstraints(s, "", raw)
 	assert.Equal(t, []planning.LightIntent{{Date: sat, Scope: "meal", Slot: "dinner"}}, c.Light)
 	assert.Zero(t, c.MaxCookDays)
 	assert.Equal(t, []int64{100}, c.Avoid)
 	assert.Equal(t, map[string]float64{sun: 4}, c.Eaters)
-	assert.Len(t, c.Ignored, 3)
-	assert.Equal(t, planning.Constraints{Ignored: []string{"the wish could not be read"}}, planning.ParseConstraints(s, json.RawMessage(`nope`)))
+	assert.Equal(t, []string{"a light meal or day (1 Jan 2031)", "99 cooking days", `leaving out "No such dish" (not exactly one recipe)`, "guests on 1 Jan 2031"}, c.Ignored)
+	assert.Equal(t, planning.Constraints{Ignored: []string{"the wish could not be read"}}, planning.ParseConstraints(s, "", json.RawMessage(`nope`)))
 }
 
 // brokenChooser plans like the heuristic and then breaks a hard rule (a

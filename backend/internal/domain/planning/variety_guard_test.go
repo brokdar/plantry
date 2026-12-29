@@ -40,7 +40,7 @@ func TestGuardWeek_SwapsInTheDishPlannedLongestAgo(t *testing.T) {
 		s.Foods[id] = recipe(id, fmt.Sprintf("Meatless %d", id), food.RoleMain, "vegetarian", 600)
 		planned(id, ago[id])
 	}
-	_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+	_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil)
 	require.NotEmpty(t, notes)
 	assert.Contains(t, notes[0], "Meatless 114", "planned 19 days ago, the others within the last week")
 }
@@ -69,7 +69,7 @@ func TestGuardWeek_FitRanksAboveHowLongAgo(t *testing.T) {
 	eaten := s.Window.Start.AddDate(0, 0, -25) // before the variety weeks
 	near.LastEaten = &eaten
 	s.Foods[114] = near
-	_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil, "")
+	_, notes := planning.GuardWeek(s, windowTarget(s), prop, nil)
 	require.NotEmpty(t, notes)
 	assert.Contains(t, notes[0], "Meatless 114", "600 kcal like the dish it replaces; the others, never eaten, have 450")
 }

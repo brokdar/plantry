@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,12 @@ import (
 // maxBalancedNotes caps the lines of what the code changed in a result.
 const maxBalancedNotes = 8
 
+// noFish matches an instruction that rules fish out (vegetarian, vegan, no
+// fish). It is for a plan a model made from the raw instruction only: the guard
+// then places no fish meal. A wish read into rules is asked instead
+// (State.takesFish).
+var noFish = regexp.MustCompile(`(?i)vegetar|vegan|fleischlos|meatless|(kein|ohne|no|without)\s+fisch|(no|without)\s+fish|fish.free`)
+
 // finishProposal is what a generated plan goes through after the chooser, in
 // one place for the service and the evaluation: the portion cap, the cooking
 // limit (side recipes only), the day's
@@ -30,6 +37,7 @@ func finishProposal(in ChooseInput, prop Proposal) (Proposal, []string) {
 	}
 	// The light requests the proposal states stand for the passes below, like the checker's.
 	in.State.Light = MergeLight(in.State.Light, prop.Light)
+	fish := !noFish.MatchString(in.Instruction)
 	skip := idSet(in.Exclude)
 	var notes []string
 	prop, capNotes := capPortions(in.State, prop)
@@ -44,12 +52,12 @@ func finishProposal(in ChooseInput, prop Proposal) (Proposal, []string) {
 	notes = append(notes, n...)
 	prop, n = guardDayMains(in.State, in.Target, prop, skip)
 	notes = append(notes, n...)
-	prop, n = guardWeek(in.State, in.Target, prop, skip, in.Instruction, sidePickerFor(in, prop))
+	prop, n = guardWeek(in.State, in.Target, prop, skip, fish, sidePickerFor(in, prop))
 	notes = append(notes, n...)
 	prop, n = balancePlan(in, prop)
 	notes = append(notes, n...)
 	// Raised portions may have passed the week's meat limit again.
-	prop, n = guardWeek(in.State, in.Target, prop, skip, in.Instruction, sidePickerFor(in, prop))
+	prop, n = guardWeek(in.State, in.Target, prop, skip, fish, sidePickerFor(in, prop))
 	notes = append(notes, n...)
 	// A wish's time limit outlives the swaps above (V72).
 	prop, n = fixQuick(in, prop)

@@ -136,6 +136,7 @@ func quickSide(in ChooseInput, prop Proposal, key string, limit int, skip map[in
 	slices.SortStableFunc(cands, func(a, b FoodFacts) int {
 		return cmp.Or(cmp.Compare(math.Abs(a.Macros.Kcal-old.Macros.Kcal), math.Abs(b.Macros.Kcal-old.Macros.Kcal)), cmp.Compare(a.ID, b.ID))
 	})
+	cands = merged.allowedAt(cands, eatingCells(prop, key, cell))
 	cookDate := cell.Date.Format(time.DateOnly)
 	// A day already under its kcal floor takes no side that lowers its kcal.
 	underFloor := slices.ContainsFunc(before.Issues, func(is Issue) bool {
@@ -230,6 +231,7 @@ func quickFor(in ChooseInput, prop Proposal, key string, limit int, skip map[int
 		return cmp.Or(cmp.Compare(b2i(a.Groups.MeatG > old.Groups.MeatG), b2i(b.Groups.MeatG > old.Groups.MeatG)),
 			cmp.Compare(math.Abs(a.Macros.Kcal-old.Macros.Kcal), math.Abs(b.Macros.Kcal-old.Macros.Kcal)), cmp.Compare(a.ID, b.ID))
 	})
+	cands = merged.allowedAt(cands, eatingCells(prop, key, plate.CellKey{Date: cookDate, SlotID: prop.Sessions[si].CookSlotID}))
 	repeats := h8Count(before)
 	for tries, f := range cands {
 		if tries >= maxGuardTries*3 {

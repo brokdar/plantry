@@ -45,7 +45,7 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 			// The week's meat budget and one fish meal, by verified swaps
 			// (the picks above only weigh them as tie-breaks).
 			var notes []string
-			prop, notes = guardWeek(in.State, in.Target, prop, idSet(in.Exclude), in.Instruction, sidePickerFor(in, prop))
+			prop, notes = guardWeek(in.State, in.Target, prop, idSet(in.Exclude), true, sidePickerFor(in, prop))
 			prop = varyBatches(in.State, in.Target, prop, idSet(in.Exclude))
 			prop.Notes = joinNotes(append([]string{prop.Notes}, notes...)...)
 		}
@@ -144,6 +144,8 @@ type planner struct {
 	// resort for a cell nothing else can fill (H1 weighs more than H5); it
 	// also lets a batch pass its S8 dish cap then.
 	allowMeat bool
+	// wantsOff lets a batch feed a meal that wants something else (eatAnyway).
+	wantsOff bool
 	// notes are the run-note lines of rules the heuristic had to bend or
 	// could not meet (a meat day past the limit, a cell without a main).
 	notes []string
@@ -666,7 +668,7 @@ func (h *planner) feederFor(c plate.CellKey, forced map[cellID]plate.CellKey, an
 			continue
 		}
 		for _, f := range h.s.Foods {
-			if h.mainCandidate(f, o) && (!full || h.mayFeed(f, c)) && !h.s.refusesBatch(f, c.SlotID) && h.s.feedsUntil(f, o, c) && (!noCook || !h.repeatsAt(f, o)) {
+			if h.mainCandidate(f, o) && (!full || h.mayFeed(f, c)) && !h.s.refusesAt(f, c) && h.s.feedsUntil(f, o, c) && (!noCook || !h.repeatsAt(f, o)) {
 				return o, true
 			}
 		}
@@ -735,26 +737,41 @@ func (s *State) feedsUntil(f FoodFacts, from, c plate.CellKey) bool {
 // eatAnyway fills c from a batch even if that adds a meat day past the
 // limit, when the day's cooking cap leaves nothing else.
 func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
+	if len(h.s.foodRules) > 0 {
+		// What a want asks for gives way before any limit does.
+		h.wantsOff = true
+		sup, grow := h.supplyFor(c, eaters), false
+		if sup == nil && h.s.Settings.BatchCooking {
+			sup, grow = h.growable(c), true
+		}
+		h.wantsOff = false
+		if sup != nil {
+			h.eat(sup, c, eaters, grow)
+			return true
+		}
+	}
 	h.allowMeat = true
 	defer func() { h.allowMeat = false }()
-	place := func(sup *supply, grow bool) {
+	place := func(sup *supply, grow bool) bool {
 		h.allowMeat = false
 		if h.supplyOverMeat(sup, c) {
+			if len(h.s.foodRules) > 0 {
+				return false // a wish breaks no limit: the meal stays empty
+			}
 			h.notes = append(h.notes, fmt.Sprintf(h.text(textMeatOver), h.weekday(c.Date), *h.s.Profile.MeatDaysPerWeekMax))
 		}
 		h.eat(sup, c, eaters, grow)
+		return true
 	}
 	if sup := h.supplyFor(c, eaters); sup != nil {
-		place(sup, false)
-		return true
+		return place(sup, false)
 	}
 	if h.s.Settings.BatchCooking {
 		if sup := h.growable(c); sup != nil {
 			if h.s.fewDays() {
 				sup.keep = h.s.Settings.KeepDays(h.s.Foods[sup.food].KeepDays) // without the side where that keeps shorter
 			}
-			place(sup, true)
-			return true
+			return place(sup, true)
 		}
 	}
 	return false
@@ -944,7 +961,7 @@ func (h *planner) batchReaches(c plate.CellKey, eaters float64) bool {
 // dinner), unless the last-resort fill of eatAnyway is at work.
 func (h *planner) supplySuits(sup *supply, c plate.CellKey) bool {
 	role := h.s.Foods[sup.food].Role
-	if h.s.refusesBatch(h.s.Foods[sup.food], c.SlotID) {
+	if f := h.s.Foods[sup.food]; h.s.refusesAt(f, c) || (!h.allowMeat && !h.wantsOff && missed(h.openWants(c), f) > 0) {
 		return false
 	}
 	if h.x.mealOf(c.SlotID) == mealFull {
@@ -1130,8 +1147,8 @@ func (h *planner) eat(sup *supply, c plate.CellKey, eaters float64, grow bool) {
 	k, _ := h.kindAt(sup, c)
 	side, mainFrac := sup.side, sup.mainFrac
 	if side >= 0 && ((k == plate.KindLeftover && plate.Classify(c, sup.cook, sup.sideKeep) != k) ||
-		(k == plate.KindFrozen && !h.s.Foods[h.prop.Sessions[side].FoodID].Freezable)) {
-		side, mainFrac = -1, 1 // a run may outlast the side
+		(k == plate.KindFrozen && !h.s.Foods[h.prop.Sessions[side].FoodID].Freezable) || h.s.barredAt(h.s.Foods[h.prop.Sessions[side].FoodID], c)) {
+		side, mainFrac = -1, 1 // a run may outlast the side, a rule bar it
 	}
 	switch {
 	case grow:
@@ -1188,6 +1205,14 @@ func (h *planner) place(pp ProposedPlate, code string) {
 // it covers.
 func (h *planner) cook(c plate.CellKey) error {
 	main, ok := h.pickMain(c)
+	if ok && len(h.s.foodRules) > 0 && h.repeatsMore(main, c) {
+		// The wish's rules leave only a dish that comes again too soon: a batch
+		// feeds the meal, else it stays empty.
+		if h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
+			return nil
+		}
+		ok = false
+	}
 	if !ok && hasRecipes(h.s) {
 		// No recipe can be cooked here (a library of standalone recipes, a
 		// diet that rules the mains out, or every recipe over the slot's
@@ -1237,7 +1262,7 @@ func (h *planner) cook(c plate.CellKey) error {
 	}
 	// A meal of a run that outlasts the side eats the dish without it.
 	bare := func(cc covered) bool {
-		if side == 0 {
+		if side == 0 || h.s.barredAt(h.s.Foods[side], cc.cell) {
 			return true
 		}
 		if cc.frozen {
@@ -1360,10 +1385,6 @@ func (h *planner) lastCold(c plate.CellKey) bool {
 
 // coldPick is cookCold over the recipes coldOnly and coldLight leave.
 func (h *planner) coldPick(c plate.CellKey) (bool, error) {
-	repeats := func(p Proposal) int {
-		return len(violationsOf(savedIssues(newIndex(Merge(h.s, h.in.Target, p), h.in.Target).h8())))
-	}
-	base := repeats(h.prop)
 	for first := true; ; first = false {
 		id, ok := h.pickMain(c)
 		if !ok {
@@ -1379,10 +1400,7 @@ func (h *planner) coldPick(c plate.CellKey) (bool, error) {
 			}
 			return true, h.cook(c)
 		}
-		trial := cloneProposal(h.prop)
-		trial.Sessions = append(trial.Sessions, ProposedSession{Key: "cold", FoodID: id, CookDate: c.Date, CookSlotID: c.SlotID, Portions: h.eaters(c.Date)})
-		trial.Plates = append(trial.Plates, ProposedPlate{Date: c.Date, SlotID: c.SlotID, Eaters: h.eaters(c.Date), Components: []ProposedComponent{{FoodID: id, Portions: 1, SessionKey: "cold"}}})
-		if repeats(trial) <= base {
+		if !h.repeatsMore(id, c) {
 			return true, h.cook(c)
 		}
 		if h.coldSkip == nil {
@@ -1390,6 +1408,18 @@ func (h *planner) coldPick(c plate.CellKey) (bool, error) {
 		}
 		h.coldSkip[id] = true
 	}
+}
+
+// repeatsMore reports whether the dish cooked on c breaks the variety rule (H8)
+// where the plan without it does not.
+func (h *planner) repeatsMore(id int64, c plate.CellKey) bool {
+	repeats := func(p Proposal) int {
+		return len(violationsOf(savedIssues(newIndex(Merge(h.s, h.in.Target, p), h.in.Target).h8())))
+	}
+	trial := cloneProposal(h.prop)
+	trial.Sessions = append(trial.Sessions, ProposedSession{Key: "cold", FoodID: id, CookDate: c.Date, CookSlotID: c.SlotID, Portions: h.eaters(c.Date)})
+	trial.Plates = append(trial.Plates, ProposedPlate{Date: c.Date, SlotID: c.SlotID, Eaters: h.eaters(c.Date), Components: []ProposedComponent{{FoodID: id, Portions: 1, SessionKey: "cold"}}})
+	return repeats(trial) > repeats(h.prop)
 }
 
 // coldWalks is how many times the walk runs again with single meals kept from
@@ -1502,7 +1532,7 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 		if full && !isMain(h.s.Foods[cook.FoodID].Role, mealFull) {
 			continue // a standalone recipe is no lunch or dinner
 		}
-		if h.s.refusesBatch(h.s.Foods[cook.FoodID], o.SlotID) {
+		if h.s.refusesAt(h.s.Foods[cook.FoodID], o) || missed(h.openWants(o), h.s.Foods[cook.FoodID]) > 0 {
 			continue
 		}
 		if !full && h.s.Foods[cook.FoodID].Role != food.RoleStandalone && h.hasLightRecipe(o) {
@@ -1579,6 +1609,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 	// cooked.
 	reserve := h.reserveFor(c)
 	overDay := func(f FoodFacts) bool { return h.overDay(f, c, reserve) }
+	wantRank := h.wantRank(c)
 	if h.aheadPick {
 		overDay = func(f FoodFacts) bool {
 			at, fits := h.aheadAt(f, c)
@@ -1634,6 +1665,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		// what the household likes better, but not one too light or with too
 		// little protein for its days: it is on that many of them.
 		runWeak, runKey := 0.0, 0.0
+		missesWant, wantedLater := wantRank(f)
 		if runs {
 			runWeak = max(tooLight, b2f(f.Macros.Protein < runProtein*f.Macros.Kcal))
 			runKey = -float64(len(h.runSpan(f, c, runSlot, h.s.runDays(runSlot))))
@@ -1641,7 +1673,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
 			// A household that cooks on few days keeps its meat days (H5)
 			// before the meal the cook is forced for.
-			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
+			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), missesWant, wantedLater, b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), tooLight, last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
@@ -1836,7 +1868,7 @@ func (d dgeState) meat(f FoodFacts) float64 {
 
 // mainCandidate reports whether f may be cooked as the main of c.
 func (h *planner) mainCandidate(f FoodFacts, c plate.CellKey) bool {
-	if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.slotBlocked(f, c) || h.trialTaken(f) {
+	if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.slotBlocked(f, c) || h.trialTaken(f) || h.s.barredAt(f, c) {
 		return false
 	}
 	return h.mealDish(f, c)
@@ -1853,7 +1885,7 @@ func (h *planner) onlyTimeBlocks(c plate.CellKey) int {
 	}
 	best := 0
 	for _, f := range h.s.Foods {
-		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || !h.mealDish(f, c) {
+		if !f.Composed() || f.Archived || f.Never || !varietyRole(f.Role) || !h.fits(f) || h.routineFoods[f.ID] || h.exclude[f.ID] || h.trialTaken(f) || h.s.barredAt(f, c) || !h.mealDish(f, c) {
 			continue
 		}
 		if !h.slotBlocked(f, c) {
@@ -1885,7 +1917,7 @@ func (h *planner) reachesForced(f FoodFacts, c plate.CellKey) bool {
 	if ok && h.s.fewDays() && h.x.mealOf(target.SlotID) == mealFull && !h.mayFeed(f, target) {
 		return false
 	}
-	return !ok || h.s.feedsUntil(f, c, target)
+	return !ok || (h.s.feedsUntil(f, c, target) && !h.s.barredAt(f, target))
 }
 
 // mayFeed reports whether the main f may feed the lunch or dinner c and those of
@@ -2005,7 +2037,7 @@ func (h *planner) pickSideWithin(c plate.CellKey, main int64, others []int64, ex
 		if h.coldOnly && !f.NoHeat {
 			continue
 		}
-		if !f.Composed() || f.Archived || f.Never || !sideRole(f.Role) || f.ID == exclude || f.ID == main || slices.Contains(others, f.ID) || (fit && h.exclude[f.ID]) || h.s.RatherNot[f.ID] || !h.fits(f) || (!h.reachesForced(f, c) && !h.s.fewDays()) || h.slotBlocked(f, c) || h.trialTaken(f) {
+		if !f.Composed() || f.Archived || f.Never || !sideRole(f.Role) || f.ID == exclude || f.ID == main || slices.Contains(others, f.ID) || (fit && h.exclude[f.ID]) || h.s.RatherNot[f.ID] || !h.fits(f) || (!h.reachesForced(f, c) && !h.s.fewDays()) || h.slotBlocked(f, c) || h.trialTaken(f) || h.s.barredAt(f, c) {
 			continue
 		}
 		last := 0.0

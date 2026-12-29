@@ -394,9 +394,9 @@ func (s State) aheadReach() (n int) {
 }
 
 // keepsBatches reports whether a change keeps every meal that continues a run
-// (State.SameDish) and every meal of the next week a batch reaches.
+// (State.SameDish), every meal of the next week a batch reaches and every want met.
 func (e Evaluation) keepsBatches(before Evaluation) bool {
-	return e.runs >= before.runs && e.ahead >= before.ahead
+	return e.runs >= before.runs && e.ahead >= before.ahead && e.wants >= before.wants
 }
 
 // eatFirst reports whether a meal eats from batch a before batch b, both of an
@@ -544,7 +544,7 @@ func (h *planner) whyEmpty(c plate.CellKey, barred []plate.CellKey) (why emptyWh
 	// some reports whether the household may cook such a main on o for c.
 	some := func(o plate.CellKey, ok func(FoodFacts) bool) bool {
 		for _, f := range h.s.Foods {
-			if isMain(f.Role, mealFull) && h.mainCandidate(f, o) && !h.s.refusesBatch(f, c.SlotID) && ok(f) {
+			if isMain(f.Role, mealFull) && h.mainCandidate(f, o) && !h.s.refusesAt(f, c) && ok(f) {
 				return true
 			}
 		}

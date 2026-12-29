@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"time"
 
@@ -84,10 +83,6 @@ func fishAllowed(s State) bool {
 	dt := diet.Class(s.Profile.DietType)
 	return dt == "" || diet.Compatible(diet.Pescetarian, dt)
 }
-
-// noFish matches an instruction that rules fish out (vegetarian, vegan, no
-// fish): the guard then places no fish meal.
-var noFish = regexp.MustCompile(`(?i)vegetar|vegan|fleischlos|meatless|(kein|ohne|no|without)\s+fisch|(no|without)\s+fish|fish.free`)
 
 // plateGroups is the DGE food groups of a plate, per eater.
 func (x *index) plateGroups(p Plate) FoodGroups {
@@ -529,11 +524,12 @@ func (x *index) weekFix(ev Evaluation, t Target, is *Issue, mode swapMode) {
 // none and a verified placement exists. Each swap is applied to the proposal
 // and the whole plan re-evaluated: it is kept only when it adds no hard or
 // soft issue, lowers the week's meat (or adds the fish meal) and keeps the
-// weekly protein at its target or no lower than it was. Only the
+// weekly protein at its target or no lower than it was. A fish meal comes only
+// with fish and where a wish leaves room for one (State.takesFish). Only the
 // proposal's own plates change, and never a new dish (newDish). skip are
 // foods the target may not hold. repick (plate fit on) re-picks the side of a
 // swapped main (PLATE-5). One plain-words note per change.
-func guardWeek(base State, t Target, in Proposal, skip map[int64]bool, instruction string, repick sidePicker) (Proposal, []string) {
+func guardWeek(base State, t Target, in Proposal, skip map[int64]bool, fish bool, repick sidePicker) (Proposal, []string) {
 	out := in
 	var notes []string
 	step := func(mode swapMode) bool {
@@ -584,7 +580,7 @@ func guardWeek(base State, t Target, in Proposal, skip map[int64]bool, instructi
 			break
 		}
 	}
-	if ev := evaluateLean(Merge(base, t, out), t); fishAllowed(base) && !noFish.MatchString(instruction) && ev.Week != nil && ev.Week.Days >= minDGEDays && ev.Week.FishMeals == 0 {
+	if ev := evaluateLean(Merge(base, t, out), t); fish && fishAllowed(base) && base.takesFish(t) && ev.Week != nil && ev.Week.Days >= minDGEDays && ev.Week.FishMeals == 0 {
 		step(swapFish)
 	}
 	return out, notes
@@ -648,6 +644,7 @@ func (x *index) swapBatch(base State, t Target, in Proposal, before Evaluation, 
 		slices.SortStableFunc(cands, func(a, c FoodFacts) int {
 			return cmp.Or(cmp.Compare(a.Groups.MeatG, c.Groups.MeatG), cmp.Compare(math.Abs(a.Macros.Kcal-of.Macros.Kcal), math.Abs(c.Macros.Kcal-of.Macros.Kcal)), x.lastSeen(a.ID, ss.CookDate).Compare(x.lastSeen(c.ID, ss.CookDate)), cmp.Compare(a.ID, c.ID))
 		})
+		cands = x.s.allowedAt(cands, eatingCells(in, ss.Key, plate.CellKey{Date: ss.CookDate, SlotID: ss.CookSlotID}))
 		sk, others := x.batchSide(in, b.uses[0].pi, b.uses[0].ci)
 		for tries, f := range cands {
 			if tries >= maxGuardTries*3 {

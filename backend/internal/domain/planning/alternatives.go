@@ -720,7 +720,7 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		dietOff := !fitsDiet(f.DietClass, household)
 		off := dietOff || f.Never
 		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
-		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
+		if onPlate[id] || f.Archived || s.barredAt(f, p.Cell()) || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue

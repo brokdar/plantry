@@ -11,14 +11,14 @@ import (
 
 // GuardWeek exposes the last guard (plate fit off: no side re-pick) to the
 // external tests.
-func GuardWeek(base State, t Target, in Proposal, skip map[int64]bool, instruction string) (Proposal, []string) {
-	return guardWeek(base, t, in, skip, instruction, nil)
+func GuardWeek(base State, t Target, in Proposal, skip map[int64]bool) (Proposal, []string) {
+	return guardWeek(base, t, in, skip, true, nil)
 }
 
 // GuardWeekRepick is the last guard with in's side picker (plate fit on: a
 // swapped main's side is re-picked, PLATE-5).
 func GuardWeekRepick(in ChooseInput, prop Proposal) (Proposal, []string) {
-	return guardWeek(in.State, in.Target, prop, idSet(in.Exclude), in.Instruction, sidePickerFor(in, prop))
+	return guardWeek(in.State, in.Target, prop, idSet(in.Exclude), true, sidePickerFor(in, prop))
 }
 
 // SidePickerFor exposes the guard's side picker (nil with plate fit off).

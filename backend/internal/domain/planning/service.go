@@ -442,31 +442,28 @@ func (s *Service) wishChooser(ctx context.Context, name airun.Chooser) (airun.Ch
 // readWish extracts the constraints of a run's wish. A wish that cannot be
 // read does not fail the run: the heuristic plans without it, the note says so
 // in the profile's language and the run ends partial (never a silent success).
-// The reasons stay English, in the log only.
+// Of a wish read in part the note names what was not used.
 func (s *Service) readWish(ctx context.Context, base State, instruction string) (c Constraints, note string, failed bool) {
+	lang := noteLang(base.Profile.Locale)
 	c, err := s.d.Extractor.Extract(ctx, base, instruction)
 	if err != nil {
 		s.d.Logger.WarnContext(ctx, "plan.wish failed", "error", err)
-		return Constraints{}, wishTexts[wishLang(base.Profile.Locale)][0], true
+		return Constraints{}, wishTexts[lang], true
+	}
+	if slices.Equal(c.Ignored, []string{wishRuleWords[lang].unread}) {
+		return c, wishTexts[lang], true
 	}
 	if len(c.Ignored) > 0 {
 		s.d.Logger.InfoContext(ctx, "plan.wish partly unused", "ignored", c.Ignored)
-		return c, wishTexts[wishLang(base.Profile.Locale)][1], false
+		return c, fmt.Sprintf(wishRuleWords[lang].unused, wishRuleWords[lang].list(c.Ignored)), false
 	}
 	return c, "", false
 }
 
-// wishTexts are the wish notes: [0] not read, [1] partly unused.
-var wishTexts = map[string][2]string{
-	"en": {"Your wish could not be read, so the plan follows your settings only.", "Part of your wish was not used."},
-	"de": {"Dein Wunsch konnte nicht gelesen werden, deshalb folgt der Plan nur deinen Einstellungen.", "Ein Teil deines Wunsches wurde nicht verwendet."},
-}
-
-func wishLang(locale string) string {
-	if strings.HasPrefix(locale, "de") {
-		return "de"
-	}
-	return "en"
+// wishTexts are the note of a wish that was not read.
+var wishTexts = map[string]string{
+	"en": "Your wish could not be read, so the plan follows your settings only.",
+	"de": "Dein Wunsch konnte nicht gelesen werden, deshalb folgt der Plan nur deinen Einstellungen.",
 }
 
 // isHeuristic reports whether c is the heuristic chooser, whose plans get the
@@ -1251,12 +1248,15 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		if c.Quick != nil {
 			base.MaxMinutes = quickCells(base, *c.Quick)
 		}
+		base = base.WithFoodRules(c.Rules)
 		if c.MaxCookDays > 0 {
 			// The wish's cooking days stand for the setting's in this run: more
 			// of them lift the hard limit, fewer aim under it.
 			cin.MaxCookDays, base.WishCookDays = c.MaxCookDays, c.MaxCookDays
 		}
 		cin.State, cin.Exclude, cin.EatersByDate = base, j.exclude, j.eaters
+	} else if strings.TrimSpace(j.instruction) != "" && j.side == nil && isHeuristic(j.chooser) {
+		wishNote = wishTexts[noteLang(base.Profile.Locale)] // no model read it
 	}
 	if j.side != nil || hasOpenCell(base, j.target) {
 		stage(StageChoosing)
@@ -1289,7 +1289,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 					finishNotes = append(finishNotes, balNotes...)
 				}
 				var weekNotes []string
-				prop, weekNotes = guardWeek(base, j.target, prop, idSet(j.exclude), j.instruction, sidePickerFor(cin, prop))
+				prop, weekNotes = guardWeek(base, j.target, prop, idSet(j.exclude), true, sidePickerFor(cin, prop))
 				finishNotes = append(finishNotes, weekNotes...)
 				// A wish's time limit outlives the week guard's swaps (V72).
 				var quickNotes []string
@@ -1502,9 +1502,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
 		}
 	}
-	if wishNote != "" {
-		prop.Notes = joinNotes(prop.Notes, wishNote)
-	}
+	prop.Notes = joinNotes(append(append([]string{prop.Notes}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)...)
 	prop.Notes = joinNotes(append([]string{prop.Notes}, j.findNotes...)...)
 	merged := Merge(base, j.target, prop)
 	issues := savedIssues(Check(merged, j.target))

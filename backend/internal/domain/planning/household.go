@@ -49,6 +49,7 @@ func ingredientsOf(d food.Detailed) []food.LeafName {
 }
 
 // WithHousehold sets what of the household's exclusions the food holds:
+// Ingredients (their names),
 // Allergens (every allergen an ingredient of it holds, food.AllergensIn, with
 // the displayed name of the first one holding it), NeverItem (the never item it is or holds) and
 // Never, which keeps it out of every automatic choice: a never item, or an
@@ -58,6 +59,10 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 	ings := ingredientsOf(d)
 	if len(ings) == 0 && !ff.Composed() {
 		ings = []food.LeafName{{ID: ff.ID, Name: ff.Name}}
+	}
+	ff.Ingredients = nil
+	for _, in := range d.Ingredients {
+		ff.Ingredients = append(ff.Ingredients, in.Name)
 	}
 	ff.Allergens = nil
 	for _, a := range food.AllergensIn(ings) {
