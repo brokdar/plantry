@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { LabelChecksFailed } from "@/components/ingredients/LabelChecksFailed"
 import { useIsPhone } from "@/components/plan/use-is-phone"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,11 +20,6 @@ import { cn } from "@/lib/utils"
 
 /** The recipes named under an ingredient; the others are counted. */
 const RECIPES_SHOWN = 3
-
-const TEXT_BUTTON =
-  "w-fit rounded-sm text-left text-small focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
-
-const UNDERLINED = "text-ink underline underline-offset-2"
 
 /** The quiet line under the household's allergies: how many ingredients only
  *  the label can settle, opening the list to answer. Nothing open, no line:
@@ -45,22 +41,15 @@ export function LabelChecks() {
   return (
     <div ref={place} tabIndex={-1} className="outline-none empty:absolute">
       {checks.isError && (
-        <p className="text-small text-ink-muted">
-          {t("allergens.label.load_failed")}{" "}
-          <button
-            type="button"
-            className={cn(TEXT_BUTTON, UNDERLINED)}
-            onClick={() => void checks.refetch()}
-          >
-            {t("common.retry")}
-          </button>
-        </p>
+        <LabelChecksFailed onRetry={() => void checks.refetch()} />
       )}
       {items.length > 0 && (
         <button
           ref={line}
           type="button"
-          className={cn(TEXT_BUTTON, "text-ink-muted")}
+          className={
+            "w-fit rounded-sm text-left text-small text-ink-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+          }
           onClick={() => {
             setRows(items)
             setOpen(true)
@@ -71,7 +60,7 @@ export function LabelChecks() {
             count: items.length,
             allergens: or.format(allergens.map((c) => allergenName(c, t))),
           })}{" "}
-          <span className={UNDERLINED}>
+          <span className="text-ink underline underline-offset-2">
             {t("allergens.label.open", { count: items.length })}
           </span>
         </button>

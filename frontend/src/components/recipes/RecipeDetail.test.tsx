@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { screen, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderWithRouter } from "@/test/render"
 import { RecipeDetail } from "./RecipeDetail"
@@ -150,6 +150,31 @@ describe("RecipeDetail", () => {
     expect(screen.queryByTestId("recipe-allergens")).toBeNull()
     expect(screen.queryByText(/allergen|free of/i)).toBeNull()
     expect(screen.queryByTestId("recipe-label-checks")).toBeNull()
+  })
+
+  it("says when the labels to check cannot be loaded, and nothing before", async () => {
+    let fail: (err: Error) => void = () => {}
+    vi.mocked(listLabelChecks).mockReturnValueOnce(
+      new Promise((_, reject) => (fail = reject))
+    )
+    const failed = /couldn't check which labels/
+    renderWithRouter(<RecipeDetail recipe={{ ...recipe, allergens: [] }} />)
+    await waitFor(() => expect(listLabelChecks).toHaveBeenCalled())
+    expect(screen.queryByText(failed)).toBeNull()
+    fail(new Error("offline"))
+    const line = await screen.findByText(failed)
+    vi.mocked(listLabelChecks).mockResolvedValue({
+      items: [
+        { food_id: 7, name: "Ketchup", allergens: ["celery"], recipes: [] },
+      ],
+    })
+    await userEvent.click(
+      within(line).getByRole("button", { name: "Try again" })
+    )
+    expect(await screen.findByTestId("recipe-label-checks")).toHaveTextContent(
+      "Check the label: Ketchup (celery)"
+    )
+    expect(screen.queryByText(failed)).toBeNull()
   })
 
   it("names the ingredients whose label tells, linked to where it is set", async () => {

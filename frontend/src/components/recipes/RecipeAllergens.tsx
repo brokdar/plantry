@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 
 import type { ComposedFood, FoodAllergen } from "@/lib/api/foods"
+import { LabelChecksFailed } from "@/components/ingredients/LabelChecksFailed"
 import { allergenName } from "@/lib/i18n/allergens"
 import { useLabelChecks } from "@/lib/queries/foods"
 
@@ -74,11 +75,15 @@ export function RecipeAllergens({
 
 /** The ingredients that could contain one of the household's allergens, which
  *  only their label tells: "Check the label: Ketchup (celery)". Nothing when
- *  nothing is open: that is no "free of". */
+ *  nothing is open: that is no "free of". A failed load says so. */
 export function RecipeLabelChecks({ id }: { id: number }) {
   const { t, i18n } = useTranslation()
-  const items = useLabelChecks(id).data?.items ?? []
+  const checks = useLabelChecks(id)
+  const items = checks.data?.items ?? []
   const list = new Intl.ListFormat(i18n.language, { type: "conjunction" })
+  if (checks.isError) {
+    return <LabelChecksFailed onRetry={() => void checks.refetch()} />
+  }
   if (items.length === 0) return null
   return (
     <p
