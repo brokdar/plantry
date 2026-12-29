@@ -293,6 +293,12 @@ type Food struct {
 	Freezable         sql.NullInt64
 }
 
+type FoodAllergen struct {
+	FoodID int64
+	Code   string
+	Holds  int64
+}
+
 type FoodAttribute struct {
 	FoodID      int64
 	Version     int64

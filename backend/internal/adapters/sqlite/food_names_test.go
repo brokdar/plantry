@@ -151,7 +151,11 @@ func TestMigration00084_FoodNames(t *testing.T) {
 	mustExec(t, conn, `INSERT INTO foods (id, name, kind, reference_portions) VALUES (8, 'Shallot', 'composed', 2)`)
 
 	testhelper.MigrateTo(t, conn, 84)
+	require.NoError(t, goose.DownTo(conn, "migrations", 82))
+	require.NoError(t, goose.UpTo(conn, "migrations", 84), "down and up again")
 
+	// The repo reads foods and the profile as the newest schema has them.
+	require.NoError(t, goose.Up(conn, "migrations"))
 	ctx := context.Background()
 	repo := sqlite.NewFoodRepo(conn)
 	for id, want := range map[int64]food.Food{
@@ -166,11 +170,6 @@ func TestMigration00084_FoodNames(t *testing.T) {
 		assert.Equal(t, want.Name, got.Name)
 		assert.Equal(t, want.Names, got.Names, want.Name)
 	}
-	require.NoError(t, goose.DownTo(conn, "migrations", 82))
-	require.NoError(t, goose.UpTo(conn, "migrations", 84), "down and up again")
-
-	// The repo reads the profile as the newest schema has it.
-	require.NoError(t, goose.Up(conn, "migrations"))
 	carrot, err := repo.Get(ctx, 7)
 	require.NoError(t, err)
 	require.NoError(t, repo.Update(ctx, carrot), "a leaf from before the rule still saves")

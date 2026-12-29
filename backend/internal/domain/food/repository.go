@@ -61,6 +61,9 @@ type Repository interface {
 	// SetNoCook writes a food's "needs no cooking" override (nil clears it)
 	// and returns the food.
 	SetNoCook(ctx context.Context, id int64, value *bool, servingG *float64) (*Food, error)
+	// SetAllergens writes the user's word on allergen groups of a leaf (nil
+	// clears one, a group not named stays) and returns the food.
+	SetAllergens(ctx context.Context, id int64, words map[string]*bool) (*Food, error)
 }
 
 // ChildExistsChecker lets plate / template services verify a food_id refers

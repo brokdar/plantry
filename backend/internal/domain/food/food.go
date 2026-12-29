@@ -137,6 +137,12 @@ type Food struct {
 	// none stored (planning.TypicalLeafGrams applies).
 	ServingG *float64
 
+	// AllergenWords is the user's word on a leaf's allergen groups
+	// (gates.AllergenCodes): true, it holds the group, false, it does not; a
+	// group without a key is detected from the names (AllergenGroups). Create
+	// stores them, Update keeps the stored ones: only SetAllergens changes them.
+	AllergenWords map[string]bool
+
 	// Shared.
 	SourceURL   *string // where the food was imported from
 	Description *string

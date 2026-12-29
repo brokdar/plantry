@@ -42,8 +42,9 @@ func namesOf(ctx context.Context, q *sqlcgen.Queries, ids ...int64) (map[int64]f
 	return out, nil
 }
 
-// attachNames loads the names of the leaves in items.
-func (r *FoodRepo) attachNames(ctx context.Context, items []food.Food) error {
+// attachLeafData loads the names and the user's allergen words of the leaves
+// in items.
+func (r *FoodRepo) attachLeafData(ctx context.Context, items []food.Food) error {
 	var leaves []int64
 	for i := range items {
 		if items[i].Kind == food.KindLeaf {
@@ -57,8 +58,12 @@ func (r *FoodRepo) attachNames(ctx context.Context, items []food.Food) error {
 	if err != nil {
 		return err
 	}
+	words, err := allergenWordsOf(ctx, r.queriesFor(ctx), leaves...)
+	if err != nil {
+		return err
+	}
 	for i := range items {
-		items[i].Names = names[items[i].ID]
+		items[i].Names, items[i].AllergenWords = names[items[i].ID], words[items[i].ID]
 	}
 	return nil
 }
@@ -85,7 +90,8 @@ func (r *FoodRepo) saveNewNames(ctx context.Context, q *sqlcgen.Queries, f *food
 	return saveNames(ctx, q, f)
 }
 
-// settleNames merges the stored names into the edited leaf f.
+// settleNames merges the stored names into the edited leaf f and gives it the
+// stored allergen words, which an edit does not change.
 func (r *FoodRepo) settleNames(ctx context.Context, q *sqlcgen.Queries, f *food.Food) error {
 	old, err := r.Get(ctx, f.ID)
 	if err != nil {
@@ -96,6 +102,7 @@ func (r *FoodRepo) settleNames(ctx context.Context, q *sqlcgen.Queries, f *food.
 		return err
 	}
 	f.SettleNames(old, lang)
+	f.AllergenWords = old.AllergenWords
 	return nil
 }
 

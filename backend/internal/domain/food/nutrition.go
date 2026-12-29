@@ -52,15 +52,17 @@ type Detailed struct {
 }
 
 // LeafName is a leaf food by id and displayed name; Other are its stored
-// names that differ from Name (de, en, source), read too for allergens.
+// names that differ from Name (de, en, source), read too for allergens. Said
+// is the user's word on its allergen groups (Food.AllergenWords).
 type LeafName struct {
 	ID    int64
 	Name  string
 	Other []string
+	Said  map[string]bool
 }
 
 func ingredientName(f *Food) LeafName {
-	n := LeafName{ID: f.ID, Name: f.Name}
+	n := LeafName{ID: f.ID, Name: f.Name, Said: f.AllergenWords}
 	for _, l := range []string{LangDE, LangEN, LangSource} {
 		if v := f.Names[l]; v != "" && v != f.Name && !slices.Contains(n.Other, v) {
 			n.Other = append(n.Other, v)

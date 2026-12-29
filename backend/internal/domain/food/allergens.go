@@ -1,0 +1,102 @@
+package food
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/jaltszeimer/plantry/backend/internal/domain"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
+)
+
+// AllergenGroups is what the ingredient holds and what the user says it does
+// not hold (gates.Allergens).
+func (l LeafName) AllergenGroups() []gates.Allergen {
+	return gates.Allergens(append([]string{l.Name}, l.Other...), l.Said)
+}
+
+// AllergenGroups is what leaf f holds and what the user says it does not
+// hold.
+func (f *Food) AllergenGroups() []gates.Allergen { return ingredientName(f).AllergenGroups() }
+
+// HeldAllergen is an allergen group a recipe holds, with the ingredient that
+// brings it.
+type HeldAllergen struct {
+	gates.Allergen
+	FoodID     int64
+	Ingredient string
+}
+
+// AllergensIn lists the allergen groups the ingredients hold, in
+// gates.AllergenCodes order, each with the first ingredient holding it.
+func AllergensIn(ings []LeafName) []HeldAllergen {
+	first := map[string]HeldAllergen{}
+	for _, in := range ings {
+		for _, a := range in.AllergenGroups() {
+			if _, ok := first[a.Code]; !ok && a.Holds {
+				first[a.Code] = HeldAllergen{Allergen: a, FoodID: in.ID, Ingredient: in.Name}
+			}
+		}
+	}
+	out := make([]HeldAllergen, 0, len(first))
+	for _, code := range gates.AllergenCodes {
+		if a, ok := first[code]; ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// GateAllergens is what leaf f holds as the gates read it
+// (gates.Ingredient.Stored).
+func (f *Food) GateAllergens() map[string]bool {
+	out := map[string]bool{}
+	for _, a := range f.AllergenGroups() {
+		out[a.Code] = a.Holds
+	}
+	return out
+}
+
+// GateAllergensOf is GateAllergens for any food of nodes, a LoadTrees result.
+// A recipe holds what its ingredients hold and nothing else, whatever it is
+// called; one without an ingredient has only its name to go by (nil).
+func GateAllergensOf(nodes map[int64]*Food, id int64) map[string]bool {
+	f := nodes[id]
+	if f.Kind == KindLeaf {
+		return f.GateAllergens()
+	}
+	ings := (&walk{nodes: nodes}).ingredients(f, 0, map[int64]bool{}, nil)
+	if len(ings) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, code := range gates.AllergenCodes {
+		out[code] = false
+	}
+	for _, a := range AllergensIn(ings) {
+		out[a.Code] = true
+	}
+	return out
+}
+
+// SetAllergens sets the user's word on allergen groups of leaf id: true, it
+// holds the group, false, it does not, nil, nothing said, so the group is
+// detected from the names again. Groups not in words keep what is stored.
+func (s *Service) SetAllergens(ctx context.Context, id int64, words map[string]*bool) (*Food, error) {
+	if len(words) == 0 {
+		return nil, fmt.Errorf("%w: no allergen group given", domain.ErrInvalidInput)
+	}
+	for code := range words {
+		if !slices.Contains(gates.AllergenCodes, code) {
+			return nil, fmt.Errorf("%w: %q", domain.ErrInvalidAllergen, code)
+		}
+	}
+	f, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if f.Kind != KindLeaf {
+		return nil, fmt.Errorf("%w: food %d", domain.ErrAllergenLeafOnly, id)
+	}
+	return s.repo.SetAllergens(ctx, id, words)
+}

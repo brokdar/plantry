@@ -97,6 +97,7 @@ type Querier interface {
 	DeleteConversation(ctx context.Context, id int64) (sql.Result, error)
 	DeleteCookSession(ctx context.Context, id int64) (sql.Result, error)
 	DeleteFood(ctx context.Context, id int64) (sql.Result, error)
+	DeleteFoodAllergen(ctx context.Context, arg DeleteFoodAllergenParams) error
 	DeleteFoodAttributes(ctx context.Context, foodID int64) error
 	DeleteFoodChanges(ctx context.Context, foodID int64) error
 	DeleteFoodComponents(ctx context.Context, parentID int64) error
@@ -230,6 +231,7 @@ type Querier interface {
 	ListCookSessionsInRange(ctx context.Context, arg ListCookSessionsInRangeParams) ([]CookSession, error)
 	// Finds (rows with a state), optionally of one state, newest first.
 	ListFinds(ctx context.Context, arg ListFindsParams) ([]RecipeSuggestion, error)
+	ListFoodAllergens(ctx context.Context, ids []int64) ([]FoodAllergen, error)
 	ListFoodAttributes(ctx context.Context, ids []int64) ([]FoodAttribute, error)
 	ListFoodComponents(ctx context.Context, parentID int64) ([]ListFoodComponentsRow, error)
 	ListFoodEventsInRange(ctx context.Context, arg ListFoodEventsInRangeParams) ([]FoodEvent, error)
@@ -349,6 +351,7 @@ type Querier interface {
 	PruneAIRunSteps(ctx context.Context, before string) (sql.Result, error)
 	PruneLiveEvents(ctx context.Context, at string) error
 	PruneLiveRequestStats(ctx context.Context, hour string) error
+	PutFoodAllergen(ctx context.Context, arg PutFoodAllergenParams) error
 	PutFoodChanges(ctx context.Context, arg PutFoodChangesParams) error
 	PutPlanIssueAccept(ctx context.Context, arg PutPlanIssueAcceptParams) error
 	PutTasteItem(ctx context.Context, arg PutTasteItemParams) error

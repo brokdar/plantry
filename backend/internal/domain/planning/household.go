@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
@@ -16,8 +15,8 @@ import (
 // What a household must not eat, as the plan check reads it (H5
 // CodeAllergen, CodeNeverFood): the never items and the allergen groups its
 // restriction chips name (gates.RestrictionAllergens), looked for in a
-// food's ingredients by name (gates.IngredientAllergens). Detection is by the
-// ingredients' names only (every stored one); docs/dev/backend/planning.md lists what it misses.
+// food's ingredients (food.AllergensIn: the user's word on an ingredient,
+// else its names); docs/dev/backend/planning.md lists what the names miss.
 
 // listedAllergens maps each allergen code the chips name to the first chip
 // naming it; nil without one.
@@ -36,19 +35,6 @@ func listedAllergens(chips []string) map[string]string {
 	return out
 }
 
-// nameAllergens memoises gates.IngredientAllergens by name: every plan read
-// looks at the library's ingredients, and their names repeat.
-var nameAllergens sync.Map
-
-func allergensOfName(name string) []string {
-	if v, ok := nameAllergens.Load(name); ok {
-		return v.([]string)
-	}
-	a := gates.IngredientAllergens(name)
-	nameAllergens.Store(name, a)
-	return a
-}
-
 // ingredientsOf are the leaves the household's rules look at: every
 // ingredient, else (a resolver that lists none) the weighed leaves.
 func ingredientsOf(d food.Detailed) []food.LeafName {
@@ -63,8 +49,8 @@ func ingredientsOf(d food.Detailed) []food.LeafName {
 }
 
 // WithHousehold sets what of the household's exclusions the food holds:
-// Allergens (every allergen any stored name of its ingredients holds, with
-// the displayed name of the first ingredient holding it), NeverItem (the never item it is or holds) and
+// Allergens (every allergen an ingredient of it holds, with the displayed
+// name of the first one holding it, food.AllergensIn), NeverItem (the never item it is or holds) and
 // Never, which keeps it out of every automatic choice: a never item, or an
 // allergen the profile lists. never are the never items' food ids. The
 // builder and the board read it alike, so the check sees the same.
@@ -74,18 +60,11 @@ func WithHousehold(ff FoodFacts, d food.Detailed, never map[int64]bool, p Profil
 		ings = []food.LeafName{{ID: ff.ID, Name: ff.Name}}
 	}
 	ff.Allergens = nil
-	for _, in := range ings {
-		for _, name := range append([]string{in.Name}, in.Other...) {
-			for _, code := range allergensOfName(name) {
-				if _, ok := ff.Allergens[code]; ok {
-					continue
-				}
-				if ff.Allergens == nil {
-					ff.Allergens = map[string]string{}
-				}
-				ff.Allergens[code] = in.Name
-			}
+	for _, a := range food.AllergensIn(ings) {
+		if ff.Allergens == nil {
+			ff.Allergens = map[string]string{}
 		}
+		ff.Allergens[a.Code] = a.Ingredient
 	}
 	ff.NeverItem = ""
 	if never[ff.ID] {

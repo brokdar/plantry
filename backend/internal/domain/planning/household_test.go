@@ -14,6 +14,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -362,4 +363,62 @@ func TestService_AChipNamingNoAllergenChangesNothing(t *testing.T) {
 	s := e.weekState(0)
 	assert.Nil(t, s.Profile.Allergens)
 	assert.False(t, s.Foods[e.mains[3]].Never)
+}
+
+// The user's word on an ingredient decides the week: Ketchup they say holds
+// celery keeps its dishes out for a celery chip, and a cold cut whose source
+// name names egg comes back once they say it holds none. A word about a group
+// no chip lists changes no plan.
+func TestService_TheUsersWordOnAnIngredientDecidesTheWeek(t *testing.T) {
+	testhelper.Slow(t, "generates four weeks")
+	run := func(ketchup, coldCut map[string]*bool) (*svcEnv, []int64) {
+		t.Helper()
+		e := newSvcEnv(t)
+		leaf := func(name string) int64 {
+			return e.insert(`INSERT INTO foods (name, kind, source, kcal_100g, protein_100g, fat_100g, carbs_100g) VALUES (?, 'leaf', 'manual', 300, 10, 20, 20)`, name)
+		}
+		ids := []int64{leaf("Ketchup"), leaf("Veganer Aufschnitt")}
+		e.exec(`INSERT INTO food_names (food_id, lang, name) VALUES (?, 'de', 'Veganer Aufschnitt'), (?, 'source', 'Luncheon slices with egg')`, ids[1], ids[1])
+		for i, main := range e.mains {
+			e.exec(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams) VALUES (?, ?, 40, 'g', 40)`, main, ids[i%2])
+		}
+		e.exec(`UPDATE user_profile SET dietary_restrictions = '["Sellerie", "Eier"]' WHERE id = 1`)
+		for i, words := range []map[string]*bool{ketchup, coldCut} {
+			if words != nil {
+				_, err := sqlite.NewFoodRepo(e.db).SetAllergens(e.ctx, ids[i], words)
+				require.NoError(t, err)
+			}
+		}
+		return e, plannedMains(e.generateWeek(0))
+	}
+	// planned counts the planned dishes with ketchup and with the cold cut.
+	planned := func(e *svcEnv, mains []int64) (n [2]int) {
+		for i, id := range e.mains {
+			if slices.Contains(mains, id) {
+				n[i%2]++
+			}
+		}
+		return n
+	}
+	yes, no := true, false
+
+	e, first := run(nil, nil)
+	n := planned(e, first)
+	assert.NotZero(t, n[0], "no name of ketchup names celery")
+	assert.Zero(t, n[1], "a stored name of the cold cut names egg")
+
+	_, same := run(map[string]*bool{"lupin": &yes}, nil)
+	assert.Equal(t, first, same)
+
+	e, mains := run(nil, map[string]*bool{"egg": &no})
+	assert.NotZero(t, planned(e, mains)[1], "denied, so its dishes are back")
+
+	e, mains = run(map[string]*bool{"celery": &yes}, map[string]*bool{"egg": &no})
+	n = planned(e, mains)
+	assert.Zero(t, n[0], "the user says ketchup holds celery")
+	assert.NotZero(t, n[1])
+	s := e.weekState(0)
+	assert.Equal(t, "Ketchup", s.Foods[e.mains[0]].Allergens["celery"])
+	assert.NotContains(t, s.Foods[e.mains[1]].Allergens, "egg")
+	assert.Empty(t, only(planning.Check(s, planning.WindowTarget(s)), "H5"))
 }

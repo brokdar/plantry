@@ -277,6 +277,20 @@ func (q *Queries) DeleteFood(ctx context.Context, id int64) (sql.Result, error) 
 	return q.db.ExecContext(ctx, deleteFood, id)
 }
 
+const deleteFoodAllergen = `-- name: DeleteFoodAllergen :exec
+DELETE FROM food_allergens WHERE food_id = ? AND code = ?
+`
+
+type DeleteFoodAllergenParams struct {
+	FoodID int64
+	Code   string
+}
+
+func (q *Queries) DeleteFoodAllergen(ctx context.Context, arg DeleteFoodAllergenParams) error {
+	_, err := q.db.ExecContext(ctx, deleteFoodAllergen, arg.FoodID, arg.Code)
+	return err
+}
+
 const deleteFoodComponents = `-- name: DeleteFoodComponents :exec
 DELETE FROM food_components WHERE parent_id = ?
 `
@@ -594,6 +608,43 @@ func (q *Queries) ListChildrenByParents(ctx context.Context, parentIds []int64) 
 			&i.ChildName,
 			&i.ChildKind,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFoodAllergens = `-- name: ListFoodAllergens :many
+SELECT food_id, code, holds FROM food_allergens WHERE food_id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) ListFoodAllergens(ctx context.Context, ids []int64) ([]FoodAllergen, error) {
+	query := listFoodAllergens
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FoodAllergen{}
+	for rows.Next() {
+		var i FoodAllergen
+		if err := rows.Scan(&i.FoodID, &i.Code, &i.Holds); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1079,6 +1130,22 @@ func (q *Queries) ListUneatenRecipes(ctx context.Context, arg ListUneatenRecipes
 		return nil, err
 	}
 	return items, nil
+}
+
+const putFoodAllergen = `-- name: PutFoodAllergen :exec
+INSERT INTO food_allergens (food_id, code, holds) VALUES (?, ?, ?)
+ON CONFLICT (food_id, code) DO UPDATE SET holds = excluded.holds
+`
+
+type PutFoodAllergenParams struct {
+	FoodID int64
+	Code   string
+	Holds  int64
+}
+
+func (q *Queries) PutFoodAllergen(ctx context.Context, arg PutFoodAllergenParams) error {
+	_, err := q.db.ExecContext(ctx, putFoodAllergen, arg.FoodID, arg.Code, arg.Holds)
+	return err
 }
 
 const setFoodArchived = `-- name: SetFoodArchived :one

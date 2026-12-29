@@ -113,6 +113,10 @@ func (r *fakeRepo) SetDietClass(_ context.Context, id int64, class *diet.Class) 
 	return &food.Food{ID: id, Kind: food.KindLeaf, DietOverride: class}, nil
 }
 
+func (r *fakeRepo) SetAllergens(_ context.Context, id int64, _ map[string]*bool) (*food.Food, error) {
+	return &food.Food{ID: id, Kind: food.KindLeaf}, nil
+}
+
 func (r *fakeRepo) SetNoCook(_ context.Context, id int64, value *bool, servingG *float64) (*food.Food, error) {
 	return &food.Food{ID: id, Kind: food.KindLeaf, NoCookOverride: value, ServingG: servingG}, nil
 }
