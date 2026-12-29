@@ -229,8 +229,8 @@ type foodResponse struct {
 }
 
 // allergenResponse is one allergen group (gates.AllergenCodes) and where the
-// knowledge comes from: user (their word) or detected (a name). A recipe's
-// names the ingredient that brings it.
+// knowledge comes from: user (their word) or detected (a name). A recipe has
+// one per group and ingredient that brings it.
 type allergenResponse struct {
 	Code       string `json:"code"`
 	Holds      bool   `json:"holds"`

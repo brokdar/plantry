@@ -111,7 +111,7 @@ describe("RecipeDetail", () => {
     vi.mocked(listSettings).mockResolvedValue(mockSettingsList())
   })
 
-  it("says what it contains, each with the ingredient that brings it", async () => {
+  it("says what it contains, each with every ingredient that brings it", async () => {
     const by = (code: string, food_id: number, ingredient: string) =>
       ({ code, holds: true, source: "detected", food_id, ingredient }) as const
     renderWithRouter(
@@ -119,21 +119,26 @@ describe("RecipeDetail", () => {
         recipe={{
           ...recipe,
           allergens: [
+            by("nuts", 6, "Pesto"),
+            by("dairy", 6, "Pesto"),
             by("dairy", 4, "Butter"),
+            by("lactose", 6, "Pesto"),
             by("lactose", 4, "Butter"),
-            by("gluten", 5, "Spaghetti"),
+            by("celery", 7, "Ketchup"),
+            by("celery", 8, "Vegetable broth"),
           ],
         }}
       />
     )
     const line = await screen.findByTestId("recipe-allergens")
     expect(line).toHaveTextContent(
-      /^Contains dairy and lactose \(Butter\), gluten \(Spaghetti\)$/
+      "Contains tree nuts (Pesto), dairy and lactose (Pesto, Butter), celery (Ketchup, Vegetable broth)"
     )
-    expect(within(line).getByRole("link", { name: "Butter" })).toHaveAttribute(
-      "href",
-      "/recipes/ingredients/4/edit"
-    )
+    expect(
+      within(line)
+        .getAllByRole("link")
+        .map((l) => l.getAttribute("href"))
+    ).toEqual([6, 6, 4, 7, 8].map((id) => `/recipes/ingredients/${id}/edit`))
   })
 
   it("says nothing about allergens when none is known", async () => {

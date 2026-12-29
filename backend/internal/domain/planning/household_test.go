@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
@@ -421,4 +422,14 @@ func TestService_TheUsersWordOnAnIngredientDecidesTheWeek(t *testing.T) {
 	assert.Equal(t, "Ketchup", s.Foods[e.mains[0]].Allergens["celery"])
 	assert.NotContains(t, s.Foods[e.mains[1]].Allergens, "egg")
 	assert.Empty(t, only(planning.Check(s, planning.WindowTarget(s)), "H5"))
+}
+
+// food.AllergensIn lists every holder; the check still names the first one.
+func TestWithHousehold_NamesTheFirstIngredientHoldingAnAllergen(t *testing.T) {
+	d := food.Detailed{Ingredients: []food.LeafName{
+		{ID: 1, Name: "Ketchup", Said: map[string]bool{"celery": true}}, {ID: 2, Name: "Gemüsebrühe"},
+	}}
+	ff := planning.WithHousehold(planning.FoodFacts{ID: 9, Name: "Pfanne"}, d, nil, planning.Profile{})
+	assert.Equal(t, "Ketchup", ff.Allergens["celery"])
+	assert.Equal(t, "Gemüsebrühe", ff.Allergens["gluten"])
 }

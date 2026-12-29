@@ -85,7 +85,7 @@ export type EffectiveDietClass = DietClass | "unknown"
 export type DietClassSource = "auto" | "user" | "derived"
 
 /** One allergen group a food holds, or by the user's word doesn't. A
- *  recipe's names the first ingredient that brings it. */
+ *  recipe has one per group and ingredient that brings it. */
 export interface FoodAllergen {
   code: string
   holds: boolean

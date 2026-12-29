@@ -31,7 +31,7 @@ func (f *Food) AllergensInName() []string {
 	return codes
 }
 
-// HeldAllergen is an allergen group a recipe holds, with the ingredient that
+// HeldAllergen is an allergen group a recipe holds, with one ingredient that
 // brings it.
 type HeldAllergen struct {
 	gates.Allergen
@@ -39,22 +39,21 @@ type HeldAllergen struct {
 	Ingredient string
 }
 
-// AllergensIn lists the allergen groups the ingredients hold, in
-// gates.AllergenCodes order, each with the first ingredient holding it.
+// AllergensIn lists the allergen groups the ingredients hold, one entry per
+// group and ingredient holding it: in gates.AllergenCodes order, then in
+// ingredient order.
 func AllergensIn(ings []LeafName) []HeldAllergen {
-	first := map[string]HeldAllergen{}
+	held := map[string][]HeldAllergen{}
 	for _, in := range ings {
 		for _, a := range in.AllergenGroups() {
-			if _, ok := first[a.Code]; !ok && a.Holds {
-				first[a.Code] = HeldAllergen{Allergen: a, FoodID: in.ID, Ingredient: in.Name}
+			if a.Holds {
+				held[a.Code] = append(held[a.Code], HeldAllergen{Allergen: a, FoodID: in.ID, Ingredient: in.Name})
 			}
 		}
 	}
-	out := make([]HeldAllergen, 0, len(first))
+	var out []HeldAllergen
 	for _, code := range gates.AllergenCodes {
-		if a, ok := first[code]; ok {
-			out = append(out, a)
-		}
+		out = append(out, held[code]...)
 	}
 	return out
 }
