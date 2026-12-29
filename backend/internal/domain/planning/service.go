@@ -1545,8 +1545,9 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
 		}
 	}
-	prop.Notes = joinNotes(append(append([]string{prop.Notes, wishRead}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)...)
-	prop.Notes = joinNotes(append([]string{prop.Notes}, j.findNotes...)...)
+	// The wish comes first: how it was read, what of it was not met, what not used.
+	wishLines := append(append([]string{wishRead}, foodRuleNotes(Merge(base, j.target, prop), j.target, noteLang(base.Profile.Locale))...), wishNote)
+	prop.Notes = joinNotes(append(append(wishLines, prop.Notes), j.findNotes...)...)
 	merged := Merge(base, j.target, prop)
 	issues := savedIssues(Check(merged, j.target))
 	stage(StageChecking, issueAttrs(issues)...)

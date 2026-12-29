@@ -320,6 +320,21 @@ func TestService_FoodRuleNotes(t *testing.T) {
 	}
 }
 
+// The lines about the wish stand before the rest of the note.
+func TestService_TheWishComesFirstInTheNote(t *testing.T) {
+	end := newSvcEnv(t).wishRun("sushi on Saturday, a light dinner on Wednesday, candles", planning.Constraints{
+		Rules:   []planning.FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "Sushi"}},
+		Light:   []planning.LightIntent{{Date: wed, Scope: planning.LightScopeMeal, Slot: "dinner"}},
+		Ignored: []string{`"candles"`},
+	})
+	lines := strings.Split(end.Notes, "\n")
+	require.Greater(t, len(lines), 3, end.Notes)
+	for i, want := range []string{"Read from your wish: ", "Your wish could not be met everywhere: ", "Not used from your wish: "} {
+		assert.True(t, strings.HasPrefix(lines[i], want), end.Notes)
+	}
+	assert.Contains(t, strings.Join(lines[3:], "\n"), "Light: Wed dinner")
+}
+
 // A run whose wish no model read says so; one without a wish (the button
 // "different meals", a replanned day) says nothing of a wish.
 func TestService_OnlyAWishIsSaidToBeUnread(t *testing.T) {
