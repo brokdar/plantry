@@ -11,6 +11,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // One dish several days in a row (State.SameDish) on the pw week, Saturday
@@ -61,6 +62,7 @@ func pwRuns(in ChooseInput, prop Proposal, slotID int64) []int {
 // wish for it, a run eats one batch and a batch feeds one run, and over all of
 // them the lunches eat longer from one batch.
 func TestHeuristic_SameDishDaysCostNoMealAndNoRule(t *testing.T) {
+	testhelper.Slow(t, "plans a week with and without the wish for every combination of settings; one goroutine, nothing for -race to find")
 	turn, linksWas, linksWith, dropped := 0, 0, 0, 0
 	for _, noBatch := range [][]int64{nil, {pwDinner}, {pwBreakfast, pwSnack}, {pwBreakfast, pwSnack, pwDinner}} {
 		for _, v := range pwVariants() {
