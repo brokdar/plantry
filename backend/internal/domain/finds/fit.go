@@ -1,6 +1,7 @@
 package finds
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -114,7 +115,28 @@ func draftMinutes(d *importer.Draft) int {
 const (
 	unfitNotMain = "it is not a main dish"
 	unfitTooLong = "it takes longer than any meal this week has time for"
+	unfitRefused = "it could not be added as a recipe"
 )
+
+// passNote is the planner's note of a ready find it leaves for a later week.
+func passNote(name, why, lang string) string {
+	if lang != "de" {
+		return fmt.Sprintf("The ready new dish %s waits for a later week: %s.", name, why)
+	}
+	return fmt.Sprintf("Das neue Gericht %s wartet auf eine spätere Woche: %s.", name, map[string]string{
+		unfitNotMain: "es ist kein Hauptgericht",
+		unfitTooLong: "es dauert länger, als jede Mahlzeit dieser Woche Zeit hat",
+		unfitRefused: "es ließ sich nicht als Rezept anlegen",
+	}[why])
+}
+
+// refusedNote is the planner's note of a find that never makes a recipe.
+func refusedNote(name, lang string) string {
+	if lang == "de" {
+		return fmt.Sprintf("Das neue Gericht %s ließ sich nicht als Rezept anlegen.", name)
+	}
+	return fmt.Sprintf("The ready new dish %s could not be added as a recipe.", name)
+}
 
 // cellUnfit says why a draft cannot fill a lunch or dinner main cell (""
 // when it can): not a main, or longer than the kitchen's longest time
