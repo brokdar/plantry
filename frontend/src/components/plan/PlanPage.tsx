@@ -802,6 +802,9 @@ function PlanView({
               key={win.start}
               plan={plan}
               board={board}
+              freezing={
+                settings.data?.["plan.freezing_enabled"]?.value === "true"
+              }
               onMark={(keys) => setMarked(keys ? new Set(keys) : null)}
               onAsk={
                 assistantEnabled

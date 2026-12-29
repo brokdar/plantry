@@ -89,6 +89,7 @@ type sessionResponse struct {
 	Consumed       float64                  `json:"consumed"`
 	FrozenConsumed float64                  `json:"frozen_consumed"`
 	Surplus        float64                  `json:"surplus"`
+	SpareUnfrozen  float64                  `json:"spare_unfrozen"`
 	Links          []sessionLinkResponse    `json:"links"`
 	Meals          int                      `json:"meals"`
 	Warnings       []sessionWarningResponse `json:"warnings"`
@@ -109,7 +110,7 @@ func toSessionResponse(v *plate.SessionView) sessionResponse {
 		Portions: v.Portions, FrozenPortions: v.FrozenPortions, Note: v.Note,
 		State: string(v.State), AIRunID: v.AIRunID,
 		KeepDays: v.KeepDays, UseBy: v.UseBy.Format(time.DateOnly),
-		Consumed: v.Consumed, FrozenConsumed: v.FrozenConsumed, Surplus: v.Surplus,
+		Consumed: v.Consumed, FrozenConsumed: v.FrozenConsumed, Surplus: v.Surplus, SpareUnfrozen: v.SpareUnfrozen,
 		Links: make([]sessionLinkResponse, len(v.Links)), Meals: v.Meals,
 		Warnings: make([]sessionWarningResponse, len(v.Warnings)),
 		Routine:  v.Routine,

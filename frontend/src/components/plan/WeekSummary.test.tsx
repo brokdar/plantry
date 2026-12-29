@@ -10,9 +10,10 @@ import {
   type VerdictFigure,
   type WeekVerdict,
 } from "@/lib/api/plan"
+import type { Session } from "@/lib/api/sessions"
 import i18n from "@/lib/i18n"
 import { buildBoard } from "@/lib/plan/board"
-import { mockPlan } from "@/test/fixtures"
+import { mockPlan, mockSession } from "@/test/fixtures"
 import { createHookWrapper } from "@/test/render"
 
 import { WeekSummary } from "./WeekSummary"
@@ -81,6 +82,7 @@ function renderSummary(plan: Plan, onAsk?: (text: string) => void) {
     <WeekSummary
       plan={plan}
       board={buildBoard(plan, i18n)}
+      freezing={false}
       onMark={onMark}
       onAsk={onAsk}
     />
@@ -250,6 +252,7 @@ describe("WeekSummary", () => {
       <WeekSummary
         plan={{ ...mockPlan, verdict: null }}
         board={buildBoard(mockPlan, i18n)}
+        freezing={false}
         onMark={vi.fn()}
       />
     )
@@ -289,7 +292,12 @@ describe("WeekSummary", () => {
     const user = userEvent.setup()
     const onMark = vi.fn()
     const view = (plan: Plan) => (
-      <WeekSummary plan={plan} board={buildBoard(plan, i18n)} onMark={onMark} />
+      <WeekSummary
+        plan={plan}
+        board={buildBoard(plan, i18n)}
+        freezing={false}
+        onMark={onMark}
+      />
     )
     const withCook = planWith()
     const { rerender } = render(view(withCook))
@@ -313,6 +321,110 @@ describe("WeekSummary", () => {
       "false"
     )
     expect(onMark).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe("WeekSummary: portions that spoil", () => {
+  // The Chili of the fixture: cooked Sunday 1 November, good to Wednesday 4,
+  // in the week from Saturday 31 October to Friday 6 November.
+  const withBatch = (over: Partial<Session>, today?: string): Plan => {
+    const plan = planWith()
+    return {
+      ...plan,
+      window: { ...plan.window, today: today ?? plan.window.today },
+      sessions: [{ ...mockSession, ...over }],
+    }
+  }
+  const chip = () => screen.queryByTestId("week-hint-spoil")
+
+  it("shows nothing for leftovers that are all eaten, on their last day too", () => {
+    renderSummary(withBatch({ use_by: "2026-11-02" }))
+    expect(chip()).toBeNull()
+  })
+
+  it("counts the spare portions and marks the meal they are cooked with", async () => {
+    const user = userEvent.setup()
+    const onMark = renderSummary(
+      withBatch({ portions: 8, surplus: 2, spare_unfrozen: 2 })
+    )
+    expect(chip()).toHaveTextContent("2 portions will spoil")
+    await user.click(chip()!)
+    expect(onMark).toHaveBeenLastCalledWith(["2026-11-01|3"])
+  })
+
+  it("leaves frozen portions out", () => {
+    renderSummary(
+      withBatch({
+        portions: 9,
+        frozen_portions: 2,
+        surplus: 3,
+        spare_unfrozen: 1,
+      })
+    )
+    expect(chip()).toHaveTextContent("1 portion will spoil")
+  })
+
+  it("shows nothing when every spare portion is frozen", () => {
+    renderSummary(withBatch({ portions: 8, frozen_portions: 2, surplus: 2 }))
+    expect(chip()).toBeNull()
+  })
+
+  it.each([
+    ["on the week's last day", "2026-11-06", true],
+    ["on the first day of the next week", "2026-11-07", false],
+  ])("a batch good to the end %s: shown %s", (_, use_by, shown) => {
+    renderSummary(withBatch({ use_by, surplus: 2, spare_unfrozen: 2 }))
+    expect(chip() !== null).toBe(shown)
+  })
+
+  it.each([
+    ["on its last day", "2026-11-04", true],
+    ["the day after, when nobody can save them", "2026-11-05", false],
+    ["in a past week", "2026-11-20", false],
+  ])("%s", (_, today, shown) => {
+    renderSummary(withBatch({ surplus: 2, spare_unfrozen: 2 }, today))
+    expect(chip() !== null).toBe(shown)
+  })
+
+  it("marks the meals a batch of the week before feeds here", async () => {
+    const user = userEvent.setup()
+    const onMark = renderSummary(
+      withBatch({
+        cook_date: "2026-10-30",
+        use_by: "2026-11-02",
+        links: mockSession.links.map((l) =>
+          l.kind === "fresh" ? { ...l, plate_id: 99, date: "2026-10-30" } : l
+        ),
+        surplus: 1,
+        spare_unfrozen: 1,
+      })
+    )
+    await user.click(chip()!)
+    expect(onMark.mock.lastCall![0]).toEqual(
+      expect.arrayContaining(["2026-11-02|2", "2026-11-02|3"])
+    )
+  })
+
+  it("names freezing only where the household freezes", () => {
+    const plan = withBatch({ surplus: 2, spare_unfrozen: 2 })
+    const view = (freezing: boolean) => (
+      <WeekSummary
+        plan={plan}
+        board={buildBoard(plan, i18n)}
+        freezing={freezing}
+        onMark={vi.fn()}
+      />
+    )
+    const { rerender } = render(view(true))
+    expect(chip()!.dataset.tip).toContain("freeze them")
+    rerender(view(false))
+    expect(chip()!.dataset.tip).not.toContain("freeze")
+  })
+
+  it("speaks German", async () => {
+    await i18n.changeLanguage("de")
+    renderSummary(withBatch({ surplus: 2, spare_unfrozen: 2 }))
+    expect(chip()).toHaveTextContent("2 Portionen verderben")
   })
 })
 
@@ -346,6 +458,7 @@ describe("WeekSummary: the week's hints", () => {
       <WeekSummary
         plan={plan}
         board={buildBoard(plan, i18n)}
+        freezing={false}
         onMark={vi.fn()}
       />,
       { wrapper: createHookWrapper() }
