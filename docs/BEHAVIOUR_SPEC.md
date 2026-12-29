@@ -1,3 +1,16 @@
+# Plantry assistant: behaviour spec v1.21 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.21 is a copy of v1.20 with the rows below. A bought product often says only on its label what is in it: a ketchup may or may not have celery in it, and nothing told a household allergic to celery to look. Everything not listed below is v1.20 unchanged; where a row below and the v1.20 text disagree, the row below wins.
+
+## Changelog v1.20 -> v1.21
+
+| ID | Change |
+|---|---|
+| NU2b (open) | A stored ingredient is open for an allergen group the household lists when the user said nothing about it, its names do not show it, and it is a kind of product that commonly holds it (ketchup and celery, sausage and dairy). A name that says it is without the allergen ("vegan", "gluten-free") closes the group. The kinds are the usual ones only: an ingredient that is not open is not known to be free of anything. |
+| NU2b (what it does) | Open is a question to the user, never a break: it changes no plan, blocks nothing and removes nothing. Settings list the open ingredients of the recipes that are not archived, most used first, and the user answers there; a recipe names its own. The answer is the user's word of v1.20. No text says or suggests that an ingredient without an answer, or a household with nothing open, is safe. |
+| NU2b (assistant) | When the assistant looks up a food it is told what is open in it. It never calls such a food free of the allergen or safe: it names the ingredient and says to read the label. |
+
+---
 # Plantry assistant: behaviour spec v1.20 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.20 is a copy of v1.19 with the rows below. What an ingredient holds was read from its names only: a ketchup with celery in it passed for a household allergic to celery, and an ingredient a name accuses wrongly stayed out for good. Everything not listed below is v1.19 unchanged; where a row below and the v1.19 text disagree, the row below wins.
