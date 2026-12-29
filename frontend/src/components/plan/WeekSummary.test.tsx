@@ -547,7 +547,7 @@ describe("WeekSummary: the planner's note", () => {
   const note: PlannerNote = {
     run_id: 7,
     planned_at: "2026-10-30T12:00:00Z",
-    wish: true,
+    wish_lines: 2,
     lines: [
       "Read from your wish: no meat (Fri).",
       'Not used from your wish: "<b>candles</b>".',
@@ -598,7 +598,7 @@ describe("WeekSummary: the planner's note", () => {
     expect(button()).toHaveAttribute("aria-expanded", "false")
     unmount()
 
-    render(summary({ ...note, wish: false }, 7))
+    render(summary({ ...note, wish_lines: 0 }, 7))
     expect(button()).toHaveAttribute("aria-expanded", "false")
   })
 
@@ -608,20 +608,32 @@ describe("WeekSummary: the planner's note", () => {
     expect(button()).toHaveAttribute("aria-expanded", "true")
     rerender(summary(note))
     expect(button()).toHaveAttribute("aria-expanded", "false")
-    rerender(summary({ ...note, run_id: 10, wish: false }))
+    rerender(summary({ ...note, run_id: 10, wish_lines: 0 }))
     expect(button()).toHaveAttribute("aria-expanded", "false")
   })
 
-  it("shows the first lines when it opens by itself, the rest on request", async () => {
+  it("stays folded when the week is cleared and that is undone", async () => {
     const user = userEvent.setup()
-    const lines = ["1", "2", "3", "4", "5"]
-    render(summary({ ...note, lines }, 7))
+    const { rerender } = render(summary(note, 7))
+    await user.click(button())
+    rerender(summary(null, 7))
+    expect(screen.queryByTestId("week-note")).toBeNull()
+    rerender(summary(note, 7))
+    expect(button()).toHaveAttribute("aria-expanded", "false")
+    rerender(summary({ ...note, run_id: 9 }, 7))
+    expect(button()).toHaveAttribute("aria-expanded", "true")
+  })
+
+  it("shows the lines about the wish when it opens by itself, the rest on request", async () => {
+    const user = userEvent.setup()
+    const lines = ["1", "2", "3", "4", "5", "6", "7"]
+    render(summary({ ...note, lines, wish_lines: 5 }, 7))
     const region = screen.getByRole("region", { name: "Note from planning" })
     const rows = () =>
       within(region)
         .getAllByRole("listitem")
         .map((r) => r.textContent)
-    expect(rows()).toEqual(["1", "2", "3"])
+    expect(rows()).toEqual(["1", "2", "3", "4", "5"])
     await user.click(within(region).getByRole("button", { name: "+2 more" }))
     expect(rows()).toEqual(lines)
     expect(within(region).queryByRole("button")).toBeNull()

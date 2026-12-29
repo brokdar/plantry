@@ -290,8 +290,8 @@ export interface WeekLedger {
 export interface PlannerNote {
   run_id: number
   planned_at: string
-  /** The run had a wish of the user's; the lines about it come first. */
-  wish: boolean
+  /** How many of the lines, the first ones, are about the user's wish. */
+  wish_lines: number
   /** Plain text in the household's language. */
   lines: string[]
 }

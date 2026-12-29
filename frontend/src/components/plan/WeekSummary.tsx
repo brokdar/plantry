@@ -85,6 +85,9 @@ export function WeekSummary({
   // The newest note that is no news here: the one the board opened on, unless
   // it opened to show that run.
   const [known] = useState(note && note.run_id !== followed ? note.run_id : 0)
+  // How the user left the note of a run: it stays so when the note goes and
+  // comes back (the week cleared, then Undo).
+  const [toggled, setToggled] = useState<{ run: number; open: boolean }>()
 
   const cells = board.days.flatMap((d) => d.cells)
   const verdict = plan.verdict
@@ -306,9 +309,10 @@ export function WeekSummary({
       <WeekHints board={board} />
       {note && (
         <WeekNote
-          key={note.run_id}
           note={note}
-          fresh={note.wish && note.run_id > known}
+          fresh={note.wish_lines > 0 && note.run_id > known}
+          toggled={toggled?.run === note.run_id ? toggled.open : undefined}
+          onToggle={(open) => setToggled({ run: note.run_id, open })}
         />
       )}
     </section>
@@ -411,20 +415,27 @@ function WeekHints({ board }: { board: Board }) {
   )
 }
 
-/** The lines a note that opened by itself shows; the wish comes first in it. */
-const FRESH_LINES = 3
-
 /**
  * What the planner noted when it planned the week, with the day it did: the
  * plan may have been edited since. `fresh`, a run with a wish just now, opens
- * it once, so a wish read wrong is seen where the plan is; with its first lines
- * only, as all of them push the plan far down on a phone.
+ * it once, so a wish read wrong is seen where the plan is; with the lines about
+ * the wish only, as all of them push the plan far down on a phone. `toggled` is
+ * how the user left it.
  */
-function WeekNote({ note, fresh }: { note: PlannerNote; fresh: boolean }) {
+function WeekNote({
+  note,
+  fresh,
+  toggled,
+  onToggle,
+}: {
+  note: PlannerNote
+  fresh: boolean
+  toggled?: boolean
+  onToggle: (open: boolean) => void
+}) {
   const { t, i18n } = useTranslation()
-  const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? fresh
-  const lines = toggled ? note.lines : note.lines.slice(0, FRESH_LINES)
+  const lines = toggled ? note.lines : note.lines.slice(0, note.wish_lines)
   const more = note.lines.length - lines.length
   const date = new Intl.DateTimeFormat(i18n.language, {
     day: "numeric",
@@ -438,7 +449,7 @@ function WeekNote({ note, fresh }: { note: PlannerNote; fresh: boolean }) {
       testId="week-note"
       listTestId="week-note-list"
       open={open}
-      onToggle={() => setToggled(!open)}
+      onToggle={() => onToggle(!open)}
     >
       <p className="mb-1.5 text-ink-muted">
         {t("plan.week.note_date", { date })}
@@ -454,7 +465,7 @@ function WeekNote({ note, fresh }: { note: PlannerNote; fresh: boolean }) {
           onClick={(e) => {
             // The button goes: the focus stays with the note.
             e.currentTarget.parentElement?.focus()
-            setToggled(true)
+            onToggle(true)
           }}
           className="-mx-1 mt-1.5 inline-flex min-h-[30px] items-center rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
         >
