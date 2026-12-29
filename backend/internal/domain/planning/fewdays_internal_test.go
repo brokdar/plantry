@@ -12,6 +12,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // Households that cook on a few days of the week (Profile.CookDays): no lunch or
@@ -140,6 +141,7 @@ func spoiled(s State) []string {
 // eaten after it stopped keeping, no rule breaks but the empty meals, and every
 // portion cooked has its meal.
 func TestFewDays_NoMealStaysEmptyBesideABatch(t *testing.T) {
+	testhelper.Slow(t, "plans two weeks for every combination of settings; one goroutine, nothing for -race to find")
 	keep := map[int64]int{1: 4, 2: 1, 3: 2, 4: 3, 5: 1, 6: 5, 7: 2, 8: 4, 9: 3, 10: 1}
 	for name, days := range map[string][]int{"Wed and Sun": {2, 6}, "Sun": {6}, "Fri to Sun": {4, 5, 6}} {
 		for i := range 32 {
@@ -212,6 +214,7 @@ func TestFewDays_ABreakfastIsMadeWithoutHeatBeforeItEatsTheBatch(t *testing.T) {
 // could not save it), a portion raised on a frozen meal is frozen too, and
 // nothing is eaten after it stopped keeping.
 func TestFewDays_NoMealIsFedByABrokenRule(t *testing.T) {
+	testhelper.Slow(t, "plans four weeks for each of 24 random households; one goroutine, nothing for -race to find")
 	sets := [][]int{{0}, {2}, {6}, {2, 6}, {0, 3}, {4, 5, 6}}
 	for _, seed := range []int64{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 35, 44, 45, 121, 145, 161, 169, 248} { // the last nine failed before
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
