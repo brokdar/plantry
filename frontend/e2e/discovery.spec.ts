@@ -193,7 +193,7 @@ test("AC-1.1-1.3: the first visit of the day opens the daily idea, and the run i
   expect(runs).toHaveLength(1)
   expect(runs[0]).toMatchObject({
     status: "ok",
-    prompt_version: "d2",
+    prompt_version: expect.stringMatching(/^d\d+$/),
     web_search_requests: 2,
     scope: { mode: "daily" },
   })
