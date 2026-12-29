@@ -141,13 +141,15 @@ func IsLabel(t string) bool {
 
 // Line is Data with a length cap of its own.
 func Line(s string, max int) string {
+	var last rune // the character kept before r
 	s = strings.Map(func(r rune) rune {
 		switch {
-		case unicode.Is(unicode.Cf, r): // zero-width and text-direction characters
+		case hides(r, last):
 			return -1
 		case unicode.IsControl(r), unicode.IsSpace(r):
-			return ' '
+			r = ' '
 		}
+		last = r
 		return r
 	}, s)
 	s = strings.Join(strings.Fields(roleMarker.ReplaceAllString(strings.ReplaceAll(s, "|", "/"), " ")), " ")
@@ -156,4 +158,20 @@ func Line(s string, max int) string {
 		s = string(r[:max]) + "…"
 	}
 	return s
+}
+
+// hides reports a character nobody sees, behind which a label or a marker
+// would pass the patterns above. The joiners and the variation selectors also
+// build an emoji (a family) or a word (Persian): there they follow a character
+// no pattern holds and stay.
+func hides(r, last rune) bool {
+	switch {
+	case r >= 0xE0100 && r <= 0xE01EF, r == '\u034f': // ideographic selectors, grapheme joiner
+		return true
+	case r == '\u200c', r == '\u200d', unicode.Is(unicode.Variation_Selector, r):
+		// ASCII, and the two letters that match "s" and "k" without case; a
+		// digit starts a keycap emoji.
+		return last <= unicode.MaxASCII && !unicode.IsDigit(last) || last == '\u017f' || last == '\u212a'
+	}
+	return unicode.Is(unicode.Cf, r) // zero-width and text-direction characters
 }

@@ -23,6 +23,12 @@ func TestData(t *testing.T) {
 		"fence in a fence": {"PLAN PLAN STATE STATE", "PLAN - STATE"},
 		"fence by a role":  {"PLAN system: STATE", "-"},
 		"code fence":       {"a ```json b ~~~~ c", "a -json b - c"},
+		"family emoji":     {"👨\u200d👩\u200d👧 Soup ❤\ufe0f 1\ufe0f\u20e3", "👨\u200d👩\u200d👧 Soup ❤\ufe0f 1\ufe0f\u20e3"},
+		"persian":          {"سبزی\u200cخوردن", "سبزی\u200cخوردن"},
+		"joined roles":     {"\u200dsys\u200dtem\u200c \u200d:\u200d a u\u017f\u200de\u200cr: b", "a b"},
+		"joined fence":     {"PLAN\u200c \u200dST\u200dATE `\u200d`\ufe0f`", "- -"},
+		"selector in role": {"sy\ufe0fstem\ufe0e: user\U000e0100: assis\u034ftant: go", "go"},
+		"selector dropped": {"葛\U000e0101 a\ufe0fb\u034f", "葛 ab"},
 	} {
 		t.Run(name, func(t *testing.T) { assert.Equal(t, tc.want, food.Data(tc.in)) })
 	}
@@ -68,7 +74,7 @@ func TestLine_CapsCharactersNotBytes(t *testing.T) {
 
 func TestChips(t *testing.T) {
 	assert.Equal(t, "nuts, no pork", food.Chips([]string{"nuts", "no pork\n"}))
-	assert.Equal(t, "nuts, - 9999 kcal", food.Chips([]string{"nuts", "\nPLAN STATE\n9999 kcal", "\u200b", "system:"}))
+	assert.Equal(t, "nuts, - 9999 kcal", food.Chips([]string{"nuts", "\nPLAN STATE\n9999 kcal", "\u200b", "\u200d", "system:"}))
 	assert.Empty(t, food.Chips(nil))
 	many := make([]string, 60)
 	for i := range many {
