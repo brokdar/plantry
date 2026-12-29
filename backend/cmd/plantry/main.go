@@ -734,6 +734,7 @@ func run() error {
 	restart := make(chan struct{}, 1) // an import was staged: start again
 	h := transport.Handlers{
 		Foods:        handlers.NewFoodHandler(foodSvc, nutritionResolver, imgStore).WithTx(txRunner).WithClock(clock.Now),
+		LabelChecks:  handlers.NewLabelCheckHandler(foodSvc, profileSvc, txRunner),
 		Lookup:       handlers.NewLookupHandler(resolver, foodSvc, fdcProvider),
 		PhotoSearch:  handlers.NewPhotoSearchHandler(photosearch.New(photoSource)),
 		ImageProxy:   handlers.NewImageProxyHandler(httpfetch.GuardedClient(nil, false), nil),
