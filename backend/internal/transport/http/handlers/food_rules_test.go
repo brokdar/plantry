@@ -100,7 +100,7 @@ func TestEditIssues_AMealAgainstAFoodRuleIsReportedAndKeepable(t *testing.T) {
 	a.exec(`INSERT INTO food_rules (position, weekdays, want, food) VALUES (1, 'mon', 0, 'Fischstäbchen')`)
 	salmon, _ := a.householdDish("Ofenlachs", "Lachs")
 	a.exec(`UPDATE foods SET diet_class = 'pescetarian' WHERE id = ?`, salmon)
-	params := map[string]any{"food_id": float64(salmon), "name": "Ofenlachs", "rule": "no fish (dinner, Mon, Wed)", "rule_de": "kein Fisch (Abendessen, Mo, Mi)"}
+	params := map[string]any{"food_id": float64(salmon), "name": "Ofenlachs", "food_rule": "no fish (dinner, Mon, Wed)", "food_rule_de": "kein Fisch (Abendessen, Mo, Mi)"}
 
 	id, fresh := a.placeOn(mon, a.dinner, salmon)
 	require.Len(t, fresh, 1, "%v", fresh)

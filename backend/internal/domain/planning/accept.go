@@ -41,7 +41,7 @@ func AcceptKey(is Issue) string {
 	if a, ok := is.Params["allergen"].(string); ok && a != "" {
 		key += "|" + a // one food may hold several listed allergens
 	}
-	if r, ok := is.Params["rule"].(string); ok && r != "" {
+	if r, ok := is.Params["food_rule"].(string); ok && r != "" {
 		key += "|" + r // the rule as it was accepted: a changed one asks again
 	}
 	return key

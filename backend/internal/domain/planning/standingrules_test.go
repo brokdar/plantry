@@ -92,5 +92,5 @@ func TestStateParity_StandingRules(t *testing.T) {
 	hints := only(board.Soft, "S13")
 	assert.ElementsMatch(t, only(ev.Issues, "S13"), hints)
 	require.Len(t, hints, 2, "fish and sushi, no lentils: %v", hints)
-	assert.Equal(t, `"Sushi" (dinner, Mon, Tue)`, hints[1].Params["rule"])
+	assert.Equal(t, `"Sushi" (dinner, Mon, Tue)`, hints[1].Params["food_rule"])
 }

@@ -267,9 +267,9 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 		case CodeNeverFood:
 			lines = append(lines, fmt.Sprintf(w.keptNever, cell, is.Params["name"], is.Params["never"]))
 		case CodeFoodRule:
-			rule := is.Params["rule"]
+			rule := is.Params["food_rule"]
 			if lang == "de" {
-				rule = is.Params["rule_de"]
+				rule = is.Params["food_rule_de"]
 			}
 			lines = append(lines, fmt.Sprintf(w.keptFoodRule, cell, is.Params["name"], rule))
 		case CodeDietIncompatible:

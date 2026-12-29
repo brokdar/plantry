@@ -81,7 +81,7 @@ func TestRuleIssues(t *testing.T) {
 	}
 	got := onlyCode(Check(pwEats(s, []int64{pan}, fri).WithStandingRules(rules[1:2]), in.Target), CodeFoodRule)
 	require.Len(t, got, 1, "a routine meal")
-	assert.Equal(t, map[string]any{"food_id": pan, "name": "Chicken veg pan", "rule": "no meat (dinner, Fri)", "rule_de": "kein Fleisch (Abendessen, Fr)"}, got[0].Params)
+	assert.Equal(t, map[string]any{"food_id": pan, "name": "Chicken veg pan", "food_rule": "no meat (dinner, Fri)", "food_rule_de": "kein Fleisch (Abendessen, Fr)"}, got[0].Params)
 }
 
 // A want no meal has is one hint per rule and week, only once its meals are
@@ -95,7 +95,7 @@ func TestUnmetRuleIssues(t *testing.T) {
 			if is.SlotID != nil {
 				slot = *is.SlotID
 			}
-			out = append(out, is.Params["rule"].(string)+"|"+is.Date+"|"+slotName(s, slot))
+			out = append(out, is.Params["food_rule"].(string)+"|"+is.Date+"|"+slotName(s, slot))
 		}
 		return out
 	}

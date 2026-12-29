@@ -392,8 +392,8 @@ func (s State) wantsMet() (n int) {
 
 // ruleIssues are the target's meals that eat a food a standing rule never wants
 // there (CodeFoodRule, one per food and rule), whoever put it there: a rule is
-// about the meal that eats a food, also as a leftover. rule and rule_de are the
-// rule in words.
+// about the meal that eats a food, also as a leftover. food_rule and food_rule_de are
+// the rule in words.
 func (x *index) ruleIssues() []Issue {
 	var out []Issue
 	for _, r := range x.s.foodRules {
@@ -418,7 +418,7 @@ func (x *index) ruleIssues() []Issue {
 }
 
 func (i Issue) inWords(r FoodRule) Issue {
-	return i.with("rule", ruleText(r, "en")).with("rule_de", ruleText(r, "de"))
+	return i.with("food_rule", ruleText(r, "en")).with("food_rule_de", ruleText(r, "de"))
 }
 
 // unmetRuleIssues are the standing wants no meal meets (S13), one hint per rule

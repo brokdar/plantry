@@ -561,7 +561,7 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 			}
 			out = append(out, fmt.Sprintf("%s: %d dropped; %s", PlainText(CodeNoBatchMeal).Label, n, fits))
 		case "H5." + CodeFoodRule:
-			out = append(out, fmt.Sprintf("%s: %d dropped; the user's rule there is: %v", PlainText(CodeFoodRule).Label, n, is.Params["rule"]))
+			out = append(out, fmt.Sprintf("%s: %d dropped; the user's rule there is: %v", PlainText(CodeFoodRule).Label, n, is.Params["food_rule"]))
 		case "S6." + CodeMealNotLight:
 			out = append(out, fmt.Sprintf("light: %d would keep the meal over its cap of %.0f kcal; the lightest plate is %.0f kcal", n, lightMax, lightBest))
 		case "S6b." + CodeMealNotHearty:

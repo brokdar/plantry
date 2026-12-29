@@ -42,7 +42,7 @@ const (
 	// name, never).
 	CodeNeverFood = "never_food"
 	// CodeFoodRule: a meal eats a food a standing food rule never wants there
-	// (H5; params food_id, name, rule, rule_de).
+	// (H5; params food_id, name, food_rule, food_rule_de).
 	CodeFoodRule = "food_rule"
 	// CodeNoCookingDay: a meal cooks on a day the household does not cook on
 	// (H2, Profile.CookDays).
@@ -104,7 +104,7 @@ const (
 	// CodeKitchenMinutes: a day cooks longer than its kitchen minutes, as the
 	// kitchen counts them (S11, soft, no options; kitchenminutes.go).
 	// CodeFoodRuleUnmet: a standing food rule asks for a food no planned meal has
-	// (S13, soft, no options; params rule, rule_de).
+	// (S13, soft, no options; params food_rule, food_rule_de).
 	CodeFoodRuleUnmet  = "food_rule_unmet"
 	CodeKitchenMinutes = "kitchen_minutes_exceeded"
 )

@@ -911,8 +911,8 @@ func hardFigures(is planning.Issue) (en, de string) {
 		return fmt.Sprintf(" (%v contains %v, which is never eaten)", is.Params["name"], is.Params["never"]),
 			fmt.Sprintf(" (%v enthält %v, das nie gegessen wird)", is.Params["name"], is.Params["never"])
 	case planning.CodeFoodRule:
-		return fmt.Sprintf(" (%v does not keep to the user's rule: %v)", is.Params["name"], is.Params["rule"]),
-			fmt.Sprintf(" (%v passt nicht zu deiner Regel: %v)", is.Params["name"], is.Params["rule_de"])
+		return fmt.Sprintf(" (%v does not keep to the user's rule: %v)", is.Params["name"], is.Params["food_rule"]),
+			fmt.Sprintf(" (%v passt nicht zu deiner Regel: %v)", is.Params["name"], is.Params["food_rule_de"])
 	}
 	keys := make([]string, 0, len(is.Params))
 	for k := range is.Params {
