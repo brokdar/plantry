@@ -378,8 +378,9 @@ type Profile struct {
 	// Locale is the language of the chooser's reasons and notes.
 	Locale string
 	// Restrictions and Notes (the user's notes to the assistant) are free
-	// text the LLM chooser reads; of Restrictions the allergen groups a chip
-	// names are a hard rule too (Allergens).
+	// text only the LLM chooser reads (the heuristic plans without them); of
+	// Restrictions the allergen groups a chip names are a hard rule too
+	// (Allergens).
 	Restrictions []string
 	Notes        string
 	// Allergens maps each allergen code the restriction chips name to the

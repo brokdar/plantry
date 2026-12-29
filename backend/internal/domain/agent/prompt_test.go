@@ -194,8 +194,8 @@ func TestPrompt_StillOverBudgetIsCutOnRuneBoundary(t *testing.T) {
 	if len(prompt) > promptCharBudget {
 		t.Errorf("prompt is %d bytes, budget is %d", len(prompt), promptCharBudget)
 	}
-	if !strings.HasSuffix(prompt, truncationNote+plainWords(toolRules)) {
-		t.Error("a cut prompt must end with the truncation note followed by the tool rules")
+	if !strings.HasSuffix(prompt, truncationNote+planStateEnd+plainWords(toolRules)) {
+		t.Error("a cut prompt must end with the truncation note, the end of the plan state and the tool rules")
 	}
 	if !utf8.ValidString(prompt) {
 		t.Error("prompt must be cut on a UTF-8 rune boundary")
@@ -212,8 +212,8 @@ func TestPrompt_OversizedProfileCutsOnRuneBoundary(t *testing.T) {
 	if len(prompt) > promptCharBudget {
 		t.Errorf("prompt is %d bytes, budget is %d", len(prompt), promptCharBudget)
 	}
-	if !strings.HasSuffix(prompt, truncationNote+plainWords(toolRules)) {
-		t.Error("a cut prompt must end with the truncation note followed by the tool rules")
+	if !strings.HasSuffix(prompt, "…\n"+plainWords(toolRules)) {
+		t.Error("a cut note must end with … followed by the tool rules")
 	}
 	if !utf8.ValidString(prompt) {
 		t.Error("prompt must be cut on a UTF-8 rune boundary")

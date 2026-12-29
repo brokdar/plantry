@@ -2090,17 +2090,14 @@ func stateNumbers(prompt string, set map[string]bool) {
 	numbersIn(isoAnywhere.ReplaceAllString(state, " "), set)
 }
 
-// planState is the plan state section of the prompt; "" without one.
+// planState is the plan state section of the prompt; "" without one. Its
+// fences are whole lines, which no stored text can write: food.Line keeps a
+// name on its line and cuts the markers out.
 func planState(prompt string) string {
-	i := strings.Index(prompt, planStateStart)
-	if i < 0 {
+	_, state, ok := strings.Cut("\n"+prompt, "\n"+planStateStart)
+	if !ok {
 		return ""
 	}
-	state := prompt[i+len(planStateStart):]
-	if j := strings.Index(state, planStateEnd); j >= 0 {
-		state = state[:j]
-	} else if j := strings.Index(state, "\nTool usage rules:"); j >= 0 {
-		state = state[:j]
-	}
+	state, _, _ = strings.Cut("\n"+state, "\n"+planStateEnd)
 	return state
 }

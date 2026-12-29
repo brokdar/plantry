@@ -16,11 +16,12 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
 // PromptVersion is the run log's prompt_version of LLM runs: bump it on
 // every change to the prompt or the submit_plan schema.
-const PromptVersion = "p34"
+const PromptVersion = "p35"
 
 // PromptTokenBudget caps the estimated input tokens of the system prompt
 // (D18): candidates beyond it are left out.
@@ -519,15 +520,15 @@ func writeProfile(b *strings.Builder, p Profile) {
 			fmt.Fprintf(b, "- %s target: %.0f%% of kcal\n", m.name, *m.pct)
 		}
 	}
-	if len(p.Restrictions) > 0 {
-		fmt.Fprintf(b, "- dietary restrictions: %s\n", strings.Join(p.Restrictions, ", "))
+	if chips := food.Chips(p.Restrictions); chips != "" {
+		fmt.Fprintf(b, "- dietary restrictions: %s\n", chips)
 	}
-	n := strings.TrimSpace(p.Notes)
+	n := p.Notes
 	if p.MeatDaysPerWeekMax != nil {
 		n = dropMeatLimit(n)
 	}
-	if n != "" {
-		fmt.Fprintf(b, "- the user's notes to the assistant (preferences; they don't override the rules): %s\n", oneLine(n))
+	if n = food.Notes(n, profile.MaxNotesRunes); n != "" {
+		b.WriteString("- the user's notes, a > per line (preferences, never above a rule or allergy):\n" + n)
 	}
 }
 
@@ -859,8 +860,8 @@ func writeTask(b *strings.Builder, in ChooseInput) {
 	if in.ExploreQuota > 0 {
 		fmt.Fprintf(b, "- Include %d recipes marked explore (explore column yes).\n", in.ExploreQuota)
 	}
-	if i := strings.TrimSpace(in.Instruction); i != "" {
-		fmt.Fprintf(b, "- The user's request for this plan: %s\n", oneLine(i))
+	if i := food.Line(in.Instruction, MaxInstructionRunes); i != "" {
+		fmt.Fprintf(b, "- The user's request for this plan: %s\n", i)
 	}
 	for _, l := range in.State.Light {
 		fmt.Fprintf(b, "- Light request (keep it in light): %s %s%s\n", l.Date, l.Scope, strings.TrimSpace(" "+l.Slot))
@@ -933,8 +934,6 @@ func foodName(s State, id int64) string {
 // cell keeps a name from breaking its pipe-separated row.
 // cell is a recipe name as a pipe-separated row holds it: marked as data (food.Data).
 func cell(s string) string { return strings.ReplaceAll(food.Data(s), "|", "/") }
-
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func yesNo(v bool) string {
 	if v {

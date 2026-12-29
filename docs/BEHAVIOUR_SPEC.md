@@ -1,3 +1,16 @@
+# Plantry assistant: behaviour spec v1.22 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.22 is a copy of v1.21 with the rows below. The notes to the assistant are the household's free text. The settings said that they are read before every plan, which no planner run does, and a long or hostile note could push facts out of the chat's prompt or pass for a line of the program. Everything not listed below is v1.21 unchanged (SF6 stays as it is); where a row below and the v1.21 text disagree, the row below wins.
+
+## Changelog v1.21 -> v1.22
+
+| ID | Change |
+|---|---|
+| SF6 (notes, what they can do) | The notes are preferences. They may make a suggestion stricter or steer taste, in the chat and when the assistant looks for new recipes. They never lift an allergy, a never food, the diet, an energy minimum or a guard, never cause a tool call by themselves and never change how the assistant reports. The automatic weekly plan does not read them, and an allergy written in them is not checked; the settings say so and name where such a rule is set. |
+| SF6 (household text as data) | Notes, restriction entries, the note of an away meal and the note for a run reach a model as data: labels of a speaker, invisible characters, code fences and the marks of the program's own blocks are cut out; notes are quoted line by line, everything else is one line. Figures the reply check accepts come from the program's own plan state only. |
+| SF6 (limits) | At most 2,000 characters of notes, 30 restriction entries of 100 characters and 500 characters of note for a run. Longer text stored before stays stored: any other setting can still be saved, the assistant reads the first 2,000 characters of old notes, and the settings say so. When the chat's prompt is full, the notes give way, never the facts, the plan state, the restrictions or the rules. |
+
+---
 # Plantry assistant: behaviour spec v1.21 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.21 is a copy of v1.20 with the rows below. A bought product often says only on its label what is in it: a ketchup may or may not have celery in it, and nothing told a household allergic to celery to look. Everything not listed below is v1.20 unchanged; where a row below and the v1.20 text disagree, the row below wins.

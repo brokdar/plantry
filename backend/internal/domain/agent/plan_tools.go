@@ -243,7 +243,8 @@ func planOutput(p *planview.Plan) planOut {
 	for i, c := range p.Cells {
 		out.Cells[i] = planCellOut{
 			Date: c.Date.Format(time.DateOnly), SlotID: c.SlotID, CellMode: string(c.Mode),
-			PresetName: c.PresetName, Note: c.Note,
+			PresetName: linePtr(c.PresetName, food.Data),
+			Note:       linePtr(c.Note, func(s string) string { return food.Line(s, availability.MaxNoteLen) }),
 		}
 		if c.Plate != nil {
 			out.Cells[i].Plate = planPlate(c.Plate, batch)
@@ -253,6 +254,15 @@ func planOutput(p *planview.Plan) planOut {
 		out.Sessions[i] = planSession(v)
 	}
 	return out
+}
+
+// linePtr is an optional text the household wrote, as a model reads it.
+func linePtr(s *string, line func(string) string) *string {
+	if s == nil {
+		return nil
+	}
+	out := line(*s)
+	return &out
 }
 
 func planSession(v plate.SessionView) planSessionOut {

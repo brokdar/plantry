@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planview"
@@ -37,7 +38,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v61"
+const PromptVersion = "v62"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {
@@ -139,8 +140,12 @@ func renderTaste(t Taste) string {
 		label string
 		words []string
 	}{{"loves", t.Love}, {"would rather not have", t.RatherNot}, {"never eats", t.Never}} {
-		if len(l.words) > 0 {
-			fmt.Fprintf(&b, "- %s: %s\n", l.label, strings.Join(l.words, ", "))
+		words := make([]string, len(l.words))
+		for i, w := range l.words {
+			words[i] = food.Data(w)
+		}
+		if len(words) > 0 {
+			fmt.Fprintf(&b, "- %s: %s\n", l.label, strings.Join(words, ", "))
 		}
 	}
 	if b.Len() == 0 {

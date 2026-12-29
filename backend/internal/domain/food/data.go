@@ -9,21 +9,84 @@ import (
 // Recipes are imported from the web, so a name or a tag is text somebody else
 // wrote, and it reaches the model in prompts and tool results. Data marks it
 // as data the same way everywhere: one line (no forged "SYSTEM:" line), role
-// markers cut out, length capped; both prompts say recipe names and tags are
-// data, never a request. Only the text a model reads goes through it; the UI
-// and the rules see the stored name. A delimiter around the text (« ») would
-// mark it more strongly but changes every name in every prompt and tool
-// result; it is left out for now.
+// markers, invisible characters and the prompts' own block markers cut out,
+// length capped; both prompts say recipe names and tags are data, never a
+// request. Only the text a model reads goes through it; the UI and the rules
+// see the stored name. A delimiter around the text (« ») would mark it more
+// strongly but changes every name in every prompt and tool result; it is left
+// out for now.
+//
+// What the household itself writes goes the same way: a restriction chip
+// through Chips, a cell note through Line, the notes to the assistant through
+// Notes, which keeps their lines.
 
 const (
 	dataMaxName = 120
+	// maxPromptChip is the longest chip Settings took before the limit of
+	// profile.MaxChipRunes: a stored one reaches the model whole.
+	maxPromptChip = 200
 )
 
-// roleMarker matches the speaker labels a prompt injection borrows.
-var roleMarker = regexp.MustCompile(`(?i)\b(system|assistant|user|human|developer|instructions?)\s*[:：]`)
+const speaker = `\b(?:system|assistant|user|human|developer|instructions?)\b`
+
+var (
+	// roleMarker matches the speaker labels a prompt injection borrows, a run
+	// of them at once: cutting one out must not leave the next ("system
+	// system: :").
+	roleMarker = regexp.MustCompile(`(?i)` + speaker + `(?:\s*(?:[:：]|` + speaker + `))*\s*[:：]`)
+	// blockMarker matches the lines that fence the program's own block in the
+	// chat prompt, and code fences.
+	blockMarker = regexp.MustCompile("(?i)\\b(?:end of )?plan state\\b|`{3,}|~{3,}")
+)
 
 // Data is a recipe name as a model reads it.
-func Data(s string) string { return data(s, dataMaxName) }
+func Data(s string) string { return Line(s, dataMaxName) }
+
+// Chips are the household's restriction chips as a model reads them: one
+// line, comma-separated, none left out.
+func Chips(chips []string) string {
+	out := make([]string, 0, len(chips))
+	for _, c := range chips {
+		if c = Line(c, maxPromptChip); c != "" {
+			out = append(out, c)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// Notes are the first max characters of the household's free-text notes as a
+// model reads them, cut on a word end: every line like a name (Line) and
+// behind "> ". The mark on every line is the fence, so no text can close it,
+// and no line of a note starts like a line of the program. "" for no notes.
+func Notes(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if max <= 0 {
+		return ""
+	}
+	if len(r) > max {
+		n := max
+		for n > 0 && max-n < longestWord && !unicode.IsSpace(r[n]) {
+			n--
+		}
+		if !unicode.IsSpace(r[n]) {
+			n = max
+		}
+		r = append(r[:n:n], '…')
+	}
+	var b strings.Builder
+	for l := range strings.FieldsFuncSeq(string(r), lineBreak) {
+		if l = Line(l, len(r)); l != "" {
+			b.WriteString("> " + l + "\n")
+		}
+	}
+	return b.String()
+}
+
+// longestWord bounds the search for a word end: a text without spaces is cut
+// where it is.
+const longestWord = 100
+
+func lineBreak(r rune) bool { return strings.ContainsRune("\n\r\v\f\u0085\u2028\u2029", r) }
 
 // Quote is a recipe or ingredient name inside a sentence the code composes
 // (a way, a hint, an error): in double quotes, none inside, so it reads as a
@@ -76,14 +139,19 @@ func IsLabel(t string) bool {
 	return true
 }
 
-func data(s string, max int) string {
+// Line is Data with a length cap of its own.
+func Line(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.IsSpace(r) {
+		switch {
+		case unicode.Is(unicode.Cf, r): // zero-width and text-direction characters
+			return -1
+		case unicode.IsControl(r), unicode.IsSpace(r):
 			return ' '
 		}
 		return r
 	}, s)
 	s = strings.Join(strings.Fields(roleMarker.ReplaceAllString(strings.ReplaceAll(s, "|", "/"), " ")), " ")
+	s = blockMarker.ReplaceAllString(s, "-")
 	if r := []rune(s); len(r) > max {
 		s = string(r[:max]) + "…"
 	}

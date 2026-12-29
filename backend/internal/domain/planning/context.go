@@ -193,7 +193,7 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 	for _, sl := range slots {
 		s.SlotKind[sl.ID] = sl.Kind
 		s.SlotOrder[sl.ID] = sl.SortOrder
-		s.SlotNames[sl.ID] = sl.NameKey
+		s.SlotNames[sl.ID] = food.Data(sl.NameKey)
 		if sl.Active {
 			b := sl.Effective()
 			bands = append(bands, b)
