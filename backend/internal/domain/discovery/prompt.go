@@ -156,17 +156,17 @@ func modeLine(r Request) string {
 func userMessage(r Request) string {
 	switch r.Mode {
 	case ModeExplore:
-		return fmt.Sprintf("Find recipes to explore: %s cuisine.", r.Cuisine)
+		return fmt.Sprintf("Find recipes to explore: %s cuisine.", food.Data(r.Cuisine))
 	case ModeKnown:
 		if r.Focus == "" {
 			return "Find recipes with ingredients I know."
 		}
-		return fmt.Sprintf("Find recipes with ingredients I know, featuring %s.", r.Focus)
+		return fmt.Sprintf("Find recipes with ingredients I know, featuring %s.", food.Data(r.Focus))
 	default:
 		if r.Cuisine == "" {
 			return "Find today's recipe suggestions."
 		}
-		return fmt.Sprintf("Find today's recipe suggestions (cuisine: %s).", r.Cuisine)
+		return fmt.Sprintf("Find today's recipe suggestions (cuisine: %s).", food.Data(r.Cuisine))
 	}
 }
 

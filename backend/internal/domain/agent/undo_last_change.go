@@ -11,6 +11,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -128,7 +129,7 @@ func restoredLines(ctx context.Context, svc Services, ch Change, rows plate.RowS
 	slots := map[int64]string{}
 	if list, err := svc.Slots.List(ctx, false); err == nil {
 		for _, sl := range list {
-			slots[sl.ID] = strings.TrimPrefix(sl.NameKey, "slot.")
+			slots[sl.ID] = strings.TrimPrefix(food.Data(sl.NameKey), "slot.")
 		}
 	}
 	cell := func(d time.Time, slotID int64) string {
@@ -166,7 +167,7 @@ func restoredLines(ctx context.Context, svc Services, ch Change, rows plate.RowS
 	for _, p := range plates {
 		parts := make([]string, len(p.Components))
 		for i, c := range p.Components {
-			parts[i] = c.FoodName
+			parts[i] = food.Data(c.FoodName)
 			var s plate.CookSession
 			ok := false
 			if c.CookSessionID != nil {

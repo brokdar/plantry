@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/theme"
 )
 
@@ -53,7 +54,7 @@ func toolSetWeekTheme(tt ThemeTools) Tool {
 				return nil, ToolEffectNone, err
 			}
 			return mustJSON(map[string]any{
-				"set": true, "week_start": start.Format(time.DateOnly), "theme": res.Theme.Value,
+				"set": true, "week_start": start.Format(time.DateOnly), "theme": food.Data(res.Theme.Value),
 				"library": res.Library, "finding": res.Finding,
 			}), ToolEffectNone, nil
 		},

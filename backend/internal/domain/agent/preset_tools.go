@@ -281,7 +281,7 @@ func toolApplyPreset(svc Services) Tool {
 			// A routine whose cells were all skipped changed nothing: no change
 			// line, and the reply says it was not applied (savedBlock).
 			if len(result.CreatedPlateIDs)+len(result.Removed.Plates)+len(result.CreatedOverrides) > 0 {
-				noteChange(ctx, "apply_preset", map[string]any{"name": p.Name, "date": in.TargetDate})
+				noteChange(ctx, "apply_preset", map[string]any{"name": food.Data(p.Name), "date": in.TargetDate})
 			}
 			return withEffect(ctx, svc, applyResultSummary(result), affected{Plates: result.CreatedPlateIDs, Dates: []string{in.TargetDate}}), ToolEffectNone, nil
 		},

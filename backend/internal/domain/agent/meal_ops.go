@@ -373,7 +373,7 @@ func checkCookCell(ctx context.Context, svc Services, k plate.CellKey) error {
 	names := map[int64]string{}
 	if slots, err := svc.Slots.List(ctx, true); err == nil {
 		for _, sl := range slots {
-			order[sl.ID], names[sl.ID] = sl.SortOrder, sl.NameKey
+			order[sl.ID], names[sl.ID] = sl.SortOrder, food.Data(sl.NameKey)
 		}
 	}
 	today := todayFrom(ctx)

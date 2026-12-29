@@ -13,6 +13,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
@@ -794,11 +795,12 @@ func (c *Changes) restoreCell(ctx context.Context, cb CellBefore) error {
 	return c.cells.RestoreOverride(ctx, d, cb.SlotID, o)
 }
 
-// plateNames is a plate's food names for a change line, comma-separated.
+// plateNames is a plate's food names for a change line or an error,
+// comma-separated.
 func plateNames(p *plate.Plate) string {
 	names := make([]string, len(p.Components))
 	for i, c := range p.Components {
-		names[i] = c.FoodName
+		names[i] = food.Data(c.FoodName)
 	}
 	return strings.Join(names, ", ")
 }
