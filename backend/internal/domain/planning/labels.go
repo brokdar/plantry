@@ -66,6 +66,38 @@ var issueTexts = map[string]IssueText{
 	"frozen_deficit":       {"frozen portions", "A frozen batch has fewer portions than are eaten from it."},
 }
 
+// germanLabels are the labels of the hard rules in a German note.
+var germanLabels = map[string]string{
+	CodeTooManyCookOccasions: "Kochzeiten pro Tag",
+	CodeTooManyCookDays:      "zu viele Kochtage diese Woche",
+	CodeNoCookingDay:         "Kochen an einem Tag, an dem du nicht kochst",
+	CodeNoBatchMeal:          "ein Gericht, das die Einstellung der Mahlzeit nicht erlaubt",
+	CodeDietIncompatible:     "Ernährung",
+	CodeDietUnknown:          "Ernährung nicht bekannt",
+	CodeAllergen:             "Allergie",
+	CodeNeverFood:            "etwas, das du nie isst",
+	CodeMeatDaysExceeded:     "Fleischtage pro Woche",
+	CodeVarietyRepeat:        "Abwechslung der Gerichte",
+	CodeTrialRepeat:          "Rezept auf Probe",
+	CodeKcalBelowFloor:       "Tagesminimum",
+	CodeInvalidPortions:      "Portionen",
+	"leftover_before_cook":   "Reste vor dem Kochen",
+	"past_keep_days":         "zu alte Reste",
+	"deficit":                "zu wenige vorgekochte Portionen",
+	"frozen_deficit":         "zu wenige eingefrorene Portionen",
+}
+
+// ruleLabel is the label of an issue code in the language of a note.
+func ruleLabel(code, lang string) string {
+	if lang != "de" {
+		return PlainText(code).Label
+	}
+	if l, ok := germanLabels[code]; ok {
+		return l
+	}
+	return "eine Planungsregel"
+}
+
 // PlainText is the label and sentence of an issue code; an unknown code reads
 // as a generic planning rule so no code leaks.
 func PlainText(code string) IssueText {

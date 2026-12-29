@@ -6,7 +6,7 @@ v1.24 is a copy of v1.23 with the row below. A wish read wrong was said in the r
 
 | ID | Change |
 |---|---|
-| PL2 (shown) | The week's summary on the plan page shows what the planner noted when it planned the week, the lines about the wish first, with the day it was planned: folded, open once right after a run with a wish. It is the note of the latest run that planned the week and still has meals on it; a run that only filled empty meals takes its place only with a wish of its own, a replanned day or meal never. |
+| PL2 (shown) | The week's summary on the plan page shows what the planner noted when it planned the week, the lines about the wish first, with the day it was planned: folded, open once with the lines about the wish right after a run with one. It is the note of the latest run that planned the week and still has meals on it; a run that only filled empty meals takes its place only with a wish of its own, a replanned day or meal never. |
 
 ---
 # Plantry assistant: behaviour spec v1.23 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)

@@ -87,7 +87,7 @@ func (r *AIRunRepo) WeekNote(ctx context.Context, w window.Window) (*planning.We
 	if err != nil {
 		return nil, fmt.Errorf("ai run %d finished_at: %w", row.ID, err)
 	}
-	return &planning.WeekNote{RunID: row.ID, PlannedAt: at, Wish: row.Wish != 0, Lines: strings.Split(row.Notes.String, "\n")}, nil
+	return &planning.WeekNote{RunID: row.ID, PlannedAt: at, WishLines: int(row.WishLines), Lines: strings.Split(row.Notes.String, "\n")}, nil
 }
 
 // PlanRunCounts counts the plates and sessions a run wrote that still exist

@@ -571,6 +571,19 @@ func (w ruleWords) when(slot string, weekdays []string, none, lang string) strin
 // readNote says how a wish was read: every part of it the run plans by, ""
 // for none.
 func readNote(c Constraints, lang string) string {
+	parts, w := readParts(c, lang), wishRuleWords[lang]
+	if len(parts) == 0 {
+		return ""
+	}
+	line := fmt.Sprintf(w.read, w.list(parts))
+	if len(parts) > maxWishParts {
+		line = joinNotes(line, lightNote(c.Light, lang)) // the list is cut: nothing else would name them
+	}
+	return line
+}
+
+// readParts are the parts of the wish that were read.
+func readParts(c Constraints, lang string) []string {
 	w := wishRuleWords[lang]
 	var parts []string
 	for _, r := range c.Rules {
@@ -614,10 +627,7 @@ func readNote(c Constraints, lang string) string {
 	if c.MaxCookDays > 0 {
 		parts = append(parts, fmt.Sprintf(w.cooks, c.MaxCookDays))
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return fmt.Sprintf(w.read, w.list(parts))
+	return parts
 }
 
 // unmetWhy is why a want has no meal.

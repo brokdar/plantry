@@ -121,9 +121,9 @@ type planResponse struct {
 type plannerNoteResponse struct {
 	RunID     int64     `json:"run_id"`
 	PlannedAt time.Time `json:"planned_at"`
-	// Wish: the run had a wish of the user's; its lines come first.
-	Wish  bool     `json:"wish"`
-	Lines []string `json:"lines"`
+	// WishLines is how many of the lines, the first ones, are about the wish.
+	WishLines int      `json:"wish_lines"`
+	Lines     []string `json:"lines"`
 }
 
 // boardIssue is an issue of the board with its accepted mark: true while the
@@ -211,7 +211,7 @@ func toPlanResponse(p *planview.Plan) planResponse {
 		}
 	}
 	if n := p.Note; n != nil {
-		resp.PlannerNote = &plannerNoteResponse{RunID: n.RunID, PlannedAt: n.PlannedAt, Wish: n.Wish, Lines: n.Lines}
+		resp.PlannerNote = &plannerNoteResponse{RunID: n.RunID, PlannedAt: n.PlannedAt, WishLines: n.WishLines, Lines: n.Lines}
 	}
 	if t := p.Targets; t != nil {
 		resp.Targets = &planTargetsResponse{Kcal: t.Kcal, ProteinG: t.ProteinG, FatG: t.FatG, CarbsG: t.CarbsG}

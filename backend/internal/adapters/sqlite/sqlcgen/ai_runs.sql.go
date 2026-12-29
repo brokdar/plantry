@@ -527,7 +527,7 @@ func (q *Queries) GetPlanRun(ctx context.Context, id int64) (GetPlanRunRow, erro
 }
 
 const getWeekNoteRun = `-- name: GetWeekNoteRun :one
-SELECT r.id, r.finished_at, r.notes, CAST(TRIM(COALESCE(r.instruction, '')) <> '' AS INTEGER) AS wish
+SELECT r.id, r.finished_at, r.notes, CAST(COALESCE(json_extract(r.scope_json, '$.wish_lines'), 0) AS INTEGER) AS wish_lines
 FROM ai_runs r
 WHERE r.id IN (SELECT p.ai_run_id FROM plates p WHERE p.date BETWEEN ?1 AND ?2)
   AND r.window_start = ?3
@@ -547,7 +547,7 @@ type GetWeekNoteRunRow struct {
 	ID         int64
 	FinishedAt sql.NullString
 	Notes      sql.NullString
-	Wish       int64
+	WishLines  int64
 }
 
 // The run whose notes the week starting on window_start shows: it planned the
@@ -561,7 +561,7 @@ func (q *Queries) GetWeekNoteRun(ctx context.Context, arg GetWeekNoteRunParams) 
 		&i.ID,
 		&i.FinishedAt,
 		&i.Notes,
-		&i.Wish,
+		&i.WishLines,
 	)
 	return i, err
 }

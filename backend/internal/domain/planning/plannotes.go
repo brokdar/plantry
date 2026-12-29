@@ -40,6 +40,8 @@ type noteWords struct {
 	protein, proteinP                      string
 	notLight, notHearty, mealPart          string
 	maxP, minP                             string
+	stillOpen                              string
+	modelPlan, modelBroke, modelEmpty      string
 	why                                    map[string]string
 	sameWhy                                [6]string
 	slots                                  map[string]string
@@ -68,6 +70,8 @@ var noteTexts = map[string]noteWords{
 		floor: "Below the daily minimum (the plan could not reach it, please add food to these days): ", floorP: "%s %s of %s kcal",
 		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
 		notLight: "Not light: ", notHearty: "Not hearty: ", mealPart: "%s %s %s kcal", maxP: "%s (max %s)", minP: "%s (min %s)",
+		stillOpen: "Still open in this plan: %s.",
+		modelPlan: "The model's plan %s; this is the heuristic plan instead.", modelBroke: "broke %s", modelEmpty: "left meals empty",
 		why: map[string]string{
 			excludeNever:    "it holds something you never eat",
 			excludeAllergen: "it holds something you listed under allergies",
@@ -101,6 +105,8 @@ var noteTexts = map[string]noteWords{
 		floor: "Unter dem Tagesminimum (der Plan konnte es nicht erreichen, bitte ergänze Essen an diesen Tagen): ", floorP: "%s %s von %s kcal",
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
 		notLight: "Nicht leicht: ", notHearty: "Nicht deftig: ", mealPart: "%s %s %s kcal", maxP: "%s (höchstens %s)", minP: "%s (mindestens %s)",
+		stillOpen: "In diesem Plan noch offen: %s.",
+		modelPlan: "Der Plan des Modells %s; das hier ist stattdessen der berechnete Plan.", modelBroke: "hielt nicht alles ein: %s", modelEmpty: "ließ Mahlzeiten leer",
 		why: map[string]string{
 			excludeNever:    "es enthält etwas, das du nie isst",
 			excludeAllergen: "es enthält etwas, das du bei den Allergien angegeben hast",
@@ -181,7 +187,7 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 		}
 	}
 	lang := noteLang(in.Locale)
-	add(lightNote(merged.Light, in.Locale))
+	add(lightNote(slices.DeleteFunc(slices.Clone(merged.Light), func(l LightIntent) bool { return slices.Contains(in.wishLight, l) }), in.Locale))
 	add(dishChangeLines(merged, orig, final, lang)...)
 	add(sidesLine(merged, orig, final, lang))
 	add(dayGapLines(in, ev, final, lang)...)
@@ -193,11 +199,14 @@ func savedPlanNotes(in ChooseInput, orig, final Proposal) []string {
 	rest := Target{Cells: slices.DeleteFunc(slices.Clone(in.Target.Cells), func(c plate.CellKey) bool { return slices.ContainsFunc(own, c.Equal) })}
 	add(cookDayLines(merged, rest, lang, h.barredCells()...)...)
 	add(weekCookLine(merged, in.Target, lang, len(h.s.closed) > 0, slices.Concat(own, h.tooShort())...))
-	add(weekWishLine(merged, lang))
 	add(barredBatchLines(in, lang)...)
 	add(sameDishRunLines(merged, in.Target, lang)...)
 	add(newDishLines(in, merged, lang)...)
-	add(floorNote(merged, in.Target, in.Locale), mealNote(merged, in.Target, in.Locale), proteinNote(merged, in.Target, in.Locale))
+	add(floorNote(merged, in.Target, in.Locale))
+	if !in.wishRead { // else it is one of the lines about the wish
+		add(mealNote(merged, in.Target, in.Locale))
+	}
+	add(proteinNote(merged, in.Target, in.Locale))
 	return out
 }
 

@@ -22,6 +22,9 @@ type Proposal struct {
 	Own string
 	// OwnSet says the chooser filled Own (it may be empty).
 	OwnSet bool
+	// wishNotes say what of the run's wish the chooser could not keep to; the
+	// saved note has them beside the wish.
+	wishNotes []string
 	// MaxCookDays is the days of cooking the instruction allows (0: no limit stated).
 	MaxCookDays int
 	// RepairAttempts is how many repair turns the chooser took (LLM, D12).

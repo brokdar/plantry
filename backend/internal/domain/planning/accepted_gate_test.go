@@ -39,6 +39,7 @@ func TestService_AcceptedBreakOnKeptPlatesDoesNotStopARun(t *testing.T) {
 			w := e.window()
 			assert.Equal(t, *lunch, w[key(sun, e.lunch)], "the pinned meals stay")
 			assert.Equal(t, *dinner, w[key(sun, e.dinner)])
+			assert.Contains(t, end.Notes, "Still open in this plan: cooking times per day (Sun).")
 		})
 	}
 }
@@ -102,4 +103,23 @@ func TestService_AcceptedBreakMadeWorseStillStopsARun(t *testing.T) {
 
 	assert.Equal(t, airun.StatusError, end.Status)
 	assert.Equal(t, "error.plan.hard_rule_open", end.ErrorKey)
+}
+
+// The note names a rule that stays open in the household's language and with its
+// day names, and one that a line of the note explains only there.
+func TestService_OpenRulesInAGermanNote(t *testing.T) {
+	e := newSvcEnv(t)
+	e.exec(`UPDATE user_profile SET locale = 'de', kcal_target = 4500 WHERE id = 1`)
+	e.userPlate(sun, e.lunch, e.mains[5])
+	e.userPlate(sun, e.dinner, e.mains[6])
+	h2 := planning.Issue{Rule: "H2", Code: planning.CodeTooManyCookOccasions, Date: sun, Params: map[string]any{"count": 2, "max": 1}}
+	require.NoError(t, sqlite.NewPlanAcceptRepo(e.db).Put(e.ctx, e.start, planning.Accept(h2)))
+
+	end := e.runs.end(e.generate(e.req()))
+
+	assert.Equal(t, airun.StatusPartial, end.Status, end.Notes)
+	assert.Contains(t, end.ViolationsJSON, planning.CodeKcalBelowFloor)
+	assert.Contains(t, end.Notes, "Unter dem Tagesminimum (")
+	assert.Contains(t, end.Notes, "In diesem Plan noch offen: Kochzeiten pro Tag (So).", "not the day minimum again")
+	assert.NotContains(t, end.Notes, "2026-")
 }

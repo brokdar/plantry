@@ -76,7 +76,7 @@ FROM ai_runs WHERE id = ? AND kind IN ('generate', 'regenerate');
 -- week or its empty meals, and meals it wrote are still on the plan (an undone
 -- run has none). The latest first; one that only filled empty meals, without a
 -- wish, comes after the runs that planned the whole week.
-SELECT r.id, r.finished_at, r.notes, CAST(TRIM(COALESCE(r.instruction, '')) <> '' AS INTEGER) AS wish
+SELECT r.id, r.finished_at, r.notes, CAST(COALESCE(json_extract(r.scope_json, '$.wish_lines'), 0) AS INTEGER) AS wish_lines
 FROM ai_runs r
 WHERE r.id IN (SELECT p.ai_run_id FROM plates p WHERE p.date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date))
   AND r.window_start = sqlc.arg(window_start)

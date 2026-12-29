@@ -74,6 +74,9 @@ type ChooseInput struct {
 	// wishRead says a model read the wish into rules: its words are not guessed
 	// at any more (fishAsked).
 	wishRead bool
+	// wishLight are the light requests of the wish: the line of what was read
+	// names them already.
+	wishLight []LightIntent
 	// spread is how a walk under the day's dish limit (S12) is run
 	// (spreadDishes): 0 without it, n for the breakfasts and snacks and the
 	// lunches and dinners of the window's first n-1 days.
@@ -281,11 +284,11 @@ type RunCounts struct {
 }
 
 // WeekNote is what the planner noted when it planned a week: the lines of the
-// run's notes, those about the user's wish first. Wish: the run had one.
+// run's notes, the first WishLines of them about the user's wish.
 type WeekNote struct {
 	RunID     int64
 	PlannedAt time.Time
-	Wish      bool
+	WishLines int
 	Lines     []string
 }
 
