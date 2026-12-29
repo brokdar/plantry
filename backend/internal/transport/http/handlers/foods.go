@@ -216,11 +216,26 @@ type foodResponse struct {
 	// ServingG is a leaf's stored serving size in grams (null: none).
 	ServingG *float64 `json:"serving_g"`
 
+	// Allergens are the allergen groups the food holds, and for a leaf those
+	// the user says it does not hold; see allergenResponse.
+	Allergens []allergenResponse `json:"allergens"`
+
 	// Derived (§3.3), one of them per kind: leafDerived is set by
 	// toFoodResponse, composedDerived by FoodHandler.respond. Call
 	// food.Service.Derive first.
 	*composedDerived
 	*leafDerived
+}
+
+// allergenResponse is one allergen group (gates.AllergenCodes) and where the
+// knowledge comes from: user (their word) or detected (a name). A recipe's
+// names the ingredient that brings it.
+type allergenResponse struct {
+	Code       string `json:"code"`
+	Holds      bool   `json:"holds"`
+	Source     string `json:"source"`
+	FoodID     int64  `json:"food_id,omitempty"`
+	Ingredient string `json:"ingredient,omitempty"`
 }
 
 // composedDerived is a recipe's eating history (D16) and per-portion summary.
@@ -394,10 +409,14 @@ func toFoodResponse(f *food.Food) foodResponse {
 		NoCook:          planning.NoCook(f),
 		NoCookSource:    planning.NoCookSource(f),
 		ServingG:        f.ServingG,
+		Allergens:       []allergenResponse{},
 	}
 
 	if f.Kind == food.KindLeaf {
 		resp.Names = f.Names
+		for _, a := range f.AllergenGroups() {
+			resp.Allergens = append(resp.Allergens, allergenResponse{Code: a.Code, Holds: a.Holds, Source: string(a.Source)})
+		}
 		if f.Source != nil {
 			s := string(*f.Source)
 			resp.Source = &s
@@ -520,6 +539,11 @@ func (h *FoodHandler) respond(ctx context.Context, today time.Time, foods ...*fo
 			cd.LastEaten = &s
 		}
 		out[i].composedDerived = cd
+		for _, a := range food.AllergensIn(d.Ingredients) {
+			out[i].Allergens = append(out[i].Allergens, allergenResponse{
+				Code: a.Code, Holds: a.Holds, Source: string(a.Source), FoodID: a.FoodID, Ingredient: a.Ingredient,
+			})
+		}
 	}
 	return out, nil
 }
@@ -1057,6 +1081,38 @@ func (h *FoodHandler) SetNoCook(w http.ResponseWriter, r *http.Request) {
 		serving = cur.ServingG
 	}
 	f, err := h.svc.SetNoCook(r.Context(), id, req.Value, serving)
+	if err != nil {
+		status, key := foodHTTPError(w, err)
+		writeError(w, status, key)
+		return
+	}
+	h.writeFood(w, r, http.StatusOK, today, f)
+}
+
+type foodAllergensRequest struct {
+	// Allergens per group: true (holds it), false (does not) or null (nothing
+	// said: detected from the names). A group left out keeps what is stored.
+	Allergens map[string]*bool `json:"allergens"`
+}
+
+// SetAllergens handles PUT /api/foods/{id}/allergens {allergens: {code:
+// true|false|null}}: the user's word on what a leaf holds.
+func (h *FoodHandler) SetAllergens(w http.ResponseWriter, r *http.Request) {
+	today, ok := parseToday(w, r.URL.Query().Get("today"), h.now)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "error.invalid_id")
+		return
+	}
+	var req foodAllergensRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "error.invalid_body")
+		return
+	}
+	f, err := h.svc.SetAllergens(r.Context(), id, req.Allergens)
 	if err != nil {
 		status, key := foodHTTPError(w, err)
 		writeError(w, status, key)

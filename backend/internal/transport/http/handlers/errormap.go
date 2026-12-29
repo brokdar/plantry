@@ -15,6 +15,8 @@ var sentinelStatus = map[error]int{
 	domain.ErrInvalidDietClass:          http.StatusBadRequest,
 	domain.ErrInvalidServing:            http.StatusBadRequest,
 	domain.ErrServingLeafOnly:           http.StatusBadRequest,
+	domain.ErrInvalidAllergen:           http.StatusBadRequest,
+	domain.ErrAllergenLeafOnly:          http.StatusBadRequest,
 	domain.ErrShopSectionLeafOnly:       http.StatusBadRequest,
 	domain.ErrInvalidPortions:           http.StatusBadRequest,
 	domain.ErrNotFound:                  http.StatusNotFound,
