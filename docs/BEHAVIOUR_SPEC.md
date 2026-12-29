@@ -1,3 +1,16 @@
+# Plantry assistant: behaviour spec v1.20 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.20 is a copy of v1.19 with the rows below. What an ingredient holds was read from its names only: a ketchup with celery in it passed for a household allergic to celery, and an ingredient a name accuses wrongly stayed out for good. Everything not listed below is v1.19 unchanged; where a row below and the v1.19 text disagree, the row below wins.
+
+## Changelog v1.19 -> v1.20
+
+| ID | Change |
+|---|---|
+| NU2b, H5 | The user can say of an ingredient, per allergen group, that it holds it or that it does not. Their word goes before the names, in both directions; for a group they said nothing about the names decide as before. What they say about dairy is said about lactose too, unless they said something about lactose itself. An ingredient's group is known by the user's word (`user`) or read from a name (`detected`), and a recipe holds what its ingredients hold. Without any word nothing changes. |
+| NU2b (everywhere) | The word counts wherever a stored ingredient is judged: the run, the board, a hand edit, the alternatives, the assistant's changes, the checks of a find, of a changed recipe and of a substitute. A name that is no stored ingredient yet is read by its words. A changed word counts at once for the weeks already planned: the break opens or closes on the meal; no meal is deleted or changed by it. |
+| NU2b (never lost) | Only the user changes the word, and only on an ingredient; the assistant cannot. Editing the ingredient, Undo, a copy or a variant of a recipe, a backup and its restore keep it. It goes only when the user takes it back or deletes the ingredient. |
+
+---
 # Plantry assistant: behaviour spec v1.19 (DECIDED by the orchestrator 2026-12-28; not signed by the owner)
 
 v1.19 is a copy of v1.18 with the rows below. A household that cooks on Sunday and Wednesday, or on Sunday only, got many empty lunches and dinners although the dish it cooked would have kept, or a dish that keeps was in its library. Everything not listed below is v1.18 unchanged; where a row below and the v1.18 text disagree, the row below wins.
