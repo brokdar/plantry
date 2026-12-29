@@ -42,7 +42,7 @@ import { FoodDietSelect } from "./DietClassSelect"
 import { DietUnknownWarning } from "./DietUnknownWarning"
 import { NutritionCompletenessWarning } from "./NutritionCompletenessWarning"
 import { AskRecipe } from "./AskRecipe"
-import { RecipeAllergens } from "./RecipeAllergens"
+import { RecipeAllergens, RecipeLabelChecks } from "./RecipeAllergens"
 import { RecipeAttributes } from "./RecipeAttributes"
 
 type RecipeDetailProps = {
@@ -352,6 +352,7 @@ export function RecipeDetail({
             )}
           </dl>
           <RecipeAllergens allergens={recipe.allergens} />
+          <RecipeLabelChecks id={recipe.id} />
           <p className="text-small text-ink-muted" data-testid="recipe-history">
             {history}
           </p>

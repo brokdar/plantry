@@ -104,3 +104,73 @@ test("what the user sets on an ingredient warns in the week, until it is taken b
     await cleanupFood(sauce.id)
   }
 })
+
+test("the labels to check are listed, answered from the list, and gone after it", async ({
+  page,
+}) => {
+  await setAllergies(["celery", "milk"])
+  const tag = uid()
+  const sauce = await seedLeafFood({ name: `Ketchup ${tag}`, kcal_100g: 100 })
+  const dish = await seedComposedFood({
+    name: `Burger ${tag}`,
+    role: "main",
+    children: [
+      { child_id: sauce.id, amount: 50, unit: "g", grams: 50, sort_order: 0 },
+    ],
+  })
+  try {
+    const nav = page.getByRole("navigation")
+    await page.goto("/settings/household")
+    const line = page.getByTestId("label-checks")
+    // Another spec's recipes may add to the count.
+    await expect(line).toContainText("could contain celery")
+    await line.click()
+    const sheet = page.getByTestId("label-checks-sheet")
+    const row = sheet.getByRole("listitem").filter({ hasText: sauce.name })
+    await expect(row).toContainText(`In ${dish.name}`)
+
+    const answer = async (name: string) => {
+      const saved = page.waitForResponse((r) =>
+        r.url().includes(`/api/foods/${sauce.id}/allergens`)
+      )
+      await row.getByRole("button", { name, exact: true }).click()
+      expect((await saved).status()).toBe(200)
+    }
+    const contains = row.getByRole("button", { name: "Contains", exact: true })
+    const not = row.getByRole("button", { name: "Doesn't contain" })
+    await answer("Doesn't contain")
+    await expect(not).toHaveAttribute("aria-pressed", "true")
+    // Taken back: the recipe still asks for the label.
+    await answer("Doesn't contain")
+    await expect(not).toHaveAttribute("aria-pressed", "false")
+    await sheet.getByRole("button", { name: "Close" }).click()
+    await expect(sheet).toHaveCount(0)
+
+    const openRecipe = async () => {
+      await nav.getByRole("link", { name: "Recipes", exact: true }).click()
+      await page.getByRole("link", { name: dish.name }).first().click()
+      await expect(
+        page.getByRole("heading", { level: 1, name: dish.name })
+      ).toBeVisible()
+    }
+    await openRecipe()
+    await expect(page.getByTestId("recipe-label-checks")).toHaveText(
+      `Check the label: ${sauce.name} (celery)`
+    )
+
+    await page.goto("/settings/household")
+    await line.click()
+    await answer("Contains")
+    await expect(contains).toHaveAttribute("aria-pressed", "true")
+    await sheet.getByRole("button", { name: "Close" }).click()
+
+    await openRecipe()
+    await expect(page.getByTestId("recipe-allergens")).toHaveText(
+      `Contains celery (${sauce.name})`
+    )
+    await expect(page.getByTestId("recipe-label-checks")).toHaveCount(0)
+  } finally {
+    await cleanupFood(dish.id)
+    await cleanupFood(sauce.id)
+  }
+})

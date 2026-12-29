@@ -58,7 +58,13 @@ describe("usePatchProfile", () => {
       await invalidatedBy(usePatchProfile, {
         dietary_restrictions: ["peanuts"],
       })
-    ).toEqual([planKeys.all, todayKeys.all, shoppingKeys.all])
+    ).toEqual([
+      // Which labels to check depends on the chips too.
+      foodKeys.labelChecks(),
+      planKeys.all,
+      todayKeys.all,
+      shoppingKeys.all,
+    ])
   })
 
   it("sends the full profile with the patch on top", async () => {

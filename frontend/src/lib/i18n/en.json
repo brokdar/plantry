@@ -3544,7 +3544,24 @@
       "dairy": "dairy",
       "lactose": "lactose"
     },
-    "save_failed": "{{name}} is saved, but without your allergens. Check them and save again."
+    "save_failed": "{{name}} is saved, but without your allergens. Check them and save again.",
+    "label": {
+      "line_one": "{{count}} ingredient in your recipes could contain {{allergens}}.",
+      "line_other": "{{count}} ingredients in your recipes could contain {{allergens}}.",
+      "open_one": "Check the label",
+      "open_other": "Check the labels",
+      "title": "Check the label",
+      "intro": "Going by the name, Plantry can't tell whether these contain one of your allergens. Until you answer, it can still plan dishes with them.",
+      "used_in": "In {{recipes}}",
+      "more_recipes_one": "{{count}} more recipe",
+      "more_recipes_other": "{{count}} more recipes",
+      "question": "{{name}}: {{allergen}}",
+      "take_back": "To take an answer back, tap it again.",
+      "others": "These are only the usual ones. Other bought products can contain your allergens too, so always read the label.",
+      "save_failed": "Your answer for {{name}} isn't saved. Try again.",
+      "load_failed": "Plantry couldn't check which labels you should read.",
+      "recipe": "Check the label:"
+    }
   },
   "attributes": {
     "title": "Attributes",

@@ -6,6 +6,8 @@ export const foodKeys = {
   lists: () => [...foodKeys.all, "list"] as const,
   needsCheck: () => [...foodKeys.all, "needs-check"] as const,
   list: (params: object) => [...foodKeys.lists(), params] as const,
+  // Under lists(): a new, archived or deleted recipe changes them.
+  labelChecks: () => [...foodKeys.lists(), "label-checks"] as const,
   details: () => [...foodKeys.all, "detail"] as const,
   detail: (id: number) => [...foodKeys.details(), id] as const,
   nutrition: (id: number) => [...foodKeys.detail(id), "nutrition"] as const,

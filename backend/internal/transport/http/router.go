@@ -23,6 +23,7 @@ import (
 // Handlers groups all per-aggregate HTTP handlers for route registration.
 type Handlers struct {
 	Foods         *handlers.FoodHandler
+	LabelChecks   *handlers.LabelCheckHandler
 	Lookup        *handlers.LookupHandler
 	ImageProxy    *handlers.ImageProxyHandler
 	PhotoSearch   *handlers.PhotoSearchHandler
@@ -136,6 +137,9 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 				r.Post("/", h.Foods.Create)
 				r.Get("/macros", h.Foods.BatchMacros)
 				r.Get("/needs-check", h.Foods.NeedsCheck)
+				if h.LabelChecks != nil {
+					r.Get("/label-checks", h.LabelChecks.List)
+				}
 
 				if h.Lookup != nil {
 					r.Get("/lookup", h.Lookup.Lookup)

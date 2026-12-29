@@ -3544,7 +3544,24 @@
       "dairy": "Milch",
       "lactose": "Laktose"
     },
-    "save_failed": "{{name}} ist gespeichert, aber ohne deine Allergene. Prüf sie und speichere noch einmal."
+    "save_failed": "{{name}} ist gespeichert, aber ohne deine Allergene. Prüf sie und speichere noch einmal.",
+    "label": {
+      "line_one": "{{count}} Zutat in deinen Rezepten könnte {{allergens}} enthalten.",
+      "line_other": "{{count}} Zutaten in deinen Rezepten könnten {{allergens}} enthalten.",
+      "open_one": "Schau aufs Etikett",
+      "open_other": "Schau auf die Etiketten",
+      "title": "Schau aufs Etikett",
+      "intro": "Am Namen erkennt Plantry nicht, ob diese Zutaten eines deiner Allergene enthalten. Bis du antwortest, kann Plantry weiter Gerichte damit planen.",
+      "used_in": "In {{recipes}}",
+      "more_recipes_one": "{{count}} weiteres Rezept",
+      "more_recipes_other": "{{count}} weitere Rezepte",
+      "question": "{{name}}: {{allergen}}",
+      "take_back": "Tippe noch einmal auf eine Antwort, um sie zurückzunehmen.",
+      "others": "Das sind nur die häufigsten Fälle. Auch andere gekaufte Produkte können deine Allergene enthalten: Lies immer das Etikett.",
+      "save_failed": "Deine Antwort zu {{name}} ist nicht gespeichert. Versuch es noch einmal.",
+      "load_failed": "Plantry konnte nicht prüfen, welche Etiketten du lesen solltest.",
+      "recipe": "Schau aufs Etikett:"
+    }
   },
   "attributes": {
     "title": "Merkmale",

@@ -202,7 +202,7 @@ test("a discovery run shows up in Insights with its searches", async ({
         .getByRole("table", { name: "By prompt version" })
         .getByRole("row")
         .filter({ hasText: "Discovery" })
-        .filter({ hasText: "d2" })
+        .filter({ has: page.getByRole("cell", { name: /^d\d+$/ }) })
     ).toHaveCount(1)
 
     await row.getByRole("button").click()

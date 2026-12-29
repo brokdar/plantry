@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { screen, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderWithRouter } from "@/test/render"
 import { RecipeDetail } from "./RecipeDetail"
@@ -16,6 +16,7 @@ vi.mock("@/lib/api/foods", () => ({
   archiveFood: vi.fn(),
   restoreFood: vi.fn(),
   getScaled: vi.fn(),
+  listLabelChecks: vi.fn(),
   createVariant: vi.fn(),
   updateFood: vi.fn(),
   setDietClass: vi.fn(),
@@ -38,6 +39,7 @@ import {
   createVariant,
   getFoodNutrition,
   getScaled,
+  listLabelChecks,
   notForMe,
   setDietClass,
   archiveFood,
@@ -108,6 +110,7 @@ describe("RecipeDetail", () => {
     vi.clearAllMocks()
     vi.mocked(getFoodNutrition).mockResolvedValue(completeNutrition)
     vi.mocked(getScaled).mockImplementation(scaledFor)
+    vi.mocked(listLabelChecks).mockResolvedValue({ items: [] })
     vi.mocked(listSettings).mockResolvedValue(mockSettingsList())
   })
 
@@ -146,6 +149,56 @@ describe("RecipeDetail", () => {
     await screen.findByRole("heading", { level: 1 })
     expect(screen.queryByTestId("recipe-allergens")).toBeNull()
     expect(screen.queryByText(/allergen|free of/i)).toBeNull()
+    expect(screen.queryByTestId("recipe-label-checks")).toBeNull()
+  })
+
+  it("says when the labels to check cannot be loaded, and nothing before", async () => {
+    let fail: (err: Error) => void = () => {}
+    vi.mocked(listLabelChecks).mockReturnValueOnce(
+      new Promise((_, reject) => (fail = reject))
+    )
+    const failed = /couldn't check which labels/
+    renderWithRouter(<RecipeDetail recipe={{ ...recipe, allergens: [] }} />)
+    await waitFor(() => expect(listLabelChecks).toHaveBeenCalled())
+    expect(screen.queryByText(failed)).toBeNull()
+    fail(new Error("offline"))
+    const line = await screen.findByText(failed)
+    vi.mocked(listLabelChecks).mockResolvedValue({
+      items: [
+        { food_id: 7, name: "Ketchup", allergens: ["celery"], recipes: [] },
+      ],
+    })
+    await userEvent.click(
+      within(line).getByRole("button", { name: "Try again" })
+    )
+    expect(await screen.findByTestId("recipe-label-checks")).toHaveTextContent(
+      "Check the label: Ketchup (celery)"
+    )
+    expect(screen.queryByText(failed)).toBeNull()
+  })
+
+  it("names the ingredients whose label tells, linked to where it is set", async () => {
+    vi.mocked(listLabelChecks).mockResolvedValue({
+      items: [
+        { food_id: 7, name: "Ketchup", allergens: ["celery"], recipes: [] },
+        {
+          food_id: 8,
+          name: "Bratwurst",
+          allergens: ["dairy", "celery"],
+          recipes: [],
+        },
+      ],
+    })
+    renderWithRouter(<RecipeDetail recipe={recipe} />)
+    const line = await screen.findByTestId("recipe-label-checks")
+    expect(line).toHaveTextContent(
+      "Check the label: Ketchup (celery), Bratwurst (dairy and celery)"
+    )
+    expect(listLabelChecks).toHaveBeenCalledWith(recipe.id)
+    expect(within(line).getByRole("link", { name: "Ketchup" })).toHaveAttribute(
+      "href",
+      "/recipes/ingredients/7/edit"
+    )
   })
 
   it("renders the title, ingredients and steps", async () => {
