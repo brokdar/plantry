@@ -147,6 +147,7 @@ var hardLabelDE = map[string]string{
 	planning.CodeDietIncompatible:      "ein Lebensmittel passt nicht zur Ernährungsweise",
 	planning.CodeAllergen:              "ein Lebensmittel enthält etwas, das bei den Allergien steht",
 	planning.CodeNeverFood:             "ein Lebensmittel enthält etwas, das du nie isst",
+	planning.CodeFoodRule:              "eine Essensregel gilt für diese Mahlzeit",
 	planning.CodeKcalBelowFloor:        "der Tag läge unter seinem Mindestwert",
 	planning.CodeVarietyRepeat:         "ein Hauptgericht wurde zu kürzlich gekocht oder gegessen",
 	planning.CodeTrialRepeat:           "ein Rezept auf Probe würde in der Woche ein zweites Mal gekocht",
@@ -909,6 +910,9 @@ func hardFigures(is planning.Issue) (en, de string) {
 	case planning.CodeNeverFood:
 		return fmt.Sprintf(" (%v contains %v, which is never eaten)", is.Params["name"], is.Params["never"]),
 			fmt.Sprintf(" (%v enthält %v, das nie gegessen wird)", is.Params["name"], is.Params["never"])
+	case planning.CodeFoodRule:
+		return fmt.Sprintf(" (%v does not keep to the user's rule: %v)", is.Params["name"], is.Params["rule"]),
+			fmt.Sprintf(" (%v passt nicht zu deiner Regel: %v)", is.Params["name"], is.Params["rule_de"])
 	}
 	keys := make([]string, 0, len(is.Params))
 	for k := range is.Params {

@@ -1035,6 +1035,13 @@ func issueSentence(is planning.Issue, st planning.State) (en, de string) {
 		name, never := fmt.Sprint(is.Params["name"]), fmt.Sprint(is.Params["never"])
 		return both(fmt.Sprintf("%s: %s contains %s, which you never eat.", where, food.Quote(name), never),
 			fmt.Sprintf("%s: %s enthält %s, das isst du nie.", whereDE, deQuote(name), never))
+	case planning.CodeFoodRule:
+		name := fmt.Sprint(is.Params["name"])
+		return both(fmt.Sprintf("%s: %s goes against your food rule: %v.", where, food.Quote(name), is.Params["rule"]),
+			fmt.Sprintf("%s: %s passt nicht zu deiner Essensregel: %v.", whereDE, deQuote(name), is.Params["rule_de"]))
+	case planning.CodeFoodRuleUnmet:
+		return both(fmt.Sprintf("Your food rule is not met this week: %v.", is.Params["rule"]),
+			fmt.Sprintf("Deine Essensregel ist diese Woche nicht erfüllt: %v.", is.Params["rule_de"]))
 	case planning.CodeMeatDaysExceeded:
 		return both(fmt.Sprintf("%.0f days of the week have meat; the limit is %.0f.", n("days"), n("max")),
 			fmt.Sprintf("An %.0f Tagen der Woche gibt es Fleisch; erlaubt sind %.0f.", n("days"), n("max")))
