@@ -120,6 +120,37 @@ describe("hardEditIssues", () => {
 })
 
 describe("issueLine of the household's rules", () => {
+  it("names the dish and the food rule, one line per rule", async () => {
+    const fish: Issue = {
+      rule: "H5",
+      code: "food_rule",
+      severity: "violation",
+      date: "2026-11-06",
+      slot_id: 3,
+      params: {
+        food_id: 4,
+        name: "Ofenlachs",
+        food_rule: "no fish (Fri)",
+        food_rule_de: "kein Fisch (Fr)",
+      },
+    }
+    const salmon = {
+      ...fish,
+      params: { ...fish.params, food_rule: 'no "Lachs" (every day)' },
+    }
+    expect(hardEditIssues(edit({ new: [fish, salmon, fish] }))).toEqual([
+      fish,
+      salmon,
+    ])
+    expect(issueLine(fish, i18n)).toBe(
+      "Friday: Ofenlachs doesn't fit your food rule: no fish (Fri)."
+    )
+    await i18n.changeLanguage("de")
+    expect(issueLine(fish, i18n)).toBe(
+      "Freitag: Ofenlachs passt nicht zu deiner Essensregel: kein Fisch (Fr)."
+    )
+  })
+
   it("names the ingredient and the chip, in English and German", async () => {
     const peanut: Issue = {
       rule: "H5",

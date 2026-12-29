@@ -1522,6 +1522,14 @@
       "day_same_dish": "Für diesen Tag passt kein anderes Hauptgericht und kein kalter Teller, er hätte dasselbe Hauptgericht zu beiden Mahlzeiten. Es wurde nichts geändert.",
       "day_meal_empty": "Eine Mahlzeit dieses Tages bliebe leer oder der Tag unter seinem Mindestwert, deshalb wurde nichts geändert. Die Hinweise des Laufs nennen den Grund."
     },
+    "food_rule": {
+      "too_many": "Du kannst höchstens 20 Essensregeln haben. Entferne eine, um eine neue anzulegen.",
+      "invalid_day": "Regel {{rule}} nennt einen Tag, den es nicht gibt.",
+      "slot_unknown": "Die Mahlzeit von Regel {{rule}} gibt es nicht mehr. Wähle eine andere.",
+      "invalid_food": "Regel {{rule}} braucht ein Essen mit höchstens 60 Zeichen. Vegetarisch und vegan kannst du nur wünschen, nicht ausschließen.",
+      "duplicate": "Die Regeln {{other}} und {{rule}} sind gleich.",
+      "clash": "Die Regeln {{other}} und {{rule}} widersprechen sich: Eine wünscht, was die andere ausschließt."
+    },
     "slot": {
       "in_use": "Diese Mahlzeitzeit wird von Tellern verwendet und kann nicht gelöscht werden.",
       "invalid_same_dish": "Mehrere Tage dasselbe Gericht geht nur für ein Mittag- oder Abendessen, das Reste nimmt: 0 oder 2 bis 5 Tage.",
@@ -2435,6 +2443,7 @@
       "diet_incompatible": "Dieses Rezept passt nicht zu deiner Ernährung.",
       "allergen": "Enthält {{ingredient}}; du hast {{restriction}} bei den Allergien angegeben.",
       "never_food": "Enthält {{never}}, das isst du nie.",
+      "food_rule": "{{name}} passt nicht zu deiner Essensregel: {{food_rule}}.",
       "meat_days_exceeded": "Fleisch an {{days}} Tagen, vorgesehen sind höchstens {{max}}.",
       "diet_unknown": "Für dieses Rezept ist die Ernährungsform unbekannt.",
       "variety_repeat": "Das gab es zuletzt am {{last_eaten}}.",
@@ -2533,6 +2542,7 @@
       "week_carbs_out_of_range_high": "Kohlenhydrate liefern {{pct}} % der Energie der Woche, mehr als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_low": "Fett liefert {{pct}} % der Energie der Woche, weniger als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_high": "Fett liefert {{pct}} % der Energie der Woche, mehr als dein Bereich von {{range_low_pct}}–{{range_high_pct}} %.",
+      "food_rule_unmet": "Deine Essensregel ist nicht erfüllt: {{food_rule}}.",
       "dish_repeats_exceeded": "{{name}} ist diese Woche bei {{meals}} Mahlzeiten das Hauptgericht; vorgesehen sind höchstens {{max}}.",
       "dish_repeats_in_day": "{{name}} steht an diesem Tag bei {{meals}} Mahlzeiten auf dem Plan; vorgesehen sind höchstens {{max}}.",
       "week_meat_above_dge": "Fleisch: {{meat_g}} g diese Woche, über der DGE-Grenze von {{max_g}} g.",
@@ -2630,6 +2640,7 @@
         "S10": "Mahlzeit über ihrem Anteil am Tag",
         "S11": "Tag über deinen Küchenminuten",
         "S12": "dasselbe Gericht mehrmals am Tag",
+        "S13": "ein gewünschtes Essen würde fehlen",
         "other": "passt nicht zum Plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2698,6 +2709,7 @@
       "diet_incompatible": "Das passt nicht zu deiner Ernährung.",
       "allergen": "Das enthält etwas, das du bei den Allergien angegeben hast.",
       "never_food": "Das enthält etwas, das du nie isst.",
+      "food_rule": "Das passt nicht zu deiner Essensregel für diese Mahlzeit.",
       "diet_unknown": "Die Ernährungsform dieses Essens ist unbekannt.",
       "meat_days_exceeded": "Es gäbe an mehr Tagen Fleisch, als du erlaubst.",
       "confirmed_in_target": "Das würde eine festgehaltene Mahlzeit ändern.",
@@ -2728,6 +2740,7 @@
       "week_fat_out_of_range": "Der Fettanteil der Woche läge außerhalb des Bereichs.",
       "meal_not_light": "Eine Mahlzeit, die leicht sein soll, enthielte zu viel.",
       "meal_not_hearty": "Eine Mahlzeit, die deftig sein soll, enthielte zu wenig.",
+      "food_rule_unmet": "Eine deiner Essensregeln wäre nicht erfüllt.",
       "dish_repeats_exceeded": "Ein Gericht wäre Hauptgericht von zu vielen Mahlzeiten.",
       "dish_repeats_in_day": "Ein Gericht stünde an dem Tag bei zu vielen Mahlzeiten auf dem Plan.",
       "meal_outside_slot_band": "Die Mahlzeit hätte mehr oder weniger als ihren Anteil am Tag.",

@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { AlternativeConstraints, AlternativeWhat } from "@/lib/api/meal"
-import { KNOWN_ISSUE_CODES, type Plan } from "@/lib/api/plan"
+import type { Plan } from "@/lib/api/plan"
 import { formatNumber } from "@/lib/plan/format"
+import { issueText } from "@/lib/plan/issues"
 import {
   cellLabel,
   emptyReasonText,
@@ -210,13 +211,7 @@ export function AlternativesPanel({
                 </span>
                 {alt.new_issues?.map((issue, i) => (
                   <span key={i} className="text-small text-warning">
-                    {(KNOWN_ISSUE_CODES as readonly string[]).includes(
-                      issue.code
-                    )
-                      ? t(`plan.issue.${issue.code}`, issue.params)
-                      : t(`plan.rule.${issue.code}`, {
-                          defaultValue: t("plan.issue.other"),
-                        })}
+                    {issueText(issue, i18n)}
                   </span>
                 ))}
               </button>

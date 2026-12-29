@@ -1495,6 +1495,14 @@
       "day_same_dish": "No other main or cold plate fits this day, so it would have the same main at both meals. Nothing was changed.",
       "day_meal_empty": "A meal of this day would stay empty or the day under its minimum, so nothing was changed. The run's notes say which."
     },
+    "food_rule": {
+      "too_many": "You can have at most 20 food rules. Remove one to add another.",
+      "invalid_day": "Rule {{rule}} names a day that doesn't exist.",
+      "slot_unknown": "The meal of rule {{rule}} no longer exists. Choose another one.",
+      "invalid_food": "Rule {{rule}} needs a food of at most 60 characters. Vegetarian and vegan can only be wanted, not ruled out.",
+      "duplicate": "Rules {{other}} and {{rule}} are the same.",
+      "clash": "Rules {{other}} and {{rule}} contradict each other: one wants what the other rules out."
+    },
     "slot": {
       "in_use": "This time slot is used by plates and cannot be deleted.",
       "invalid_same_dish": "The same dish for several days only works for a lunch or dinner that takes leftovers: 0 or 2 to 5 days.",
@@ -2435,6 +2443,7 @@
       "diet_incompatible": "This recipe doesn't fit your diet.",
       "allergen": "Contains {{ingredient}}; you listed {{restriction}} under allergies.",
       "never_food": "Contains {{never}}, which you never eat.",
+      "food_rule": "{{name}} doesn't fit your food rule: {{food_rule}}.",
       "meat_days_exceeded": "Meat on {{days}} days this week; your limit is {{max}}.",
       "diet_unknown": "The diet of this recipe is unknown.",
       "variety_repeat": "You had this recently, on {{last_eaten}}.",
@@ -2533,6 +2542,7 @@
       "week_carbs_out_of_range_high": "Carbohydrates are {{pct}} % of the week's energy, above your range of {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_low": "Fat is {{pct}} % of the week's energy, below your range of {{range_low_pct}}–{{range_high_pct}} %.",
       "week_fat_out_of_range_high": "Fat is {{pct}} % of the week's energy, above your range of {{range_low_pct}}–{{range_high_pct}} %.",
+      "food_rule_unmet": "Your food rule isn't met: {{food_rule}}.",
       "dish_repeats_exceeded": "{{name}} is the main dish of {{meals}} meals this week; your limit is {{max}}.",
       "dish_repeats_in_day": "{{name}} is on {{meals}} meals of this day; your limit is {{max}}.",
       "week_meat_above_dge": "Meat: {{meat_g}} g this week, over the {{max_g}} g DGE limit.",
@@ -2630,6 +2640,7 @@
         "S10": "meal over its share of the day",
         "S11": "day over your kitchen minutes",
         "S12": "same dish on one day",
+        "S13": "a food you want would be missing",
         "other": "does not fit the plan",
         "entry": "{{why}} ({{count}})"
       },
@@ -2698,6 +2709,7 @@
       "diet_incompatible": "This does not fit your diet.",
       "allergen": "This contains something you listed under allergies.",
       "never_food": "This contains something you never eat.",
+      "food_rule": "This does not fit your food rule for this meal.",
       "diet_unknown": "The diet of this food is unknown.",
       "meat_days_exceeded": "There would be meat on more days than your limit.",
       "confirmed_in_target": "This would change a pinned meal.",
@@ -2728,6 +2740,7 @@
       "week_fat_out_of_range": "The week's share of fat would be off.",
       "meal_not_light": "A meal you want light would hold too much.",
       "meal_not_hearty": "A meal you want filling would hold too little.",
+      "food_rule_unmet": "A food rule of yours would not be met.",
       "dish_repeats_exceeded": "One dish would be the main of too many meals.",
       "dish_repeats_in_day": "One dish would be on too many meals of the day.",
       "meal_outside_slot_band": "The meal would hold more or less than its share of the day.",

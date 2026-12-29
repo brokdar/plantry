@@ -13,7 +13,7 @@ import { formatDate, formatNumber, type Formatter } from "./format"
  *   1. the user's goals: a meal asked to be light or hearty, then the
  *      calories (week before day), protein (week before day) and the shares
  *      of carbohydrates and fat;
- *   2. variety and preferences: a dish too often, meat, fish and legumes,
+ *   2. variety and preferences: a food rule not met, a dish too often, meat, fish and legumes,
  *      a day that takes longer in the kitchen than the user has;
  *   3. cosmetics: a meal's share of its day, odd extras.
  */
@@ -28,6 +28,7 @@ export const HINT_CODES = [
   "protein_below_target",
   "week_carbs_out_of_range",
   "week_fat_out_of_range",
+  "food_rule_unmet",
   "dish_repeats_exceeded",
   "dish_repeats_in_day",
   "week_meat_above_dge",
@@ -79,6 +80,13 @@ function textCode(issue: SoftIssue): string {
   return issue.code
 }
 
+/** The params with the user's food rule (`food_rule`) in the active language:
+ *  the server words it, as only it knows the rule. */
+export function ruleInWords(params: Issue["params"], f: Formatter) {
+  const de = f.language.startsWith("de") && params.food_rule_de
+  return de ? { ...params, food_rule: de } : params
+}
+
 /**
  * The hint in the user's words, without its day: `plan.soft.<code>` with
  * the server's params under their own names, numbers in the user's format.
@@ -86,7 +94,7 @@ function textCode(issue: SoftIssue): string {
  */
 export function hintText(issue: SoftIssue, f: Formatter): string {
   const params = Object.fromEntries(
-    Object.entries(issue.params).map(([k, v]) => [
+    Object.entries(ruleInWords(issue.params, f)).map(([k, v]) => [
       k,
       typeof v === "number" ? formatNumber(v, f, 1) : v,
     ])
@@ -123,10 +131,10 @@ function isSoft(issue: Issue | SoftIssue): issue is SoftIssue {
 }
 
 /** What makes two reports the same hint: its code, day and meal, and for a
- *  hint about one food that food and what is odd about it. */
+ *  hint about one food that food and what is odd about it, or its rule. */
 export function hintKey(issue: Issue | SoftIssue): string {
   const p = issue.params
-  return `${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}|${p.food_id ?? ""}|${p.reason ?? ""}`
+  return `${issue.code}|${issue.date ?? ""}|${issue.slot_id ?? ""}|${p.food_id ?? ""}|${p.reason ?? p.food_rule ?? ""}`
 }
 
 /**
