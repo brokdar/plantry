@@ -612,6 +612,22 @@ describe("WeekSummary: the planner's note", () => {
     expect(button()).toHaveAttribute("aria-expanded", "false")
   })
 
+  it("shows the first lines when it opens by itself, the rest on request", async () => {
+    const user = userEvent.setup()
+    const lines = ["1", "2", "3", "4", "5"]
+    render(summary({ ...note, lines }, 7))
+    const region = screen.getByRole("region", { name: "Note from planning" })
+    const rows = () =>
+      within(region)
+        .getAllByRole("listitem")
+        .map((r) => r.textContent)
+    expect(rows()).toEqual(["1", "2", "3"])
+    await user.click(within(region).getByRole("button", { name: "+2 more" }))
+    expect(rows()).toEqual(lines)
+    expect(within(region).queryByRole("button")).toBeNull()
+    expect(region).toHaveFocus()
+  })
+
   it("speaks German", async () => {
     await i18n.changeLanguage("de")
     render(summary(note, 7))

@@ -365,7 +365,8 @@ function Foldout({
           role="region"
           aria-label={region}
           data-testid={listTestId}
-          className="max-w-[70ch]"
+          tabIndex={-1}
+          className="max-w-[70ch] outline-none"
         >
           {children}
         </div>
@@ -410,15 +411,21 @@ function WeekHints({ board }: { board: Board }) {
   )
 }
 
+/** The lines a note that opened by itself shows; the wish comes first in it. */
+const FRESH_LINES = 3
+
 /**
  * What the planner noted when it planned the week, with the day it did: the
  * plan may have been edited since. `fresh`, a run with a wish just now, opens
- * it once, so a wish read wrong is seen where the plan is.
+ * it once, so a wish read wrong is seen where the plan is; with its first lines
+ * only, as all of them push the plan far down on a phone.
  */
 function WeekNote({ note, fresh }: { note: PlannerNote; fresh: boolean }) {
   const { t, i18n } = useTranslation()
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? fresh
+  const lines = toggled ? note.lines : note.lines.slice(0, FRESH_LINES)
+  const more = note.lines.length - lines.length
   const date = new Intl.DateTimeFormat(i18n.language, {
     day: "numeric",
     month: "long",
@@ -437,10 +444,23 @@ function WeekNote({ note, fresh }: { note: PlannerNote; fresh: boolean }) {
         {t("plan.week.note_date", { date })}
       </p>
       <ul className="flex flex-col gap-1.5 wrap-anywhere text-ink">
-        {note.lines.map((line, i) => (
+        {lines.map((line, i) => (
           <li key={i}>{line}</li>
         ))}
       </ul>
+      {more > 0 && (
+        <button
+          type="button"
+          onClick={(e) => {
+            // The button goes: the focus stays with the note.
+            e.currentTarget.parentElement?.focus()
+            setToggled(true)
+          }}
+          className="-mx-1 mt-1.5 inline-flex min-h-[30px] items-center rounded-md px-1 text-[13px] font-medium text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11"
+        >
+          {t("plan.hint.more", { n: more })}
+        </button>
+      )}
     </Foldout>
   )
 }
