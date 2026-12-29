@@ -1,3 +1,18 @@
+# Plantry assistant: behaviour spec v1.23 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
+
+v1.23 is a copy of v1.22 with the rows below. "No meat on Fridays", "fish on Tuesday" or "vegetarian lunches" in the wish of a run were lost and nobody was told, and "no fish on Fridays" took the fish meal of the whole week. Everything not listed below is v1.22 unchanged; where a row below and the v1.22 text disagree, the row below wins.
+
+## Changelog v1.22 -> v1.23
+
+| ID | Change |
+|---|---|
+| PL2 (wish) | A wish may say what is eaten, or is not, on some weekdays or at some meals: meat, fish, vegetarian, vegan, or the words of a dish or an ingredient. It counts for the meal that eats a food, not for the one that cooks it. |
+| PL2 (never) | No meal the run plans holds what the wish keeps off it: no dish, side, add-on, cold plate or leftover, and no later step of the run brings it back. A routine or kept meal stays as it is and is named in a note. A meal nothing else fits stays empty as before. PRED: no plate of the run holds a food a never of its wish names for that meal. |
+| PL2 (want) | What the wish asks for comes first among the dishes the hard rules allow. Meat, fish or a dish asked for on a day is met by one lunch or dinner of the day; vegetarian or vegan holds for every lunch and dinner of the days, or for the meal named. A want without a meal is named with its days and the reason. Where a never and a want meet, the never wins. |
+| PL2 (only tighter) | A wish lifts no rule. Asking for an allergen, a never item or something outside the diet is not used, and the note says so. |
+| PL2 (honest) | What of a wish was not used is named in the notes in the household's language, the user's own words as short quotes, at most 4 parts and how many more. A run that could not have its wish read says that. The week's fish meal stays off only where the wish leaves no meal for it. |
+
+---
 # Plantry assistant: behaviour spec v1.22 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.22 is a copy of v1.21 with the rows below. The notes to the assistant are the household's free text. The settings said that they are read before every plan, which no planner run does, and a long or hostile note could push facts out of the chat's prompt or pass for a line of the program. Everything not listed below is v1.21 unchanged (SF6 stays as it is); where a row below and the v1.21 text disagree, the row below wins.
