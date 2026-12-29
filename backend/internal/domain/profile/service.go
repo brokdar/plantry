@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 )
@@ -30,6 +31,13 @@ func (s *Service) Update(ctx context.Context, p *Profile) (*Profile, error) {
 		p.Goal = GoalMaintain
 	}
 	if err := validate(p); err != nil {
+		return nil, err
+	}
+	stored, err := s.repo.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateText(p, stored); err != nil {
 		return nil, err
 	}
 	return s.repo.Update(ctx, p)
@@ -85,6 +93,37 @@ func (s *Service) HouseholdPortions(ctx context.Context) (float64, error) {
 
 // MaxHouseholdPortions caps Profile.HouseholdPortions.
 const MaxHouseholdPortions float64 = 20
+
+// Limits of the free text, in characters. The prompts read the notes up to
+// theirs (food.Notes).
+const (
+	MaxNotesRunes = 2000
+	MaxChipRunes  = 100
+	MaxChips      = 30
+)
+
+// validateText checks the free text p changes. What was stored before the
+// limits stays valid: every save sends the whole profile, and none may fail
+// over (or lose) an old note or an old allergy.
+func validateText(p, stored *Profile) error {
+	if p.SystemPrompt != nil && (stored.SystemPrompt == nil || *p.SystemPrompt != *stored.SystemPrompt) {
+		if n := utf8.RuneCountInString(*p.SystemPrompt); n > MaxNotesRunes {
+			return fmt.Errorf("%w: %d characters, at most %d", domain.ErrNotesTooLong, n, MaxNotesRunes)
+		}
+	}
+	if n := len(p.DietaryRestrictions); n > MaxChips && n > len(stored.DietaryRestrictions) {
+		return fmt.Errorf("%w: %d, at most %d", domain.ErrTooManyRestrictions, n, MaxChips)
+	}
+	for _, c := range p.DietaryRestrictions {
+		if slices.Contains(stored.DietaryRestrictions, c) {
+			continue
+		}
+		if n := utf8.RuneCountInString(c); n > MaxChipRunes {
+			return fmt.Errorf("%w: %d characters, at most %d", domain.ErrRestrictionTooLong, n, MaxChipRunes)
+		}
+	}
+	return nil
+}
 
 func validate(p *Profile) error {
 	if !p.DietType.Valid() {

@@ -47,6 +47,7 @@ func TestToHTTP_KeysFromDomain(t *testing.T) {
 		{fmt.Errorf("%w: %w", domain.ErrInvalidInput, plate.ErrUnitRequiresPortion), "plate", http.StatusBadRequest, "error.plate.unit_requires_portion"},
 		{domain.ErrInUse, "slot", http.StatusConflict, "error.slot.in_use"},
 		{domain.ErrInvalidPlanStart, "food", http.StatusBadRequest, "error.plan.invalid_start"},
+		{domain.ErrInstructionTooLong, "plan", http.StatusBadRequest, "error.plan.instruction_too_long"},
 		{domain.ErrStateMismatch, "plate", http.StatusConflict, "error.plan.state_mismatch"},
 		{domain.ErrRowConfirmed, "plate", http.StatusConflict, "error.plan.row_confirmed"},
 		{domain.ErrAIPastDate, "plate", http.StatusBadRequest, "error.ai.past_date"},

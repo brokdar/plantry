@@ -3,6 +3,8 @@ package profile_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -276,4 +278,53 @@ func TestService_KcalFloorWithoutSex(t *testing.T) {
 	require.NoError(t, err)
 
 	require.InDelta(t, 1200, profile.MinDailyKcal(nil), 0.01)
+}
+
+func TestService_Update_TextLimits(t *testing.T) {
+	chips := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("chip %d", i)
+		}
+		return out
+	}
+	long := strings.Repeat("ö", profile.MaxNotesRunes+1)
+	longChip := strings.Repeat("ö", profile.MaxChipRunes+1)
+	old := profile.Profile{SystemPrompt: &long, DietaryRestrictions: append(chips(35), longChip)}
+	for _, tc := range []struct {
+		name   string
+		stored profile.Profile
+		edit   func(*profile.Profile)
+		want   error
+	}{
+		{"notes at the limit, in characters", profile.Profile{}, func(p *profile.Profile) { p.SystemPrompt = ptr(strings.Repeat("ö", profile.MaxNotesRunes)) }, nil},
+		{"notes over it", profile.Profile{}, func(p *profile.Profile) { p.SystemPrompt = &long }, domain.ErrNotesTooLong},
+		{"chip at the limit", profile.Profile{}, func(p *profile.Profile) { p.DietaryRestrictions = []string{strings.Repeat("ö", profile.MaxChipRunes)} }, nil},
+		{"chip over it", profile.Profile{}, func(p *profile.Profile) { p.DietaryRestrictions = []string{longChip} }, domain.ErrRestrictionTooLong},
+		{"30 chips", profile.Profile{}, func(p *profile.Profile) { p.DietaryRestrictions = chips(30) }, nil},
+		{"31 chips", profile.Profile{}, func(p *profile.Profile) { p.DietaryRestrictions = chips(31) }, domain.ErrTooManyRestrictions},
+		{"another field with old long text", old, func(p *profile.Profile) { p.KcalTarget = ptr(2000.0) }, nil},
+		{"the old notes shortened", old, func(p *profile.Profile) { p.SystemPrompt = ptr("short") }, nil},
+		{"the old notes removed", old, func(p *profile.Profile) { p.SystemPrompt = nil }, nil},
+		{"the old notes changed, still too long", old, func(p *profile.Profile) { p.SystemPrompt = ptr(long + "x") }, domain.ErrNotesTooLong},
+		{"one of too many old chips removed", old, func(p *profile.Profile) { p.DietaryRestrictions = p.DietaryRestrictions[1:] }, nil},
+		{"one more old chip", old, func(p *profile.Profile) { p.DietaryRestrictions = append(p.DietaryRestrictions, "new") }, domain.ErrTooManyRestrictions},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			repo.stored.SystemPrompt, repo.stored.DietaryRestrictions = tc.stored.SystemPrompt, tc.stored.DietaryRestrictions
+			p, err := repo.Get(context.Background())
+			require.NoError(t, err)
+			tc.edit(p)
+			got, err := profile.NewService(repo).Update(context.Background(), p)
+			if tc.want != nil {
+				require.ErrorIs(t, err, tc.want)
+				require.Equal(t, tc.stored.SystemPrompt, repo.stored.SystemPrompt, "nothing is lost")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, p.SystemPrompt, got.SystemPrompt)
+			require.Equal(t, p.DietaryRestrictions, got.DietaryRestrictions)
+		})
+	}
 }

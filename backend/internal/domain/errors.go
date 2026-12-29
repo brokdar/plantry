@@ -84,6 +84,9 @@ var (
 	ErrInvalidHouseholdPortions = errors.New("invalid household portions")
 	ErrInvalidGoal              = errors.New("invalid goal")
 	ErrInvalidBodyData          = errors.New("invalid body data")
+	ErrNotesTooLong             = errors.New("notes too long")
+	ErrRestrictionTooLong       = errors.New("restriction too long")
+	ErrTooManyRestrictions      = errors.New("too many restrictions")
 	ErrInvalidKitchen           = errors.New("invalid kitchen data")
 	// ErrNoCookDay: a kitchen save without a single cooking day (it wraps
 	// ErrInvalidKitchen too).
@@ -125,6 +128,8 @@ var (
 	// ErrInvalidPlanStart: a plan window must start on the shopping day
 	// (Phase 2 D24).
 	ErrInvalidPlanStart = errors.New("plan window must start on the shopping day")
+	// ErrInstructionTooLong: the note for a run is over its limit.
+	ErrInstructionTooLong = errors.New("instruction too long")
 
 	// Plan state: a row a run replaces is gone or pinned since it was read.
 	ErrStateMismatch = errors.New("rows are not confirmed")
@@ -252,6 +257,9 @@ var messageKeys = []struct {
 	{ErrInvalidHouseholdPortions, "error.profile.invalid_household_portions"},
 	{ErrInvalidGoal, "error.profile.invalid_goal"},
 	{ErrInvalidBodyData, "error.profile.invalid_body_data"},
+	{ErrNotesTooLong, "error.profile.notes_too_long"},
+	{ErrRestrictionTooLong, "error.profile.restriction_too_long"},
+	{ErrTooManyRestrictions, "error.profile.too_many_restrictions"},
 	{ErrNoCookDay, "error.profile.no_cook_day"},
 	{ErrInvalidKitchen, "error.profile.invalid_kitchen"},
 	{ErrKcalBelowFloor, "error.profile.kcal_below_floor"},
@@ -273,6 +281,7 @@ var messageKeys = []struct {
 	{ErrSessionNotFreezable, "error.session.not_freezable"},
 	{ErrSessionNotFound, "error.session.not_found"},
 	{ErrInvalidPlanStart, "error.plan.invalid_start"},
+	{ErrInstructionTooLong, "error.plan.instruction_too_long"},
 	{ErrStateMismatch, "error.plan.state_mismatch"},
 	{ErrRowConfirmed, "error.plan.row_confirmed"},
 	{ErrGenerationRunning, "error.plan.generation_running"},

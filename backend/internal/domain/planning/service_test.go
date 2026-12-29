@@ -873,6 +873,7 @@ func TestService_RequestValidation(t *testing.T) {
 		{"guests not a date", func(r *planning.Request) { r.EatersByDate = map[string]float64{"sunday": 2} }, domain.ErrInvalidInput},
 		{"zero guests", func(r *planning.Request) { r.EatersByDate = map[string]float64{sun: 0} }, domain.ErrInvalidInput},
 		{"unknown chooser", func(r *planning.Request) { r.Chooser = "dice" }, domain.ErrInvalidInput},
+		{"note too long", func(r *planning.Request) { r.Instruction = strings.Repeat("ö", planning.MaxInstructionRunes+1) }, domain.ErrInstructionTooLong},
 		{"no llm chooser", func(r *planning.Request) { r.Chooser = airun.ChooserLLM }, domain.ErrAIProviderMissing},
 	}
 	for _, tt := range tests {
@@ -883,7 +884,11 @@ func TestService_RequestValidation(t *testing.T) {
 			assert.ErrorIs(t, err, tt.want)
 		})
 	}
-	_, err := e.svc.Run(e.ctx, 9999)
+	req := e.req()
+	req.Instruction = strings.Repeat("ö", planning.MaxInstructionRunes)
+	_, err := e.svc.Generate(e.ctx, req)
+	require.NoError(t, err, "the limit counts characters, not bytes")
+	_, err = e.svc.Run(e.ctx, 9999)
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 }
 
