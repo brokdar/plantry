@@ -473,7 +473,8 @@ func (x *index) coldCook(ev cookEvent) bool {
 
 // h3h4: the target's sessions are not over-consumed (H3) and their leftover
 // and frozen plates sit after the cook cell and within keep days (H4), as
-// plate.Warnings reports them.
+// plate.Warnings reports them. Freezing extends the keep days only of a dish
+// that can be frozen.
 func (x *index) h3h4() []Issue {
 	var out []Issue
 	for _, ss := range x.s.Sessions {
@@ -481,7 +482,8 @@ func (x *index) h3h4() []Issue {
 			continue
 		}
 		links := x.links[ss.ref()]
-		for _, w := range plate.Warnings(ss.CookSession, links, x.keepDays(ss.FoodID), x.s.Settings.BatchSettings, x.s.SlotOrder) {
+		set := x.s.Settings.For(x.s.Foods[ss.FoodID].Freezable)
+		for _, w := range plate.Warnings(ss.CookSession, links, x.keepDays(ss.FoodID), set, x.s.SlotOrder) {
 			rule := "H3"
 			if w.Code == plate.WarnLeftoverBeforeCook || w.Code == plate.WarnPastKeepDays {
 				rule = "H4"

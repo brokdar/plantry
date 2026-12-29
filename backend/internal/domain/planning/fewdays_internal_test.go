@@ -108,10 +108,36 @@ func unfedByABatch(s State, t Target) []string {
 	return out
 }
 
+// spoiled lists the plan's portions, mains and sides, eaten after the days their
+// dish keeps, the freezer counted only for a dish that can be frozen.
+func spoiled(s State) []string {
+	x := newIndex(s, Target{})
+	var out []string
+	for _, p := range s.Plates {
+		for _, c := range p.Components {
+			ref, _ := refOf(c)
+			i, ok := x.byRef[ref]
+			if !ok {
+				continue
+			}
+			ss := s.Sessions[i]
+			f, days := s.Foods[ss.FoodID], x.keepDays(ss.FoodID)
+			if s.Settings.FreezingEnabled && f.Freezable {
+				days = max(days, s.Settings.FreezerKeepDays)
+			}
+			if p.Date.After(ss.CookDate.AddDate(0, 0, days)) {
+				out = append(out, fmt.Sprintf("%s/%d: %s of %s", p.Date.Format("Mon 02"), p.SlotID, f.Name, ss.CookDate.Format("Mon 02")))
+			}
+		}
+	}
+	return out
+}
+
 // Over cooking days, cooking times a day, freezing, the week's dish limit, slots
 // without batches and the same dish on several days, two weeks in a row: no
-// lunch or dinner stays empty while a batch of the plan could feed it, no rule
-// breaks but the empty meals, and every portion cooked has its meal.
+// lunch or dinner stays empty while a batch of the plan could feed it, nothing is
+// eaten after it stopped keeping, no rule breaks but the empty meals, and every
+// portion cooked has its meal.
 func TestFewDays_NoMealStaysEmptyBesideABatch(t *testing.T) {
 	keep := map[int64]int{1: 4, 2: 1, 3: 2, 4: 3, 5: 1, 6: 5, 7: 2, 8: 4, 9: 3, 10: 1}
 	for name, days := range map[string][]int{"Wed and Sun": {2, 6}, "Sun": {6}, "Fri to Sun": {4, 5, 6}} {
@@ -138,6 +164,7 @@ func TestFewDays_NoMealStaysEmptyBesideABatch(t *testing.T) {
 				for week := range 2 {
 					prop, merged, ev := pwFewPlan(t, in)
 					assert.Empty(t, unfedByABatch(merged, in.Target), "week %d", week+1)
+					assert.Empty(t, spoiled(merged), "week %d", week+1)
 					for _, is := range violations(ev.Issues) {
 						assert.Contains(t, []string{CodeMissingPlate, CodeKcalBelowFloor}, is.Code, "week %d: %s", week+1, is.Date)
 					}

@@ -80,7 +80,7 @@ type SessionView struct {
 }
 
 // BuildView assembles a SessionView from a session and its raw links.
-func BuildView(s CookSession, foodName string, keepDays int, links []Link, set BatchSettings, order SlotOrder) SessionView {
+func BuildView(s CookSession, foodName string, freezable *bool, keepDays int, links []Link, set BatchSettings, order SlotOrder) SessionView {
 	ordered := OrderLinks(s, links, keepDays, order)
 	use := Consumption(s, ordered, keepDays)
 	surplus := s.Portions - use.Total
@@ -90,6 +90,7 @@ func BuildView(s CookSession, foodName string, keepDays int, links []Link, set B
 	return SessionView{
 		CookSession:    s,
 		FoodName:       foodName,
+		Freezable:      freezable,
 		KeepDays:       keepDays,
 		UseBy:          UseBy(s, keepDays),
 		Consumed:       use.Total,
@@ -97,6 +98,6 @@ func BuildView(s CookSession, foodName string, keepDays int, links []Link, set B
 		Surplus:        surplus,
 		Links:          ordered,
 		Meals:          len(ordered),
-		Warnings:       Warnings(s, ordered, keepDays, set, order),
+		Warnings:       Warnings(s, ordered, keepDays, set.For(freezable != nil && *freezable), order),
 	}
 }

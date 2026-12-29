@@ -385,8 +385,7 @@ func (s *Service) sessionViews(ctx context.Context, from, to time.Time, e env) (
 		if !ok {
 			return nil, nil, fmt.Errorf("%w: food %d of session %d", domain.ErrNotFound, cs.FoodID, cs.ID)
 		}
-		v := plate.BuildView(cs, f.Name, e.batch.KeepDays(f.KeepDays), links[cs.ID], e.batch, e.order)
-		v.Freezable = f.Freezable
+		v := plate.BuildView(cs, f.Name, f.Freezable, e.batch.KeepDays(f.KeepDays), links[cs.ID], e.batch, e.order)
 		out = append(out, v)
 	}
 	slices.SortStableFunc(out, func(a, b plate.SessionView) int {

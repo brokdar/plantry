@@ -216,7 +216,7 @@ func runCookDays(s State) int {
 }
 
 // unplannedHouseholdBreaks splits from still, the hard issues a finished
-// plan holds, the allergen, never-food, diet, no-cooking-day and no-batch breaks on
+// plan holds, the allergen, never-food, diet, no-cooking-day, no-batch and keep-days breaks on
 // meals the chooser did not plan: a routine plate or a plate the run keeps (a
 // plate the run adds to by plate_id is planned). A no_cooking_day is the
 // user's only on a pinned batch or on such a kept plate the run left alone:
@@ -240,7 +240,7 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 	users := func(is Issue) bool {
 		unplanned := is.SlotID != nil && !planned[fmt.Sprintf("%s|%d", is.Date, *is.SlotID)]
 		switch is.Code {
-		case CodeAllergen, CodeNeverFood, CodeDietIncompatible, CodeNoBatchMeal:
+		case CodeAllergen, CodeNeverFood, CodeDietIncompatible, CodeNoBatchMeal, plate.WarnPastKeepDays:
 			return unplanned
 		case CodeMeatDaysExceeded:
 			return runMeatDays == 0
@@ -288,6 +288,10 @@ func unplannedHouseholdBreaks(s State, prop Proposal, still []Issue, locale stri
 				text = w.keptNoMain
 			}
 			lines = append(lines, fmt.Sprintf(text, cell, plainName(s, paramID(is, "food_id"))))
+		case plate.WarnPastKeepDays:
+			if i := slices.IndexFunc(s.Sessions, func(ss Session) bool { return is.SessionID != nil && ss.ID == *is.SessionID }); i >= 0 {
+				lines = append(lines, fmt.Sprintf(w.keptLate, cell, plainName(s, s.Sessions[i].FoodID)))
+			}
 		default:
 			lines = append(lines, fmt.Sprintf(w.keptCookDay, cell, plainName(s, paramID(is, "food_id"))))
 		}

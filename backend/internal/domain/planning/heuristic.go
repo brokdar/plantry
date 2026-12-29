@@ -768,13 +768,13 @@ func (h *planner) eaters(d time.Time) float64 {
 
 // kindAt tells how cell c may eat from sup: fresh, leftover or frozen, or
 // false when it may not (before the cook cell, past keep days without
-// freezing, or past the freezer keep days).
+// freezing or of a dish that cannot be frozen, or past the freezer keep days).
 func (h *planner) kindAt(sup *supply, c plate.CellKey) (plate.LinkKind, bool) {
 	if plate.Before(c, sup.cook.CookCell(), h.order) {
 		return "", false
 	}
 	k := plate.Classify(c, sup.cook, sup.keep)
-	if k == plate.KindFrozen && (!h.s.Settings.FreezingEnabled || c.Date.After(sup.cook.CookDate.AddDate(0, 0, h.s.Settings.FreezerKeepDays))) {
+	if k == plate.KindFrozen && (!h.s.Settings.FreezingEnabled || !h.s.Foods[sup.food].Freezable || c.Date.After(sup.cook.CookDate.AddDate(0, 0, h.s.Settings.FreezerKeepDays))) {
 		return "", false
 	}
 	return k, true

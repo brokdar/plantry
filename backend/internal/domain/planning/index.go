@@ -285,7 +285,7 @@ func (x *index) usage(ss Session) plate.Usage {
 // count more portions as frozen than it has left.
 func (x *index) spare(ss Session) (free, frozen float64) {
 	use := x.usage(ss)
-	return ss.Portions - ss.FrozenPortions - (use.Total - use.Frozen), min(ss.FrozenPortions-use.Frozen, ss.Portions-use.Total)
+	return min(ss.Portions-ss.FrozenPortions-(use.Total-use.Frozen), ss.Portions-use.Total), min(ss.FrozenPortions-use.Frozen, ss.Portions-use.Total)
 }
 
 // varietyRole reports whether H8 applies to a recipe of role r: mains,

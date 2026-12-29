@@ -165,6 +165,9 @@ func TestHeuristic_ABatchTheHouseholdMustNotEatHasNothingLeft(t *testing.T) {
 		{"fridge", 104, func(*planning.State, *planning.Session) {}},
 		{"freezer", 104, func(s *planning.State, ss *planning.Session) {
 			s.Settings.FreezingEnabled = true
+			f := s.Foods[ss.FoodID]
+			f.Freezable = true
+			s.Foods[ss.FoodID] = f
 			ss.CookDate, ss.FrozenPortions = day("2026-10-20"), 3
 		}},
 		{"breakfast", oats, func(*planning.State, *planning.Session) {}},
