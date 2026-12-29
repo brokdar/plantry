@@ -220,18 +220,9 @@ func allergensOf(folded string) []string {
 
 // expand is what an ingredient name holds: the allergens it states plainly
 // and those of the compound ingredients it names (hidden, dishes), less
-// those its name says it is free of, in AllergenCodes order; the least strict
-// diet class such a compound forces and the terms it implies for a never
-// item. folded is the folded name.
-//
-// Free words speak for one part of the name (nameParts): a group is held
-// when a part that is not cleared of it holds it. A part is cleared of a
-// group by a free word of the group in itself or in its qualifier: a part
-// that is nothing but free words ("vegan", "(glutenfrei)", "lactose free")
-// qualifies the part just before it, or the part after it when it comes
-// first ("Vegan, Milch"). "Brot ohne Milch, mit Butter" holds dairy,
-// "Joghurt, laktosefrei" no lactose, "Brot, vegan, und Ei" egg. A group only
-// a phrase across parts names stays held.
+// those its name says it is free of (heldIn); the least strict diet class such
+// a compound forces and the terms it implies for a never item. folded is the
+// folded name.
 func expand(folded string) (allergens []string, class diet.Class, implied []string) {
 	vegan := containsAny(folded, veganWords)
 	compounds(func(h compound, dish bool) {
@@ -242,6 +233,21 @@ func expand(folded string) (allergens []string, class diet.Class, implied []stri
 			implied = append(implied, h.implies...)
 		}
 	})
+	return heldIn(folded, func(s string) []string { return statedIn(stripFree(s)) }), class, implied
+}
+
+// heldIn is what in reads from the folded name, less the groups the name says
+// it is free of, in AllergenCodes order; with dairy comes lactose.
+//
+// Free words speak for one part of the name (nameParts): a group is held
+// when a part that is not cleared of it holds it. A part is cleared of a
+// group by a free word of the group in itself or in its qualifier: a part
+// that is nothing but free words ("vegan", "(glutenfrei)", "lactose free")
+// qualifies the part just before it, or the part after it when it comes
+// first ("Vegan, Milch"). "Brot ohne Milch, mit Butter" holds dairy,
+// "Joghurt, laktosefrei" no lactose, "Brot, vegan, und Ei" egg. A group only
+// a phrase across parts names stays held.
+func heldIn(folded string, in func(s string) []string) []string {
 	parts := nameParts(folded)
 	partHeld := make([][]string, len(parts))
 	qualifier := make([]int, len(parts))
@@ -249,7 +255,7 @@ func expand(folded string) (allergens []string, class diet.Class, implied []stri
 		qualifier[i] = -1
 	}
 	for i, p := range parts {
-		partHeld[i] = statedIn(stripFree(p))
+		partHeld[i] = in(p)
 		if onlyFreeWords(p) {
 			switch {
 			case i > 0:
@@ -280,7 +286,7 @@ func expand(folded string) (allergens []string, class diet.Class, implied []stri
 		return !inPart
 	}
 	var held []string
-	for _, code := range statedIn(stripFree(folded)) {
+	for _, code := range in(folded) {
 		free := []string(nil)
 		if g := slices.IndexFunc(allergenGroups, func(g allergenGroup) bool { return g.code == code }); g >= 0 {
 			free = allergenGroups[g].free
@@ -292,12 +298,13 @@ func expand(folded string) (allergens []string, class diet.Class, implied []stri
 	if slices.Contains(held, "dairy") && heldBy("dairy", append(slices.Clone(lactoseFree), dairyFree...)) {
 		held = append(held, "lactose")
 	}
+	var out []string
 	for _, code := range AllergenCodes {
 		if slices.Contains(held, code) {
-			allergens = append(allergens, code)
+			out = append(out, code)
 		}
 	}
-	return allergens, class, implied
+	return out
 }
 
 // veganWords mark a product as plant-based: a dish row's diet class does
