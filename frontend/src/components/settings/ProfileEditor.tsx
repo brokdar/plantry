@@ -4,8 +4,15 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { DIET_TYPES, type DietType } from "@/lib/api/profile"
+import {
+  charCount,
+  CHIP_MAX,
+  CHIPS_MAX,
+  DIET_TYPES,
+  type DietType,
+} from "@/lib/api/profile"
 
+import { CharCount } from "./CharCount"
 import { OptionCards } from "./controls"
 
 /*
@@ -36,9 +43,6 @@ export function DietTypePicker({
   )
 }
 
-/** The longest chip the server answers for (`restriction-allergens`). */
-const MAX_CHIP_LENGTH = 200
-
 /** Allergies and restrictions as removable chips (`dietary_restrictions`),
  *  each with the allergen groups plans are checked for because of it. A chip
  *  that names none is pointed out: only the assistant reads it. */
@@ -60,9 +64,11 @@ export function AllergiesInput({
   const [draft, setDraft] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
 
+  const full = value.length >= CHIPS_MAX
+
   function add() {
     const trimmed = draft.trim()
-    if (!trimmed || value.includes(trimmed)) return
+    if (!trimmed || value.includes(trimmed) || full) return
     onChange([...value, trimmed])
     setDraft("")
     inputRef.current?.focus()
@@ -140,7 +146,8 @@ export function AllergiesInput({
         <Input
           ref={inputRef}
           value={draft}
-          maxLength={MAX_CHIP_LENGTH}
+          maxLength={CHIP_MAX}
+          disabled={full}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t("profile.restriction_placeholder")}
           aria-label={t("settings_page.household.allergies_label")}
@@ -156,12 +163,19 @@ export function AllergiesInput({
           type="button"
           variant="outline"
           onClick={add}
+          disabled={full}
           className="pointer-coarse:h-11"
         >
           <Plus data-icon="inline-start" strokeWidth={1.5} aria-hidden />
           {t("profile.add_restriction")}
         </Button>
       </div>
+      <CharCount count={charCount(draft)} max={CHIP_MAX} />
+      {full && (
+        <p className="text-small text-ink-muted" data-testid="chips-full">
+          {t("settings_page.household.allergies_full", { max: CHIPS_MAX })}
+        </p>
+      )}
     </div>
   )
 }

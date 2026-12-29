@@ -15,6 +15,23 @@ export type Sex = "female" | "male"
 export type ActivityLevel = 1.4 | 1.6 | 1.8
 export const ACTIVITY_LEVELS: readonly ActivityLevel[] = [1.4, 1.6, 1.8]
 
+/** The server's limits (`profile.MaxNotesRunes`, `MaxChipRunes`,
+ *  `MaxChips`), in characters as `charCount` counts them. */
+export const NOTES_MAX = 2000
+export const CHIP_MAX = 100
+export const CHIPS_MAX = 30
+
+/** Characters as the server counts them: an emoji is one. */
+export function charCount(text: string): number {
+  return Array.from(text).length
+}
+
+/** Whether saving `notes` over `stored` fails for their length. Notes stored
+ *  before the limit stay as they are until they are changed. */
+export function notesTooLong(notes: string, stored: string): boolean {
+  return notes !== stored && charCount(notes) > NOTES_MAX
+}
+
 export interface Profile {
   kcal_target: number | null
   protein_pct: number | null

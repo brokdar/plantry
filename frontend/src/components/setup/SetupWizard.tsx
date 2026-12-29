@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { notesTooLong } from "@/lib/api/profile"
 import { cn } from "@/lib/utils"
 import { useAvailabilityDefaults } from "@/lib/queries/availability"
 import { useKitchen } from "@/lib/queries/kitchen"
@@ -128,6 +129,14 @@ function WizardFlow({ initial }: { initial: WizardDraft }) {
         return
       }
     }
+    // The field says why and by how much.
+    if (
+      step === STEP_COUNT - 1 &&
+      notesTooLong(draft.assistant.notes, initial.assistant.notes)
+    ) {
+      document.getElementById("setup-assistant-notes")?.focus()
+      return
+    }
     setSaving(true)
     try {
       await save()
@@ -207,6 +216,7 @@ function WizardFlow({ initial }: { initial: WizardDraft }) {
         {step === 6 && (
           <AssistantStep
             value={draft.assistant}
+            storedNotes={initial.assistant.notes}
             onChange={update("assistant")}
           />
         )}
