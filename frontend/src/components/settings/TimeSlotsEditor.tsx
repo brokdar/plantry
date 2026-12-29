@@ -32,8 +32,8 @@ import type { SlotKind, TimeSlot } from "@/lib/api/slots"
 import {
   useCreateTimeSlot,
   useDeleteTimeSlot,
+  usePatchSlot,
   useTimeSlots,
-  useUpdateTimeSlot,
 } from "@/lib/queries/slots"
 import { slotSchema, type SlotFormValues } from "@/lib/schemas/slot"
 import {
@@ -185,7 +185,7 @@ export function TimeSlotsEditor() {
   const slotsQuery = useTimeSlots(false)
   const createMut = useCreateTimeSlot()
   const deleteMut = useDeleteTimeSlot()
-  const updateMut = useUpdateTimeSlot()
+  const patchSlot = usePatchSlot()
 
   const form = useForm<SlotFormValues>({
     resolver: zodResolver(slotSchema) as Resolver<SlotFormValues>,
@@ -343,18 +343,7 @@ export function TimeSlotsEditor() {
                     label={t("slot.kind_row_label", {
                       name: slotLabel(t, s.name_key),
                     })}
-                    onChange={(kind) =>
-                      updateMut.mutate({
-                        id: s.id,
-                        data: {
-                          name_key: s.name_key,
-                          icon: s.icon,
-                          sort_order: s.sort_order,
-                          active: s.active,
-                          kind,
-                        },
-                      })
-                    }
+                    onChange={(kind) => patchSlot(s.id, { kind })}
                   />
                 </div>
                 <Button

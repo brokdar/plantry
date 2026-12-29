@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -12,7 +12,7 @@ import {
 import { newDishesPerWeek } from "@/lib/chef-settings"
 import { useKitchen } from "@/lib/queries/kitchen"
 import { useSettingItems } from "@/lib/queries/settings"
-import { useSetTakesLeftovers, useTimeSlots } from "@/lib/queries/slots"
+import { usePatchSlot, useTimeSlots } from "@/lib/queries/slots"
 import { slotLabel } from "@/lib/slot-label"
 
 import {
@@ -39,6 +39,9 @@ const ANCHORS: AnchorValue[] = ["today", "next_shopping_day"]
 
 /** `plan.max_dish_meals_per_day`; "3" is no limit. */
 const DAY_DISH_LIMITS = ["1", "2", "3"]
+
+/** `same_dish_days` of a meal; 0 leaves it to the planner. */
+const SAME_DISH_DAYS = [0, 2, 3, 4, 5]
 
 /** Leftovers past this many days get the food-safety warning. */
 const SAFE_KEEP_DAYS = 4
@@ -214,6 +217,14 @@ function CookingFields() {
             {conflicts.waitingMeals}
           </SettingNote>
         </TakesLeftoversRow>
+        <SameDishRow>
+          <SettingNote tone="info" testId="same-dish-batch-conflict">
+            {conflicts.sameDishWithoutEffect}
+          </SettingNote>
+          <SettingNote testId="same-dish-keep-conflict">
+            {conflicts.sameDishTooLong}
+          </SettingNote>
+        </SameDishRow>
         <SettingRow
           label={t("settings_page.cooking.freezing_label")}
           description={t(
@@ -317,7 +328,7 @@ function CookingFields() {
           onClearOverride={shopping.clear}
           saved={shopping.saved}
         >
-          <WeekdaySelect
+          <ChoiceSelect
             value={shopping.value}
             onChange={shopping.save}
             options={weekdayOptions}
@@ -368,7 +379,7 @@ function CookingFields() {
 function TakesLeftoversRow({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const { data: slots } = useTimeSlots(true)
-  const setTakes = useSetTakesLeftovers()
+  const patchSlot = usePatchSlot()
   const { saved, markSaved } = useSavedNote()
   if (!slots || slots.items.length === 0) return null
   return (
@@ -389,7 +400,9 @@ function TakesLeftoversRow({ children }: { children: React.ReactNode }) {
                 <Switch
                   id={id}
                   checked={s.takes_batch !== false}
-                  onChange={(next) => setTakes(s.id, next, markSaved)}
+                  onChange={(next) =>
+                    patchSlot(s.id, { takes_batch: next }, markSaved)
+                  }
                 />
                 <label
                   htmlFor={id}
@@ -402,6 +415,76 @@ function TakesLeftoversRow({ children }: { children: React.ReactNode }) {
           })}
         </ul>
       </fieldset>
+      {children}
+    </SettingRow>
+  )
+}
+
+/** For how many days in a row a meal eats one dish: a choice per active lunch
+ *  or dinner, not available for one that takes no leftovers. */
+function SameDishRow({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
+  const { data: slots } = useTimeSlots(true)
+  const patchSlot = usePatchSlot()
+  const { saved, markSaved } = useSavedNote()
+  const meals = slots?.items.filter((s) => s.kind === "meal") ?? []
+  if (meals.length === 0) return null
+  return (
+    <SettingRow
+      label={t("settings_page.cooking.same_dish_label")}
+      description={t("settings_page.cooking.same_dish_effect")}
+      saved={saved}
+    >
+      <fieldset>
+        <legend className="sr-only">
+          {t("settings_page.cooking.same_dish_label")}
+        </legend>
+        <div className="grid grid-cols-[auto_minmax(0,12rem)] items-center justify-start gap-x-4 gap-y-2">
+          {meals.map((s) => {
+            const id = `same-dish-days-${s.id}`
+            const fresh = s.takes_batch === false
+            const label = slotLabel(t, s.name_key)
+            return (
+              <Fragment key={s.id}>
+                <label htmlFor={id} className="text-body text-ink">
+                  {label}
+                </label>
+                <ChoiceSelect
+                  id={id}
+                  testId={id}
+                  label={label}
+                  disabled={fresh}
+                  describedBy={fresh ? `${id}-why` : undefined}
+                  value={String(s.same_dish_days ?? 0)}
+                  onChange={(next) =>
+                    patchSlot(s.id, { same_dish_days: Number(next) }, markSaved)
+                  }
+                  options={SAME_DISH_DAYS.map((count) => ({
+                    value: String(count),
+                    label:
+                      count === 0
+                        ? t("settings_page.cooking.same_dish_none")
+                        : t("settings_page.days", { count }),
+                  }))}
+                />
+              </Fragment>
+            )
+          })}
+        </div>
+      </fieldset>
+      {meals
+        .filter((s) => s.takes_batch === false)
+        .map((s) => (
+          <p
+            key={s.id}
+            id={`same-dish-days-${s.id}-why`}
+            className="text-small text-ink-muted"
+          >
+            {t("settings_page.cooking.same_dish_fresh", {
+              meal: slotLabel(t, s.name_key),
+            })}
+          </p>
+        ))}
       {children}
     </SettingRow>
   )
@@ -448,32 +531,44 @@ function StepperRow({
   )
 }
 
-function WeekdaySelect({
+function ChoiceSelect({
   value,
   onChange,
   options,
   testId,
   label,
+  id,
+  disabled,
+  describedBy,
 }: {
   value: string
   onChange: (value: string) => void
   options: { value: string; label: string }[]
   testId: string
   label: string
+  id?: string
+  disabled?: boolean
+  describedBy?: string
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger
-        className="w-full max-w-60 pointer-coarse:h-11"
+        id={id}
+        className="w-full max-w-60 pointer-coarse:data-[size=default]:h-11"
         data-testid={testId}
         aria-label={label}
+        aria-describedby={describedBy}
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
           {options.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
+            <SelectItem
+              key={opt.value}
+              value={opt.value}
+              className="pointer-coarse:min-h-11"
+            >
               {opt.label}
             </SelectItem>
           ))}

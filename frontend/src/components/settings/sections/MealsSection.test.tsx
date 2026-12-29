@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { Toaster } from "@/components/ui/sonner"
 import {
   mockAvailabilityDefaults,
   mockRoutines,
@@ -25,6 +26,10 @@ vi.mock("@/lib/api/slots", () => ({
   setSlotBands: vi.fn(),
   applySlotBandPreset: vi.fn(),
 }))
+vi.mock("@/lib/toast", async (orig) => ({
+  ...(await orig<typeof import("@/lib/toast")>()),
+  toastError: vi.fn(),
+}))
 vi.mock("@/lib/api/presets", () => ({
   getPresets: vi.fn(),
   getKnownTags: vi.fn().mockResolvedValue({ items: [] }),
@@ -38,7 +43,8 @@ import {
   setAvailabilityDefaults,
 } from "@/lib/api/availability"
 import { getPresets } from "@/lib/api/presets"
-import { listTimeSlots } from "@/lib/api/slots"
+import { listTimeSlots, updateTimeSlot, type TimeSlot } from "@/lib/api/slots"
+import { toastError } from "@/lib/toast"
 
 import { MealsSection } from "./MealsSection"
 
@@ -104,5 +110,45 @@ describe("MealsSection", () => {
       preset_id: 7,
     })
     expect(await screen.findByText("Saved")).toBeInTheDocument()
+  })
+
+  it("a dinner with days in a row becomes a light meal: the days go with it, and Undo brings both back", async () => {
+    let dinner: TimeSlot = {
+      ...mockTimeSlots[2]!,
+      takes_batch: true,
+      same_dish_days: 3,
+    }
+    vi.mocked(listTimeSlots).mockImplementation(async () => ({
+      items: [...mockTimeSlots.slice(0, 2), dinner],
+    }))
+    vi.mocked(updateTimeSlot).mockImplementation(async (_, input) => {
+      dinner = { ...dinner, ...input }
+      return dinner
+    })
+    const user = userEvent.setup()
+    renderWithRouter(
+      <>
+        <MealsSection />
+        <Toaster />
+      </>
+    )
+    const kind = await screen.findByRole("combobox", { name: "Kind of Dinner" })
+    // Another tab chose other days and renamed the meal since.
+    dinner = { ...dinner, same_dish_days: 5, name_key: "slot.supper" }
+    await user.click(kind)
+    await user.click(await screen.findByRole("option", { name: "Light meal" }))
+    expect(
+      await screen.findByText("Supper: no longer the same dish 5 days in a row")
+    ).toBeInTheDocument()
+    expect(dinner).toMatchObject({
+      name_key: "slot.supper",
+      kind: "light",
+      same_dish_days: 0,
+    })
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    await waitFor(() =>
+      expect(dinner).toMatchObject({ kind: "meal", same_dish_days: 5 })
+    )
+    expect(toastError).not.toHaveBeenCalled()
   })
 })

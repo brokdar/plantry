@@ -32,11 +32,12 @@ initUnitsVocabulary([
   { id: "serving", group: "count" },
 ])
 
-// Radix UI primitives (Select, Popover, etc.) call these APIs on pointer
+// Radix UI primitives (Select, Popover, etc.) and the toasts call these APIs on pointer
 // interactions. jsdom doesn't implement them, so we stub so userEvent-driven
 // interactions don't throw.
 if (typeof window !== "undefined") {
   window.HTMLElement.prototype.hasPointerCapture ??= vi.fn()
+  window.HTMLElement.prototype.setPointerCapture ??= vi.fn()
   window.HTMLElement.prototype.releasePointerCapture ??= vi.fn()
   window.HTMLElement.prototype.scrollIntoView ??= vi.fn()
 }

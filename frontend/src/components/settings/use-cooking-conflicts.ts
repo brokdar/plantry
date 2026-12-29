@@ -30,6 +30,8 @@ export function useCookingConflicts() {
       tooLongBreak: null,
       waitingMeals: null,
       limitWithoutEffect: null,
+      sameDishWithoutEffect: null,
+      sameDishTooLong: null,
     }
   }
 
@@ -42,6 +44,8 @@ export function useCookingConflicts() {
     tooLongBreak,
     waitingMeals,
     limitWithoutEffect,
+    sameDishWithoutEffect,
+    sameDishTooLong,
   } = cookingConflicts({
     days: kitchen.cook_days,
     limit: Number(limit.value),
@@ -99,5 +103,16 @@ export function useCookingConflicts() {
           count: kitchen.cook_days.length,
         })
       : null,
+    sameDishWithoutEffect: sameDishWithoutEffect
+      ? t("settings_page.cooking.conflict_same_dish_batch")
+      : null,
+    sameDishTooLong:
+      sameDishTooLong.length > 0
+        ? t("settings_page.cooking.conflict_same_dish_keep", {
+            meals: names(sameDishTooLong),
+            keep: t("settings_page.days", { count: keepDays }),
+            days: t("settings_page.days", { count: keepDays + 1 }),
+          })
+        : null,
   }
 }

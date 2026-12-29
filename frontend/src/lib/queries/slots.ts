@@ -16,15 +16,17 @@ import {
   applySlotBandPreset,
   type SlotBand,
   type SlotBandPreset,
+  type TimeSlot,
   type TimeSlotInput,
   type TimeSlotListResponse,
 } from "@/lib/api/slots"
 import { ApiError } from "@/lib/api/client"
 import { queryClient } from "@/lib/query-client"
+import { slotLabel } from "@/lib/slot-label"
 import { toastError } from "@/lib/toast"
 
 import { slotKeys } from "./keys"
-import { invalidatePlanViews } from "./plan"
+import { invalidatePlanViews, useUndoToast } from "./plan"
 
 export function useTimeSlots(activeOnly = false) {
   return useQuery({
@@ -59,50 +61,100 @@ export function useUpdateTimeSlot() {
   })
 }
 
-const TAKES_LEFTOVERS_KEY = ["slots", "takes-leftovers"] as const
+const PATCH_SLOT_KEY = ["slots", "patch"] as const
+
+export type SlotChange = Partial<
+  Pick<TimeSlotInput, "kind" | "takes_batch" | "same_dish_days">
+>
+
+/** The fields to change, or what makes them from the slot as it is. */
+type SlotPatch = SlotChange | ((slot: TimeSlot) => SlotChange)
+
+const slotChange = (patch: SlotPatch, slot: TimeSlot) =>
+  typeof patch === "function" ? patch(slot) : patch
+
+/** The change as the server takes it: only a lunch or dinner that takes
+ *  leftovers can have the same dish for several days, so for any other meal
+ *  those days go in the same save. */
+function changeOf(stored: TimeSlot, change: SlotChange): SlotChange {
+  const next = { ...stored, ...change }
+  if (next.kind === "meal" && next.takes_batch !== false) return change
+  return { ...change, same_dish_days: stored.same_dish_days ? 0 : undefined }
+}
 
 /**
- * Sets whether a meal takes leftovers. The PUT replaces the slot, so it sends
- * the slot as the server has it now, with this one field changed. The cache
- * changes at once; saves run one after another, and the last one refetches.
+ * Changes some fields of a meal. The PUT replaces the slot, so the change is
+ * applied to the slot as the server has it now. The cache changes at once;
+ * saves run one after another, and the last one refetches. When a change ends
+ * the same dish for several days, a toast says so and its Undo takes back what
+ * the change wrote, as far as nothing newer is there. `onSaved` runs for each
+ * call whose change is stored as asked, also when another call follows.
  */
-export function useSetTakesLeftovers() {
+export function usePatchSlot() {
   const qc = useQueryClient()
   const { t } = useTranslation()
+  const offerUndo = useUndoToast()
   const m = useMutation({
-    mutationKey: TAKES_LEFTOVERS_KEY,
-    scope: { id: "takes-leftovers" },
-    mutationFn: async ({ id, takes }: { id: number; takes: boolean }) => {
-      const slot = (await listTimeSlots()).items.find((s) => s.id === id)
-      if (!slot) throw new ApiError(404, "error.not_found")
-      return updateTimeSlot(id, {
-        name_key: slot.name_key,
-        icon: slot.icon,
-        sort_order: slot.sort_order,
-        active: slot.active,
-        kind: slot.kind,
-        takes_batch: takes,
+    mutationKey: PATCH_SLOT_KEY,
+    scope: { id: "slots" },
+    mutationFn: async ({ id, patch }: { id: number; patch: SlotPatch }) => {
+      const stored = (await listTimeSlots()).items.find((s) => s.id === id)
+      if (!stored) throw new ApiError(404, "error.not_found")
+      const change = slotChange(patch, stored)
+      const saved = await updateTimeSlot(id, {
+        name_key: stored.name_key,
+        icon: stored.icon,
+        sort_order: stored.sort_order,
+        active: stored.active,
+        kind: stored.kind,
+        ...changeOf(stored, change),
       })
+      return { stored, saved, change }
     },
     onSettled: () => {
-      if (qc.isMutating({ mutationKey: TAKES_LEFTOVERS_KEY }) <= 1) {
+      if (qc.isMutating({ mutationKey: PATCH_SLOT_KEY }) <= 1) {
         return refreshSlots(qc)
       }
     },
     onError: (err) => toastError(err, t),
   })
-  return (id: number, takes: boolean, onSuccess: () => void) => {
+  return function patch(id: number, change: SlotPatch, onSaved?: () => void) {
     void qc.cancelQueries({ queryKey: slotKeys.lists() })
     qc.setQueriesData<TimeSlotListResponse>(
       { queryKey: slotKeys.lists() },
       (prev) =>
         prev && {
           items: prev.items.map((s) =>
-            s.id === id ? { ...s, takes_batch: takes } : s
+            s.id === id ? { ...s, ...changeOf(s, slotChange(change, s)) } : s
           ),
         }
     )
-    m.mutate({ id, takes }, { onSuccess })
+    m.mutateAsync({ id, patch: change }).then(
+      ({ stored, saved, change }) => {
+        const fields = Object.keys(change) as (keyof SlotChange)[]
+        if (fields.length > 0 && fields.every((f) => saved[f] === change[f]))
+          onSaved?.()
+        const days = stored.same_dish_days
+        if (change.same_dish_days !== undefined || !days) return
+        if (saved.same_dish_days) return
+        // Takes back what this change wrote, never a newer value.
+        const undo = (now: TimeSlot): SlotChange => ({
+          ...(now.kind === change.kind && { kind: stored.kind }),
+          ...(now.takes_batch === change.takes_batch && {
+            takes_batch: stored.takes_batch,
+          }),
+          ...(!now.same_dish_days && { same_dish_days: days }),
+        })
+        offerUndo(
+          t("settings_page.cooking.same_dish_dropped", {
+            meal: slotLabel(t, stored.name_key),
+            days: t("settings_page.days", { count: days }),
+          }),
+          () => patch(id, undo, onSaved)
+        )
+      },
+      () => {} // onError has said it
+    )
   }
 }
 
