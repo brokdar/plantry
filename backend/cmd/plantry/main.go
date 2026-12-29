@@ -46,6 +46,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/flavor"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodevent"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/importer"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/kitchen"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/libreview"
@@ -359,6 +360,7 @@ func run() error {
 		}
 		return out, nil
 	}
+	foodRuleSvc := foodrule.NewService(sqlite.NewFoodRuleRepo(conn), slotRepo, txRunner)
 	var themeSvc *theme.Service // needs the builder
 	planBuilder := planning.NewBuilder(planning.BuilderDeps{
 		Tx:    txRunner,
@@ -366,7 +368,7 @@ func run() error {
 		Foods: foodSvc, FoodRows: foodRepo, Nutrition: nutritionResolver, Cells: availabilitySvc,
 		Plates: plateRepo, Sessions: sessionRepo, Presets: presetRepo, Slots: slotRepo,
 		Settings: settingsSvc, Profile: profileSvc, Corrections: sqlite.NewPlateEventRepo(conn),
-		Version: sqlite.NewDataVersion(conn), Taste: tasteSvc, Never: neverFoods,
+		Version: sqlite.NewDataVersion(conn), Taste: tasteSvc, Never: neverFoods, FoodRules: foodRuleSvc.List,
 		Themes: func(ctx context.Context, start time.Time) ([]theme.Theme, error) {
 			return themeSvc.Themes(ctx, start)
 		},
@@ -437,6 +439,7 @@ func run() error {
 		Accepted:     planAccepts,
 		Notes:        aiRunRepo,
 		Never:        neverFoods,
+		FoodRules:    foodRuleSvc.List,
 		Progress:     planningSvc,
 		Prep: func(ctx context.Context, ids []int64) (map[int64]*food.Food, error) {
 			if on, err := settingsSvc.ChefEnabled(ctx); err != nil || !on {
@@ -750,6 +753,7 @@ func run() error {
 		Today:        handlers.NewTodayHandler(planViewSvc).WithClock(clock.Now),
 		Profile:      handlers.NewProfileHandler(profileSvc),
 		Kitchen:      handlers.NewKitchenHandler(profileSvc, kitchenSvc),
+		FoodRules:    handlers.NewFoodRuleHandler(foodRuleSvc, planBuilder.RuleDishes, clock.Now),
 		Taste:        handlers.NewTasteHandler(tasteSvc).WithKitchen(kitchenSvc, foodSvc, profileSvc),
 		Themes:       handlers.NewThemeHandler(themeSvc),
 		Finds:        handlers.NewFindsHandler(findSvc, settingsSvc.ChefEnabled),
