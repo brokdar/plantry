@@ -63,6 +63,7 @@ const GLOBAL_SETTINGS_SPECS = [
   "chef-trial.spec.ts",
   "cook-help.spec.ts",
   "import-check.spec.ts",
+  "ingredient-allergens.spec.ts",
   "discovery-explore-plan.spec.ts",
   "plan-anchor-settings.spec.ts",
   "plan-generate-heuristic.spec.ts",
