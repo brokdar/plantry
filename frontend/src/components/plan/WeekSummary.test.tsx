@@ -405,19 +405,40 @@ describe("WeekSummary: portions that spoil", () => {
     )
   })
 
-  it("names freezing only where the household freezes", () => {
-    const plan = withBatch({ surplus: 2, spare_unfrozen: 2 })
-    const view = (freezing: boolean) => (
-      <WeekSummary
-        plan={plan}
-        board={buildBoard(plan, i18n)}
-        freezing={freezing}
-        onMark={vi.fn()}
-      />
+  it("marks the cook meal of a routine's batch, not every meal it feeds", async () => {
+    const user = userEvent.setup()
+    const onMark = renderSummary(
+      withBatch({ routine: true, surplus: 2, spare_unfrozen: 2 })
     )
+    await user.click(chip()!)
+    expect(onMark).toHaveBeenLastCalledWith(["2026-11-01|3"])
+  })
+
+  it("marks where a batch was cooked that feeds no meal any more", async () => {
+    const user = userEvent.setup()
+    const plan = withBatch({ id: 99, links: [], surplus: 4, spare_unfrozen: 4 })
+    const onMark = renderSummary(plan)
+    await user.click(chip()!)
+    expect(onMark).toHaveBeenLastCalledWith(["2026-11-01|3"])
+  })
+
+  it("names freezing only where the household freezes and a dish can be frozen", () => {
+    const view = (freezing: boolean, freezable = true) => {
+      const plan = withBatch({ surplus: 2, spare_unfrozen: 2, freezable })
+      return (
+        <WeekSummary
+          plan={plan}
+          board={buildBoard(plan, i18n)}
+          freezing={freezing}
+          onMark={vi.fn()}
+        />
+      )
+    }
     const { rerender } = render(view(true))
     expect(chip()!.dataset.tip).toContain("freeze them")
     rerender(view(false))
+    expect(chip()!.dataset.tip).not.toContain("freeze")
+    rerender(view(true, false))
     expect(chip()!.dataset.tip).not.toContain("freeze")
   })
 

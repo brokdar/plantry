@@ -120,12 +120,16 @@ export function WeekSummary({
     hints.push({
       kind: "mark",
       id: "spoil",
-      // The meal a batch is cooked with, where its portions are changed.
-      // Without one here (cooked the week before, or ahead of its first
-      // meal) the meals it feeds.
+      // The meal a batch is cooked with (from its links: `cookOf` leaves out
+      // routines), where its portions are changed. Without one here (cooked
+      // the week before, or ahead of its first meal) the meals it feeds, and
+      // for a batch that feeds none any more the place it was cooked at.
       keys: spoiling.flatMap((s) => {
         const meals = cells.filter((c) => c.sessionIds.includes(s.id))
-        const cook = meals.filter((c) => c.cookOf.includes(s.id))
+        const cook = meals.filter((c) =>
+          s.links.some((l) => l.kind === "fresh" && l.plate_id === c.plate?.id)
+        )
+        if (meals.length === 0) return [`${s.cook_date}|${s.cook_slot_id}`]
         return (cook.length > 0 ? cook : meals).map((c) => c.key)
       }),
       icon: Hourglass,
@@ -136,7 +140,7 @@ export function WeekSummary({
       tip: tip(
         t("plan.week.hint_spoil_title"),
         t(
-          freezing
+          freezing && spoiling.some((s) => s.freezable === true)
             ? "plan.week.hint_spoil_tip_freeze"
             : "plan.week.hint_spoil_tip"
         )
