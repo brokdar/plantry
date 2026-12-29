@@ -52,6 +52,17 @@ export function allergenState(
   return inName.includes(code) ? "name" : "nothing"
 }
 
+/** `words` with `changes` (what `changedWords` gives) made to them. */
+export function withChanges(
+  words: AllergenWords,
+  changes: Record<string, boolean | null>
+): AllergenWords {
+  const merged = Object.entries({ ...words, ...changes })
+  return Object.fromEntries(
+    merged.filter((e): e is [string, boolean] => e[1] !== null)
+  )
+}
+
 /** What changed between two sets of words, as `PUT /foods/{id}/allergens`
  *  takes it (null takes a word back); undefined when nothing did. */
 export function changedWords(

@@ -13,6 +13,8 @@ vi.mock("@/lib/api/foods", async (importOriginal) => ({
   createFood: vi.fn(),
   updateFood: vi.fn(),
   setAllergens: vi.fn(),
+  setNoCook: vi.fn(),
+  refetchFood: vi.fn(),
   listPortions: vi.fn().mockResolvedValue({ items: [] }),
 }))
 vi.mock("@/lib/api/profile", async (importOriginal) => ({
@@ -35,7 +37,13 @@ vi.mock("@/components/images/ImageField", () => ({
   ImageField: () => <div data-testid="image-field" />,
 }))
 
-import { createFood, setAllergens, updateFood } from "@/lib/api/foods"
+import {
+  createFood,
+  refetchFood,
+  setAllergens,
+  setNoCook,
+  updateFood,
+} from "@/lib/api/foods"
 import { getProfile } from "@/lib/api/profile"
 import { IngredientEditor } from "./IngredientEditor"
 
@@ -219,6 +227,75 @@ describe("IngredientEditor allergens", () => {
     ).toBeInTheDocument()
     expect(createFood).toHaveBeenCalledOnce()
     expect(onSuccess).not.toHaveBeenCalled()
+  })
+
+  test("a nutrition refresh keeps what is not saved, and only that", async () => {
+    // Meanwhile soy was set and dairy taken back elsewhere.
+    vi.mocked(refetchFood).mockResolvedValue({
+      ...ketchup,
+      kcal_100g: 99,
+      allergen_words: { soy: true },
+    })
+    const onSuccess = vi.fn()
+    renderWithRouter(
+      <IngredientEditor
+        ingredient={{ ...ketchup, barcode: "4000000000017" }}
+        onSuccess={onSuccess}
+      />
+    )
+    await screen.findByTestId("allergen-celery")
+    await choose("celery", "Contains")
+    await click("Refresh nutrition")
+    await waitFor(() =>
+      expect(screen.getByLabelText("Calories (kcal)")).toHaveValue(99)
+    )
+    expect(await field("celery")).toHaveTextContent("Contains")
+    expect(await field("dairy")).toHaveTextContent("Automatic")
+    await click("Save")
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(setAllergens).toHaveBeenCalledExactlyOnceWith(7, { celery: true })
+  })
+
+  test("a product from the lookup keeps the allergens set before it", async () => {
+    const onSuccess = vi.fn()
+    renderWithRouter(<IngredientEditor onSuccess={onSuccess} />)
+    await choose("celery", "Contains")
+    await userEvent.click(screen.getByText("Scanned"))
+    expect(screen.getByLabelText("Name")).toHaveValue("Ketchup")
+    expect(await field("celery")).toHaveTextContent("Contains")
+    await click("Save")
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(setAllergens).toHaveBeenCalledExactlyOnceWith(55, { celery: true })
+  })
+
+  test("a failure after them leaves the allergens saved, and a change back counts", async () => {
+    vi.mocked(setNoCook).mockRejectedValue(new ApiError(500, "error.server"))
+    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await screen.findByTestId("allergen-celery")
+    await choose("Needs no cooking", "Yes")
+    await choose("celery", "Contains")
+    await click("Save")
+
+    await screen.findByRole("alert")
+    expect(setAllergens).toHaveBeenLastCalledWith(7, { celery: true })
+    await choose("celery", "Automatic")
+    await click("Save")
+    await waitFor(() => expect(setAllergens).toHaveBeenCalledTimes(2))
+    expect(setAllergens).toHaveBeenLastCalledWith(7, { celery: null })
+  })
+
+  test("a new ingredient gets its allergens before the rest", async () => {
+    vi.mocked(setNoCook).mockResolvedValue(ketchup)
+    const onSuccess = vi.fn()
+    renderWithRouter(<IngredientEditor onSuccess={onSuccess} />)
+    await userEvent.type(await screen.findByLabelText("Name"), "Ketchup")
+    await choose("Needs no cooking", "Yes")
+    await choose("celery", "Contains")
+    await click("Save")
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(vi.mocked(setAllergens).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(setNoCook).mock.invocationCallOrder[0]
+    )
   })
 
   test("a failed change keeps the choice in the form and is sent again", async () => {

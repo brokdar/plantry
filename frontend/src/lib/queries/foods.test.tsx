@@ -19,7 +19,14 @@ import {
   useSetShopSection,
   useUpdateFood,
 } from "./foods"
-import { foodKeys, planKeys, setupKeys, shoppingKeys, todayKeys } from "./keys"
+import {
+  foodKeys,
+  planKeys,
+  setupKeys,
+  shoppingKeys,
+  substituteKeys,
+  todayKeys,
+} from "./keys"
 
 vi.mock("@/lib/api/foods", () => ({
   createFood: vi.fn(),
@@ -45,6 +52,7 @@ import {
 
 const FOODS_AND_PLAN = [
   foodKeys.all,
+  substituteKeys.all,
   planKeys.all,
   todayKeys.all,
   shoppingKeys.all,

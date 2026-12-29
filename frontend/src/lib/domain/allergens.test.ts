@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   allergenState,
   changedWords,
+  withChanges,
   type AllergenState,
   type AllergenWords,
 } from "./allergens"
@@ -42,4 +43,13 @@ describe("changedWords", () => {
   ])("%j to %j: %j", (from, to, want) => {
     expect(changedWords(from, to)).toEqual(want)
   })
+})
+
+it("withChanges sets, replaces and takes back", () => {
+  expect(
+    withChanges(
+      { dairy: true, egg: true, soy: false },
+      { celery: true, egg: null, soy: true }
+    )
+  ).toEqual({ dairy: true, soy: true, celery: true })
 })

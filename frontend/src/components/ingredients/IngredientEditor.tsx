@@ -76,7 +76,11 @@ import {
 import type { LeafFood } from "@/lib/api/foods"
 import type { LookupCandidate } from "@/lib/api/lookup"
 import { ApiError } from "@/lib/api/client"
-import { changedWords, type AllergenWords } from "@/lib/domain/allergens"
+import {
+  changedWords,
+  withChanges,
+  type AllergenWords,
+} from "@/lib/domain/allergens"
 
 interface IngredientEditorProps {
   ingredient?: LeafFood
@@ -278,16 +282,28 @@ export function IngredientEditor({
     if (!isEdit && !scanAtStart) nameInputRef.current?.focus()
   }, [isEdit, scanAtStart])
 
+  /** The allergens set since the form started or was last saved, compared with
+   *  what it started from: a word set elsewhere since then is not taken back. */
+  function unsavedWords(allergens = form.getValues("allergens")) {
+    const from = form.formState.defaultValues?.allergens ?? {}
+    return changedWords(from as AllergenWords, allergens)
+  }
+
+  /** Fills the form anew but keeps the allergens the user has not saved yet,
+   *  still as changes: they come from the label, not from the new values. */
+  function resetTo(values: LeafFoodFormValues) {
+    const words = unsavedWords()
+    form.reset(values)
+    if (words) {
+      form.setValue("allergens", withChanges(values.allergens, words))
+    }
+  }
+
   async function onSubmit(values: LeafFoodFormValues, done?: () => void) {
     // no_cook and the serving size share their own endpoint, the allergens
     // have theirs; the food payload carries the role only.
     const { no_cook: noCook, serving_g: servingG, allergens, ...v } = values
-    // Against what the form started from: a word set elsewhere since then
-    // must not be taken back.
-    const words = changedWords(
-      (form.formState.defaultValues?.allergens ?? {}) as AllergenWords,
-      allergens
-    )
+    const words = unsavedWords(allergens)
     try {
       if (isEdit && ingredient) {
         const names = { [otherLang]: v.names?.[otherLang] ?? "" }
@@ -295,6 +311,16 @@ export function IngredientEditor({
           id: ingredient.id,
           data: { ...v, names },
         })
+        // Before the rest: another failure must not leave them out unsaid.
+        if (words) {
+          await allergensMutation.mutateAsync({
+            id: ingredient.id,
+            name: v.name,
+            words,
+          })
+          // Saved: from here on a change counts against these.
+          form.resetField("allergens", { defaultValue: allergens })
+        }
         if (
           noCook !== noCookOverride(ingredient) ||
           servingG !== (ingredient.serving_g ?? null)
@@ -305,27 +331,20 @@ export function IngredientEditor({
             servingG,
           })
         }
-        if (words) {
-          await allergensMutation.mutateAsync({
-            id: ingredient.id,
-            name: v.name,
-            words,
-          })
-        }
       } else {
         const created = await createMutation.mutateAsync(v)
+        let withoutWords = false
+        if (words) {
+          await allergensMutation
+            .mutateAsync({ id: created.id, name: v.name, words })
+            .catch(() => (withoutWords = true))
+        }
         if (noCook !== null || servingG !== null) {
           // The ingredient exists now: a failed override is toasted by the
           // mutation and must not stop the save (a retry would duplicate it).
           await noCookMutation
             .mutateAsync({ id: created.id, value: noCook, servingG })
             .catch(() => undefined)
-        }
-        let withoutWords = false
-        if (words) {
-          await allergensMutation
-            .mutateAsync({ id: created.id, name: v.name, words })
-            .catch(() => (withoutWords = true))
         }
         if (stagedImage) {
           try {
@@ -395,7 +414,7 @@ export function IngredientEditor({
 
   async function handleLookupSelect(candidate: LookupCandidate) {
     const turn = ++photoTurn.current
-    form.reset(toFormValues(candidate))
+    resetTo(toFormValues(candidate))
     setApplied(candidate)
     latestMatch.current = candidate
     // The photo of an earlier match does not belong to this one.
@@ -471,7 +490,7 @@ export function IngredientEditor({
             <IngredientMetaToolbar
               ingredient={ingredient}
               disabled={isPending}
-              onRefetched={(updated) => form.reset(toFormValues(updated))}
+              onRefetched={(updated) => resetTo(toFormValues(updated))}
             />
           )}
 

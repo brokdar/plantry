@@ -47,7 +47,13 @@ import type { ShopSection } from "@/lib/api/shopping"
 import { ApiError } from "@/lib/api/client"
 import { queryClient } from "@/lib/query-client"
 import { toast, toastError } from "@/lib/toast"
-import { foodKeys, planKeys, setupKeys, shoppingKeys } from "./keys"
+import {
+  foodKeys,
+  planKeys,
+  setupKeys,
+  shoppingKeys,
+  substituteKeys,
+} from "./keys"
 import { invalidatePlanViews, useUndoToast } from "./plan"
 
 export function useFoods(
@@ -156,8 +162,8 @@ export function useEnsureLeaf() {
 }
 
 /** Saves a food. Its name and its ingredients say what it and every recipe
- *  above it contain, and the plan is checked for that (H5), so all foods and
- *  the plan views refetch. */
+ *  above it contain. The plan is checked for that (H5) and the substitutes are
+ *  filtered by it, so all of them refetch. */
 export function useUpdateFood() {
   const { t } = useTranslation()
   return useMutation({
@@ -165,6 +171,7 @@ export function useUpdateFood() {
       updateFood(id, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: foodKeys.all })
+      void queryClient.invalidateQueries({ queryKey: substituteKeys.all })
       void invalidatePlanViews(queryClient)
     },
     onError: (err) => toastError(err, t),
@@ -272,8 +279,8 @@ export function useSetNoCook() {
 const ALLERGENS_FAILED_ID = "allergens-failed"
 
 /** Stores the user's word on what an ingredient contains. Recipes show what
- *  their ingredients hold and the plan is checked for it (H5), so all foods
- *  and the plan views refetch. The ingredient itself is saved by then, which
+ *  their ingredients hold, the plan is checked for it (H5) and the substitutes
+ *  are filtered by it, so all of them refetch. The ingredient itself is saved by then, which
  *  the error says. */
 export function useSetAllergens() {
   const { t } = useTranslation()
@@ -293,6 +300,7 @@ export function useSetAllergens() {
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: foodKeys.all }),
+        qc.invalidateQueries({ queryKey: substituteKeys.all }),
         invalidatePlanViews(qc),
       ]),
     onError: (err, { name }) => {
