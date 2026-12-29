@@ -17,6 +17,7 @@ import { SettingsGroup } from "../controls"
 import { useSavedNote } from "../setting-field"
 import { formatPortions } from "../household"
 import { HouseholdHelper } from "../HouseholdHelper"
+import { LabelChecks } from "../LabelChecks"
 import { AllergiesInput, DietTypePicker } from "../ProfileEditor"
 import { NutritionFields } from "../NutritionPolicyFields"
 import { SettingRow } from "../SettingRow"
@@ -116,6 +117,7 @@ function HouseholdFields({ profile }: { profile: Profile }) {
             </Link>
           }
         />
+        <LabelChecks />
       </SettingRow>
 
       {profile.diet_type === "omnivore" && (

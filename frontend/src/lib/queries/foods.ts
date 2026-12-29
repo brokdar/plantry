@@ -3,6 +3,7 @@ import {
   useQuery,
   useMutation,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
@@ -18,6 +19,7 @@ import {
   getScaled,
   listFoodMacros,
   listFoods,
+  listLabelChecks,
   listPortions,
   listVariants,
   refetchFood,
@@ -86,6 +88,15 @@ export function useFixLeafNutrition() {
       void qc.invalidateQueries({ queryKey: foodKeys.all })
     },
     onError: (err) => toastError(err, t),
+  })
+}
+
+/** The ingredients whose label tells what Plantry can't: of the recipes that
+ *  are not archived, or of one `recipe`. */
+export function useLabelChecks(recipe?: number) {
+  return useQuery({
+    queryKey: [...foodKeys.labelChecks(), recipe ?? "all"],
+    queryFn: () => listLabelChecks(recipe),
   })
 }
 
@@ -275,13 +286,20 @@ export function useSetNoCook() {
   })
 }
 
+/** Recipes show what their ingredients hold, the plan is checked for it (H5)
+ *  and the substitutes are filtered by it, so all of them refetch. */
+const invalidateAllergens = (qc: QueryClient) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: foodKeys.all }),
+    qc.invalidateQueries({ queryKey: substituteKeys.all }),
+    invalidatePlanViews(qc),
+  ])
+
 /** The next try takes the last failure off the screen. */
 const ALLERGENS_FAILED_ID = "allergens-failed"
 
-/** Stores the user's word on what an ingredient contains. Recipes show what
- *  their ingredients hold, the plan is checked for it (H5) and the substitutes
- *  are filtered by it, so all of them refetch. The ingredient itself is saved by then, which
- *  the error says. */
+/** Stores the user's word on what an ingredient contains. The ingredient itself
+ *  is saved by then, which the error says. */
 export function useSetAllergens() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -297,18 +315,41 @@ export function useSetAllergens() {
     onMutate: () => {
       toast.dismiss(ALLERGENS_FAILED_ID)
     },
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: foodKeys.all }),
-        qc.invalidateQueries({ queryKey: substituteKeys.all }),
-        invalidatePlanViews(qc),
-      ]),
+    onSuccess: () => invalidateAllergens(qc),
     onError: (err, { name }) => {
       toast.error(t("allergens.save_failed", { name }), {
         description:
           err instanceof ApiError ? t(err.messageKey, err.params) : undefined,
         id: ALLERGENS_FAILED_ID,
         duration: 10_000,
+      })
+    },
+  })
+}
+
+/** Stores one answer read from a label; `null` takes it back. Answers run one
+ *  after another, so a quick change of mind is what stays. */
+export function useAnswerLabel() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  return useMutation({
+    scope: { id: "label-answers" },
+    mutationFn: ({
+      id,
+      allergen,
+      contains,
+    }: {
+      id: number
+      name: string
+      allergen: string
+      contains: boolean | null
+    }) => setAllergens(id, { [allergen]: contains }),
+    // Not awaited: the next answer waits for this one.
+    onSuccess: () => void invalidateAllergens(qc),
+    onError: (err, { name }) => {
+      toast.error(t("allergens.label.save_failed", { name }), {
+        description:
+          err instanceof ApiError ? t(err.messageKey, err.params) : undefined,
       })
     },
   })

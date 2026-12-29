@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import type { ComposedFood, FoodAllergen } from "@/lib/api/foods"
 import { allergenName } from "@/lib/i18n/allergens"
+import { useLabelChecks } from "@/lib/queries/foods"
 
 /** The allergens in the order given, those brought by exactly the same
  *  ingredients together. */
@@ -20,6 +21,19 @@ function byIngredients(allergens: readonly FoodAllergen[]) {
     else groups.set(key, { codes: [code], from })
   }
   return [...groups]
+}
+
+/** An ingredient's name, linked to where its allergens are set. */
+function IngredientLink({ id, name }: { id?: number; name?: string }) {
+  return (
+    <Link
+      to="/recipes/ingredients/$id/edit"
+      params={{ id: String(id) }}
+      className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:py-3.5"
+    >
+      {name}
+    </Link>
+  )
 }
 
 /** What the recipe contains as far as Plantry knows, each with every
@@ -48,15 +62,38 @@ export function RecipeAllergens({
           {from.map((a, j) => (
             <Fragment key={a.food_id}>
               {j > 0 && ", "}
-              <Link
-                to="/recipes/ingredients/$id/edit"
-                params={{ id: String(a.food_id) }}
-                className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:py-3.5"
-              >
-                {a.ingredient}
-              </Link>
+              <IngredientLink id={a.food_id} name={a.ingredient} />
             </Fragment>
           ))}
+          )
+        </Fragment>
+      ))}
+    </p>
+  )
+}
+
+/** The ingredients that could contain one of the household's allergens, which
+ *  only their label tells: "Check the label: Ketchup (celery)". Nothing when
+ *  nothing is open: that is no "free of". */
+export function RecipeLabelChecks({ id }: { id: number }) {
+  const { t, i18n } = useTranslation()
+  const items = useLabelChecks(id).data?.items ?? []
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" })
+  if (items.length === 0) return null
+  return (
+    <p
+      className="text-small text-ink-muted pointer-coarse:leading-8"
+      data-testid="recipe-label-checks"
+    >
+      {t("allergens.label.recipe")}{" "}
+      {items.map((item, i) => (
+        <Fragment key={item.food_id}>
+          {i > 0 && ", "}
+          <IngredientLink id={item.food_id} name={item.name} />
+          {"\u00a0("}
+          <span className="text-ink">
+            {list.format(item.allergens.map((code) => allergenName(code, t)))}
+          </span>
           )
         </Fragment>
       ))}

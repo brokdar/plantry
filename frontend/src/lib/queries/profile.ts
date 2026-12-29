@@ -16,7 +16,7 @@ import {
 } from "@/lib/api/profile"
 import { toastError } from "@/lib/toast"
 
-import { profileKeys, restrictionAllergensKey } from "./keys"
+import { foodKeys, profileKeys, restrictionAllergensKey } from "./keys"
 import { invalidatePlanViews } from "./plan"
 
 export function useProfile() {
@@ -79,6 +79,9 @@ export function usePatchProfile() {
           predicate: (q) => q.queryKey[0] !== profileKeys.detail[0],
         })
         return
+      }
+      if (patch.dietary_restrictions) {
+        void qc.invalidateQueries({ queryKey: foodKeys.labelChecks() })
       }
       // The plan check reads nearly every field: diet, allergies, household,
       // goal, targets and body data.

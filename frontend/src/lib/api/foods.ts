@@ -548,6 +548,23 @@ export function setAllergens(
   })
 }
 
+/** An ingredient for which only the label can tell whether it contains the
+ *  allergens listed: Plantry doesn't know. Those of the household only. */
+export interface LabelCheck {
+  food_id: number
+  name: string
+  allergens: string[]
+  recipes: { id: number; name: string }[]
+}
+
+/** GET /api/foods/label-checks: the ingredients of every recipe that is not
+ *  archived, most used first, or those of one recipe. */
+export function listLabelChecks(
+  recipe?: number
+): Promise<{ items: LabelCheck[] }> {
+  return apiFetch(`/foods/label-checks${recipe ? `?recipe=${recipe}` : ""}`)
+}
+
 // ── Portions ──────────────────────────────────────────────────────────
 
 export function listPortions(
