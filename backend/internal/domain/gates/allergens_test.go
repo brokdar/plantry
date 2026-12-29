@@ -7,8 +7,8 @@ import (
 )
 
 // The user's word goes before what the names show, per group and in either
-// direction; what they said about dairy is said about lactose too, unless
-// they said something about lactose itself.
+// direction; what they said about dairy is said about lactose too, and "holds
+// lactose" is "holds dairy", unless they said something about the other one.
 func TestAllergens(t *testing.T) {
 	det := func(code string) Allergen { return Allergen{code, true, AllergenDetected} }
 	user := func(code string, holds bool) Allergen { return Allergen{code, holds, AllergenUser} }
@@ -30,6 +30,7 @@ func TestAllergens(t *testing.T) {
 		{"no dairy, so no lactose", []string{"Sahne"}, map[string]bool{"dairy": false}, []Allergen{user("dairy", false), user("lactose", false)}},
 		{"holds dairy but no lactose", []string{"Sahne"}, map[string]bool{"dairy": true, "lactose": false}, []Allergen{user("dairy", true), user("lactose", false)}},
 		{"no dairy but lactose", []string{"Aufstrich"}, map[string]bool{"dairy": false, "lactose": true}, []Allergen{user("dairy", false), user("lactose", true)}},
+		{"holds lactose, so dairy", []string{"Wurst"}, map[string]bool{"lactose": true}, []Allergen{user("dairy", true), user("lactose", true)}},
 		{"no lactose leaves the milk to the name", []string{"Sahne"}, map[string]bool{"lactose": false}, []Allergen{det("dairy"), user("lactose", false)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

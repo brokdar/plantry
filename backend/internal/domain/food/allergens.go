@@ -58,23 +58,23 @@ func (f *Food) GateAllergens() map[string]bool {
 }
 
 // GateAllergensOf is GateAllergens for any food of nodes, a LoadTrees result.
-// A recipe holds what its ingredients hold and nothing else, whatever it is
-// called; one without an ingredient has only its name to go by (nil).
+// A recipe holds what its ingredients hold. It is said not to hold a group
+// when the user denied it on an ingredient whose name shows it and no other
+// ingredient holds it; every other group is left to the recipe's own name.
 func GateAllergensOf(nodes map[int64]*Food, id int64) map[string]bool {
 	f := nodes[id]
 	if f.Kind == KindLeaf {
 		return f.GateAllergens()
 	}
-	ings := (&walk{nodes: nodes}).ingredients(f, 0, map[int64]bool{}, nil)
-	if len(ings) == 0 {
-		return nil
-	}
 	out := map[string]bool{}
-	for _, code := range gates.AllergenCodes {
-		out[code] = false
-	}
-	for _, a := range AllergensIn(ings) {
-		out[a.Code] = true
+	for _, in := range (&walk{nodes: nodes}).ingredients(f, 0, map[int64]bool{}, nil) {
+		shown := LeafName{Name: in.Name, Other: in.Other}.AllergenGroups()
+		for _, a := range in.AllergenGroups() {
+			denied := !a.Holds && slices.ContainsFunc(shown, func(s gates.Allergen) bool { return s.Code == a.Code })
+			if a.Holds || (denied && !out[a.Code]) {
+				out[a.Code] = a.Holds
+			}
+		}
 	}
 	return out
 }

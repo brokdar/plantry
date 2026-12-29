@@ -29,7 +29,8 @@ type Allergen struct {
 // show; the others are held when any name shows them (IngredientAllergens).
 //
 // Milk sugar comes with milk: what the user said about dairy is said about
-// lactose too, unless they said something about lactose itself.
+// lactose too, and "holds lactose" is "holds dairy", unless they said
+// something about the other one itself. "No lactose" says nothing about dairy.
 func Allergens(names []string, said map[string]bool) []Allergen {
 	var held []string
 	for _, n := range names {
@@ -38,8 +39,12 @@ func Allergens(names []string, said map[string]bool) []Allergen {
 	var out []Allergen
 	for _, code := range AllergenCodes {
 		holds, ok := said[code]
-		if !ok && code == "lactose" {
+		switch {
+		case ok:
+		case code == "lactose":
 			holds, ok = said["dairy"]
+		case code == "dairy" && said["lactose"]:
+			holds, ok = true, true
 		}
 		switch {
 		case ok:
