@@ -207,7 +207,7 @@ Requirement ids are stable; plans and tests cite them.
 
 ### 5.9 Own recipe changes and recipe chat (VAR)
 
-- **VAR-1** A change request ("spicier, with coconut yoghurt") creates a filled variant in the recipe's variant group with a changes list, through MATCH and GATE.
+- **VAR-1** A change request ("spicier, with coconut yoghurt") creates a filled variant in the recipe's variant group with a changes list, through MATCH and GATE. It makes as many portions as the recipe: amounts plainly given for another number of portions are scaled, unclear ones stay and are flagged (as in every edit). A variant that changes no food, amount or step is refused; so is such an edit, unless it gives the recipe a new name that does not claim to be free of something new ("selleriefrei", "vegan"). A kept line stays the recipe's own ingredient. A name that is taken gets a short ending.
 - **VAR-2** "Change the recipe itself" edits in place with a before/after diff and Undo. As with manual edits today, past plates show the recipe as it now is; when the recipe sits on confirmed future plates, the assistant says so before saving (their shopping changes).
 - **VAR-3** The planner treats a recipe and its variants as one dish for H8 and repeats.
 - **VAR-4** What the assistant may do on recipes from chat or an entry point: create a variant (no confirmation needed; undoable), edit in place (only on an explicit request; diff shown; undoable), set or correct attributes (user values stay), start a find, propose taste items (confirm chip, TASTE-8). It never deletes a recipe; archive is the user's action.
@@ -215,7 +215,7 @@ Requirement ids are stable; plans and tests cite them.
 
 ### 5.10 Gates (GATE)
 
-- **GATE-1 Block** (not saved, not planned): an unmatched line; an allergen, never item or diet conflict, including hidden ones (pesto, Worcestershire, fish sauce, gelatine); a core temperature below the stricter of USDA and BfR for mince, poultry, pork and fish; dried kidney beans not boiled; garlic or herbs in oil stored; canning or preserving; keep days beyond the safety table; missing name, ingredients, steps or yield; baking outside its ratio band.
+- **GATE-1 Block** (not saved, not planned): an unmatched line; an allergen, never item or diet conflict, including hidden ones (pesto, Worcestershire, fish sauce, gelatine); a core temperature below the stricter of USDA and BfR for mince, poultry, pork and fish; dried kidney beans not boiled; garlic or herbs in oil stored; canning or preserving; keep days beyond the safety table; missing name, ingredients, steps or yield; baking outside its ratio band. A changed recipe is not blocked for a safety rule (temperature, storage, keep days, baking) its original breaks too, unless the change makes it worse or a new ingredient or step brings the hazard; it is flagged. A variant whose only block is its keep days is saved with the days that are safe.
 - **GATE-2 Slot block:** missing equipment or over the slot's time allowance makes the recipe ineligible for that slot only.
 - **GATE-3 Flag** (shown, not blocking): outlier amounts, raw or lightly cooked egg, rare whole-muscle beef or lamb, fewer versions checked than FIND-11 wants, high sodium per portion.
 - **GATE-4** An autonomous find that fails GATE-1 is dropped (failed) and the next candidate tried; a requested find waits under Needs your check.

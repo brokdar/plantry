@@ -77,7 +77,8 @@ func decodeRecipeInput(input json.RawMessage) (recipeInput, error) {
 func changeOutput(res recipechange.Result, extra map[string]any) json.RawMessage {
 	out := map[string]any{"saved": res.FoodID != 0, "check": res.Check}
 	if res.FoodID != 0 {
-		out["recipe_id"], out["changes"], out["undo"] = res.FoodID, res.Changes, res.Undo
+		out["recipe_id"], out["name"], out["portions"] = res.FoodID, food.Data(res.Name), res.Portions
+		out["changes"], out["undo"] = res.Changes, res.Undo
 	}
 	for k, v := range extra {
 		out[k] = v
@@ -90,7 +91,9 @@ func toolCreateVariant(rc RecipeChanger) Tool {
 		Name: createVariantName,
 		Description: "Save a changed recipe as a variant (\"spicier\"); the original stays. " +
 			"Give the whole recipe: lines as \"amount unit food\", steps, changes (one sentence each: what and why). " +
-			"saved false: check.blocks says why; tell the user.",
+			"Every amount is for all the portions the recipe makes (find_foods: portions times g); keep an unchanged ingredient's name and amount. " +
+			"name says what changed, never the original's name. " +
+			"saved false: check.blocks says why; correct it or tell the user. check.flags: tell the user once.",
 		Schema: json.RawMessage(`{"type":"object","required":["recipe_id","recipe"],"properties":{"recipe_id":{"type":"integer"},` +
 			recipeSchema + `},"additionalProperties":false}`),
 		Handler: func(ctx context.Context, input json.RawMessage) (json.RawMessage, ToolEffect, error) {

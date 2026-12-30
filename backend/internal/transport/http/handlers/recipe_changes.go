@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/recipechange"
 )
@@ -102,6 +103,10 @@ func writeRecipeChangeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, "error.ai.provider_missing")
 		return
 	}
-	status, key := toHTTPFor(w, err, "food")
+	resource := "food"
+	if errors.Is(err, domain.ErrDuplicateName) {
+		resource = "recipe"
+	}
+	status, key := toHTTPFor(w, err, resource)
 	writeError(w, status, key)
 }

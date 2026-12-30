@@ -388,4 +388,38 @@ func TestRecipeChange_AskKnowsTheAllergens(t *testing.T) {
 	assert.Contains(t, added, "Never name one of those others, and never ask to check its label")
 	assert.Contains(t, added, "at most one short closing sentence")
 	assert.Contains(t, without, `in German say "du", never "Sie"`)
+	// "Make it celery-free" brought the same sausage as "ohne Sellerie".
+	assert.Contains(t, without, "When no food, amount or step would change (only \"check the label\") and the user asks for no new name")
+}
+
+// twice is a matcher that brings one online food for every line, implausible
+// for its name, so the second is not taken for the first.
+type twice struct{}
+
+func (twice) Match(_ context.Context, req food.MatchRequest) (*food.MatchResult, error) {
+	res := &food.MatchResult{}
+	for i, l := range req.Lines {
+		kcal, macro := 150.0, 5.0
+		res.Lines = append(res.Lines, food.LineMatch{Grams: &l.Amount, Candidates: []food.Candidate{{
+			Name: l.Name, Source: food.SourceFDC, FdcID: 9000 + i, Kcal100g: &kcal, Protein100g: &macro, Fat100g: &macro, Carbs100g: &macro,
+		}}})
+	}
+	return res, nil
+}
+
+// A name clash of a new ingredient read "an ingredient with this name already
+// exists" on a request to change a recipe.
+func TestRecipeChange_NameClashIsAboutTheRecipe(t *testing.T) {
+	t.Parallel()
+	e := newRCEnv(t)
+	events := foodevent.NewService(sqlite.NewTxRunner(e.db), sqlite.NewFoodEventRepo(e.db), map[foodevent.Kind]foodevent.Restorer{}, nil)
+	svc := recipechange.NewService(e.foods, sqlite.NewFoodOriginRepo(e.db), twice{}, sqlite.NewRecipeChangeRepo(e.db), e.prof, events)
+	r := chi.NewRouter()
+	r.Post("/api/foods/{id}/edit", handlers.NewRecipeChangeHandler(svc).Edit)
+	e.api = r
+	code, out := e.do(t, http.MethodPost, e.path(e.curry.ID, "/edit"), map[string]any{
+		"name": "Curry", "ingredients": []string{"400 g chickpeas", "100 g Naturreis", "50 g Naturreis"}, "steps": []string{"Simmer."}, "changes": []string{"Rice."},
+	})
+	assert.Equal(t, http.StatusConflict, code)
+	assert.Equal(t, "error.recipe.duplicate_name", out["message_key"])
 }

@@ -3,6 +3,8 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import type { RecipeCheck } from "@/lib/api/recipechange"
+import de from "@/lib/i18n/de.json"
+import en from "@/lib/i18n/en.json"
 import { renderWithRouter } from "@/test/render"
 
 import { AskRecipe } from "./AskRecipe"
@@ -53,6 +55,66 @@ describe("AskRecipe", () => {
     )
     expect(askAboutRecipe).toHaveBeenCalledWith(7, expect.any(String))
     expect(screen.getByRole("link", { name: "Spicy" })).toBeInTheDocument()
+  })
+
+  it("a saved variant shows its saved name and what was adjusted", async () => {
+    const flag = (code: string, params: Record<string, string>) => ({
+      code,
+      ingredient: -1,
+      step: -1,
+      params,
+      reason: "English reason of the backend",
+    })
+    vi.mocked(askAboutRecipe).mockResolvedValue({
+      kind: "variant",
+      proposal: { name: "Curry", ingredients: [], steps: [], changes: [] },
+      variant: {
+        food_id: 9,
+        name: "Curry (variant)",
+        changes: ["More tofu."],
+        undo,
+        check: {
+          ...okCheck,
+          flags: [
+            flag("amounts_too_small", { portions: "3" }),
+            flag("keep_days_lowered", { days: "2", max: "1", group: "rice" }),
+          ],
+        },
+      },
+    })
+    renderWithRouter(<AskRecipe recipeId={7} />)
+    await userEvent.click(await screen.findByTestId("ask-chip-variant"))
+    expect(
+      await screen.findByRole("link", { name: "Curry (variant)" })
+    ).toBeInTheDocument()
+    const flags = screen.getAllByTestId("recipe-check-flag")
+    expect(flags).toHaveLength(2)
+    expect(flags[0]).toHaveTextContent(
+      "The amounts were too small for 3 portions and were adjusted."
+    )
+    expect(flags[1]).toHaveTextContent("keep 1 instead of 2 days")
+  })
+
+  it.each([en, de])("every finding has a text ($recipe_chat.title)", (l) => {
+    for (const code of [
+      "keep_days",
+      "keep_days_lowered",
+      "core_temp_low",
+      "rare_unsafe",
+      "garlic_herbs_in_oil",
+      "canning",
+      "baking_ratio",
+      "kidney_beans_unboiled",
+      "raw_egg",
+      "amount_outlier",
+      "high_sodium",
+      "rare_whole_muscle",
+      "nothing_changed",
+      "amounts_too_small_one",
+      "amounts_too_large_other",
+      "amounts_unclear_other",
+    ])
+      expect(l.recipe_chat.gate).toHaveProperty(code)
   })
 
   it("a blocked variant says why and saves nothing", async () => {

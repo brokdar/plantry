@@ -1474,6 +1474,9 @@
       "cross_site": "Plantry hat eine Änderung abgelehnt, die von einer anderen Website kam.",
       "content_type": "Plantry hat eine Änderung in einem unerwarteten Format abgelehnt."
     },
+    "recipe": {
+      "duplicate_name": "Das Rezept wurde nicht gespeichert: Eine neue Zutat darin heißt wie eine, die du schon hast."
+    },
     "ingredient": {
       "duplicate_name": "Eine Zutat mit diesem Namen existiert bereits.",
       "in_use": "Diese Zutat wird in einer Komponente verwendet und kann nicht gelöscht werden.",
@@ -3770,6 +3773,25 @@
     "changes_title": "Was sich geändert hat",
     "gate": {
       "unmatched_ingredient": "{{name}} ist keinem Lebensmittel zugeordnet.",
+      "amounts_too_small_one": "Die Mengen waren zu klein für {{count}} Portion und wurden angepasst.",
+      "amounts_too_small_other": "Die Mengen waren zu klein für {{count}} Portionen und wurden angepasst.",
+      "amounts_too_large_one": "Die Mengen waren zu groß für {{count}} Portion und wurden angepasst.",
+      "amounts_too_large_other": "Die Mengen waren zu groß für {{count}} Portionen und wurden angepasst.",
+      "amounts_unclear_one": "Die Mengen passen vielleicht nicht zu {{count}} Portion. Sie bleiben wie vorgeschlagen.",
+      "amounts_unclear_other": "Die Mengen passen vielleicht nicht zu {{count}} Portionen. Sie bleiben wie vorgeschlagen.",
+      "nothing_changed": "Es würde sich nichts ändern: Zutaten, Mengen und Schritte sind gleich. Nenne eine Zutat zum Tauschen oder prüfe ihr Etikett.",
+      "core_temp_low": "Die Kerntemperatur in den Schritten ({{stated}} Grad) ist zu niedrig. Sicher ist es ab {{min}} °C.",
+      "rare_unsafe": "Hackfleisch, Geflügel und Schweinefleisch müssen durchgegart sein, nicht rosa oder roh.",
+      "kidney_beans_unboiled": "{{name}}: Getrocknete Bohnen müssen mindestens 10 Minuten sprudelnd kochen.",
+      "garlic_herbs_in_oil": "Knoblauch oder Kräuter in Öl nicht aufbewahren: Darin können gefährliche Keime wachsen. Frisch machen und gleich verbrauchen.",
+      "canning": "Einkochen, Einlegen und Fermentieren ist nur mit einem geprüften Rezept sicher.",
+      "baking_ratio": "Die Mengen für diesen Teig passen nicht zusammen. Er gelingt vielleicht nicht.",
+      "raw_egg": "Enthält rohes oder kaum gegartes Ei: nichts für Schwangere, kleine Kinder und Menschen mit schwachem Immunsystem.",
+      "amount_outlier": "{{name}}: {{per_portion_g}} g pro Portion sind viel.",
+      "high_sodium": "Enthält viel Salz pro Portion.",
+      "rare_whole_muscle": "Rind oder Lamm, das innen noch rosa ist: nichts für Schwangere und Menschen mit schwachem Immunsystem.",
+      "keep_days": "Es soll {{days}} Tage haltbar sein. Mit diesen Zutaten ist das länger als sicher (höchstens {{max}}).",
+      "keep_days_lowered": "Hält jetzt {{max}} statt {{days}} Tage: Länger ist mit diesen Zutaten nicht sicher.",
       "allergen": "{{name}} enthält {{allergen}}.",
       "diet_conflict": "{{name}} passt nicht zur Ernährungsweise.",
       "never_item": "{{name}} steht auf der Nie-Liste.",

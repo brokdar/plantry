@@ -346,6 +346,47 @@ func onlyFreeWords(part string) bool {
 	return true
 }
 
+// FreeClaims lists the allergen groups a dish's name claims to be free of: by a
+// free word ("vegan", "glutenfrei"), by a group's name with the ending of a
+// restriction chip ("selleriefrei"), or by one after "ohne" or before "free".
+// It is for names of dishes only; an ingredient's name is read by heldIn.
+func FreeClaims(name string) []string {
+	folded := diet.Fold(name)
+	var out []string
+	for _, p := range nameParts(folded) {
+		for _, g := range allergenGroups {
+			if containsAny(p+" ", g.free) {
+				out = appendUnique(out, g.code)
+			}
+		}
+		if containsAny(p+" ", lactoseFree) {
+			out = appendUnique(out, "lactose")
+		}
+	}
+	for _, w := range words(strings.ReplaceAll(folded, "-", "")) {
+		for _, end := range append([]string{""}, endings...) {
+			stem := strings.TrimSuffix(w, end)
+			if slices.ContainsFunc(chipSuffixes, func(suf string) bool { return strings.HasSuffix(stem, suf) }) {
+				out = appendUnique(out, RestrictionAllergens(stem)...)
+			}
+		}
+	}
+	for _, free := range []string{" ohne ", " without ", " free of ", " frei von "} {
+		for _, after := range strings.Split(normal(folded), free)[1:] {
+			after, _, _ = strings.Cut(" "+after, " mit ")
+			after, _, _ = strings.Cut(after, " with ")
+			out = appendUnique(out, RestrictionAllergens(after)...)
+		}
+	}
+	ws := words(folded)
+	for i, w := range ws {
+		if i > 0 && (w == "free" || w == "frei") {
+			out = appendUnique(out, RestrictionAllergens(ws[i-1])...)
+		}
+	}
+	return out
+}
+
 // notHidden cuts the raw ingredients named after a dish of hidden before it
 // is looked for: lasagne sheets are pasta, risotto rice is rice.
 var notHidden = strings.NewReplacer("lasagneplatte", " ", "lasagne sheet", " ", "lasagna sheet", " ", "lasagne noodle", " ",

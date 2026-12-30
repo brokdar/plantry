@@ -95,6 +95,22 @@ func TestRecipeTools_CreateVariantSavesAndBlockRefuses(t *testing.T) {
 	assert.NotEmpty(t, got["check"].(map[string]any)["blocks"])
 }
 
+// The save says for how many portions it is, under which name, and that the
+// amounts look like another number of portions.
+func TestRecipeTools_VariantSaysPortionsNameAndDoubts(t *testing.T) {
+	t.Parallel()
+	e := newRecipeToolEnv(t)
+	in := recipe("100 g chickpeas", "75 g tomato", "1 g chili flakes")
+	in["name"] = "Curry"
+	got := e.call(t, "create_variant", map[string]any{"recipe_id": e.curry.ID, "recipe": in})
+	require.Equal(t, true, got["saved"], got)
+	assert.InDelta(t, 4, got["portions"], 0)
+	assert.Equal(t, "Curry (variant)", got["name"])
+	flags := got["check"].(map[string]any)["flags"].([]any)
+	require.Len(t, flags, 1)
+	assert.Equal(t, "amounts_unclear", flags[0].(map[string]any)["code"])
+}
+
 func TestRecipeTools_EditAsksBeforeConfirmedPlates(t *testing.T) {
 	t.Parallel()
 	e := newRecipeToolEnv(t)

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,10 +62,14 @@ func (c Check) Blocked() bool { return len(c.Blocks) > 0 }
 type Result struct {
 	Food *food.Food `json:"-"`
 	// FoodID is the saved recipe, 0 when the check blocked it.
-	FoodID  int64          `json:"food_id"`
-	Changes []string       `json:"changes"`
-	Undo    foodevent.Undo `json:"undo"`
-	Check   Check          `json:"check"`
+	FoodID int64 `json:"food_id"`
+	// Name is the saved name: a variant's gets an ending when it was taken.
+	Name string `json:"name,omitempty"`
+	// Portions is the number of portions the saved amounts are for.
+	Portions float64        `json:"portions,omitempty"`
+	Changes  []string       `json:"changes"`
+	Undo     foodevent.Undo `json:"undo"`
+	Check    Check          `json:"check"`
 }
 
 // Content is the visible part of a recipe for a before/after diff.
@@ -141,7 +146,7 @@ func (s *Service) Variant(ctx context.Context, baseID int64, p Proposal) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	pl, err := s.plan(ctx, base, p)
+	pl, err := s.plan(ctx, base, p, true)
 	if err != nil || pl.check.Blocked() {
 		return Result{Check: pl.check}, err
 	}
@@ -163,7 +168,12 @@ func (s *Service) Variant(ctx context.Context, baseID int64, p Proposal) (Result
 		}
 		v := *base
 		v.ID, v.Archived, v.Favorite = 0, false, false
-		v.Name = strings.TrimSpace(p.Name)
+		if v.Name, err = s.freeName(ctx, strings.TrimSpace(p.Name), pl.lang); err != nil {
+			return err
+		}
+		if pl.keepDays > 0 {
+			v.KeepDays = &pl.keepDays
+		}
 		v.Children = children
 		v.Instructions = instructions(p.Steps)
 		v.Tags = slices.Clone(base.Tags)
@@ -186,7 +196,11 @@ func (s *Service) Variant(ctx context.Context, baseID int64, p Proposal) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Food: out, FoodID: out.ID, Changes: p.Changes, Undo: undo, Check: pl.check}, nil
+	return saved(out, p, undo, pl.check), nil
+}
+
+func saved(f *food.Food, p Proposal, undo foodevent.Undo, chk Check) Result {
+	return Result{Food: f, FoodID: f.ID, Name: f.Name, Portions: PortionsOf(f), Changes: p.Changes, Undo: undo, Check: chk}
 }
 
 // PreviewEdit shows an in-place edit of recipe id before it is saved: the
@@ -196,7 +210,7 @@ func (s *Service) PreviewEdit(ctx context.Context, id int64, p Proposal) (Previe
 	if err != nil {
 		return Preview{}, err
 	}
-	pl, err := s.plan(ctx, base, p)
+	pl, err := s.plan(ctx, base, p, false)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -207,9 +221,16 @@ func (s *Service) PreviewEdit(ctx context.Context, id int64, p Proposal) (Previe
 	if dates == nil {
 		dates = []string{}
 	}
+	lines := p.Ingredients
+	if pl.rescaled {
+		lines = make([]string, len(pl.check.Lines))
+		for i, l := range pl.check.Lines {
+			lines[i] = l.Text
+		}
+	}
 	return Preview{
 		Before:         contentOf(base),
-		After:          Content{Name: strings.TrimSpace(p.Name), Ingredients: p.Ingredients, Steps: p.Steps},
+		After:          Content{Name: strings.TrimSpace(p.Name), Ingredients: lines, Steps: p.Steps},
 		ConfirmedDates: dates,
 		Check:          pl.check,
 		plan:           pl,
@@ -223,7 +244,7 @@ func (s *Service) Edit(ctx context.Context, id int64, p Proposal) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-	pl, err := s.plan(ctx, base, p)
+	pl, err := s.plan(ctx, base, p, false)
 	if err != nil {
 		return Result{}, err
 	}
@@ -278,7 +299,7 @@ func (s *Service) edit(ctx context.Context, base *food.Food, p Proposal, pl plan
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Food: out, FoodID: out.ID, Changes: p.Changes, Undo: undo, Check: pl.check}, nil
+	return saved(out, p, undo, pl.check), nil
 }
 
 // ReplaceLines swaps the ingredient lines of recipe id in place and adds
@@ -342,16 +363,22 @@ func (s *Service) CheckRecipe(ctx context.Context, id int64) (Check, error) {
 	if err != nil {
 		return Check{}, err
 	}
-	r := gateRecipe(base, base.Name, stepTexts(base.Instructions))
 	nodes, err := food.LoadTrees(ctx, s.foods, []int64{id})
 	if err != nil {
 		return Check{}, err
 	}
+	return storedCheck(base, nodes, h)
+}
+
+// storedCheck runs the gates on stored recipe base; nodes is its LoadTrees
+// result.
+func storedCheck(base *food.Food, nodes map[int64]*food.Food, h gates.Household) (Check, error) {
+	r := gateRecipe(base, base.Name, stepTexts(base.Instructions))
 	chk := Check{Lines: make([]Line, 0, len(base.Children))}
 	for _, c := range base.Children {
 		child, ok := nodes[c.ChildID]
 		if !ok {
-			return Check{}, fmt.Errorf("%w: ingredient %d of recipe %d", domain.ErrNotFound, c.ChildID, id)
+			return Check{}, fmt.Errorf("%w: ingredient %d of recipe %d", domain.ErrNotFound, c.ChildID, base.ID)
 		}
 		matched := c.ChildKind == food.KindComposed || child.Kcal100g != nil
 		ln := Line{Text: lineText(c), Matched: matched, FoodID: c.ChildID, FoodName: c.ChildName}
@@ -458,11 +485,18 @@ type planned struct {
 	check  Check
 	drafts []importer.DraftIngredient
 	lines  []food.LineMatch
+	lang   string
+	// rescaled: the amounts were given for another number of portions.
+	rescaled bool
+	// keepDays are the fewer keep days a variant is saved with, 0 for the base's.
+	keepDays int
 }
 
 // plan matches the proposal's lines and runs the gates. It writes nothing:
-// external foods are added to the catalogue only when the change is saved.
-func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal) (planned, error) {
+// external foods are added to the catalogue only when the change is saved. The
+// result is judged against the base (base.go); a variant whose only problem is
+// the keep days gets the days that are safe.
+func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal, variant bool) (planned, error) {
 	if len(p.Changes) == 0 {
 		return planned{}, fmt.Errorf("%w: a change needs its changes list", domain.ErrInvalidInput)
 	}
@@ -482,6 +516,27 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal) (planne
 			return planned{}, fmt.Errorf("match lines: %w", err)
 		}
 		lines = res.Lines
+	}
+	nodes, err := food.LoadTrees(ctx, s.foods, []int64{base.ID})
+	if err != nil {
+		return planned{}, err
+	}
+	was, err := storedCheck(base, nodes, h)
+	if err != nil {
+		return planned{}, err
+	}
+	kept, err := s.ownFoods(ctx, base, nodes, drafts, lines, lang)
+	if err != nil {
+		return planned{}, err
+	}
+	ref := PortionsOf(base)
+	given, off := givenPortions(base.Children, kept, lines, ref)
+	if given > 0 && !variant {
+		// The edit may correct a recipe whose amounts are wrong as a whole.
+		given, off = 0, true
+	}
+	if given > 0 {
+		rescale(base.Children, kept, drafts, lines, float64(given)/ref)
 	}
 	r := gateRecipe(base, strings.TrimSpace(p.Name), p.Steps)
 	chk := Check{Lines: make([]Line, 0, len(drafts))}
@@ -512,11 +567,61 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal) (planne
 		if m.Grams != nil {
 			grams = *m.Grams
 		}
-		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: id, Name: d.Name, Grams: grams, ToTaste: d.ToTaste, Matched: ln.Matched, Stored: stored})
+		name := d.Name
+		if kept[i] >= 0 {
+			name = base.Children[kept[i]].ChildName
+		}
+		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: id, Name: name, Grams: grams, ToTaste: d.ToTaste, Matched: ln.Matched, Stored: stored})
 	}
-	res := gates.Check(r, h)
+	res := againstBase(r, h, kept, was.Blocks, stepTexts(base.Instructions))
+	pl := planned{drafts: drafts, lines: lines, lang: lang, rescaled: given > 0}
+	portions := formatAmount(ref)
+	flag := func(code, reason string) {
+		res.Flags = append(res.Flags, gates.Finding{Code: code, Ingredient: -1, Step: -1, Params: map[string]string{"portions": portions}, Reason: reason})
+	}
+	switch {
+	case off:
+		flag("amounts_unclear", fmt.Sprintf("The amounts may not be for the recipe's %s portions. They stay as proposed.", portions))
+	case given > 0 && float64(given) < ref:
+		flag("amounts_too_small", fmt.Sprintf("The amounts were too small for %s portions and were adjusted.", portions))
+	case given > 0:
+		flag("amounts_too_large", fmt.Sprintf("The amounts were too large for %s portions and were adjusted.", portions))
+	}
+	if unchanged(base, kept, drafts, lines, p.Steps) && (variant || !renames(base.Name, p.Name)) {
+		res.Blocks = append(res.Blocks, gates.Finding{
+			Code: "nothing_changed", Ingredient: -1, Step: -1,
+			Reason: "Nothing changed: the same foods, amounts and steps as the original. Swap or change an ingredient, or save nothing and answer, for example that a label has to be checked.",
+		})
+	}
+	if variant {
+		pl.keepDays = safeKeepDays(&res)
+	}
 	chk.Blocks, chk.Flags = nonNil(res.Blocks), nonNil(res.Flags)
-	return planned{check: chk, drafts: drafts, lines: lines}, nil
+	pl.check = chk
+	return pl, nil
+}
+
+// safeKeepDays are the days a recipe may keep when keeping it too long is its
+// only problem, 0 else. The finding, a block or one the base shares, becomes the
+// flag that says so.
+func safeKeepDays(res *gates.Result) int {
+	long := func(f gates.Finding) bool { return f.Code == "keep_days" }
+	if slices.ContainsFunc(res.Blocks, func(f gates.Finding) bool { return !long(f) }) {
+		return 0
+	}
+	all := append(slices.Clone(res.Blocks), res.Flags...)
+	i := slices.IndexFunc(all, long)
+	if i < 0 {
+		return 0
+	}
+	days, err := strconv.Atoi(all[i].Params["max"])
+	if err != nil || days < 1 {
+		return 0
+	}
+	all[i].Code = "keep_days_lowered"
+	all[i].Reason = fmt.Sprintf("Saved to keep %s instead of %s days: longer is not safe with these ingredients.", all[i].Params["max"], all[i].Params["days"])
+	res.Blocks, res.Flags = nil, all
+	return days
 }
 
 // children turns the matched lines into recipe lines, adding external foods
@@ -562,6 +667,14 @@ func (s *Service) household(ctx context.Context) (gates.Household, string, error
 		lang = "de"
 	}
 	return h, lang, nil
+}
+
+// PortionsOf is the number of portions recipe f's amounts are for.
+func PortionsOf(f *food.Food) float64 {
+	if f.ReferencePortions != nil && *f.ReferencePortions > 0 {
+		return *f.ReferencePortions
+	}
+	return 1
 }
 
 func gateRecipe(base *food.Food, name string, steps []string) gates.Recipe {
