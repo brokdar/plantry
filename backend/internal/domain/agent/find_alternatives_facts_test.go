@@ -9,12 +9,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
 // find_alternatives gives the food's and the plate's kcal apart, the food
 // being replaced and, for a light ask, only candidates under the cap (audit B6).
 func TestFindAlternatives_FoodAndPlateKcalCurrentAndLight(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := newPlanToolEnv(t)
 	e.withMacros()

@@ -14,6 +14,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // fixEnv is the relative-tests week with a target high enough that lightening
@@ -49,6 +50,7 @@ func dayOf(t *testing.T, res map[string]any) (kcal, low, high float64) {
 // (never cheese or nuts, never on the lightened meal). What it promises is what
 // the way's ops plus the fix's ops give.
 func TestFindWays_UnderRangeDayGetsOneFix(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := fixEnv(t, 2600)
 	id := e.dinner3()
@@ -117,6 +119,7 @@ func TestFindWays_InRangeDayHasNoFix(t *testing.T) {
 // piece of fruit for a small gap, bread for a bigger one), and applying that
 // fix gives what the reply said.
 func TestApplyChanges_LighterLeavingDayUnderRangeOffersOneSmallFix(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	for _, tc := range []struct {
 		target   int
@@ -213,6 +216,7 @@ func TestApplyChanges_AnyWriteUnderRangeOffersOneFix(t *testing.T) {
 // applied, and one that leaves the day under its range carries the one fix
 // that puts it inside.
 func TestFindWays_ProperlyLightOfferStillMeetsTheLimitAndFixesTheDay(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := fixEnv(t, 3000)
 	res := e.mustExec("find_ways", fmt.Sprintf(`{"goal":"lighter","plate_id":%d,"to_limit":true}`, e.dinner3()))
@@ -251,6 +255,7 @@ func TestFindWays_ProperlyLightOfferStillMeetsTheLimitAndFixesTheDay(t *testing.
 // compound way that makes the dinner properly light, and applying exactly its
 // ops gives the promised dinner and day.
 func TestFindWays_StopsShortOfLightOffersTheLightCompound(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := fixEnv(t, 2600)
 	e.sql(`UPDATE plate_components SET portions = 1.5 WHERE plate_id = ?`, e.dinner3())
@@ -303,6 +308,7 @@ func TestFindWays_StopsShortOfLightOffersTheLightCompound(t *testing.T) {
 // light, never a mid-way one; applying exactly its ops gives the promised
 // dinner and day.
 func TestFindWays_CannotLightenAloneOffersTheLightCompound(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := fixEnv(t, 3500)
 	e.sql(`UPDATE plate_components SET portions = 1.5 WHERE plate_id = ?`, e.dinner3())
@@ -363,6 +369,7 @@ func TestMarkChange(t *testing.T) {
 // fix. Applying exactly offer + fix gives no light-meal warning on the lunch and
 // the promised day.
 func TestFindWays_CompoundGrowingALightLunchClearsItsMark(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var clearedAny atomic.Bool
 	t.Run("targets", func(t *testing.T) {
@@ -425,6 +432,7 @@ func TestFindWays_CompoundGrowingALightLunchClearsItsMark(t *testing.T) {
 // names ONE recommended offer, the lowest the day goes without leaving its
 // range, whose figures are the dry run of its own ops.
 func TestFindWays_ImpossibleDayNumberOffersTheLowestVerifiedStep(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var offered atomic.Int64
 	eachDraftDay(t, func(t *testing.T, e *planToolEnv, p plate.Plate) {

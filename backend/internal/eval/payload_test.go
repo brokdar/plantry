@@ -10,6 +10,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // The model-facing evaluation is a fraction of the stored one. This measures
@@ -19,6 +20,7 @@ import (
 // style result (one day, one plate with components). Run with -v for the
 // byte counts.
 func TestCompactEvaluationPayload(t *testing.T) {
+	testhelper.Slow(t, "plans a week to measure its stored evaluation; one goroutine, nothing for -race to find")
 	ctx := context.Background()
 	lib, err := LoadLibrary()
 	require.NoError(t, err)

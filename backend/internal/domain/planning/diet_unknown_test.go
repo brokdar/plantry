@@ -10,6 +10,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // leaf stores a leaf food.
@@ -42,6 +43,7 @@ func (e *svcEnv) planned() []int64 {
 // diet_incompatible). Before, one unknown ingredient made it a warning. A
 // class set by hand, on the recipe or an ingredient, wins.
 func TestCheck_H5AnUnknownIngredientHidesNoKnownBreak(t *testing.T) {
+	testhelper.Slow(t, "builds a household per case; one goroutine, nothing for -race to find")
 	const zorbel = "Zorbel" // on no keyword list
 	for _, c := range []struct {
 		name, dietType string

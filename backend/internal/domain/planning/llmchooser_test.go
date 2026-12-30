@@ -24,6 +24,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -642,6 +643,7 @@ func TestLLMChooser_DefaultFollowsTheProvider(t *testing.T) {
 // B7-AC6: the prompt for 300 recipes stays within 40 k estimated tokens;
 // beyond the budget, candidates are left out and the prompt says so.
 func TestRenderPrompt_TokenBudget(t *testing.T) {
+	testhelper.Slow(t, "renders prompts over 3000 recipes; one goroutine, nothing for -race to find")
 	s, tgt, _ := benchState()
 	prompt := planning.RenderPrompt(planning.ChooseInput{State: s, Target: tgt})
 	assert.LessOrEqual(t, planning.EstimateTokens(prompt), planning.PromptTokenBudget)

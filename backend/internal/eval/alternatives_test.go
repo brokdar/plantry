@@ -12,6 +12,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // generatedWeek is single_batch_cooker's heuristic week (one cooking
@@ -79,6 +80,7 @@ func h2(st planning.State) []planning.Issue {
 // different dish. Before cook_at, every fresh candidate of a leftover main
 // added a second occasion (H2) and the list was empty.
 func TestAlternatives_GeneratedWeek(t *testing.T) {
+	testhelper.Slow(t, "plans a week and checks every alternative of three meals; one goroutine, nothing for -race to find")
 	ctx := context.Background()
 	e, sc, st := generatedWeek(t)
 	lunch, dinner := e.slotIDs["lunch"], e.slotIDs["dinner"]

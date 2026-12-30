@@ -11,6 +11,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // S12 dish_repeats_in_day (plan.max_dish_meals_per_day) on the pw week,
@@ -144,6 +145,7 @@ func TestHeuristic_DayLimitThreePlansAsBefore(t *testing.T) {
 // A day eats a dish less often and nothing ranked higher pays for it, with and
 // without breakfast recipes made without heat, whatever the cooking times are.
 func TestHeuristic_DayLimitSpreadsADishAtNoCost(t *testing.T) {
+	testhelper.Slow(t, "plans 24 weeks to compare them; one goroutine, nothing for -race to find")
 	t.Parallel()
 	for _, tc := range []struct {
 		name string

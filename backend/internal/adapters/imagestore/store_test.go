@@ -67,7 +67,7 @@ func TestSaveFromURL(t *testing.T) {
 }
 
 func TestSaveFromURL_LargeImage(t *testing.T) {
-	data := createTestImage(t, 2000, 1500)
+	data := createTestImage(t, 2000, 200)
 	srv := serveImage(t, data)
 
 	store, err := imagestore.New(t.TempDir(), srv.Client())
@@ -88,8 +88,8 @@ func TestSaveFromURL_LargeImage(t *testing.T) {
 	assert.LessOrEqual(t, cfg.Height, 1200)
 	assert.Equal(t, 1200, cfg.Width) // 2000 is the long edge → scaled to 1200
 
-	// Aspect ratio: 2000:1500 = 4:3, so height = 1200 * 1500/2000 = 900.
-	assert.Equal(t, 900, cfg.Height)
+	// Aspect ratio: 2000:200 = 10:1, so height = 1200 * 200/2000 = 120.
+	assert.Equal(t, 120, cfg.Height)
 }
 
 func TestSaveFromURL_SmallImage(t *testing.T) {

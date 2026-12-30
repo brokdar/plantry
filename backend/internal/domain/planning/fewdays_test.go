@@ -10,6 +10,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -65,6 +66,7 @@ func (e *svcEnv) spare(first time.Time) float64 {
 // every meal of the second week, and the whole of it, can be planned again: no run fails, no meal
 // becomes empty, no hard rule breaks and nothing is cooked twice.
 func TestService_FewCookingDaysThroughEveryRun(t *testing.T) {
+	testhelper.Slow(t, "replans four weeks as a whole, by day and by meal; one goroutine, nothing for -race to find")
 	t.Run("Wednesday and Sunday, days", func(t *testing.T) { everyRun(t, 68, false, false) })
 	t.Run("Wednesday and Sunday, meals", func(t *testing.T) { everyRun(t, 68, false, true) })
 	t.Run("Sunday with a freezer, days", func(t *testing.T) { everyRun(t, 64, true, false) })

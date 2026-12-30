@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // weekWays runs find_week_ways in a chat turn.
@@ -36,6 +38,7 @@ func strs(v any) string {
 // closer, and what it returns to apply is exactly what a write then saves:
 // nothing new opens and the verdict it promised is the plan's.
 func TestFindWeekWays_LeversAreCheckedAndApplyAsPromised(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	// The fixture's days hold 2250 kcal against a range that ends at 2200, and
@@ -87,6 +90,7 @@ func TestFindWeekWays_LeversAreCheckedAndApplyAsPromised(t *testing.T) {
 // With a protein goal the library cannot meet, the result says how far the
 // checked changes get, that the goal is not reached, and what the user can do.
 func TestFindWeekWays_SaysWhatStaysOutOfReach(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	// Days in range (2250 of 2250 kcal) with 150 g of protein against 309 g.

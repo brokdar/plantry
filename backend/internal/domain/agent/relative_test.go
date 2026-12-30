@@ -295,6 +295,7 @@ func TestFindWays_ApplyFirstWayStoresMarkAndSatisfies(t *testing.T) {
 
 // E013: a limit inside constraints is refused with the place it belongs.
 func TestFindAlternatives_MisplacedLimitIsRedirected(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	ctx, _ := e.chat()
@@ -387,6 +388,7 @@ func mainComponentID(t *testing.T, p plate.Plate) int64 {
 // subset is saved and the rest is named with numbers; a single unsafe op is
 // refused (nothing saved); explicit away and all-safe calls are untouched.
 func TestApplyChanges_NeverLeavesADayUnderItsMinimum(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	ctx, _ := e.chat()
@@ -549,6 +551,7 @@ func TestApplyChanges_SwapWithASource(t *testing.T) {
 // goal applied on a fresh copy of the plan give the same meal and day kcal,
 // the same reach of the limit and no change the way did not list.
 func TestFindWays_PromiseIsTheResult(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	dinner := func(e *planToolEnv) int64 {
@@ -608,6 +611,7 @@ func TestFindWays_PromiseIsTheResult(t *testing.T) {
 // A light meal asked for (to_limit) is met only at the limit (RL4): every way
 // listed reaches it, and when none does there is at most one offer.
 func TestFindWays_ToLimitOffersOnlyWhatReaches(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	for _, p := range e.draftMeals() {
@@ -635,6 +639,7 @@ func TestFindWays_ToLimitOffersOnlyWhatReaches(t *testing.T) {
 // the old dish stays, and the result carries the clash and one offer whose dry
 // run equals its promise (the offer's ops, applied, leave one starch).
 func TestApplyChanges_ReplaceMainKeepsTheSidesAndOffers(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	p, _ := e.twoDinners()
@@ -691,6 +696,7 @@ func TestApplyChanges_ReplaceMainKeepsTheSidesAndOffers(t *testing.T) {
 // d/a4: a way that ends more than 25 kcal above the number the user named does
 // not reach it: reaches_limit is judged against that number, not the day's range.
 func TestFindWays_ReachesIsJudgedAgainstTheNamedKcal(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var checked atomic.Int64
 	eachDraftDay(t, func(t *testing.T, e *planToolEnv, p plate.Plate) {

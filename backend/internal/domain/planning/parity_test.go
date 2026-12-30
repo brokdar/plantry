@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/actor"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -101,6 +102,7 @@ func TestStateParity_BoardAndBuilder(t *testing.T) {
 // The board's weekly ledger, its days' light marks and its soft hints are the
 // ones Evaluate gives over the builder's state: one evaluation, same rows.
 func TestStateParity_BoardLedger(t *testing.T) {
+	testhelper.Slow(t, "plans a week that cannot reach its minimum, so every lift of every day is tried; one goroutine, nothing for -race to find")
 	e := newSvcEnv(t)
 	e.exec(`UPDATE user_profile SET kcal_target = 2200, weight_kg = 75 WHERE id = 1`)
 	e.generate(e.req()) // partial: the fixture foods are small, H9 stays a violation
@@ -138,6 +140,7 @@ func TestStateParity_BoardLedger(t *testing.T) {
 // without options, as they only read which issues are open. That must not
 // change any verdict: with the options blanked, both evaluations are equal.
 func TestEvaluateNoOptions_SameVerdicts(t *testing.T) {
+	testhelper.Slow(t, "plans a week that cannot reach its minimum, so every lift of every day is tried; one goroutine, nothing for -race to find")
 	e := newSvcEnv(t)
 	e.exec(`UPDATE user_profile SET kcal_target = 2600, weight_kg = 75 WHERE id = 1`)
 	e.generate(e.req()) // partial: H9 stays a violation, so issues carry options

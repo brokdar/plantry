@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // cookedYesterday cooks a pinned batch of four portions of food for the dinner
@@ -41,6 +42,7 @@ func (e *svcEnv) mealsOf(id int64) []string {
 // note says why its rest is not planned. Before, the plan served it and the
 // run ended with nothing saved (error.plan.hard_rule_open).
 func TestService_ABatchTheHouseholdMustNotEatIsNotPlanned(t *testing.T) {
+	testhelper.Slow(t, "plans a week per rule; one goroutine, nothing for -race to find")
 	for _, c := range []struct {
 		name, rule string
 		main       int // Main 04 holds peanut butter, Main 05 beef

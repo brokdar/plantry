@@ -11,6 +11,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -21,6 +22,7 @@ import (
 // two cooking times (H2). The batches now stay cooked on Wednesday dinner, for
 // the Thursday lunch that eats them, and Thursday keeps its one cooking time.
 func TestRegenerateDay_NeverSavesAnH2WhereAMovedCookLands(t *testing.T) {
+	testhelper.Slow(t, "migrates and replans a recorded week; one goroutine, nothing for -race to find")
 	t.Parallel()
 	start := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	e := replayEnvAt(t, m3DevStartDB, start)

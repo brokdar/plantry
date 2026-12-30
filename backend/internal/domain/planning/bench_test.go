@@ -17,6 +17,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -82,6 +83,7 @@ func BenchmarkCheck(b *testing.B) {
 }
 
 func TestBuildAndCheck_Under10ms(t *testing.T) {
+	testhelper.Slow(t, "a one second benchmark with a time limit, which says nothing about the instrumented code")
 	s, tgt, p := benchState()
 	if n := len(p.Plates); n != 21 {
 		t.Fatalf("bench proposal has %d plates, want 21", n)

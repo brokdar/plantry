@@ -13,6 +13,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 var updateFacts = flag.Bool("update-facts", false, "rewrite testdata/facts_golden.json")
@@ -45,6 +46,7 @@ type goldenCase struct {
 // offer. A change of a sentence shows here first. Rewrite with
 // `go test ./internal/domain/agent -run TestFactsGolden -update-facts`.
 func TestFactsGolden_CoreRequestTypes(t *testing.T) {
+	testhelper.Slow(t, "runs every kind of request on its own copy of the week; the tools use one goroutine, nothing for -race to find")
 	cases := []goldenCase{
 		{
 			name: "move_swap", userEN: "swap the two dinners", userDE: "tausche die beiden Abendessen", modelEN: "Done, I swapped them.", modelDE: "Erledigt, ich habe sie getauscht.", write: true,

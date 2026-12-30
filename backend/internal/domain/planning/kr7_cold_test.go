@@ -25,6 +25,7 @@ import (
 // and a spread or cheese, so a cold plate is possible: the replan must save one,
 // or end in error naming a hard rule that is really open.
 func TestKR7_ColdPlateIsTheFallbackWhenItIsPossible(t *testing.T) {
+	testhelper.Slow(t, "migrates and replans three recorded weeks; one goroutine, nothing for -race to find")
 	t.Parallel()
 	chatWeek := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
 	today := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)

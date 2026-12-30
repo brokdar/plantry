@@ -38,6 +38,7 @@ func TestHeuristic_WeekCookDaysNoLimitPlansAsBefore(t *testing.T) {
 }
 
 func TestHeuristic_WeekCookDaysStaysWithinTheLimit(t *testing.T) {
+	testhelper.Slow(t, "plans a week for every limit with and without batches; one goroutine, nothing for -race to find")
 	t.Parallel()
 	for _, limit := range []int{1, 2, 3, 4, 5, 6} {
 		for _, batch := range []bool{true, false} {
@@ -254,6 +255,7 @@ func TestHeuristic_ADayTooShortToCookEatsABatch(t *testing.T) {
 // Of the picks that feed the week the days with the most minutes cook, and the
 // days that cook already count first.
 func TestCloseDays_PrefersTheDaysWithTime(t *testing.T) {
+	testhelper.Slow(t, "plans a week per case; one goroutine, nothing for -race to find")
 	t.Parallel()
 	minutes := []int{15, 15, 90, 15, 15, 60, 90}
 	one := 1.0

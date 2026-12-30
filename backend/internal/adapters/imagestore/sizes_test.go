@@ -49,13 +49,13 @@ func size(t *testing.T, rec *httptest.ResponseRecorder) [2]int {
 }
 
 func TestServe_Sizes(t *testing.T) {
-	store := storeWith(t, 7, 1200, 900)
-	assert.Equal(t, [2]int{1200, 900}, size(t, get(store, "foods/7.jpg")))
-	assert.Equal(t, [2]int{160, 120}, size(t, get(store, "foods/7.jpg?w=160")))
-	assert.Equal(t, [2]int{480, 360}, size(t, get(store, "foods/7.jpg?w=480")))
-	assert.Equal(t, [2]int{800, 600}, size(t, get(store, "foods/7.jpg?w=800")))
+	store := storeWith(t, 7, 1200, 300)
+	assert.Equal(t, [2]int{1200, 300}, size(t, get(store, "foods/7.jpg")))
+	assert.Equal(t, [2]int{160, 40}, size(t, get(store, "foods/7.jpg?w=160")))
+	assert.Equal(t, [2]int{480, 120}, size(t, get(store, "foods/7.jpg?w=480")))
+	assert.Equal(t, [2]int{800, 200}, size(t, get(store, "foods/7.jpg?w=800")))
 	// The second request is served from the saved copy.
-	assert.Equal(t, [2]int{480, 360}, size(t, get(store, "foods/7.jpg?w=480")))
+	assert.Equal(t, [2]int{480, 120}, size(t, get(store, "foods/7.jpg?w=480")))
 }
 
 func TestServe_NeverEnlarges(t *testing.T) {
@@ -65,18 +65,18 @@ func TestServe_NeverEnlarges(t *testing.T) {
 }
 
 func TestServe_ReplacedImageGetsNewCopies(t *testing.T) {
-	store := storeWith(t, 7, 1200, 900)
-	assert.Equal(t, [2]int{480, 360}, size(t, get(store, "foods/7.jpg?w=480")))
+	store := storeWith(t, 7, 1200, 300)
+	assert.Equal(t, [2]int{480, 120}, size(t, get(store, "foods/7.jpg?w=480")))
 
-	save(t, store, 7, 1000, 1000)
+	save(t, store, 7, 1000, 200)
 	// Older than the copy, as after an import: only "different" counts.
 	old := time.Now().Add(-time.Hour)
 	require.NoError(t, os.Chtimes(filepath.Join(store.BasePath(), "foods", "7.jpg"), old, old))
-	assert.Equal(t, [2]int{480, 480}, size(t, get(store, "foods/7.jpg?w=480")))
+	assert.Equal(t, [2]int{480, 96}, size(t, get(store, "foods/7.jpg?w=480")))
 }
 
 func TestServe_CacheControl(t *testing.T) {
-	store := storeWith(t, 7, 1200, 900)
+	store := storeWith(t, 7, 1200, 300)
 	assert.Equal(t, "no-cache", get(store, "foods/7.jpg?w=160").Header().Get("Cache-Control"))
 	assert.Contains(t, get(store, "foods/7.jpg?w=160&v=1").Header().Get("Cache-Control"), "immutable")
 	missing := get(store, "foods/8.jpg?w=160&v=1")
@@ -85,7 +85,7 @@ func TestServe_CacheControl(t *testing.T) {
 }
 
 func TestServe_Refuses(t *testing.T) {
-	store := storeWith(t, 7, 1200, 900)
+	store := storeWith(t, 7, 1200, 300)
 	assert.Equal(t, http.StatusBadRequest, get(store, "foods/7.jpg?w=481").Code)
 	assert.Equal(t, http.StatusBadRequest, get(store, "foods/7.jpg?w=x").Code)
 	for _, p := range []string{"", "foods/", "foods/8.jpg", ".sizes/160/foods/7.jpg", "foods/../foods/7.jpg", "foods/7.png"} {
@@ -94,7 +94,7 @@ func TestServe_Refuses(t *testing.T) {
 }
 
 func TestDelete_RemovesCopies(t *testing.T) {
-	store := storeWith(t, 7, 1200, 900)
+	store := storeWith(t, 7, 1200, 300)
 	get(store, "foods/7.jpg?w=160")
 	get(store, "foods/7.jpg?w=800")
 	require.NoError(t, store.Delete("foods", 7))
@@ -107,9 +107,9 @@ func TestDelete_RemovesCopies(t *testing.T) {
 }
 
 func TestReencode_CapsTheLongEdge(t *testing.T) {
-	out, _, err := imagestore.Reencode(createTestImage(t, 4800, 1200))
+	out, _, err := imagestore.Reencode(createTestImage(t, 4800, 200))
 	require.NoError(t, err)
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(out))
 	require.NoError(t, err)
-	assert.Equal(t, [2]int{2400, 600}, [2]int{cfg.Width, cfg.Height})
+	assert.Equal(t, [2]int{2400, 100}, [2]int{cfg.Width, cfg.Height})
 }

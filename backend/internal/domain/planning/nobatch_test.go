@@ -12,6 +12,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -44,6 +45,7 @@ func (e *svcEnv) openNoBatch() []string {
 // dinner is empty (named) until its day is replanned; from Sunday on the other
 // meals eat batches. Replanning any day or any dinner keeps every dinner fresh.
 func TestService_NoBatchDinnersStayFreshThroughEveryRun(t *testing.T) {
+	testhelper.Slow(t, "plans a week and replans it by day and by meal; one goroutine, nothing for -race to find")
 	e := newDayEnv(t)
 	e.noBatch(e.dinner)
 	end := finished(t, e, e.generate(e.req()))

@@ -125,6 +125,7 @@ func regenDay(t *testing.T, dbName string, date time.Time, setup ...string) *pla
 // replan avoids that dish and cooks once at dinner. It used to save Sunday
 // with lunch empty (partial, a missing plate); now lunch is a cold plate.
 func TestDayReplan_NeverSavesAnEmptyMeal(t *testing.T) {
+	testhelper.Slow(t, "migrates and replans two recorded weeks; one goroutine each, nothing for -race to find")
 	t.Parallel()
 	for _, c := range []struct {
 		db   string

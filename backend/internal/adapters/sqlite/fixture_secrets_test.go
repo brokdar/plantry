@@ -108,6 +108,7 @@ func credentialProblems(t *testing.T, path string) []string {
 // looks like an API key or token, or credential bytes left in the file by a
 // deleted row. Fixtures are public; see .gitignore.
 func TestFixtureDBsCarryNoCredentials(t *testing.T) {
+	testhelper.Slow(t, "reads every database file of the repository; one goroutine, nothing for -race to find")
 	root := repoRoot(t)
 	var dbs []string
 	require.NoError(t, filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
