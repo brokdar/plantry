@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // m3DevStartDB is the M3 dev household's frozen start database (tune runs),
@@ -19,6 +21,7 @@ const m3DevStartDB = "testdata/m3_dev_start.db"
 // pasta, "swapped Couscous for Carrot salad": a vegetable side came in. Such a
 // way is dropped now.
 func TestFindWays_HeartierNeverBringsInAVegetableSide(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := replayEnvAt(t, m3DevStartDB, time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC))
 	ctx, _ := e.chat()

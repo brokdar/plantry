@@ -67,6 +67,7 @@ func newKeptCookEnv(t *testing.T, cold bool, today *string) *svcEnv {
 // again, unless it is at its recipe's reference portions or was cooked before
 // today; then the meal stays empty and the note names it.
 func TestDayReplan_MealBeforeAKeptCookIsFed(t *testing.T) {
+	testhelper.Slow(t, "plans four weeks and replans a day of each; one goroutine, nothing for -race to find")
 	for _, c := range []struct {
 		name  string
 		cold  bool

@@ -79,6 +79,7 @@ func changes(batches []int64) int {
 // meal (the household asked for another one) and leaves the others of its run on
 // their batch.
 func TestService_SameDishDaysThroughEveryRun(t *testing.T) {
+	testhelper.Slow(t, "plans three weeks and replans one by day and by meal; one goroutine, nothing for -race to find")
 	e := newDayEnv(t)
 	e.exec(`UPDATE app_settings SET value = '3' WHERE key = 'plan.max_dish_meals_per_week'`)
 	e.noBatch(e.dinner)

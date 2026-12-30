@@ -11,6 +11,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -112,6 +113,7 @@ func TestService_WeekCookDaysAWishWinsOverTheSetting(t *testing.T) {
 // Replanning a day of a week that cooks on all the days it may keeps the
 // number of cooking days.
 func TestService_WeekCookDaysRegenerateADayAddsNoCookingDay(t *testing.T) {
+	testhelper.Slow(t, "plans five weeks and replans a day of each; one goroutine, nothing for -race to find")
 	for _, d := range []string{sat, sun, mon, tue, wed} {
 		t.Run(day(d).Weekday().String(), func(t *testing.T) {
 			e := newDayEnv(t)

@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // lastMeal is a draft batch of main 6, cooked at dinner on cook with portions
@@ -38,6 +39,7 @@ func lastMeal(t *testing.T, e *svcEnv, cook string, portions, frozen float64) (l
 // dish: the planner does not see the batch. One that is not cooked yet goes
 // with the meal; one cooked before today is in the fridge and stays.
 func TestService_RegenerateTheLastMealOfABatch(t *testing.T) {
+	testhelper.Slow(t, "builds eight weeks and replans a meal of each; one goroutine, nothing for -race to find")
 	for name, tc := range map[string]struct {
 		today, cook      string
 		portions, frozen float64

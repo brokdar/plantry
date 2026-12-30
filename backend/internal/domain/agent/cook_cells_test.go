@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -98,6 +99,7 @@ func walkOptions(v any, out *[][]any) {
 // Property: every option the tools emit, for the plan states below, passes its
 // own dry run without a new hard issue and names no cook cell that is away.
 func TestOptions_PassTheirOwnDryRun(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	d5 := planStart.AddDate(0, 0, 5).Format(time.DateOnly)
 	// Each state returns the day its probe marks away (a dry run) and the cells

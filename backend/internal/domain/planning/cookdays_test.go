@@ -12,6 +12,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -277,6 +278,7 @@ func TestService_CookDaysAPinnedCookWithAnAllergenKeepsBothBreaksAndTheRunSaves(
 // frozen portion: the batch gives the portion up with the meal, although it still
 // counts it as frozen.
 func TestService_ADayWithAFrozenPortionIsReplanned(t *testing.T) {
+	testhelper.Slow(t, "plans two weeks and replans eight days; one goroutine, nothing for -race to find")
 	e := newDayEnv(t)
 	for k, v := range map[string]string{"plan.freezing_enabled": "true", "plan.max_dish_meals_per_week": "14"} {
 		e.exec(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, k, v)

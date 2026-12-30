@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // ParseConstraints reads the food rules and the quotes of what no field holds.
@@ -324,6 +325,7 @@ func TestService_FoodRuleNotes(t *testing.T) {
 // request is named once, and what the wish could not have is among them: a meal
 // that is not light, more cooking days than the setting. The run counts them.
 func TestService_TheWishComesFirstInTheNote(t *testing.T) {
+	testhelper.Slow(t, "plans three weeks that cannot reach their minimum, so every lift of every day is tried; one goroutine, nothing for -race to find")
 	const read, unmet, unused = "Read from your wish: ", "Your wish could not be met everywhere: ", "Not used from your wish: "
 	for name, c := range map[string]struct {
 		foods    string
@@ -389,6 +391,7 @@ func TestService_ALightRequestWithoutAWishIsNamed(t *testing.T) {
 // A run whose wish no model read says so; one without a wish (the button
 // "different meals", a replanned day) says nothing of a wish.
 func TestService_OnlyAWishIsSaidToBeUnread(t *testing.T) {
+	testhelper.Slow(t, "plans the week eight times; one goroutine, nothing for -race to find")
 	e := newSvcEnv(t)
 	for _, c := range []struct {
 		wish string

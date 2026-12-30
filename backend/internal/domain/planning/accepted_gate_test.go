@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -108,6 +109,7 @@ func TestService_AcceptedBreakMadeWorseStillStopsARun(t *testing.T) {
 // The note names a rule that stays open in the household's language and with its
 // day names, and one that a line of the note explains only there.
 func TestService_OpenRulesInAGermanNote(t *testing.T) {
+	testhelper.Slow(t, "plans a week that cannot reach its minimum, so every lift of every day is tried; one goroutine, nothing for -race to find")
 	e := newSvcEnv(t)
 	e.exec(`UPDATE user_profile SET locale = 'de', kcal_target = 4500 WHERE id = 1`)
 	e.userPlate(sun, e.lunch, e.mains[5])

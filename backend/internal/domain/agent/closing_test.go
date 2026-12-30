@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // assertNextKeepsItsPromise: a next sentence that names offers[0], offer[0] or
@@ -60,6 +61,7 @@ func dayKcalOf(res map[string]any, date string) float64 {
 // never names an offer the result does not hold, over every refusal we can
 // build here (the cut that no smaller step saves, a swap of two meals).
 func TestApplyChanges_RefusalClosesWithAnOptionOrAnHonestNone(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	dinners := slices.DeleteFunc(e.draftMeals(), func(p plate.Plate) bool { return p.SlotID != e.slotID("dinner") })
@@ -187,6 +189,7 @@ func mustJSON(t *testing.T, v any) string {
 // change on its own meal, checked together), listed first; the closing option
 // is never "apply one, never add them up" when the number needs several.
 func TestFindWays_LowerDayCombinesLeversToTheNamedKcal(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var combined atomic.Int64
 	eachDraftDay(t, func(t *testing.T, e *planToolEnv, p plate.Plate) {
@@ -224,6 +227,7 @@ func TestFindWays_LowerDayCombinesLeversToTheNamedKcal(t *testing.T) {
 
 // Every find_ways call over the week names only options it returns.
 func TestFindWays_NextNeverNamesAnAbsentOption(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var n atomic.Int64
 	eachDraftMeal(t, func(t *testing.T, e *planToolEnv, p plate.Plate) {

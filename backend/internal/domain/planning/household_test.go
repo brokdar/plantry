@@ -115,6 +115,7 @@ func TestService_LactoseChipAllowsLactoseFreeDairy(t *testing.T) {
 // open on each routine meal with Keep, the notes say why, and after Keep the
 // next generation runs as well.
 func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
+	testhelper.Slow(t, "plans four weeks that cannot reach their minimum, so every lift of every day is tried; one goroutine, nothing for -race to find")
 	for _, c := range []struct{ name, code, note string }{
 		{"allergen", planning.CodeAllergen, "which your allergies list (peanuts)"},
 		{"never", planning.CodeNeverFood, "which you never eat"},
@@ -185,6 +186,7 @@ func TestService_RoutineMealWithAHouseholdBreakSavesAndStaysOpen(t *testing.T) {
 // Keep, and the note names the meals. Before, nothing was saved
 // (error.plan.hard_rule_open).
 func TestService_KeptMeatAgainstTheDietOrTheMeatDaysSavesAndStaysOpen(t *testing.T) {
+	testhelper.Slow(t, "plans a week per rule; one goroutine, nothing for -race to find")
 	for _, c := range []struct{ name, set, code, note string }{
 		{
 			"diet", `diet_type = 'vegetarian'`, planning.CodeDietIncompatible,

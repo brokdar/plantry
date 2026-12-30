@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // findWays runs find_ways in a chat turn and returns its result.
@@ -24,6 +26,7 @@ func (e *planToolEnv) findWays(input string) map[string]any {
 // lighter dinner (1191 to 1129 kcal, minimum 1500). Such a day takes no way and
 // no offer that lowers it, and the result says why with both numbers.
 func TestFindWays_NothingLighterOnADayUnderItsMinimum(t *testing.T) {
+	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
 	t.Parallel()
 	e := relEnv(t)
 	// The fixture's days hold about 2250 kcal: a target of 3100 puts the minimum
