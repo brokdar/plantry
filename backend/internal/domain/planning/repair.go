@@ -512,7 +512,7 @@ func autofixSessions(in ChooseInput, prop Proposal) (Proposal, []string) {
 // fix it; this keeps an unrepaired one out of the saved plan. One user-facing
 // line per change.
 func capPortions(s State, in Proposal) (Proposal, []string) {
-	out := in
+	out, lang := in, noteLang(s.Profile.Locale)
 	out.Plates = slices.Clone(in.Plates)
 	out.Sessions = slices.Clone(in.Sessions)
 	var notes []string
@@ -529,8 +529,8 @@ func capPortions(s State, in Proposal) (Proposal, []string) {
 					out.Sessions[k].FrozenPortions = min(out.Sessions[k].FrozenPortions, out.Sessions[k].Portions)
 				}
 			}
-			notes = append(notes, fmt.Sprintf("%s: portions lowered from %s to %s on %s (at most %s portions of a dish per person).",
-				foodName(s, c.FoodID), num(c.Portions), num(MaxDishPortions), weekdayDate(pl.Date), num(MaxDishPortions)))
+			notes = append(notes, fmt.Sprintf(noteTexts[lang].capped,
+				plainName(s, c.FoodID), numL(c.Portions, lang), numL(MaxDishPortions, lang), cellIn(s, pl.Date, pl.SlotID, lang), numL(MaxDishPortions, lang)))
 			pl.Components[j].Portions = MaxDishPortions
 			changed = true
 		}

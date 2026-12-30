@@ -289,54 +289,85 @@ func (x *index) sameDishMeal(in ChooseInput, prop Proposal, c plate.CellKey, sta
 	return prop, false
 }
 
+// dayOpenWords are the words of emptyDayMeals.
+type dayOpenWords struct {
+	empty, floor, meal, noDish, noTime string
+	noCooking, noCookingBatch          string
+	setting, wish                      string
+	weekFull, weekFullBatch            string
+	takesNone, tried                   string
+}
+
+var dayOpenTexts = map[string]dayOpenWords{
+	"en": {
+		empty: "%s %s would stay empty (%s)", floor: "%s would stay under its minimum (%s of %s kcal)", meal: "a meal",
+		noDish: "no dish fits that meal (diet or library)", noTime: "no cooking time is left that day",
+		noCooking: "you do not cook on this day", noCookingBatch: " and no batch of a cooking day keeps until then",
+		setting: `"Cooking days per week"`, wish: "your wish",
+		weekFull:      "%s allows %d and the week already cooks on that many days",
+		weekFullBatch: "%s allows %d, the week already cooks on that many days, and no batch feeds this one",
+		takesNone:     `"Takes leftovers" is off for it and `, tried: ", and neither a cold plate nor a second serving of the day's dish fits",
+	},
+	"de": {
+		empty: "%s %s bliebe leer (%s)", floor: "%s bliebe unter dem Tagesminimum (%s von %s kcal)", meal: "eine Mahlzeit",
+		noDish: "kein Gericht passt zu dieser Mahlzeit (Ernährung oder Rezepte)", noTime: "an diesem Tag ist keine Kochzeit mehr frei",
+		noCooking: "an diesem Tag kochst du nicht", noCookingBatch: " und kein Vorrat eines Kochtags hält bis dahin",
+		setting: "„Kochtage pro Woche“", wish: "dein Wunsch",
+		weekFull:      "%s erlaubt %d, und an so vielen Tagen wird diese Woche schon gekocht",
+		weekFullBatch: "%s erlaubt %d, an so vielen Tagen wird diese Woche schon gekocht, und kein Vorrat reicht für diese Mahlzeit",
+		takesNone:     "„Reste erlaubt“ ist dafür aus, und ", tried: ", und weder ein kalter Teller noch eine zweite Portion vom Gericht des Tages passt",
+	},
+}
+
 // emptyDayMeals says what a day replan would leave open on its day: a planned
 // meal without a plate, or the day under its minimum, other than the hard
 // issues open before the run (start, SF1 (a): the run may leave those as they
-// were); "" when nothing. tried says the KR7 fallbacks ran on this plan.
+// were); "" when nothing. tried says the KR7 fallbacks ran on this plan. It is
+// in the household's language.
 func emptyDayMeals(s State, t Target, date time.Time, start []Issue, tried bool) string {
-	day := date.Format(time.DateOnly)
-	started := hardKeys(start)
+	day, lang := date.Format(time.DateOnly), noteLang(s.Profile.Locale)
+	w, started := dayOpenTexts[lang], hardKeys(start)
 	for _, is := range openHard(s, t) {
 		if is.Date != day || started[issueID(is)] {
 			continue
 		}
 		switch is.Code {
 		case CodeMissingPlate:
-			meal := "a meal"
+			meal := w.meal
 			if is.SlotID != nil {
-				meal = slotName(s, *is.SlotID)
+				meal = slotWord(s, *is.SlotID, lang)
 			}
-			why := "no dish fits that meal (diet or library)"
+			why := w.noDish
 			if capUsed(s, t, date) {
-				why = "no cooking time is left that day"
+				why = w.noTime
 				noBatch := is.SlotID != nil && s.emptyForNoBatch(*is.SlotID)
 				switch {
 				case !s.Profile.CookDays.Cooks(date.Weekday()):
-					why = "you do not cook on this day"
+					why = w.noCooking
 					if !noBatch {
-						why += " and no batch of a cooking day keeps until then"
+						why += w.noCookingBatch
 					}
 				case newIndex(s, t).weekFull(date):
 					limit, _ := s.weekCookLimit()
-					from := `"Cooking days per week"`
+					from := w.setting
 					if s.wishLifts() {
-						from = "your wish"
+						from = w.wish
 					}
-					why = fmt.Sprintf(`%s allows %d, the week already cooks on that many days, and no batch feeds this one`, from, limit)
+					why = fmt.Sprintf(w.weekFullBatch, from, limit)
 					if noBatch {
-						why = fmt.Sprintf("%s allows %d and the week already cooks on that many days", from, limit)
+						why = fmt.Sprintf(w.weekFull, from, limit)
 					}
 				}
 				if noBatch {
-					why = `"Takes leftovers" is off for it and ` + why
+					why = w.takesNone + why
 				}
 				if tried {
-					why += ", and neither a cold plate nor a second serving of the day's dish fits"
+					why += w.tried
 				}
 			}
-			return fmt.Sprintf("%s %s would stay empty (%s)", date.Weekday(), meal, why)
+			return fmt.Sprintf(w.empty, weekdays[lang][date.Weekday()], meal, why)
 		case CodeKcalBelowFloor:
-			return fmt.Sprintf("%s would stay under its minimum (%.0f of %.0f kcal)", date.Weekday(), anyF(is.Params["kcal"]), anyF(is.Params["floor_kcal"]))
+			return fmt.Sprintf(w.floor, weekdays[lang][date.Weekday()], kcalNum(anyF(is.Params["kcal"]), lang), kcalNum(anyF(is.Params["floor_kcal"]), lang))
 		}
 	}
 	return ""

@@ -17,6 +17,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plainwords"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 )
 
 // The reply a household reads is put together by code: the facts block and the
@@ -2021,21 +2022,21 @@ func regenerateRefused(obj map[string]any) *replyBlock {
 	case "error.plan.hard_rule_open":
 		en = "Nothing was planned again: the new plan would still break a rule of the plan, so nothing was saved."
 		de = "Nichts wurde neu geplant: der neue Plan hätte noch eine Regel des Plans verletzt, deshalb wurde nichts gespeichert."
-		notes, _ := obj["notes"].(string)
-		if _, rules, ok := strings.Cut(notes, "nothing was saved: "); ok {
-			if rules = strings.TrimSuffix(strings.TrimSpace(isoInParens.ReplaceAllString(rules, "")), "."); rules != "" {
-				en = fmt.Sprintf("Nothing was planned again: the new plan would still break a rule of the plan (%s), so nothing was saved.", rules)
-			}
+		switch rules, lang := notSaved(obj); lang {
+		case "en":
+			en = fmt.Sprintf("Nothing was planned again: the new plan would still break a rule of the plan (%s), so nothing was saved.", rules)
+		case "de":
+			de = fmt.Sprintf("Nichts wurde neu geplant: der neue Plan hätte noch eine Regel des Plans verletzt (%s), deshalb wurde nichts gespeichert.", rules)
 		}
 	case "error.plan.day_meal_empty":
 		en = "Nothing was planned again: a meal of the day would stay empty or the day under its minimum, so nothing was saved."
 		de = "Nichts wurde neu geplant: eine Mahlzeit des Tages bliebe leer oder der Tag unter seinem Mindestwert, deshalb wurde nichts gespeichert."
-		// The run's notes name the real reason in English (dayfill: emptyDayMeals).
-		notes, _ := obj["notes"].(string)
-		if _, why, ok := strings.Cut(notes, "Nothing was saved: "); ok {
-			if why = strings.TrimSuffix(strings.TrimSpace(isoInParens.ReplaceAllString(why, "")), "."); why != "" {
-				en = fmt.Sprintf("Nothing was planned again: %s, so nothing was saved.", why)
-			}
+		// The run's notes name the real reason (dayfill: emptyDayMeals).
+		switch why, lang := notSaved(obj); lang {
+		case "en":
+			en = fmt.Sprintf("Nothing was planned again: %s, so nothing was saved.", why)
+		case "de":
+			de = fmt.Sprintf("Nichts wurde neu geplant: %s, deshalb wurde nichts gespeichert.", why)
 		}
 	case "error.plan.day_same_dish":
 		en = "Nothing was planned again: the same main dish would be at both meals of the day and no other fits, so nothing was saved."
@@ -2044,26 +2045,25 @@ func regenerateRefused(obj map[string]any) *replyBlock {
 	return &replyBlock{facts: []fact{{Class: classRefused, Kind: kindRefused, Status: statusOK, EN: en, DE: de}}, nothingSaved: true}
 }
 
-// keptRepeat is one dish a saved replan still repeats, in the run's notes
-// (planning.varietyKeptNote): "\"Chili\" on 2026-11-30".
-var keptRepeat = regexp.MustCompile(`"([^"]+)" on (\d{4}-\d{2}-\d{2})`)
+// notSaved is the reason in the run's notes, in the household's language and
+// without the days of a rule, "" for none.
+func notSaved(obj map[string]any) (why, lang string) {
+	notes, _ := obj["notes"].(string)
+	why, lang = planning.NotSaved(notes)
+	return daysInParens.ReplaceAllString(why, ""), lang
+}
 
 // varietyKept is the line naming each dish a saved replan still repeats too
 // soon (S1, ledger V73): always told, since the plan was saved with them.
 func varietyKept(obj map[string]any) (fact, bool) {
 	notes, _ := obj["notes"].(string)
-	_, rest, ok := strings.Cut(notes, "Dish variety: no other dish fits")
-	if !ok || obj["status"] == "error" {
-		return fact{}, false
-	}
-	rest, _, _ = strings.Cut(rest, "\n")
 	var en, de []string
-	for _, m := range keptRepeat.FindAllStringSubmatch(rest, -1) {
-		day := dayLabelStr(m[2])
-		en = append(en, fmt.Sprintf("%q on %s", m[1], day))
-		de = append(de, fmt.Sprintf("„%s“ am %s", m[1], deDay(day)))
+	for _, r := range planning.KeptRepeats(notes) {
+		day := dayLabel(r.Date)
+		en = append(en, fmt.Sprintf("%q on %s", r.Name, day))
+		de = append(de, fmt.Sprintf("„%s“ am %s", r.Name, deDay(day)))
 	}
-	if len(en) == 0 {
+	if len(en) == 0 || obj["status"] == "error" {
 		return fact{}, false
 	}
 	return fact{
@@ -2073,8 +2073,8 @@ func varietyKept(obj map[string]any) (fact, bool) {
 	}, true
 }
 
-// isoInParens is a parenthesised list of ISO dates in a run note ("(2026-12-07)").
-var isoInParens = regexp.MustCompile(`\s*\(\d{4}-\d{2}-\d{2}(?:, \d{4}-\d{2}-\d{2})*\)`)
+// daysInParens is a parenthesised list of short weekdays in a run note ("(Mon, Tue)").
+var daysInParens = regexp.MustCompile(`\s*\(\pL{2,3}(?:, \pL{2,3})*\)`)
 
 var (
 	// cellID is the slot id in a cell line ("Fri 2026-11-27 | 3 dinner | ...").

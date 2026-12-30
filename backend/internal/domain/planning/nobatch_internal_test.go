@@ -429,8 +429,12 @@ func TestEmptyDayMeals_NamesTheMealWithoutBatches(t *testing.T) {
 			in.State.Cells[i].Mode = availability.ModeNone
 		}
 	}
-	assert.Equal(t, `Monday dinner would stay empty ("Takes leftovers" is off for it and you do not cook on this day)`,
-		emptyDayMeals(in.State, Target{Cells: []plate.CellKey{mon}}, mon.Date, nil, false))
+	why := func(locale string) string {
+		in.State.Profile.Locale = locale
+		return emptyDayMeals(in.State, Target{Cells: []plate.CellKey{mon}}, mon.Date, nil, false)
+	}
+	assert.Equal(t, `Monday dinner would stay empty ("Takes leftovers" is off for it and you do not cook on this day)`, why("en"))
+	assert.Equal(t, `Montag Abendessen bliebe leer („Reste erlaubt“ ist dafür aus, und an diesem Tag kochst du nicht)`, why("de"))
 }
 
 // Saturday's lunch eats last week's batch and its dinner needs the day's one

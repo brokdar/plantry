@@ -871,10 +871,7 @@ func (s *Service) keepCooks(ctx context.Context, res plate.MealResult, w window.
 // movedNotes is a run note per batch the save moved, in plain words
 // ("Lasagne now cooked Thursday lunch"), from the state the chooser saw.
 func movedNotes(st State, moved []plate.AlsoChanged) string {
-	lang := "en"
-	if st.Profile.Locale == "de" {
-		lang = "de"
-	}
+	lang := noteLang(st.Profile.Locale)
 	notes := make([]string, 0, len(moved))
 	for _, m := range moved {
 		name := fmt.Sprintf("#%d", m.SessionID)
@@ -887,7 +884,7 @@ func movedNotes(st State, moved []plate.AlsoChanged) string {
 		if err != nil {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf(texts[lang][textCookMoved], name, weekdays[lang][d.Weekday()], slotName(st, m.SlotID)))
+		notes = append(notes, fmt.Sprintf(texts[lang][textCookMoved], name, weekdays[lang][d.Weekday()], slotWord(st, m.SlotID, lang)))
 	}
 	return joinNotes(notes...)
 }
@@ -1489,7 +1486,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 				closeStatus, closeStage = "error", "checking"
 				return RunEnd{
 					Status: airun.StatusError, ErrorKey: keyDayRepeat,
-					Notes: prop.Notes + " Nothing was saved: " + food.Quote(foodName(Merge(base, j.target, prop), other)) + " would be the main at both meals of the day and no other main or cold plate fits.",
+					Notes: joinNotes(prop.Notes, fmt.Sprintf(noteTexts[lang].notSaved, fmt.Sprintf(noteTexts[lang].dayRepeat, wishRuleWords[lang].say(base.Foods[other].Name)))),
 				}
 			}
 		}
@@ -1500,7 +1497,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	if j.scope.Kind == ScopeDay && j.side == nil {
 		if why := emptyDayMeals(Merge(base, j.target, prop), j.target, j.scope.Date, startOpen, fillsRan); why != "" {
 			closeStatus, closeStage = "error", "checking"
-			return RunEnd{Status: airun.StatusError, ErrorKey: keyDayMealEmpty, Notes: "Nothing was saved: " + why + "."}
+			return RunEnd{Status: airun.StatusError, ErrorKey: keyDayMealEmpty, Notes: fmt.Sprintf(noteTexts[lang].notSaved, why)}
 		}
 	}
 	// B-3: removing the day's plates re-anchors the batches they cooked for
@@ -1512,7 +1509,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			closeStatus, closeStage = "error", "checking"
 			return RunEnd{
 				Status: airun.StatusError, ErrorKey: keyHardRuleOpen,
-				Notes: "A hard rule is still open, so nothing was saved: " + openRules(moved) + ".",
+				Notes: fmt.Sprintf(noteTexts[lang].notSavedRule, openRulesIn(moved, lang)),
 			}
 		}
 	}
@@ -1549,7 +1546,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		closeStatus, closeStage = "error", "checking"
 		return RunEnd{
 			Status: airun.StatusError, ErrorKey: keyHardRuleOpen,
-			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
+			Notes: fmt.Sprintf(noteTexts[lang].notSavedRule, openRulesIn(still, lang)),
 		}
 	}
 	for _, is := range still {
@@ -1622,7 +1619,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	end := RunEnd{Status: airun.StatusOK, Notes: joinNotes(prop.Notes, movedNotes(base, moved)), RepairAttempts: prop.RepairAttempts}
 	if len(violations) > 0 {
 		end.Status = airun.StatusPartial
-		if openRules(violations) != "" {
+		if openRulesIn(violations, lang) != "" {
 			end.ErrorKey = keyHardRuleOpen
 		}
 		// The day minimum (floorNote) and the breaks of kept meals have a line.
@@ -1681,10 +1678,6 @@ func startVarietyRepeats(st State, t Target) int {
 	return n
 }
 
-// openRules names the hard rules a saved plan still breaks, each once with the
-// days it breaks it on. An empty cell (missing_plate) is not named: it is the
-// plan still being built, or a meal nothing can fill.
-//
 // varietyOnlyKept: the open hard issues are dish-variety repeats only, no
 // more than the plan had before the run (S1): the week is saved.
 func varietyOnlyKept(still []Issue, startH8 int) bool {
@@ -1694,42 +1687,39 @@ func varietyOnlyKept(still []Issue, startH8 int) bool {
 // varietyKeptNote names each dish a saved replan still repeats too soon (S1):
 // no more than the plan repeated before the run.
 func varietyKeptNote(s State, h8 []Issue) string {
+	lang := noteLang(s.Profile.Locale)
+	w, rw := noteTexts[lang], wishRuleWords[lang]
 	var parts []string
 	for _, is := range h8 {
-		part := food.Quote(foodName(s, int64(anyF(is.Params["food_id"]))))
+		part := rw.say(foodName(s, int64(anyF(is.Params["food_id"]))))
 		if is.Date != "" {
-			part += " on " + is.Date
+			part = fmt.Sprintf(w.keptRepeatPart, part, dateOf(is.Date).Format(rw.date))
 		}
 		if !slices.Contains(parts, part) {
 			parts = append(parts, part)
 		}
 	}
-	return "Dish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): " + strings.Join(parts, ", ") + "."
+	return fmt.Sprintf(w.keptRepeat, strings.Join(parts, ", "))
 }
 
-func openRules(violations []Issue) string {
-	return ruleDays(violations, func(code string) string { return PlainText(code).Label }, func(date string) string { return date })
-}
-
-// openRulesIn is openRules in the words of a note, with its day names.
+// openRulesIn names the hard rules a plan still breaks in the words of a note,
+// each once with the days it breaks it on. An empty cell (missing_plate) is not
+// named: it is the plan still being built, or a meal nothing can fill.
 func openRulesIn(violations []Issue, lang string) string {
-	return ruleDays(violations, func(code string) string { return ruleLabel(code, lang) }, func(date string) string { return noteDay(dateOf(date), lang) })
-}
-
-// ruleDays lists the rules of the violations, each with its days.
-func ruleDays(violations []Issue, labelOf, dayName func(string) string) string {
 	days := map[string][]string{}
 	var order []string
 	for _, is := range violations {
 		if is.Code == CodeMissingPlate {
 			continue
 		}
-		label := labelOf(is.Code)
+		label := ruleLabel(is.Code, lang)
 		if _, ok := days[label]; !ok {
 			order = append(order, label)
 		}
-		if is.Date != "" && !slices.Contains(days[label], dayName(is.Date)) {
-			days[label] = append(days[label], dayName(is.Date))
+		if is.Date != "" {
+			if day := noteDay(dateOf(is.Date), lang); !slices.Contains(days[label], day) {
+				days[label] = append(days[label], day)
+			}
 		}
 		if _, ok := days[label]; !ok {
 			days[label] = nil

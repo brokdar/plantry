@@ -154,8 +154,8 @@ func PlannerTools() []llm.Tool { return []llm.Tool{evaluatePlanTool(), submitPla
 // KitchenJSON exposes the kitchen-word pass over a planner result.
 var KitchenJSON = kitchenJSON
 
-// OpenRulesForTest exposes openRules to the external tests.
-var OpenRulesForTest = openRules
+// OpenRulesForTest exposes openRulesIn to the external tests.
+var OpenRulesForTest = openRulesIn
 
 // EvaluateNoOptions exposes the evaluation the planner's own re-checks use:
 // the same verdicts, without the verified options of each issue.

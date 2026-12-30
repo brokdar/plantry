@@ -353,14 +353,15 @@ func TestLLMChooser_UnresolvedViolationsArePersisted(t *testing.T) {
 // A plan whose only hard issue is an empty cell (nothing can fill the meal)
 // is partial without the open-rule key.
 func TestOpenRules_AnEmptyCellIsNotAnOpenRule(t *testing.T) {
-	assert.Empty(t, planning.OpenRulesForTest([]planning.Issue{{Code: planning.CodeMissingPlate, Date: "2026-11-23"}}))
-	got := planning.OpenRulesForTest([]planning.Issue{
+	assert.Empty(t, planning.OpenRulesForTest([]planning.Issue{{Code: planning.CodeMissingPlate, Date: "2026-11-23"}}, "en"))
+	open := []planning.Issue{
 		{Code: planning.CodeTooManyCookOccasions, Date: "2026-11-22"},
 		{Code: planning.CodeTooManyCookOccasions, Date: "2026-11-24"},
 		{Code: planning.CodeMissingPlate, Date: "2026-11-23"},
 		{Code: planning.CodeKcalBelowFloor, Date: "2026-11-25"},
-	})
-	assert.Equal(t, "cooking times per day (2026-11-22, 2026-11-24); day energy minimum (2026-11-25)", got)
+	}
+	assert.Equal(t, "cooking times per day (Sun, Tue); day energy minimum (Wed)", planning.OpenRulesForTest(open, "en"))
+	assert.Equal(t, "Kochzeiten pro Tag (So, Di); Tagesminimum (Mi)", planning.OpenRulesForTest(open, "de"))
 }
 
 // B7-AC4: an unknown food id is an H7 violation that is repaired.

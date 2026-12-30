@@ -65,7 +65,7 @@ func TestReplyTurn_UndoInTheTurnCancelsTheChange(t *testing.T) {
 // already had names each in the block, always told.
 func TestBlockOf_RegenerateNamesEveryKeptRepeat(t *testing.T) {
 	t.Parallel()
-	out := []byte(`{"status":"partial","error_key":"error.plan.hard_rule_open","notes":"Heavy days: Friday.\nDish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): \"Shakshuka\" on 2026-12-06, \"Lemon salmon with rice\" on 2026-12-07.\nA hard rule is still open in the saved plan: dish variety (2026-12-06, 2026-12-07)."}`)
+	out := []byte(`{"status":"partial","error_key":"error.plan.hard_rule_open","notes":"Heavy days: Friday.\nDish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): \"Shakshuka\" on 6 Dec 2026, \"Lemon salmon with rice\" on 7 Dec 2026.\nStill open in this plan: dish variety (Sun, Mon)."}`)
 	b, check := blockOf(out)
 	if !assert.False(t, check) || !assert.NotNil(t, b) {
 		return
@@ -129,4 +129,11 @@ func TestRegenerateRefused_EmptyDayMealIsTold(t *testing.T) {
 	require.True(t, b.nothingSaved)
 	assert.Contains(t, b.facts[0].EN, "Sunday lunch would stay empty")
 	assert.Contains(t, b.facts[0].DE, "eine Mahlzeit des Tages bliebe leer")
+
+	// The notes are in the household's language: a German one reads the reason too.
+	b = regenerateRefused(map[string]any{"status": "error", "error_key": "error.plan.day_meal_empty", "notes": "Leichte Tage: Mo.\nEs wurde nichts gespeichert: Sonntag Mittagessen bliebe leer (an diesem Tag kochst du nicht)."})
+	assert.Equal(t, "Nichts wurde neu geplant: Sonntag Mittagessen bliebe leer (an diesem Tag kochst du nicht), deshalb wurde nichts gespeichert.", b.facts[0].DE)
+	assert.Contains(t, b.facts[0].EN, "a meal of the day would stay empty")
+	b = regenerateRefused(map[string]any{"status": "error", "error_key": "error.plan.hard_rule_open", "notes": "Eine feste Regel ist noch verletzt, darum wurde nichts gespeichert: Fleischtage pro Woche (Mo, Di)."})
+	assert.Contains(t, b.facts[0].DE, "eine Regel des Plans verletzt (Fleischtage pro Woche), deshalb")
 }
