@@ -234,9 +234,14 @@ type replyTurn struct {
 	undoable []*replyBlock
 	// recipes are the turn's recipe changes, saved or waiting for a yes (noteRecipe).
 	recipes []recipeChange
-	// ruleOffered: the app shows a food rule to save under the reply; ruleUnsaved:
-	// one was asked for and is not saved (noteRule).
-	ruleOffered, ruleUnsaved bool
+	// ruleOffered: the app shows a food rule to save under the reply; ruleRefused:
+	// one was asked for and not offered; ruleKnown: it is saved already (noteRule).
+	ruleOffered, ruleRefused, ruleKnown bool
+	// ruleOpen: a rule offered earlier is not saved; ruleOpenLast: the last reply
+	// offered it (openOffer).
+	ruleOpen, ruleOpenLast bool
+	// noted: the turn noted a taste, a health statement or a week theme.
+	noted bool
 	// drops, when set, collects every sentence of the model's final text the
 	// reply leaves out, with the reason (F6: agent.reply.lint).
 	drops *[]lintDrop
@@ -270,6 +275,9 @@ func (t *replyTurn) noteTool(name string, input, output json.RawMessage, err err
 	}
 	if name == "create_preset_from_plates" || name == "update_preset" || name == "delete_preset" {
 		t.routine = true
+	}
+	if name == "record_preference" || name == "set_week_theme" {
+		t.noted = true
 	}
 	if obj["dry_run"] == true {
 		t.checked = true
@@ -1570,7 +1578,9 @@ func saysFloorKept(reply string, floor *replyBlock) bool {
 func composeModelReply(model string, t replyTurn) string {
 	text := strings.TrimSpace(plainReply(model))
 	lg := t.lang(text)
+	claimed := false
 	drop := func(sentence, reason string) {
+		claimed = claimed || reason == "rule_claim"
 		if t.drops != nil {
 			*t.drops = append(*t.drops, lintDrop{Sentence: sentence, Reason: reason})
 		}
@@ -1655,6 +1665,9 @@ func composeModelReply(model string, t replyTurn) string {
 		}
 		text = strings.Join(kept, " ")
 	}
+	if claimed && !t.ruleOffered && (t.ruleOpen || text == "" && t.block == nil && !t.coded && len(t.recipes) == 0) {
+		text = strings.TrimSpace(text + " " + t.ruleLine(lg))
+	}
 	if text == "" && strings.TrimSpace(model) != "" && t.block == nil && !t.coded && len(t.recipes) == 0 && !t.ruleOffered {
 		if lg == langDE {
 			return fallbackDE
@@ -1689,7 +1702,7 @@ func composeModelReply(model string, t replyTurn) string {
 			parts = append(parts, strings.Join(lines, "\n"))
 		}
 		if len(parts) == 0 && t.ruleOffered {
-			return ruleOffer(lg)
+			return t.ruleLine(lg)
 		}
 		return strings.Join(parts, "\n\n")
 	}
@@ -1926,12 +1939,12 @@ func earlierUserTexts(history []llm.Message) []string {
 func sanitizeToolMessage(m *llm.Message, t replyTurn) {
 	strict := t
 	strict.write, strict.block = true, &replyBlock{}
-	strict.ruleUnsaved = strict.ruleUnsaved || slices.ContainsFunc(m.Content, func(c llm.ContentBlock) bool { return c.ToolUseName == offerFoodRuleName })
+	t.ruleRefused = t.ruleRefused || slices.ContainsFunc(m.Content, func(c llm.ContentBlock) bool { return c.ToolUseName == offerFoodRuleName })
 	out := m.Content[:0:0]
 	for _, c := range m.Content {
 		if c.Type == llm.ContentTypeText {
 			c.Text = plainReply(c.Text)
-			if strings.TrimSpace(c.Text) == "" || lintModelText(c.Text, strict, t.lang(c.Text)) != "" {
+			if strings.TrimSpace(c.Text) == "" || t.claimsRule(c.Text) || lintModelText(c.Text, strict, t.lang(c.Text)) != "" {
 				continue
 			}
 		}

@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 )
 
@@ -29,6 +32,10 @@ var noRule = []struct {
 	{planning.ErrRuleIllness, "this may stand for an allergy or intolerance the user spoke of, and a food rule guards none: record that with record_preference instead. If it has nothing to do with it, the user can write the rule in the settings under Taste (Geschmack)"},
 	{planning.ErrRuleUnsure, "the user's sentence says more than a rule can hold (how often at most, an exception, a condition, for a while): it can only be a wish for this plan"},
 	{planning.ErrRulePassing, "the user's words do not say that it holds every week: take it as a wish for this plan, change the plan for it with your other tools and offer no rule"},
+	{planning.ErrRuleDiet, "the user said vegetarian or vegan: offer that, as a want of vegetarian or vegan. A never of meat is another rule, it allows fish"},
+	{planning.ErrRuleSense, "never needs a no in the quoted words, and a want has none: offer the rule the user said, quoting only its own words"},
+	{planning.ErrRuleDays, "weekdays must be exactly the days the quoted words name: quote the words with their day (every day or always: all seven; no day: leave weekdays out). A day that is about something else makes no rule"},
+	{planning.ErrRuleMeal, "slot_id goes with a meal in the quoted words, and is needed when they name one: quote the words with their meal, one offer per meal. A meal that is about something else makes no rule"},
 	{domain.ErrDuplicateFoodRule, "this rule is saved already, see saved_rules: say so"},
 	{domain.ErrFoodRulesClash, "saved_rules stand against it: name them; the user can change them in the settings under Taste (Geschmack)"},
 	{domain.ErrTooManyFoodRules, "the household has as many food rules as it can have; the user can remove one in the settings under Taste (Geschmack)"},
@@ -41,11 +48,11 @@ var noRule = []struct {
 func toolOfferFoodRule(svc Services) Tool {
 	return Tool{
 		Name:        offerFoodRuleName,
-		Description: "Offer to keep a lasting food wish of the user as a food rule for every week: what they never eat, or want, on some weekdays, at a meal or at all (\"never fish on Fridays\", \"pizza every Sunday\"). Only when the user's own words say that it holds for good (never, always, every, on Fridays). Not for a wish about this plan, nor for an allergy (record_preference). It saves nothing and changes no plan: the app shows the rule with a button under your reply, and only the user's tap saves it. Returns {offered, statement, next}, or {offered: false, reason}.",
+		Description: "Offer to keep a lasting food wish of the user as a food rule for every week: what they never eat, or want, on some weekdays, at a meal or at all (\"never fish on Fridays\", \"pizza every Sunday\"). Only when the user's own words say that it holds for good (never, always, every, on Fridays). Not for a question, a wish about this plan, nor an allergy (record_preference). Call it again when the user says yes to a rule offered earlier. It saves nothing and changes no plan: the app shows the rule with a button under your reply, and only the user's tap saves it. Returns {offered, statement, next}, or {offered: false, reason}.",
 		Schema: json.RawMessage(`{"type":"object","required":["rule","food","words"],"additionalProperties":false,"properties":{
-  "rule":{"type":"string","enum":["never","want"]},
+  "rule":{"type":"string","enum":["never","want"],"description":"as the user said it: never fish is a never, always vegetarian a want of vegetarian (not a never of meat, which allows fish)"},
   "food":{"type":"string","minLength":1,"description":"meat, fish, vegetarian or vegan; else the dish or ingredient as the user wrote it, never translated"},
-  "words":{"type":"string","minLength":1,"description":"the user's words it comes from, exactly as written"},
+  "words":{"type":"string","minLength":1,"description":"the user's words of this one rule, exactly as written, with their day and meal"},
   "weekdays":{"type":"array","maxItems":7,"items":{"type":"string","enum":["mon","tue","wed","thu","fri","sat","sun"]},"description":"leave out when the user names no day: a never then holds every day, a want is one meal a week; every day: all seven"},
   "slot_id":{"type":"integer","description":"only when the user names a meal"}}}`),
 		Handler: func(ctx context.Context, input json.RawMessage) (json.RawMessage, ToolEffect, error) {
@@ -59,14 +66,20 @@ func toolOfferFoodRule(svc Services) Tool {
 			turn, _ := turnFrom(ctx)
 			var offer foodrule.Suggestion
 			var atFault []foodrule.Rule
-			rule, err := planning.SaidRule(turn.said, in.ReadRule)
+			slots, err := svc.Slots.List(ctx, false)
+			if err != nil {
+				return nil, ToolEffectNone, err
+			}
+			rule, err := planning.SaidRule(turn.said, in.ReadRule, in.SlotID, slots)
 			if err == nil {
-				rule.SlotID = in.SlotID
 				offer, atFault, err = svc.FoodRules.Offer(ctx, rule)
 			}
 			for _, no := range noRule {
 				if errors.Is(err, no.err) {
 					out := map[string]any{"offered": false, "reason": no.reason}
+					if no.err == domain.ErrDuplicateFoodRule {
+						out["already_saved"] = true
+					}
 					if len(atFault) > 0 {
 						if out["saved_rules"], err = rulesInWords(ctx, svc, atFault); err != nil {
 							return nil, ToolEffectNone, err
@@ -109,38 +122,97 @@ func rulesInWords(ctx context.Context, svc Services, rules []foodrule.Rule) ([]s
 // noteRule notes an offer_food_rule result for the reply.
 func (t *replyTurn) noteRule(output json.RawMessage) {
 	var r struct {
-		Offered bool     `json:"offered"`
-		Saved   []string `json:"saved_rules"`
+		Offered bool `json:"offered"`
+		Known   bool `json:"already_saved"`
 	}
 	if json.Unmarshal(output, &r) != nil {
 		return
 	}
 	t.ruleOffered = t.ruleOffered || r.Offered
-	t.ruleUnsaved = t.ruleUnsaved || len(r.Saved) == 0
+	t.ruleKnown = t.ruleKnown || r.Known
+	t.ruleRefused = t.ruleRefused || !r.Offered && !r.Known
 }
 
-// ruleOffer is the reply when nothing else is left of it but the chip.
-func ruleOffer(lg lang) string {
-	if lg == langDE {
-		return "Du kannst das hier als Regel speichern."
+// openOffer reports a rule offered earlier in the conversation that is not among
+// the saved ones, and whether the last reply before this message offered it.
+func openOffer(history []llm.Message, st planning.State) (open, last bool) {
+	saved := planning.StandingRules(st)
+	users := 0
+	for _, m := range slices.Backward(history) {
+		if m.Role == llm.RoleUser && messageText(m) != "" {
+			users++
+		}
+		for _, c := range m.Content {
+			var r struct {
+				Statement struct {
+					Kind string `json:"kind"`
+					foodrule.Rule
+					SlotID *int64 `json:"slot_id"`
+				} `json:"statement"`
+			}
+			if !strings.Contains(string(c.ToolResultContent), `"food_rule"`) || json.Unmarshal(c.ToolResultContent, &r) != nil || r.Statement.Kind != "food_rule" {
+				continue
+			}
+			rule := r.Statement.Rule
+			if r.Statement.SlotID != nil {
+				rule.SlotID = *r.Statement.SlotID
+			}
+			text := planning.StandingRules(st.WithStandingRules([]foodrule.Rule{rule}))[0]
+			if !slices.ContainsFunc(saved, func(s string) bool { return strings.EqualFold(s, text) }) {
+				open, last = true, last || users == 1
+			}
+		}
 	}
-	return "You can save this as a rule here."
+	return open, last
 }
 
-var (
-	// ruleKept says that a wish is remembered from now on; ruleSaved that something
-	// is saved, which after a plan change is the plan unless a rule is named.
-	ruleKept  = regexp.MustCompile(`(?i)\b(?:remember(?:ed)?|noted|in mind|from now on|gemerkt|merke|vermerkt|notiert|im hinterkopf|ab (?:jetzt|sofort)|künftig)\b`)
-	ruleSaved = regexp.MustCompile(`(?i)\b(?:saved|stored|recorded|added|set up|kept|gespeichert|eingetragen|hinterlegt|festgehalten|angelegt|aufgenommen|hinzugefügt|übernommen)\b`)
-	ruleNamed = regexp.MustCompile(`(?i)\b(?:rules?|(?:essens)?regeln?|every week|jede woche)\b`)
-	// ruleOpen takes such a word back ("not saved yet", "nichts ist gespeichert"), or
-	// says what the user's tap does.
-	ruleOpen = regexp.MustCompile(`(?i)(?:\bnot|n't|\bnothing|\bnicht|\bnichts)\s+(?:\w+\s+){0,3}?(?:remembered|noted|saved|stored|recorded|added|gemerkt|vermerkt|notiert|gespeichert|eingetragen|übernommen)\b|\b(?:tap|button|click|tipp\w*|knopf|klick\w*)\b`)
+// ruleLine is told in the place of a claim that a rule is saved.
+func (t replyTurn) ruleLine(lg lang) string {
+	de, en := "Dafür wurde keine Essensregel gespeichert.", "No food rule was saved for this."
+	switch {
+	case t.ruleOffered:
+		de, en = "Du kannst das hier als Regel speichern.", "You can save this as a rule here."
+	case t.ruleOpen:
+		de, en = "Die Regel ist noch nicht gespeichert: Das macht der Knopf an der Regel weiter oben.", "The rule is not saved yet: the button beside it further up does that."
+	}
+	if lg == langDE {
+		return de
+	}
+	return en
+}
+
+// The words of claimsRule, for folded text. "Kept" is said of a rule only: a meal
+// is kept as it is.
+const (
+	ruleSavedWords = `saved|stored|recorded|noted|remember(ed)?|in mind|added|done|all set|gespeichert|eingetragen|hinterlegt|festgehalten|notiert|gemerkt|merke|vermerkt|hinterkopf|aufgenommen|hinzugefuegt|uebernommen|erledigt`
+	ruleKeptWords  = ruleSavedWords + `|kept|set up|in place|active|applies|angelegt|aktiv|gilt`
 )
 
-// claimsRule reports a sentence that says a rule is kept which only the user's tap
-// saves.
-func (t replyTurn) claimsRule(s string) bool {
-	return t.ruleUnsaved && !ruleOpen.MatchString(s) && !strings.HasSuffix(s, "?") &&
-		(ruleKept.MatchString(s) || ruleSaved.MatchString(s) && (!t.savedChange() || ruleNamed.MatchString(s)))
+var (
+	saysSaved   = regexp.MustCompile(`\b(` + ruleSavedWords + `)\b`)
+	saysKept    = regexp.MustCompile(`\b(` + ruleKeptWords + `)\b`)
+	fromNowOn   = regexp.MustCompile(`\b(from now on|ab jetzt|ab sofort|kuenftig)\b`)
+	namesRule   = regexp.MustCompile(`\b(rules?|(essens)?regeln?|(every|each) week|jede woche|dauerhaft|permanently)\b`)
+	namesWish   = regexp.MustCompile(`\b(never|always|nie|niemals|immer|(every|jede\w?) (\w+day|\w+tag|mittwoch)|\w+days|\w+tags|mittwochs)\b`)
+	alreadySaid = regexp.MustCompile(`\b(already|schon|bereits)\b`)
+	// notClaimed takes such a word back ("not saved yet"), says what the user's tap
+	// does, or names a saved rule that stands against the wish.
+	notClaimed = regexp.MustCompile(`(\b(not|nothing|no( food)? rules?|nichts?|keine (essens)?regeln?)|n['’]t) (\w+ ){0,4}(` + ruleKeptWords + `)\b|\b(tap|button|chip|click|tipp\w*|knopf|klick\w*|schaltflaeche)\b|\b(once|if|when|sobald|wenn|falls) (you|du|ihr)\b|\b(your|the|an?|other|deine?|eine?|die) (saved|gespeicherten?) |\b(conflicts?|contradicts?|against (it|that|this)|widerspr\w+|dagegen|entgegen)\b`)
+)
+
+// claimsRule reports a text with a sentence that says a rule is kept which only the
+// user's tap saves. Without a rule word the sentence counts right after the offer,
+// when nothing else was done that it may be about.
+func (t replyTurn) claimsRule(text string) bool {
+	if !t.ruleOffered && !t.ruleOpen && (!t.ruleRefused || t.ruleKnown) {
+		return false
+	}
+	asked := t.ruleOffered || t.ruleRefused || t.ruleOpenLast
+	return slices.ContainsFunc(sentences(strings.NewReplacer(";", ". ", "\n", ". ").Replace(diet.Fold(text))), func(s string) bool {
+		if strings.HasSuffix(s, "?") || notClaimed.MatchString(s) || t.ruleKnown && alreadySaid.MatchString(s) {
+			return false
+		}
+		return fromNowOn.MatchString(s) || saysKept.MatchString(s) && namesRule.MatchString(s) ||
+			asked && !t.noted && saysSaved.MatchString(s) && (namesWish.MatchString(s) || !t.savedChange() && len(t.recipes) == 0 && !t.routine)
+	})
 }

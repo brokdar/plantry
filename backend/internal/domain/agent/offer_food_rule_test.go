@@ -78,7 +78,7 @@ func TestOfferFoodRule(t *testing.T) {
 	// A later turn may take the words of an earlier message.
 	res, _ = c.say("Und nie Nüsse. Ach ja, die Pilze: merk dir das", "", "ok",
 		offerTool, `{"rule":"never","food":"Nüsse","words":"nie Nüsse"}`,
-		offerTool, `{"rule":"never","food":"Pilze","words":"nie Pilze","weekdays":["fri"]}`)
+		offerTool, fmt.Sprintf(`{"rule":"never","food":"Pilze","words":"Freitags zum Abendessen nie Pilze","weekdays":["fri"],"slot_id":%d}`, dinner))
 	assert.Equal(t, map[string]any{"kind": "food_rule", "want": false, "food": "Nüsse", "weekdays": []any{}, "slot_id": nil, "allergen": true}, res[0]["statement"])
 	assert.Equal(t, true, res[1]["offered"])
 
@@ -103,7 +103,9 @@ func TestOfferFoodRule_Refuses(t *testing.T) {
 		{"saved already", "Freitags nie Fisch", `{"rule":"never","food":"fish","words":"Freitags nie Fisch","weekdays":["fri"]}`, "saved already", "no fish (Fri)"},
 		{"against a saved rule", "Nie Pizza", `{"rule":"never","food":"pizza","words":"Nie Pizza"}`, "stand against it", `wanted: "Pizza" (dinner, Sun)`},
 		{"no such meal", "Montags nie Eier", `{"rule":"never","food":"Eier","words":"Montags nie Eier","weekdays":["mon"],"slot_id":99}`, "slot_id", ""},
-		{"a diet ruled out", "Nie vegan", `{"rule":"never","food":"vegan","words":"Nie vegan"}`, "only be wanted", ""},
+		{"a diet read as no meat", "Montags immer vegetarisch", `{"rule":"never","food":"meat","words":"Montags immer vegetarisch","weekdays":["mon"]}`, "as a want of vegetarian", ""},
+		{"a want for a never", "Montags nie Suppe", `{"rule":"want","food":"Suppe","words":"Montags nie Suppe","weekdays":["mon"]}`, "a want has none", ""},
+		{"another day", "Montags nie Suppe", `{"rule":"never","food":"Suppe","words":"Montags nie Suppe","weekdays":["tue"]}`, "the days the quoted words name", ""},
 	} {
 		c.conv = nil
 		if x.name == "words of the assistant" {
@@ -169,4 +171,75 @@ func TestOfferFoodRule_WithAPlanChange(t *testing.T) {
 	require.Len(t, texts, 1)
 	assert.Contains(t, texts[0], "The swap is saved.")
 	assert.NotContains(t, texts[0], "The rule is saved")
+}
+
+// Per sentence, and only what says that a rule is kept: a true sentence stays.
+func TestOfferFoodRule_ClaimsPerSentence(t *testing.T) {
+	t.Parallel()
+	const (
+		offer   = `{"rule":"never","food":"fish","words":"Never fish on Fridays","weekdays":["fri"]}`
+		alone   = "You can save this as a rule here."
+		no      = "No food rule was saved for this."
+		wish    = `{"rule":"never","food":"fish","words":"No fish on Friday","weekdays":["fri"]}`
+		allergy = `{"key":"allergic_nuts","value":true}`
+	)
+	c := newRuleChat(t)
+	for _, x := range []struct {
+		name, user, model, want string
+		calls                   []string
+	}{
+		{"the sentence before the button", "Never fish on Fridays", "I've saved the rule for you. Tap the button below.", "Tap the button below.", []string{offerTool, offer}},
+		{"beside the button", "Never fish on Fridays", "I've saved the rule for you; tap the button below.", alone, []string{offerTool, offer}},
+		{"a word with an umlaut first", "Never fish on Fridays", "Ich habe das übernommen.", alone, []string{offerTool, offer}},
+		{"done", "Never fish on Fridays", "Done!", alone, []string{offerTool, offer}},
+		{"from now on", "Never fish on Fridays", "From now on there is no fish on Fridays.", alone, []string{offerTool, offer}},
+		{"the meal stays", "Never fish on Fridays", "Dinner on Friday is kept as it is.", "Dinner on Friday is kept as it is.", []string{offerTool, offer}},
+		{"not saved", "Never fish on Fridays", "I haven't changed the plan or saved a rule.", "I haven't changed the plan or saved a rule.", []string{offerTool, offer}},
+		{"a health statement beside it", "Lena is allergic to nuts. Never fish on Fridays", "It is noted; the chip lets you keep it. The nut allergy is noted. The rule is noted too.", "It is noted; the chip lets you keep it. The nut allergy is noted.", []string{"record_preference", allergy, offerTool, offer}},
+		{"nothing to keep", "No fish on Friday", "No rule was saved for this.", "No rule was saved for this.", []string{offerTool, wish}},
+		{"refused", "No fish on Friday", "I've saved that as a rule.", no, []string{offerTool, wish}},
+	} {
+		c.conv = nil
+		_, texts := c.say(x.user, "", x.model, x.calls...)
+		assert.Equal(t, []string{x.want}, texts, x.name)
+	}
+
+	saved := []foodrule.Rule{{Weekdays: []string{"fri"}, Food: "fish"}, {Weekdays: []string{"sun"}, Want: true, Food: "Pizza"}}
+	require.NoError(t, testsvc.FoodRules(c.db).Replace(context.Background(), saved))
+	c.conv = nil
+	_, texts := c.say("Never fish on Fridays", "", "That rule is saved already.",
+		offerTool, `{"rule":"never","food":"fish","words":"Never fish on Fridays"}`, offerTool, offer)
+	assert.Equal(t, []string{"That rule is saved already."}, texts, "a duplicate, after a retry")
+	c.conv = nil
+	_, texts = c.say("Never pizza", "", "That rule is saved already. Your saved rule wants pizza on Sundays.", offerTool, `{"rule":"never","food":"pizza","words":"Never pizza"}`)
+	assert.Equal(t, []string{"Your saved rule wants pizza on Sundays."}, texts, "a clash")
+}
+
+// An offer the user has not tapped stays unsaved in the turns after it.
+func TestOfferFoodRule_LaterTurns(t *testing.T) {
+	t.Parallel()
+	const (
+		offer = `{"rule":"never","food":"fish","words":"Never fish on Fridays","weekdays":["fri"]}`
+		open  = "The rule is not saved yet: the button beside it further up does that."
+	)
+	c := newRuleChat(t)
+	c.say("Never fish on Fridays", "", "The button below keeps it.", offerTool, offer)
+	for _, x := range []struct{ user, model, want string }{
+		{"Yes please, keep it", "Done, saved as a rule.", open},
+		{"What is for dinner?", "Friday has soup. The plan is saved by itself.", "Friday has soup. The plan is saved by itself."},
+		{"And the rule?", "It holds. Your rule is saved for every week.", "It holds. " + open},
+	} {
+		_, texts := c.say(x.user, "", x.model)
+		assert.Equal(t, []string{x.want}, texts, x.model)
+	}
+	c.conv = nil
+	c.say("Never fish on Fridays", "", "The button below keeps it.", offerTool, offer)
+	_, texts := c.say("Yes please", "", "Done, I've saved that for you.")
+	assert.Equal(t, []string{open}, texts, "right after the offer no rule need be named")
+	_, texts = c.say("Yes, keep it", "", "Done, saved as a rule.", offerTool, offer)
+	assert.Equal(t, []string{"You can save this as a rule here."}, texts, "offered again")
+
+	require.NoError(t, testsvc.FoodRules(c.db).Replace(context.Background(), []foodrule.Rule{{Weekdays: []string{"fri"}, Food: "fish"}}))
+	_, texts = c.say("Thanks", "", "Your rule is saved for every week.")
+	assert.Equal(t, []string{"Your rule is saved for every week."}, texts, "tapped")
 }
