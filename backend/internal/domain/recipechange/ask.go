@@ -79,6 +79,7 @@ func (s *Service) Ask(ctx context.Context, id int64, request string) (AskResult,
 		if err != nil {
 			return AskResult{}, err
 		}
+		res.PerPortion.answer(request)
 		return AskResult{Kind: AskVariant, Proposal: &got.Proposal, Variant: &res}, nil
 	case AskEdit:
 		if len(got.Changes) == 0 {
@@ -88,6 +89,7 @@ func (s *Service) Ask(ctx context.Context, id int64, request string) (AskResult,
 		if err != nil {
 			return AskResult{}, err
 		}
+		pv.PerPortion.answer(request)
 		return AskResult{Kind: AskEdit, Proposal: &got.Proposal, Preview: &pv}, nil
 	default:
 		return AskResult{Kind: AskAnswer, Answer: got.Answer}, nil

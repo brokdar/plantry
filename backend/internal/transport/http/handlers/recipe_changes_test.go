@@ -217,6 +217,35 @@ func TestRecipeChange_EditPreviewDiffConfirmedPlatesAndUndo(t *testing.T) {
 	assert.Empty(t, ch["items"], "Undo restores the changes list")
 }
 
+// The recipe page gets the figures of a portion before and after, for a variant
+// and for an edit it may still save. They are shown when they move, and also when
+// they do not but the user asked about them.
+func TestRecipeChange_SaysTheFiguresPerPortion(t *testing.T) {
+	t.Parallel()
+	const lines = `"ingredients":["400 g chickpeas","310 g tomato"],"steps":["Simmer everything for 20 minutes."],"changes":["A bit more tomato."]}}`
+	for name, tc := range map[string]struct {
+		kind, field, request string
+		shown                bool
+	}{
+		"variant":                 {"variant", "variant", "a little more tomato", false},
+		"variant, asked for it":   {"variant", "variant", "make it lighter", true},
+		"edit":                    {"edit", "preview", "change the recipe: a little more tomato", false},
+		"edit, asked for it (de)": {"edit", "preview", "ändere das Rezept: mehr Eiweiß", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newRCEnv(t, askTurn(`{"kind":"`+tc.kind+`","recipe":{"name":"Curry with tomato",`+lines))
+			code, out := e.do(t, http.MethodPost, e.path(e.curry.ID, "/ask"), map[string]string{"request": tc.request})
+			require.Equal(t, http.StatusOK, code, out)
+			assert.Equal(t, map[string]any{
+				"before": map[string]any{"kcal": 134.0, "protein_g": 9.0},
+				"after":  map[string]any{"kcal": 134.0, "protein_g": 9.0},
+				"shown":  tc.shown,
+			}, out[tc.field].(map[string]any)["per_portion"])
+		})
+	}
+}
+
 func TestRecipeChange_CheckNeedsNoModel(t *testing.T) {
 	t.Parallel()
 	e := newRCEnv(t) // no scripted turn: a model call would fail

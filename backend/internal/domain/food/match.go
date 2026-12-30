@@ -172,7 +172,7 @@ func (m *Matcher) Match(ctx context.Context, req MatchRequest) (*MatchResult, er
 		}
 		c := &l.Candidates[l.Pick]
 		if f := leafOf(leaves, *c); f != nil {
-			c.Stored = f.GateAllergens()
+			c.Stored, c.LeafID = f.GateAllergens(), f.ID
 		}
 	}
 	return res, nil
