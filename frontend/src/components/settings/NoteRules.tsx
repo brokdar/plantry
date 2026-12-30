@@ -90,12 +90,12 @@ export function NoteRules({
       >
         {status}
       </p>
-      {found && found.items.length > 0 && (
-        <Suggestions key={find.submittedAt} items={found.items} />
-      )}
       <SettingNote link="household" testId="note-rules-allergy">
         {found?.allergy && t("settings_page.assistant.note_rules.allergy")}
       </SettingNote>
+      {found && found.items.length > 0 && (
+        <Suggestions key={find.submittedAt} items={found.items} />
+      )}
     </div>
   )
 }
@@ -156,9 +156,9 @@ function SuggestionRow({
       </div>
       <Button
         type="button"
-        variant="outline"
+        variant={save.isSuccess ? "ghost" : "outline"}
         size="sm"
-        className="shrink-0 self-start aria-disabled:opacity-50 sm:self-auto pointer-coarse:h-11"
+        className="shrink-0 self-start sm:self-auto pointer-coarse:h-11"
         // Not disabled: it keeps the focus when the rule is added.
         aria-disabled={save.isPending || save.isSuccess || undefined}
         aria-label={t(`settings_page.assistant.note_rules.${state}_label`, {
