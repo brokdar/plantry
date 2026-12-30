@@ -162,6 +162,10 @@ func TestSaidRule_Meal(t *testing.T) {
 		{"Mittags und abends nie Pilze", "", 2, true},
 		{"Mittags und abends nie Pilze", "", 0, false},
 		{"Zum Frühstück nie Pilze", "", 1, true},
+		{"Morgens nie Pilze", "", 1, true},
+		{"Morgens nie Pilze", "", 0, false},
+		{"Never Pilze in the morning", "", 1, true},
+		{"Morgen und auch sonst nie Pilze", "", 0, true}, // tomorrow
 		{"Never Pilze for supper", "", 3, true},
 		{"Never Pilze for lunch", "", 2, true},
 		{"Zur Brotzeit nie Pilze", "", 4, true},
@@ -178,7 +182,7 @@ func TestSaidRule_Meal(t *testing.T) {
 		require.NoError(t, err, "%s %d", c.said, c.slot)
 		assert.Equal(t, c.slot, got.SlotID, c.said)
 	}
-	// A meal beside the quoted words is not about them when it goes with another day.
+	// A meal beside the quoted words is about them in their own clause only.
 	for _, c := range []struct {
 		said, words string
 		err         error
@@ -189,14 +193,19 @@ func TestSaidRule_Meal(t *testing.T) {
 		{"Samstagabends Pizza und freitags nie Fleisch", "freitags nie Fleisch", nil},
 		{"Fridays never meat for dinner", "Fridays never meat", planning.ErrRuleMeal},
 		{"Fridays never meat for dinner, and pizza every Saturday", "Fridays never meat", planning.ErrRuleMeal},
-		{"Fridays never meat, I mean Friday nights", "Fridays never meat", planning.ErrRuleMeal},
+		{"Fridays never meat, and swap that dinner", "Fridays never meat", nil},
+		{"Freitags nie Fleisch, tausch bitte das Abendessen am Freitag", "Freitags nie Fleisch", nil},
 		{"Zum Abendessen freitags nie Fleisch, samstags Pizza", "freitags nie Fleisch", planning.ErrRuleMeal},
 	} {
 		_, err := planning.SaidRule([]string{c.said}, planning.ReadRule{Rule: "never", Food: "meat", Words: c.words, Weekdays: []string{"fri"}}, 0, slots)
 		assert.True(t, errors.Is(err, c.err), "%s: %v", c.said, err) //nolint:testifylint // nil is a case too
 	}
+	_, err := planning.SaidRule([]string{"Bitte jeden Freitagabend Pizza"}, planning.ReadRule{Rule: "want", Food: "Pizza", Words: "jeden Freitagabend Pizza", Weekdays: []string{"fri"}}, 3, slots)
+	require.NoError(t, err)
+	_, err = planning.SaidRule([]string{"Jeden Morgen Obst"}, planning.ReadRule{Rule: "want", Food: "Obst", Words: "Jeden Morgen Obst", Weekdays: foodrule.Weekdays}, 1, slots)
+	require.NoError(t, err)
 	// The evening of a day is a meal too; Sonnabend is a day.
-	_, err := planning.SaidRule([]string{"Sonntagabends nie Pilze"}, planning.ReadRule{Rule: "never", Food: "Pilze", Words: "Sonntagabends nie Pilze", Weekdays: []string{"sun"}}, 3, slots)
+	_, err = planning.SaidRule([]string{"Sonntagabends nie Pilze"}, planning.ReadRule{Rule: "never", Food: "Pilze", Words: "Sonntagabends nie Pilze", Weekdays: []string{"sun"}}, 3, slots)
 	require.NoError(t, err)
 	_, err = planning.SaidRule([]string{"Sonnabends nie Pilze"}, planning.ReadRule{Rule: "never", Food: "Pilze", Words: "Sonnabends nie Pilze", Weekdays: []string{"sat"}}, 0, slots)
 	require.NoError(t, err)

@@ -83,20 +83,6 @@ func (t noteText) states(found []span, r foodrule.Rule, food string, slots []slo
 	}
 
 	days, ruled := daysNamed(words), r.Weekdays
-	// beside is the rest of the sentences, up to a day that is not the rule's: a
-	// meal there goes with that day ("..., and pizza every Saturday night").
-	beside := ""
-	for _, f := range found {
-		own := t.sentencesOf([]span{f})[0]
-		before, after := diet.Fold(t.text[own.from:f.from]), diet.Fold(t.text[f.to:own.to])
-		if otherDay(before, days) < 0 {
-			beside += before + "\n"
-		}
-		if i := otherDay(after, days); i >= 0 {
-			after = after[:i]
-		}
-		beside += after + "\n"
-	}
 	if len(days) == 0 && len(daysNamed(sentence)) > 0 {
 		return ErrRuleDays
 	}
@@ -118,7 +104,7 @@ func (t noteText) states(found []span, r foodrule.Rule, food string, slots []slo
 		return ErrRuleDays
 	}
 
-	_, named := mealsNamed(words+"\n"+beside, slots)
+	_, named := mealsNamed(clause, slots)
 	if meals, _ := mealsNamed(words, slots); (named || r.SlotID != 0) && !slices.Contains(meals, r.SlotID) {
 		return ErrRuleMeal
 	}
@@ -149,16 +135,6 @@ func daysNamed(text string) (out []string) {
 		}
 	}
 	return out
-}
-
-// otherDay is where a folded text first names a day that is not one of days, or -1.
-func otherDay(text string, days []string) int {
-	for _, at := range anyDay.FindAllStringIndex(text, -1) {
-		if slices.ContainsFunc(daysNamed(text[at[0]:at[1]]), func(d string) bool { return !slices.Contains(days, d) }) {
-			return at[0]
-		}
-	}
-	return -1
 }
 
 // mealsNamed are the meals a folded text names; named also when the household has
@@ -192,13 +168,12 @@ var (
 		}
 		return out
 	}()
-	anyDay      = regexp.MustCompile(`\b(mon|diens|donners|frei|sams|sonn)tag|\b(mittwoch|sonnabend|wochenende|weekend)|\b(mon|tues|wednes|thurs|fri|satur|sun)day`)
 	workDays    = regexp.MustCompile(`\b((wochen|werk)tag(s|e|en)?|weekdays?|unter der woche|during the week)\b`)
 	weekendDays = regexp.MustCompile(`\b(wochenenden?|weekends?)\b`)
 	everyDay    = regexp.MustCompile(`\b(jede[nrsm]? (tag|morgen|mittag|abend)|(every|each) ?(day|morning|evening|night)|taeglich|daily)\b`)
 
 	mealWords = map[string]*regexp.Regexp{
-		"breakfast": regexp.MustCompile(`\b(breakfasts?|(\w+tags?|mittwochs?)?fruehstuecks?)\b`),
+		"breakfast": regexp.MustCompile(`\b(breakfasts?|(\w+tags?|mittwochs?)?fruehstuecks?|(\w+tag|mittwoch)?morgens|jeden morgen|(in the|every|each) morning|mornings)\b`),
 		"lunch":     regexp.MustCompile(`\b(lunch(es)?|(\w+tags?|mittwochs?)?mittag(s|essen)?)\b`),
 		"dinner":    regexp.MustCompile(`\b(dinners?|suppers?|evenings?|nights?|(\w+tags?|mittwochs?)?abend(s|essen|brot)?)\b`),
 	}
@@ -224,7 +199,7 @@ var startsNow = regexp.MustCompile(`(?i)(?:,| und| and)\s*(?:bitte |und |and |pl
 // ("freitags nie Fisch"), not for the plan at hand ("kein Fisch am Freitag").
 var lastingWords = regexp.MustCompile(`\b(` + strings.Join([]string{
 	`nie|niemals|never|immer|always|stets|generell|generally|grundsaetzlich|prinzipiell|dauerhaft`,
-	`(jede\w?|every|each) (tag|woche|wochenende|morgen|mittag|abend|mahlzeit|\w+tag|mittwoch|day|week|weekend|morning|evening|night|meal|breakfast|lunch|dinner|\w+day)`,
+	`(jede\w?|every|each) (tag|woche|wochenende|morgen|mittag|abend|mahlzeit|(\w+tag|mittwoch)(morgen|mittag|abend)?|day|week|weekend|morning|evening|night|meal|breakfast|lunch|dinner|\w+day)`,
 	`(mon|diens|donners|frei|sams|sonn)tags|mittwochs|sonnabends|wochentags|werktags|(mon|tues|wednes|thurs|fri|satur|sun|week)days|weekends`,
 	`einmal (die|in der) woche|pro woche|once a week|per week|taeglich`,
 	`ab (jetzt|sofort)|kuenftig|in zukunft|from now on|in (the )?future|als regel|as a rule`,
