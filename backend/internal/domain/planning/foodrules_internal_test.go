@@ -152,7 +152,7 @@ func TestFoodRules_AWantWithoutADayIsOnce(t *testing.T) {
 	n, s := count(FoodRule{Want: true, Food: "Lasagne"})
 	assert.Positive(t, n)
 	assert.Len(t, s.wants(), 1)
-	assert.Equal(t, 1, s.wantsMet())
+	assert.Equal(t, [2]int{0, 1}, s.wantsMet())
 	_, s = count(FoodRule{Weekdays: pwDays, Want: true, Food: "Lasagne"})
 	assert.Len(t, s.wants(), 7)
 	_, s = count(FoodRule{Want: true, Food: "vegetarian"})
@@ -196,7 +196,7 @@ func TestFoodRules_WithFewCookingDays(t *testing.T) {
 			assert.Equal(t, len(pwFoodsAt(free, pwCell(i, sl))) > 0, len(pwFoodsAt(prop, pwCell(i, sl))) > 0, "the rules empty no meal: %s %d", pwDays[i], sl)
 		}
 	}
-	assert.Equal(t, 1, merged.wantsMet())
+	assert.Equal(t, [2]int{1, 0}, merged.wantsMet())
 }
 
 // A meat day over the limit stays the last resort of the meals no rule touches;

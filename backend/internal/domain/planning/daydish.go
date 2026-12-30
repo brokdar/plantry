@@ -268,7 +268,8 @@ func dayCostOf(in ChooseInput, p Proposal, walk bool) dayCost {
 	}
 	add("same_dish_days", "", -float64(ev.runs))
 	add("next_week_fed", "", -float64(ev.ahead))
-	add("wants_met", "", -float64(ev.wants))
+	add("wants_met", "day", -float64(ev.wants[0]))
+	add("wants_met", "week", -float64(ev.wants[1]))
 	return c
 }
 

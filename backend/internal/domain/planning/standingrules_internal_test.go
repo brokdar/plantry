@@ -14,6 +14,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 )
 
 func never(food string, slotID int64, days ...string) foodrule.Rule {
@@ -148,7 +149,7 @@ func TestStandingRules_WinOverAWish(t *testing.T) {
 	s, wish, own := plan([]foodrule.Rule{want("vegetarian", 0, "fri")}, FoodRule{Weekdays: []string{"fri"}, Slot: "dinner", Want: true, Food: "meat"})
 	assert.Equal(t, []string{"Your wish could not be met everywhere: meat: Fri dinner (your rule: vegetarian (Fri))."}, wish)
 	assert.Empty(t, own)
-	assert.GreaterOrEqual(t, s.wantsMet(), 200, "both meals of the day are vegetarian")
+	assert.GreaterOrEqual(t, s.wantsMet()[0], 200, "both meals of the day are vegetarian")
 
 	// The wish rules out what the household asks for: it only tightens.
 	_, wish, own = plan([]foodrule.Rule{want("Lasagne", 0, "fri")}, FoodRule{Food: "meat"})
@@ -157,7 +158,7 @@ func TestStandingRules_WinOverAWish(t *testing.T) {
 
 	s, wish, own = plan([]foodrule.Rule{never("Pancakes", 0)}, friLasagne)
 	assert.Empty(t, append(wish, own...))
-	assert.Equal(t, 1, s.wantsMet())
+	assert.Equal(t, [2]int{1, 0}, s.wantsMet())
 }
 
 // No list, no change: the same state, so the same plan, prompt and check.
@@ -251,7 +252,7 @@ func TestStandingRules_AWantIsMetEveryWeek(t *testing.T) {
 		in.State = in.State.WithStandingRules(rules)
 		prop, ev := pwPlan(t, in)
 		s := Merge(in.State, in.Target, prop)
-		assert.Equal(t, 200, s.wantsMet(), "week %d", week+1)
+		assert.Equal(t, [2]int{100, 100}, s.wantsMet(), "week %d", week+1)
 		for _, is := range onlyRule(ev.Issues, "H8") {
 			assert.Equal(t, pwOats, is.Params["food_id"], "week %d", week+1)
 		}
@@ -326,7 +327,7 @@ func TestStandingRules_AWantKeepsItsMeatDay(t *testing.T) {
 				in.State.Foods[id] = f
 			}
 			prop, ev := pwPlan(t, in)
-			assert.Equal(t, 100, Merge(in.State, in.Target, prop).wantsMet(), "%s, batch %t", food, batch)
+			assert.Equal(t, [2]int{100, 0}, Merge(in.State, in.Target, prop).wantsMet(), "%s, batch %t", food, batch)
 			assert.Empty(t, onlyCode(ev.Issues, CodeMeatDaysExceeded))
 		}
 	}
@@ -432,8 +433,117 @@ func TestStandingRules_TheDaysOnlyCook(t *testing.T) {
 	in = pwLikes(pwScarce(want("Lasagne", 0, "sat")), 100)
 	prop, _ = pwPlan(t, in)
 	s := Merge(in.State, in.Target, prop)
-	assert.Equal(t, 100, s.wantsMet())
+	assert.Equal(t, [2]int{100, 0}, s.wantsMet())
 	assert.Contains(t, pwFoodsAt(prop, sat[2]), int64(2))
+}
+
+// A dish wanted once a week goes to another day than the one whose own want it
+// breaks, however much the household likes it and whichever meal takes the day's
+// one cooking time.
+func TestStandingRules_AWeeklyDishLeavesADayItsWant(t *testing.T) {
+	const pan = "Chicken pan 0"
+	veg := func(slot int64) foodrule.Rule { return want("vegetarian", slot, "sat") }
+	for name, c := range map[string]struct {
+		in    ChooseInput
+		rules []foodrule.Rule
+		from  int // the first meal of the day that is planned
+	}{
+		"the breakfast cooks":            {pwLikes(pwScarce(), 100), []foodrule.Rule{want(pan, pwDinner), veg(0)}, 0},
+		"either order":                   {pwLikes(pwScarce(), 100), []foodrule.Rule{veg(0), want(pan, pwDinner)}, 0},
+		"the breakfast cooks, any meal":  {pwLikes(pwScarce(), 100), []foodrule.Rule{want(pan, 0), veg(pwDinner)}, 0},
+		"the dinner cooks":               {pwLikes(pwScarce(), 100), []foodrule.Rule{want(pan, 0), veg(pwDinner)}, 2},
+		"the lunch cooks for the dinner": {pwWide(), []foodrule.Rule{want("Goulash", 0), veg(pwDinner)}, 1},
+		"the same, a dish they like":     {pwLikes(pwWide(), pwGoulash), []foodrule.Rule{want("Goulash", 0), veg(pwDinner)}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.in.Target.Cells = c.in.Target.Cells[c.from:]
+			c.in.State = c.in.State.WithStandingRules(c.rules)
+			assertWantsMet(t, c.in)
+		})
+	}
+}
+
+func assertWantsMet(t *testing.T, in ChooseInput) {
+	t.Helper()
+	prop, _ := pwPlan(t, in)
+	for _, m := range Merge(in.State, in.Target, prop).wants() {
+		assert.True(t, m.met, "%s at %v", m.rule.Food, m.cells[0])
+	}
+}
+
+// What a meal or day asks for goes before a dish of the week, whoever says it; a
+// standing want goes before a wish's inside each.
+func TestStandingRules_AWishForADayGoesBeforeADishOfTheWeek(t *testing.T) {
+	in := pwLikes(pwWide(want("Goulash", 0)), pwGoulash)
+	in.State = in.State.WithFoodRules([]FoodRule{{Weekdays: []string{"sat"}, Want: true, Food: "vegetarian"}})
+	assertWantsMet(t, in)
+
+	goulash, cod := in.State.Foods[pwGoulash], in.State.Foods[pwCod]
+	rule := func(food int64, standing bool, days ...string) planFoodRule {
+		return planFoodRule{FoodRule: FoodRule{Want: true, Food: "x", Standing: standing, Weekdays: days}, foods: map[int64]bool{food: true}}
+	}
+	day, week := missed([]planFoodRule{rule(pwGoulash, true), rule(pwCod, false, "sat")}, goulash)
+	assert.Equal(t, []int{1, 0}, []int{day, week})
+	day, week = missed([]planFoodRule{rule(pwGoulash, true, "sat"), rule(pwGoulash, false)}, cod)
+	assert.Equal(t, []int{100, 1}, []int{day, week})
+}
+
+// A dish wanted once a week and for a day is cooked for the day, which meets both.
+func TestStandingRules_AWeeklyDishWaitsForItsDay(t *testing.T) {
+	assertWantsMet(t, pwWide(want("Goulash", 0), want("Goulash", 0, "fri")))
+	in := pwWide(want("Goulash", 0))
+	in.State = in.State.WithFoodRules([]FoodRule{{Weekdays: []string{"fri"}, Want: true, Food: "Goulash"}})
+	assertWantsMet(t, in)
+}
+
+// It waits only for a day that can cook the dish: else it is cooked while it can be.
+func TestStandingRules_AWeeklyDishWaitsForNoDayThatCannotCookIt(t *testing.T) {
+	cooksOn := func(in ChooseInput, days ...int) ChooseInput {
+		in.State.Profile.CookDays = profile.CookDaysOf(days)
+		return in
+	}
+	keep := map[int64]int{}
+	for id := range pwWide().State.Foods {
+		keep[id] = 1
+	}
+	for name, c := range map[string]struct {
+		in   ChooseInput
+		also []foodrule.Rule
+	}{
+		"a kept meal took the cooking time": {pwEaten(pwWide(), 1, pwCell(6, pwLunch), []int{6}, nil), nil},
+		"cooking on the weekend only":       {cooksOn(pwWide(), 5, 6), nil},
+		"no cooking the day before either":  {pwKeep(cooksOn(pwWide(), 0, 1, 2, 5, 6), keep), nil},
+		"the day wants a vegetarian dish":   {pwWide(), []foodrule.Rule{want("vegetarian", 0, "fri")}},
+		"the day wants fish":                {pwWide(), []foodrule.Rule{want("fish", 0, "fri")}},
+		"the day's lunch wants fish":        {pwWide(), []foodrule.Rule{want("fish", pwLunch, "fri")}},
+		"the day's lunch never holds meat":  {pwWide(), []foodrule.Rule{never("meat", pwLunch, "fri")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.in.State = c.in.State.WithStandingRules(append(c.also, want("Goulash", 0), want("Goulash", 0, "fri")))
+			prop, _ := pwPlan(t, c.in)
+			assert.Equal(t, 100, Merge(c.in.State, c.in.Target, prop).wantsMet()[1], "goulash once a week")
+		})
+	}
+}
+
+// The day's last cooking time goes to a dish that keeps what the later meals ask for:
+// taking the preference from the dish of the week alone lost both wants.
+func TestStandingRules_AWeeklyDishAgainstEveryDinner(t *testing.T) {
+	for food, from := range map[string]int{"Goulash": 0, "meat": 2} {
+		in := pwWide(want(food, 0), want("vegetarian", pwDinner))
+		in.Target.Cells = in.Target.Cells[from:]
+		prop, _ := pwPlan(t, in)
+		met := Merge(in.State, in.Target, prop).wantsMet()
+		assert.GreaterOrEqual(t, met[0]+met[1], 700, "%s: at most one of the eight wants is missed", food)
+	}
+}
+
+// No later pass gives up what a wish asks of a day for the household's dish of the week.
+func TestStandingRules_ALaterPassKeepsAWishForADay(t *testing.T) {
+	in := pwWide(want("fish", pwDinner))
+	in.State = in.State.WithFoodRules([]FoodRule{{Slot: "dinner", Want: true, Food: "vegan"}})
+	prop, _ := pwPlan(t, in)
+	assert.Equal(t, 7, Merge(in.State, in.Target, prop).wantsMet()[0], "every dinner is vegan")
 }
 
 // The last dishes that keep to a day's rule are left for that day, however much the
