@@ -135,7 +135,7 @@ func toolEditRecipe(svc Services) Tool {
 			if err != nil {
 				return nil, ToolEffectNone, err
 			}
-			diff := map[string]any{"before": pv.Before, "after": pv.After}
+			diff := map[string]any{"recipe_id": in.RecipeID, "before": pv.Before, "after": pv.After}
 			if pv.Check.Blocked() {
 				return changeOutput(recipechange.Result{Check: pv.Check}, diff), ToolEffectNone, nil
 			}

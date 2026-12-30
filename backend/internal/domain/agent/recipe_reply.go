@@ -10,54 +10,95 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/recipechange"
 )
 
-// recipeFigures are what a recipe change of the turn does to a portion.
-type recipeFigures struct {
-	name  string
-	saved bool
-	per   recipechange.PerPortion
+// recipeChange is a recipe the turn changed, or an edit that waits for the
+// user's yes because planned meals hold the recipe.
+type recipeChange struct {
+	from    int64 // the recipe the call was for
+	name    string
+	variant bool
+	waits   bool
+	per     *recipechange.PerPortion // nil when the reply has no line about it
 }
 
-// noteRecipe notes the figures of a create_variant or edit_recipe result, which
-// the reply tells once in code (recipeLines). A preview that waits for the user's
-// yes counts until the turn's next change.
-func (t *replyTurn) noteRecipe(output json.RawMessage) {
+// noteRecipe notes the result of create_variant or edit_recipe for the reply
+// (recipeState, recipeLines). It replaces an edit of the same recipe that waited,
+// also when the new call is blocked.
+func (t *replyTurn) noteRecipe(tool string, input, output json.RawMessage) {
+	var in recipeInput
 	var r struct {
-		Saved bool                     `json:"saved"`
-		Name  string                   `json:"name"`
-		After recipechange.Content     `json:"after"`
-		Per   *recipechange.PerPortion `json:"per_portion"`
+		Saved  bool                     `json:"saved"`
+		Waits  bool                     `json:"needs_confirmation"`
+		Name   string                   `json:"name"`
+		Before recipechange.Content     `json:"before"`
+		Per    *recipechange.PerPortion `json:"per_portion"`
 	}
-	if json.Unmarshal(output, &r) != nil || r.Per == nil {
+	if json.Unmarshal(input, &in) != nil || json.Unmarshal(output, &r) != nil {
 		return
 	}
-	t.recipes = slices.DeleteFunc(t.recipes, func(p recipeFigures) bool { return !p.saved })
-	// A "yes" answers the message before it.
-	asked := strings.Join(append([]string{t.user}, t.earlier[:min(1, len(t.earlier))]...), " ")
-	if !r.Per.Shown && !recipechange.AsksFigures(asked) {
+	t.recipes = slices.DeleteFunc(t.recipes, func(c recipeChange) bool { return c.waits && c.from == in.RecipeID })
+	if !r.Saved && !r.Waits {
 		return
 	}
-	if !r.Saved {
-		r.Name = r.After.Name
+	c := recipeChange{from: in.RecipeID, name: r.Name, variant: tool == createVariantName, waits: r.Waits, per: r.Per}
+	if r.Waits {
+		c.name = r.Before.Name
 	}
-	t.recipes = append(t.recipes, recipeFigures{name: r.Name, saved: r.Saved, per: *r.Per})
+	asked := t.user
+	if in.Confirmed && len(t.earlier) > 0 {
+		asked += " " + t.earlier[0] // the wish this "yes" is for
+	}
+	if c.per != nil && !c.per.Shown && !recipechange.AsksFigures(asked) {
+		c.per = nil
+	}
+	t.recipes = append(t.recipes, c)
 }
 
-// recipeLines are the lines of the turn's recipe changes, with the names when
-// there are several.
+// recipeState says in code what was saved when text, what is left of the
+// model's, is empty, and asks about an edit that waits unless text has a question.
+func (t replyTurn) recipeState(text string, lg lang) string {
+	var saved, waits []string
+	for _, c := range t.recipes {
+		en, de := "The change to %s is saved.", "Die Änderung an %s ist gespeichert."
+		if c.variant {
+			en, de = "The variant %s is saved.", "Die Variante %s ist gespeichert."
+		}
+		if c.waits {
+			en = "%s is on planned meals, so the change is not saved yet. Shall I change the recipe?"
+			de = "%s ist schon eingeplant, deshalb ist die Änderung noch nicht gespeichert. Soll ich das Rezept so ändern?"
+		}
+		s := fmt.Sprintf(en, food.Quote(c.name))
+		if lg == langDE {
+			s = fmt.Sprintf(de, deQuote(c.name))
+		}
+		switch {
+		case c.waits && !strings.Contains(text, "?"):
+			waits = append(waits, s)
+		case !c.waits && text == "":
+			saved = append(saved, s)
+		}
+	}
+	return strings.Join(append(saved, waits...), " ")
+}
+
+// recipeLines are the figures per portion of the turn's recipe changes, with the
+// names when the turn changed or previewed several.
 func (t replyTurn) recipeLines(lg lang) []string {
 	var out []string
-	for _, r := range t.recipes {
+	for _, c := range t.recipes {
+		if c.per == nil {
+			continue
+		}
 		head, protein := "Per portion", "protein"
 		if lg == langDE {
 			head, protein = "Pro Portion", "Eiweiß"
 		}
 		if len(t.recipes) > 1 {
-			head = food.Quote(r.name) + ", per portion"
+			head = food.Quote(c.name) + ", per portion"
 			if lg == langDE {
-				head = deQuote(r.name) + ", pro Portion"
+				head = deQuote(c.name) + ", pro Portion"
 			}
 		}
-		b, a := r.per.Before, r.per.After
+		b, a := c.per.Before, c.per.After
 		out = append(out, fmt.Sprintf("- %s: %d → %d kcal, %d → %d g %s.", head, b.Kcal, a.Kcal, b.ProteinG, a.ProteinG, protein))
 	}
 	return out

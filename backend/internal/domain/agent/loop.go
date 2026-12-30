@@ -397,7 +397,7 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 			case findWaysName:
 				turnReply.ways = waysBlock(output)
 			case createVariantName, editRecipeName:
-				turnReply.noteRecipe(output)
+				turnReply.noteRecipe(call.ToolUseName, call.ToolUseInput, output)
 			}
 			if writeTools[call.ToolUseName] {
 				turnReply.write = true

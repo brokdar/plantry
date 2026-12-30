@@ -143,6 +143,8 @@ func TestRecipeTools_EditAsksBeforeConfirmedPlates(t *testing.T) {
 	assert.Equal(t, false, got["saved"])
 	assert.Equal(t, true, got["needs_confirmation"])
 	assert.Equal(t, []any{"2026-11-03"}, got["confirmed_dates"])
+	assert.InDelta(t, e.curry.ID, got["recipe_id"], 0)
+	assert.NotNil(t, got["per_portion"])
 	assert.NotNil(t, got["before"])
 
 	in["confirmed"] = true
