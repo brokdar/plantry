@@ -17,8 +17,17 @@ const change = (id: number, tool: string) => ({
 })
 
 describe("buildTranscript", () => {
-  it("lists the statement a record_preference call proposed (TASTE-8)", () => {
-    const statement = { kind: "health", word: "peanuts" }
+  it.each([
+    { kind: "health", word: "peanuts" },
+    {
+      kind: "food_rule",
+      want: false,
+      food: "fish",
+      weekdays: ["fri"],
+      slot_id: null,
+      allergen: false,
+    },
+  ])("lists the statement a call proposed (TASTE-8): $kind", (statement) => {
     const { turns } = buildTranscript(
       [
         msg(2, "assistant", [
@@ -39,6 +48,45 @@ describe("buildTranscript", () => {
       []
     )
     expect(turns[0].statements).toEqual([{ id: "p", statement }])
+  })
+
+  it("puts a statement under the reply of its user turn", () => {
+    const statement = { kind: "health", word: "peanuts" }
+    const { turns } = buildTranscript(
+      [
+        msg(1, "user", [{ type: "text", text: "No peanuts, swap Friday" }]),
+        msg(2, "assistant", [
+          {
+            type: "tool_use",
+            tool_use_id: "p",
+            tool_use_name: "record_preference",
+          },
+          {
+            type: "tool_use",
+            tool_use_id: "a",
+            tool_use_name: "apply_changes",
+          },
+        ]),
+        msg(3, "tool", [
+          {
+            type: "tool_result",
+            tool_result_id: "p",
+            tool_result_content: JSON.stringify({ recorded: false, statement }),
+          },
+        ]),
+        msg(4, "assistant", [{ type: "text", text: "Friday is swapped." }]),
+        msg(5, "user", [{ type: "text", text: "Thanks" }]),
+        msg(6, "assistant", [{ type: "text", text: "Enjoy!" }]),
+      ],
+      [change(8, "apply_changes")]
+    )
+    expect(turns.map((t) => [t.message.id, t.statements.length])).toEqual([
+      [1, 0],
+      [2, 0],
+      [4, 1],
+      [5, 0],
+      [6, 0],
+    ])
   })
 
   it("lists a saved recipe change with its undo token (HELP-5)", () => {

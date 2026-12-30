@@ -332,3 +332,84 @@ test("a food rule found in the notes is saved only when tapped, on a phone", asy
     await rm(script, { force: true })
   }
 })
+
+test("a lasting wish in the chat becomes a rule with a tap (H5 v1.30)", async ({
+  page,
+}) => {
+  const ctx = await apiRequest.newContext({ baseURL: API })
+  const before = await (await ctx.get("/api/food-rules")).json()
+  const script = join(tmpdir(), `chat-rule-${uid()}.json`)
+  const food = `Kale ${uid()}`
+  const wish = `Never ${food} on Fridays`
+  try {
+    await writeFile(
+      script,
+      JSON.stringify({
+        turns: [
+          {
+            match_user: food,
+            stop_reason: "tool_use",
+            message: {
+              content: [
+                {
+                  type: "tool_use",
+                  tool_use_id: "tu_rule",
+                  tool_name: "offer_food_rule",
+                  tool_input: {
+                    rule: "never",
+                    food,
+                    words: wish,
+                    weekdays: ["fri"],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            match_user: food,
+            stop_reason: "end_turn",
+            message: {
+              content: [{ type: "text", text: "Noted, I will remember that." }],
+            },
+          },
+        ],
+      })
+    )
+    await setSetting("ai.fake_script", script)
+    await page.goto("/plan")
+    await page.getByRole("button", { name: "Ask assistant" }).click()
+    await page.getByTestId("assistant-composer-input").fill(wish)
+    await page.getByTestId("assistant-composer-submit").click()
+
+    // The program says what the button does; nothing is remembered yet.
+    const chip = page.getByTestId("assistant-food-rule")
+    await expect(chip).toContainText(wish)
+    const transcript = page.getByTestId("assistant-transcript")
+    await expect(transcript).toContainText("You can save this as a rule here")
+    await expect(transcript).not.toContainText("remember")
+    expect(await (await ctx.get("/api/food-rules")).json()).toEqual(before)
+
+    const put = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/food-rules") && r.request().method() === "PUT"
+    )
+    await chip.getByRole("button", { name: "Keep as a rule" }).click()
+    expect((await put).ok()).toBeTruthy()
+    await expect(chip).toHaveAttribute("data-state", "saved")
+
+    // The open panel reads the stored conversation: it is still a saved rule.
+    await page.reload()
+    await expect(chip).toHaveAttribute("data-state", "saved")
+    await expect(chip.getByRole("button")).toHaveCount(0)
+
+    await chip.getByRole("link", { name: /Taste/ }).click()
+    await expect(
+      page.getByTestId("food-rule").filter({ hasText: wish })
+    ).toBeVisible()
+  } finally {
+    await ctx.delete("/api/settings/ai.fake_script")
+    await ctx.put("/api/food-rules", { data: before })
+    await ctx.dispose()
+    await rm(script, { force: true })
+  }
+})

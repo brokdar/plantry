@@ -1903,6 +1903,12 @@
       "done_always": "Dauerhaft gemerkt.",
       "done_window": "Für diese Woche gemerkt."
     },
+    "food_rule": {
+      "ask": "Soll das jede Woche gelten?",
+      "keep": "Als Regel merken",
+      "dismiss": "Nicht nötig",
+      "saved": "Als Regel gemerkt. Neue Pläne halten sich daran; was schon geplant ist, bleibt, wie es ist."
+    },
     "error_label": "Fehler:",
     "empty": {
       "title": "Ich helfe dir bei deinem Plan",
@@ -2013,6 +2019,11 @@
         "doing": "Plant neue Gerichte…",
         "plain": "Neue Gerichte geplant",
         "done": "Neue Gerichte für {{scope}} geplant"
+      },
+      "offer_food_rule": {
+        "doing": "Prüft eine Essensregel…",
+        "plain": "Essensregel geprüft",
+        "done": "Essensregel geprüft"
       },
       "record_preference": {
         "doing": "Notiert eine Vorliebe…",

@@ -10,6 +10,7 @@ import type { ChangeLineState } from "@/lib/stores/assistant-stream"
 import { cn } from "@/lib/utils"
 
 import { ChangeLine, type CellsContext } from "./ChangeLine"
+import { FoodRuleChip } from "./FoodRuleChip"
 import { Markdown } from "./Markdown"
 import { RecipeChangeLine } from "./RecipeChangeLine"
 import { StatementChips } from "./StatementChips"
@@ -286,9 +287,13 @@ export function MessageList({
             {recipeChanges.map((c) => (
               <RecipeChangeLine key={c.id} change={c} />
             ))}
-            {statements.map((s) => (
-              <StatementChips key={s.id} statement={s.statement} />
-            ))}
+            {statements.map(({ id, statement }) =>
+              statement.kind === "food_rule" ? (
+                <FoodRuleChip key={id} offer={statement} />
+              ) : (
+                <StatementChips key={id} statement={statement} />
+              )
+            )}
             {failures(fails, partial, false, stepsOf(m.id))}
             {detailsAt.has(m.id) && (
               <TurnDetails

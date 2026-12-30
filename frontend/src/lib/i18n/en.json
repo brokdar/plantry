@@ -1903,6 +1903,12 @@
       "done_always": "Kept for good.",
       "done_window": "Kept for this week."
     },
+    "food_rule": {
+      "ask": "Should this hold every week?",
+      "keep": "Keep as a rule",
+      "dismiss": "No, thanks",
+      "saved": "Kept as a rule. New plans follow it; what is already planned stays as it is."
+    },
     "error_label": "Error:",
     "empty": {
       "title": "I can help with your plan",
@@ -2013,6 +2019,11 @@
         "doing": "Planning new meals…",
         "plain": "Planned new meals",
         "done": "Planned new meals for {{scope}}"
+      },
+      "offer_food_rule": {
+        "doing": "Checking a food rule…",
+        "plain": "Checked a food rule",
+        "done": "Checked a food rule"
       },
       "record_preference": {
         "doing": "Noting a preference…",
