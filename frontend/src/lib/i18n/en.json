@@ -489,7 +489,8 @@
         "added": "Added",
         "added_label": "Added: {{rule}}",
         "added_note": "Every new plan keeps to your food rules. Your notes stay as they are. You can change or remove rules under Taste.",
-        "allergy": "Your notes mention an allergy or intolerance. That is not offered as a food rule, because a rule is no protection. Enter it under “Allergies and restrictions”."
+        "maybe_allergy": "Because of an allergy? Then enter it under “You & household”; a food rule is no protection.",
+        "allergy": "Your notes mention an allergy or intolerance. What may be about it is not offered as a food rule, because a rule is no protection. Enter it under “Allergies and restrictions”."
       },
       "daily_label": "Daily suggestion",
       "daily_effect_on": "Plantry suggests one new recipe each day.",

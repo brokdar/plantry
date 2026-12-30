@@ -169,11 +169,15 @@ func askNotes(t *testing.T, notes string, client llm.Client) (*planAPI, func() (
 	t.Helper()
 	a := newRulesAPI(t)
 	rules := testsvc.FoodRules(a.db)
+	recorder := airun.NewRecorder(sqlite.NewAIRunRepo(a.db), slog.New(slog.DiscardHandler), time.Now)
+	if client != nil {
+		client = recorder.Meter(client, "anthropic") // as main.go does
+	}
 	a.router = transport.NewRouter(slog.New(slog.DiscardHandler), http.NotFoundHandler(), transport.Handlers{
 		FoodRules: handlers.NewFoodRuleHandler(rules, testsvc.PlanningDeps(a.db).Builder.RuleDishes, time.Now).WithSuggest((&foodrule.Suggester{
 			Rules: rules, Profile: profile.NewService(sqlite.NewProfileRepo(a.db)), Now: time.Now,
-			Reader:   planning.NewLLMExtractor(llm.StaticResolver(client, "m")),
-			Recorder: airun.NewRecorder(sqlite.NewAIRunRepo(a.db), slog.New(slog.DiscardHandler), time.Now),
+			Reader:   planning.NewLLMExtractor(llm.StaticResolver(client, "claude-haiku-5-5")),
+			Recorder: recorder,
 		}).Suggest),
 	})
 	_, err := a.db.Exec(`UPDATE user_profile SET system_prompt = ? WHERE id = 1`, notes)
@@ -184,7 +188,7 @@ func askNotes(t *testing.T, notes string, client llm.Client) (*planAPI, func() (
 func answers(input string) llm.Client {
 	return fake.NewFromScript(&fake.Script{Turns: []fake.Turn{{StopReason: "tool_use", Message: fake.ScriptedMessage{Content: []fake.ScriptedBlock{
 		{Type: "tool_use", ToolUseID: "tu", ToolName: "set_constraints", ToolInput: json.RawMessage(input)},
-	}}}}})
+	}}, Usage: fake.ScriptedUsage{InputTokens: 1_000_000}}}})
 }
 
 // The rules in the stored notes come back as a PUT takes them, with the words
@@ -197,14 +201,14 @@ func TestFoodRules_Suggest(t *testing.T) {
 	code, body := ask()
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, map[string]any{"allergy": true, "items": []any{
-		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0, "quote": "Freitags kein Fisch"},
-		map[string]any{"weekdays": []any{}, "slot_id": float64(a.dinner), "rule": "want", "food": "Linsen", "dishes": 1.0, "quote": "abends Linsen"},
+		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": true},
+		map[string]any{"weekdays": []any{}, "slot_id": float64(a.dinner), "rule": "want", "food": "Linsen", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": false},
 	}}, body)
 	_, saved := a.do(http.MethodGet, "/api/food-rules", "")
 	assert.Equal(t, []any{}, saved["items"])
 	var run string
-	require.NoError(t, a.db.QueryRow(`SELECT kind || ' ' || status || ' ' || prompt_version FROM ai_runs`).Scan(&run))
-	assert.Equal(t, "note_rules ok "+planning.WishVersion, run)
+	require.NoError(t, a.db.QueryRow(`SELECT kind || ' ' || status || ' ' || prompt_version || ' ' || cost_usd FROM ai_runs`).Scan(&run))
+	assert.Equal(t, "note_rules ok "+planning.WishVersion+" 0.1", run, "one million tokens at the model's price")
 
 	code, body = a.do(http.MethodPut, "/api/food-rules", `{"items":[{"weekdays":["fri"],"rule":"never","food":"fish"}]}`)
 	require.Equal(t, http.StatusOK, code, body)

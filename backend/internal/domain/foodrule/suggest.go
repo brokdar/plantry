@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
@@ -22,9 +23,12 @@ type Suggestion struct {
 	Rule
 	// Quote is the words of the notes the rule comes from.
 	Quote string
-	// Illness marks a rule that stands for an allergy or intolerance the notes
-	// speak of: a food rule is no protection from one.
+	// Illness marks what may stand for an allergy or intolerance the notes speak
+	// of: a food rule is no protection from one, so it is not offered.
 	Illness bool
+	// Allergen reports a never of an allergen group (nuts): the notes name no
+	// allergy, but there may be one.
+	Allergen bool
 }
 
 // Suggestions are the rules the household could save. Allergy reports that one
@@ -121,6 +125,7 @@ func (s *Service) offer(ctx context.Context, found []Suggestion, slots []slot.Ti
 			slices.ContainsFunc(out.Items, func(o Suggestion) bool { return same(o.Rule, f.Rule) }) {
 			continue
 		}
+		f.Allergen = !f.Want && len(gates.RestrictionAllergens(f.Food)) > 0
 		out.Items = append(out.Items, f)
 	}
 	return out, nil

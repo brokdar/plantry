@@ -304,7 +304,9 @@ test("a food rule found in the notes is saved only when tapped, on a phone", asy
       /^1 rule found/
     )
     const row = page.getByTestId("note-rule")
-    await expect(row).toContainText(`${sentence}Your note: “no ${food} on`)
+    await expect(row).toContainText(
+      `${sentence}Your note: “Please no ${food} on Fridays.”`
+    )
     await expect(page.getByTestId("note-rules-allergy")).toBeVisible()
     expect(await rules()).toEqual(before)
 

@@ -54,21 +54,20 @@ var notTheGroup = map[string]*strings.Replacer{
 	"shellfish": strings.NewReplacer("crab apple", " ", "austernpilz", " "),
 }
 
-// illnessWords say that somebody does not bear a food.
-var illnessWords = []string{
-	"allergien", "allergie", "allergisch", "allergy", "allergic", "unvertraeglichkeit", "unvertraeglich", "intoleranz", "intolerance", //nolint:misspell // German "allergisch"
-	"intolerant", "allergiker",
-}
-
 // chipSuffixes are endings a chip glues to a group's name ("Eiallergie",
 // "glutenfrei", "Laktoseintoleranz"); a word is also matched without them.
-var chipSuffixes = append([]string{"frei", "free"}, illnessWords...)
+var chipSuffixes = []string{
+	"allergien", "allergie", "allergisch", "allergy", "allergic", "unvertraeglichkeit", "unvertraeglich", "intoleranz", "intolerance", //nolint:misspell // German "allergisch"
+	"intolerant", "frei", "free",
+}
 
-// NamesIllness reports whether a text speaks of an allergy or intolerance, or
-// of what is only avoided for one (gluten, lactose).
+// illnessStems, in folded text, speak of an allergy or intolerance in a sentence,
+// or of what is only avoided for one (gluten, lactose).
+var illnessStems = []string{"allerg", "intoleran", "vertraeg", "vertrag", "tolerate", "anaphyla", "gluten", "coeliac", "celiac", "zoeliakie", "lactose", "laktose"}
+
+// NamesIllness reports whether a text speaks of an allergy or intolerance.
 func NamesIllness(text string) bool {
-	folded := diet.Fold(text)
-	return containsAny(folded, illnessWords) || containsAny(folded, []string{"gluten", "coeliac", "celiac", "zoeliakie", "lactose", "laktose"})
+	return containsAny(diet.Fold(text), illnessStems)
 }
 
 // RestrictionAllergens lists the allergen codes a restriction chip names, in

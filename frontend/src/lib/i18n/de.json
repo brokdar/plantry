@@ -489,7 +489,8 @@
         "added": "Hinzugefügt",
         "added_label": "Hinzugefügt: {{rule}}",
         "added_note": "Jeder neue Plan hält sich an eure Essensregeln. Deine Hinweise bleiben, wie sie sind. Ändern oder entfernen kannst du Regeln unter „Geschmack“.",
-        "allergy": "In deinen Hinweisen steht eine Allergie oder Unverträglichkeit. Sie wird nicht als Essensregel angeboten, denn eine Regel schützt nicht davor. Trag sie unter „Allergien und Einschränkungen“ ein."
+        "maybe_allergy": "Wegen einer Allergie? Dann trag sie unter „Du & Haushalt“ ein, eine Essensregel schützt nicht davor.",
+        "allergy": "In deinen Hinweisen steht eine Allergie oder Unverträglichkeit. Was damit zu tun haben kann, wird nicht als Essensregel angeboten, denn eine Regel schützt nicht davor. Trag sie unter „Allergien und Einschränkungen“ ein."
       },
       "daily_label": "Tagesvorschlag",
       "daily_effect_on": "Plantry schlägt jeden Tag ein neues Rezept vor.",

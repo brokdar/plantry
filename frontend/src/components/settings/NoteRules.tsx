@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { Check, Loader2, Plus, Search } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -20,11 +21,14 @@ import { SettingNote } from "./controls"
 /** Finds food rules in the saved notes when asked, and offers each as the
  *  sentence it would be. Only a tap saves one, and the notes stay as they are. */
 export function NoteRules({
+  text,
   unsaved,
   blocked,
   save,
 }: {
-  /** The field holds text that is not saved yet. */
+  /** The text in the field. */
+  text: string
+  /** It is not saved yet. */
   unsaved: boolean
   /** The text cannot be saved; the field says why. */
   blocked: boolean
@@ -34,12 +38,16 @@ export function NoteRules({
   const { t } = useTranslation()
   const find = useSuggestFoodRules()
   const [saving, setSaving] = useState(false)
+  const [read, setRead] = useState("")
   const busy = saving || find.isPending
-  const found = busy ? undefined : find.data
+  // What was found in another text than the field holds is out of date.
+  const current = !busy && read === text
+  const found = current ? find.data : undefined
 
   function ask() {
     if (busy) return
     setSaving(true)
+    setRead(text)
     void save()
       .then(
         () => find.mutate(),
@@ -93,8 +101,11 @@ export function NoteRules({
       <SettingNote link="household" testId="note-rules-allergy">
         {found?.allergy && t("settings_page.assistant.note_rules.allergy")}
       </SettingNote>
-      {found && found.items.length > 0 && (
-        <Suggestions key={find.submittedAt} items={found.items} />
+      {find.data && find.data.items.length > 0 && (
+        // Hidden, not gone: with the text come back, what was added still shows.
+        <div hidden={!current}>
+          <Suggestions key={find.submittedAt} items={find.data.items} />
+        </div>
       )}
     </div>
   )
@@ -125,7 +136,7 @@ function Suggestions({ items }: { items: SuggestedFoodRule[] }) {
 }
 
 function SuggestionRow({
-  rule: { quote, ...rule },
+  rule: { quote, allergen, ...rule },
   slots,
   onAdded,
 }: {
@@ -148,6 +159,20 @@ function SuggestionRow({
         <span className="text-small wrap-anywhere text-ink-muted">
           {t("settings_page.assistant.note_rules.quote", { quote })}
         </span>
+        {allergen && (
+          <span className="text-small text-ink">
+            {t("settings_page.assistant.note_rules.maybe_allergy")}{" "}
+            <Link
+              to="/settings/$section"
+              params={{ section: "household" }}
+              className="text-accent underline"
+            >
+              {t("settings_page.open_section", {
+                section: t("settings_page.sections.household.title"),
+              })}
+            </Link>
+          </span>
+        )}
         {save.error instanceof FoodRuleRefused && (
           <p role="alert" className="text-small text-danger">
             {foodRuleRefusal(save.error, slots, i18n)}

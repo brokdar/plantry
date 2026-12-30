@@ -21,7 +21,8 @@ func (e *LLMExtractor) Version() string { return WishVersion }
 
 // ReadNotes implements foodrule.Reader with the reader of a run's wish: the
 // notes stand where the wish does, and only its food rules are used, each with a
-// meal that exists and with words that are in the notes.
+// meal that exists and with words that are in the notes. In doubt it leaves one
+// out: the user can write a rule by hand, a wrong one plans against them.
 func (e *LLMExtractor) ReadNotes(ctx context.Context, slots []slot.TimeSlot, today time.Time, notes string) ([]foodrule.Suggestion, error) {
 	s := State{Window: window.Window{Start: today, End: today.AddDate(0, 0, window.Length-1)}, SlotNames: map[int64]string{}}
 	for _, sl := range slots {
@@ -43,15 +44,29 @@ func (e *LLMExtractor) ReadNotes(ctx context.Context, slots []slot.TimeSlot, tod
 	if json.Unmarshal(raw, &in) != nil { // also no answer at all
 		return nil, domain.ErrNotesUnread
 	}
-	text := noteText{notes, wishText{words: diet.Words(notes)}}
+	text := noteText{text: notes}
 	ill := text.illness()
 	var out []foodrule.Suggestion
 	for _, r := range in.FoodRules {
-		at, ok := text.find(r.Words)
-		if !ok || (r.Rule != "never" && r.Rule != "want") || limitWords.MatchString(diet.Fold(text.around(at))) {
+		found := text.find(r.Words)
+		if len(found) == 0 || (r.Rule != "never" && r.Rule != "want") {
 			continue
 		}
-		rule := foodrule.Rule{Weekdays: r.Weekdays, Want: r.Rule == "want", Food: text.food(r.Food)}
+		// Words that are in the notes more than once stand for every sentence
+		// that has them.
+		own := make([]span, len(found))
+		for i, at := range found {
+			own[i] = text.sentence(at)
+		}
+		name, ok := text.food(r.Food, found[0], own[0])
+		if slices.ContainsFunc(ill, func(p span) bool { return slices.ContainsFunc(own, p.meets) || namesFood(notes[p.from:p.to], name) }) {
+			out = append(out, foodrule.Suggestion{Illness: true})
+			continue
+		}
+		if !ok || slices.ContainsFunc(own, func(p span) bool { return unsureWords.MatchString(diet.Fold(notes[p.from:p.to])) }) {
+			continue
+		}
+		rule := foodrule.Rule{Weekdays: r.Weekdays, Want: r.Rule == "want", Food: name}
 		if len(rule.Weekdays) == len(foodrule.Weekdays) && !rule.Want {
 			rule.Weekdays = nil // the same rule
 		}
@@ -62,23 +77,33 @@ func (e *LLMExtractor) ReadNotes(ctx context.Context, slots []slot.TimeSlot, tod
 			}
 			rule.SlotID = slots[i].ID
 		}
-		out = append(out, foodrule.Suggestion{Rule: rule, Quote: text.quote(at), Illness: !rule.Want && len(rule.Weekdays) == 0 &&
-			slices.ContainsFunc(ill, func(p span) bool { return p.meets(at) || namesFood(notes[p.from:p.to], rule.Food) })})
+		out = append(out, foodrule.Suggestion{Rule: rule, Quote: text.quote(found[0], own[0])})
 	}
 	return out, nil
 }
 
-// limitWords, in folded text, count or time something: "fish at most twice a
-// week" is no rule about what is eaten.
-var limitWords = regexp.MustCompile(`\b(at (most|least)|no more than|nicht mehr als|max ?\d|maximal|maximum|hoechstens|mindestens|twice|` +
-	`(two|three|four|zwei|drei|vier) ?(x|mal|times)|[2-9] ?(x|mal|times)|min|minutes?|minuten?|monat\w*|months?|(other|zweite) (week|woche)|(two|zwei) (weeks|wochen))\b`)
+// unsureWords, in a sentence's folded text, say that it is more than a plain
+// rule: how often or how long at most, an exception, every other week, a
+// condition, or for now only. Read as a rule it could plan against the household
+// ("meat only once a week" as meat every week), so nothing of it is offered.
+var unsureWords = regexp.MustCompile(`(?s)\b(` + strings.Join([]string{
+	`at (most|least)|more than|more often|nicht mehr als|oefter|haeufiger|max ?(\d|einmal|zweimal|once|twice)|maximal|maximum|hoechstens|mindestens|twice`,
+	`(two|three|four|five|zwei|drei|vier|fuenf) ?(x|mal|times)|[2-9] ?(x|mal|times)|min|minutes?|minuten?|monat\w*|months?`,
+	`(nur|only|just|bloss)\b.*\b(einmal|once|1 ?(x|mal))|(einmal|once|1 ?(x|mal))\b.*\b(nur|only|bloss)|mehr nicht`,
+	`selten\w*|wenig(er)?|kaum|rarely|seldom|less|fewer`,
+	`ausser|bis auf|ausnahm\w*|except\w*|unless|but not|apart from|other than|nicht nur|not only`,
+	`every (other|second|third|two|three|\d)|(other|second) (week|day)|jede\w? (zweite|dritte|\d)\w*|alle (zwei|drei|\d)|(zweite|two|zwei) (woche|weeks|wochen)|abwechselnd|alternat\w*`,
+	`wenn|falls|if|when|until|solange|diese\w? (woche|monat)|this week`,
+}, "|") + `)\b|\b(max|mind|min)\.`)
 
 var (
 	noteWord = regexp.MustCompile(`[\pL\p{Nd}]+`) // the words of diet.Words
-	// clauseEnd ends what one statement of the notes is about, sentenceEnd a
-	// sentence or line; the letters before the full stop tell it from "z. B.".
-	clauseEnd   = regexp.MustCompile(`(?i)[,.;:!?\n]|\b(?:and|but|und|aber|sondern)\b`)
+	// sentenceEnd ends a sentence or line; the letters before the full stop tell
+	// it from "z. B.". shortWord is no end, nor is one goesOn follows, in folded
+	// text ("Never meat. Except on Sundays.").
 	sentenceEnd = regexp.MustCompile(`[\pL\p{Nd}]{3}\.\s|[!?\n]`)
+	shortWord   = regexp.MustCompile(`(?i)(\b(max|mind|bzw|evtl|inkl|ggf|incl)\.|,)\s*$`)
+	goesOn      = regexp.MustCompile(`^[^\pL\p{Nd}]*(aber|but|nur|only|ausser|bis auf|except|unless|hoechstens|maximal|max|at most)\b`)
 )
 
 // span is a part of the notes, in bytes.
@@ -87,66 +112,101 @@ type span struct{ from, to int }
 func (a span) meets(b span) bool { return a.from < b.to && b.from < a.to }
 
 // noteText is the household's notes, cleaned as data (food.Notes).
-type noteText struct {
-	text string
-	wishText
-}
+type noteText struct{ text string }
 
-// find is where the words are in the notes.
-func (t *noteText) find(words string) (span, bool) {
-	from, to := t.at(words)
-	if from < 0 {
-		return span{}, false
+// find is where the words are in the notes, each time.
+func (t noteText) find(words string) (out []span) {
+	q, at := diet.Words(diet.Fold(words)), noteWord.FindAllStringIndex(t.text, -1)
+	for i := 0; len(q) > 0 && i+len(q) <= len(at); i++ {
+		if slices.EqualFunc(at[i:i+len(q)], q, func(a []int, b string) bool { return diet.Fold(t.text[a[0]:a[1]]) == b }) {
+			out = append(out, span{at[i][0], at[i+len(q)-1][1]})
+		}
 	}
-	at := noteWord.FindAllStringIndex(t.text, to)
-	return span{at[from][0], at[to-1][1]}, true
+	return out
 }
 
-// quote is a part of the notes on one line, cut short.
-func (t *noteText) quote(at span) string {
-	q := strings.ReplaceAll(t.text[at.from:at.to], "\n> ", " ")
-	if r := []rune(q); len(r) > maxQuote {
-		q = string(r[:maxQuote-1]) + "…"
-	}
-	return q
-}
-
-// parts are the notes cut after each end.
-func (t *noteText) parts(end *regexp.Regexp) (out []span) {
+// sentences are the sentences and lines of the notes, each with a word.
+func (t noteText) sentences() (out []span) {
 	from := 0
-	for _, m := range end.FindAllStringIndex(t.text, -1) {
-		out = append(out, span{from, m[1]})
-		from = m[1]
+	for _, m := range sentenceEnd.FindAllStringIndex(t.text, -1) {
+		if said := t.text[from:m[1]]; noteWord.MatchString(said) && !shortWord.MatchString(said) && !goesOn.MatchString(diet.Fold(t.text[m[1]:])) {
+			out = append(out, span{from, m[1]})
+			from = m[1]
+		}
 	}
 	return append(out, span{from, len(t.text)})
 }
 
-// around are the clauses the part is in.
-func (t *noteText) around(at span) string {
-	var out strings.Builder
-	for _, p := range t.parts(clauseEnd) {
+// sentence is the sentence the part is in, or all it is in.
+func (t noteText) sentence(at span) span {
+	out := at
+	for _, p := range t.sentences() {
 		if p.meets(at) {
-			out.WriteString(t.text[p.from:p.to])
+			out = span{min(out.from, p.from), max(out.to, p.to)}
 		}
 	}
-	return out.String()
+	return out
 }
 
 // illness are the sentences that speak of an allergy or intolerance, each with
-// the next one when it does not say to what ("Lena has an allergy. No nuts.").
-func (t *noteText) illness() (out []span) {
-	sentences := t.parts(sentenceEnd)
+// the next one: it may be what follows from it ("Grandpa has celiac disease. No
+// bread."). A heading covers the rest of the notes ("Allergies:").
+func (t noteText) illness() (out []span) {
+	sentences := t.sentences()
 	for i, p := range sentences {
 		said := t.text[p.from:p.to]
 		if !gates.NamesIllness(said) {
 			continue
 		}
-		if i+1 < len(sentences) && len(gates.RestrictionAllergens(said)) == 0 {
-			p.to = sentences[i+1].to
+		p.to = sentences[min(i+1, len(sentences)-1)].to
+		if strings.HasSuffix(strings.TrimSpace(said), ":") {
+			p.to = len(t.text)
 		}
 		out = append(out, p)
 	}
 	return out
+}
+
+// food is a rule's food in the household's own words: a class, else as the
+// quoted part names it, then the sentence, then the notes. Not ok: none does.
+func (t noteText) food(raw string, scopes ...span) (string, bool) {
+	name := ""
+	for _, p := range append(scopes, span{0, len(t.text)}) {
+		words := diet.Words(t.text[p.from:p.to])
+		// "tomatoes" is Tomaten before it is Tomatensuppe.
+		slices.SortStableFunc(words, func(a, b string) int { return len(a) - len(b) })
+		w := wishText{words: words}
+		if name = w.food(raw); foodrule.ClassOf(name) != "" || !slices.ContainsFunc(diet.Words(name), func(n string) bool {
+			return !slices.ContainsFunc(words, func(u string) bool { return diet.Fold(u) == diet.Fold(n) || (FoodRule{Food: n}).in(u) })
+		}) {
+			return name, true
+		}
+	}
+	return name, false
+}
+
+// maxSentence is how much of a sentence a quote shows.
+const maxSentence = 160
+
+// quote is the sentence the part is in, on one line; of a long one what is
+// around the part.
+func (t noteText) quote(at, sentence span) string {
+	line := func(from, to int) []rune { return []rune(strings.ReplaceAll(t.text[from:to], "\n> ", " ")) }
+	start := sentence.from + noteWord.FindStringIndex(t.text[sentence.from:])[0]
+	before, said, after := line(start, at.from), line(at.from, at.to), line(at.to, sentence.to)
+	if len(before)+len(said)+len(after) > maxSentence {
+		if len(said) > maxSentence {
+			said, after = said[:maxSentence], []rune{' '}
+		}
+		room := (maxSentence - len(said)) / 2
+		if n := len(before) - room; n > 0 {
+			before = append([]rune{'…'}, before[n:]...)
+		}
+		if len(after) > room {
+			after = append(after[:room:room], '…')
+		}
+	}
+	return strings.TrimSpace(string(slices.Concat(before, said, after)))
 }
 
 // namesFood reports whether the text names the food or an allergen group it

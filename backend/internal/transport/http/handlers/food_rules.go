@@ -87,6 +87,8 @@ func (h *FoodRuleHandler) responses(ctx context.Context, rules []foodrule.Rule) 
 type suggestedRuleResponse struct {
 	foodRuleResponse
 	Quote string `json:"quote"`
+	// Allergen is true for a never of an allergen group.
+	Allergen bool `json:"allergen"`
 }
 
 // Suggest handles POST /api/food-rules/suggest: the food rules the stored notes
@@ -110,7 +112,7 @@ func (h *FoodRuleHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]suggestedRuleResponse, len(items))
 	for i, it := range items {
-		out[i] = suggestedRuleResponse{foodRuleResponse: it, Quote: found.Items[i].Quote}
+		out[i] = suggestedRuleResponse{foodRuleResponse: it, Quote: found.Items[i].Quote, Allergen: found.Items[i].Allergen}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out, "allergy": found.Allergy})
 }

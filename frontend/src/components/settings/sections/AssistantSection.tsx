@@ -252,6 +252,7 @@ function NotesRow({ hasKey }: { hasKey: boolean }) {
       />
       {hasKey && text.trim() !== "" && (
         <NoteRules
+          text={text}
           unsaved={text !== stored}
           blocked={notesTooLong(text, stored)}
           save={() => {

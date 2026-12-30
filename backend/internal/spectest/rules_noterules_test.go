@@ -24,7 +24,7 @@ import (
 
 // H5 (v1.28): whatever the notes and the model say, asking for food rules saves
 // none, offers only rules the list takes as they are, each with words of the
-// notes, and none that stands for an allergy.
+// notes, and none that stands for an allergy or of a sentence that says more.
 func TestH5_RulesFromNotes(t *testing.T) {
 	const entries = `{"rule":"never","food":"fish","weekdays":["fri"],"words":"freitags kein Fisch"},
 		{"rule":"never","food":"Nüsse","words":"keine Nüsse"},
@@ -41,7 +41,7 @@ func TestH5_RulesFromNotes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, "chat-dev", chatWeek)
-			notes := "Lena hat eine Nussallergie, bitte keine Nüsse. Also freitags kein Fisch; montags Fleisch. Sonst höchstens einmal Fisch." + extra
+			notes := "Lena hat eine Nussallergie, bitte keine Nüsse. Wir kochen gern. Also freitags kein Fisch; montags Fleisch. Sonst höchstens einmal Fisch." + extra
 			_, err := e.db.Exec(`UPDATE user_profile SET system_prompt = ?`, notes)
 			require.NoError(t, err)
 			svc := testsvc.FoodRules(e.db)

@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/lib/api/client"
@@ -38,6 +39,7 @@ const noFish: SuggestedFoodRule = {
   food: "fish",
   dishes: 3,
   quote: "freitags kein Fisch",
+  allergen: true,
 }
 const pizza: SuggestedFoodRule = {
   weekdays: [],
@@ -46,6 +48,7 @@ const pizza: SuggestedFoodRule = {
   food: "Pizza",
   dishes: 1,
   quote: "Pizza night!",
+  allergen: false,
 }
 const saved: StoredFoodRule = {
   weekdays: [],
@@ -57,15 +60,27 @@ const saved: StoredFoodRule = {
 
 /** Renders to the end, so no find waits for a slow first render. */
 async function open(props: Partial<React.ComponentProps<typeof NoteRules>>) {
-  await act(async () => {
-    renderWithRouter(
-      <NoteRules
-        unsaved={false}
-        blocked={false}
-        save={async () => {}}
-        {...props}
-      />
+  function Field() {
+    const [text, setText] = useState("notes")
+    return (
+      <>
+        <input
+          aria-label="notes"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <NoteRules
+          text={text}
+          unsaved={false}
+          blocked={false}
+          save={async () => {}}
+          {...props}
+        />
+      </>
     )
+  }
+  await act(async () => {
+    renderWithRouter(<Field />)
   })
 }
 const button = (name: string) => screen.getByRole("button", { name })
@@ -106,19 +121,23 @@ describe("NoteRules", () => {
     await waitFor(() => expect(status()).toHaveTextContent("2 rules found"))
     const rows = await screen.findAllByTestId("note-rule")
     expect(rows.map((r) => r.firstElementChild!.textContent)).toEqual([
-      "Never fish on FridaysYour note: “freitags kein Fisch”",
+      "Never fish on FridaysYour note: “freitags kein Fisch”Because of an allergy? Then enter it under “You & household”; a food rule is no protection. Open You & household",
       "Pizza for dinner once a weekYour note: “Pizza night!”",
     ])
+    expect(within(rows[0]!).getByRole("link")).toHaveAttribute(
+      "href",
+      "/settings/household"
+    )
     expect(putFoodRules).not.toHaveBeenCalled()
 
     await userEvent.click(button("Add as a rule: Never fish on Fridays"))
     await waitFor(() =>
       expect(button("Added: Never fish on Fridays")).toHaveFocus()
     )
-    const { quote, dishes, ...rule } = noFish
-    void quote
-    void dishes
-    expect(vi.mocked(putFoodRules).mock.calls).toEqual([[[saved, rule]]])
+    const { weekdays, slot_id, rule, food } = noFish
+    expect(vi.mocked(putFoodRules).mock.calls).toEqual([
+      [[saved, { weekdays, slot_id, rule, food }]],
+    ])
     expect(
       within(screen.getByTestId("note-rules-added")).getByRole("link")
     ).toHaveAttribute("href", "/settings/taste")
@@ -126,6 +145,31 @@ describe("NoteRules", () => {
     await userEvent.click(button("Added: Never fish on Fridays"))
     expect(putFoodRules).toHaveBeenCalledTimes(1)
     expect(button("Add as a rule: Pizza for dinner once a week")).toBeEnabled()
+  })
+
+  it("shows a result only while the field holds the text that was read", async () => {
+    vi.mocked(suggestFoodRules).mockResolvedValue({
+      items: [noFish],
+      allergy: true,
+    })
+    await open({})
+    await ask()
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Add as a rule: Never fish on Fridays",
+      })
+    )
+    await screen.findByRole("button", { name: /^Added/ })
+
+    const field = screen.getByRole("textbox")
+    await userEvent.type(field, "!")
+    expect(screen.queryByRole("button", { name: /Never fish/ })).toBeNull()
+    expect(screen.queryByTestId("note-rules-allergy")).toBeNull()
+    expect(status()).toBeEmptyDOMElement()
+
+    await userEvent.type(field, "{Backspace}")
+    expect(button("Added: Never fish on Fridays")).toBeVisible()
+    expect(status()).toHaveTextContent("1 rule found")
   })
 
   it("says a refusal beside the suggestion and keeps it", async () => {
