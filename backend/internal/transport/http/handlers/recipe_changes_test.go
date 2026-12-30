@@ -383,4 +383,9 @@ func TestRecipeChange_AskKnowsTheAllergens(t *testing.T) {
 	assert.NotContains(t, added, "Reis")
 	assert.NotContains(t, added, "low carb")
 	assert.Contains(t, added, "Never call the recipe safe or free of an allergen")
+	// Asked with a real model, rice and lentils got a label warning too, which
+	// buries the real ones, and a household got "laut Ihrer Angabe".
+	assert.Contains(t, added, "Never name one of those others, and never ask to check its label")
+	assert.Contains(t, added, "at most one short closing sentence")
+	assert.Contains(t, without, `in German say "du", never "Sie"`)
 }
