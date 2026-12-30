@@ -1,9 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 
 import {
   copyPlate,
   getAlternatives,
+  getWeekHelp,
   moveCook,
   movePlate,
   replaceComponent,
@@ -17,7 +23,11 @@ import {
   type Undo,
 } from "@/lib/api/meal"
 import type { EditIssues } from "@/lib/api/plan"
-import { addPlateComponent, deletePlateComponent } from "@/lib/api/plates"
+import {
+  addPlateComponent,
+  deletePlateComponent,
+  updatePlateComponent,
+} from "@/lib/api/plates"
 import { toastError } from "@/lib/toast"
 
 import { mealKeys } from "./keys"
@@ -138,10 +148,28 @@ export function useAlternatives(
   })
 }
 
+const APPLY_KEY = ["apply-alternative"]
+
+/** An alternative or a way is being saved, by whatever part of the screen. */
+export function useIsApplying() {
+  return useIsMutating({ mutationKey: APPLY_KEY }) > 0
+}
+
+/** What helps the week (writes nothing). Always asked anew when it opens, and
+ *  again after every plan change while it is open. */
+export function useWeekHelp(start: string) {
+  return useQuery({
+    queryKey: mealKeys.ways(start),
+    queryFn: () => getWeekHelp(start),
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
 /**
  * Applies an alternative's ops as one action with one Undo. A swap, or an
  * add from a batch with the remove of what it replaces, is one replace;
- * an add alone adds; every other remove follows. The calls run in order
+ * an add alone adds, another amount is one update; every other remove follows. The calls run in order
  * and the Undo covers the whole sequence (first to last token). When a
  * later call fails, the calls before it stay committed: the Undo covers that
  * applied part, worded "Only part of the change was applied", and the error
@@ -152,12 +180,13 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
   const { t } = useTranslation()
   const offerRevert = useRevertUndo()
   return useMutation({
+    mutationKey: APPLY_KEY,
     mutationFn: async ({
       plateId,
       alt,
     }: {
       plateId: number
-      alt: Alternative
+      alt: Pick<Alternative, "ops">
     }) => {
       const tokens: Undo[] = []
       const also: AlsoChanged[] = []
@@ -215,7 +244,10 @@ type Step = () => Promise<{
 }>
 
 /** The calls that apply an alternative's ops (exported for its test). */
-export function alternativeCalls(plateId: number, alt: Alternative): Step[] {
+export function alternativeCalls(
+  plateId: number,
+  alt: Pick<Alternative, "ops">
+): Step[] {
   const steps: Step[] = []
   const ops = [...alt.ops]
   const swap = ops.find((o) => o.op === "swap")
@@ -260,6 +292,11 @@ export function alternativeCalls(plateId: number, alt: Alternative): Step[] {
     )
   }
   for (const o of ops) {
+    if (o.op === "set_quantity") {
+      steps.push(() =>
+        updatePlateComponent(plateId, o.plate_component_id, qty(o))
+      )
+    }
     if (o.op !== "remove" || o.plate_component_id === replacedId) continue
     steps.push(() => deletePlateComponent(plateId, o.plate_component_id))
   }

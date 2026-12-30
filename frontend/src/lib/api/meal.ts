@@ -1,7 +1,7 @@
 import { todayISO } from "@/lib/dates"
 
 import { apiFetch } from "./client"
-import type { Edited, Issue } from "./plan"
+import type { Edited, Issue, WeekVerdict } from "./plan"
 import type { Plate, PlanSnapshot } from "./plates"
 
 // Meal operations (meal editing slices 2b/3, backend `handlers/meal_ops.go`):
@@ -215,6 +215,14 @@ export type AlternativeOp =
       unit?: string
     }
   | { op: "remove"; plate_component_id: number }
+  | {
+      /** Another amount of a component (`WeekWay` of kind "portion"). */
+      op: "set_quantity"
+      plate_component_id: number
+      portions?: number
+      amount?: number
+      unit?: string
+    }
 
 export interface Alternative {
   food_id: number
@@ -263,6 +271,61 @@ export function getAlternatives(
     method: "POST",
     body: JSON.stringify(input),
   })
+}
+
+// ── What helps the week ──────────────────────────────────────────────
+
+/** A day's energy and protein per eater. */
+interface DayFigures {
+  kcal: number
+  protein_g: number
+}
+
+/** One change the server tried on a copy of the plan: it brings its day into
+ *  range and opens nothing (`planning.WeekWay`). */
+export interface WeekWay extends MealCell {
+  plate_id: number
+  kind: "portion" | "add" | "swap_main" | "swap_side"
+  /** The food whose portion changes, or the one new on the plate. */
+  food_id: number
+  food: string
+  /** The food it takes the place of. */
+  replaces?: number
+  /** The amount per eater in `unit`; no `from` for a food that is new. */
+  from?: number
+  to: number
+  unit: "portion" | "g"
+  day_before: DayFigures
+  day_after: DayFigures
+  week_state_after: WeekVerdict["state"]
+  /** Ingredients of a new food whose label tells whether they hold an
+   *  allergen the household lists. */
+  check_label?: { name: string; allergens: string[] }[]
+  ops: AlternativeOp[]
+}
+
+/** A fact that goes with a week that does not fit, no proof of why. */
+export type WeekCause =
+  | { code: "library_protein"; params: { enough: number; mains: number } }
+  | {
+      code: "meals_empty"
+      params: {
+        empty: number
+        cooks_per_day: number
+        batch: boolean
+        cooking_days: number
+      }
+    }
+
+export interface WeekHelp {
+  ways: WeekWay[]
+  causes: WeekCause[]
+}
+
+/** POST /api/plan/ways?start&today: at most three ways, writes nothing. */
+export function getWeekHelp(start: string): Promise<WeekHelp> {
+  const qs = new URLSearchParams({ start, today: todayISO() })
+  return apiFetch(`/plan/ways?${qs}`, { method: "POST" })
 }
 
 // ── Regenerate day preview (slice 3b) ────────────────────────────────

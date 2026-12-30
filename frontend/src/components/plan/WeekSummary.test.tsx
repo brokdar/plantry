@@ -77,7 +77,7 @@ const sentence = () => screen.getByTestId("week-verdict")
 const arrow = (quantity: string) =>
   screen.getByTestId(`week-fig-${quantity}`).querySelector('[role="img"]')
 
-function renderSummary(plan: Plan, onAsk?: (text: string) => void) {
+function renderSummary(plan: Plan) {
   const onMark = vi.fn()
   render(
     <WeekSummary
@@ -85,7 +85,6 @@ function renderSummary(plan: Plan, onAsk?: (text: string) => void) {
       board={buildBoard(plan, i18n)}
       freezing={false}
       onMark={onMark}
-      onAsk={onAsk}
     />
   )
   return onMark
@@ -97,7 +96,7 @@ beforeEach(async () => {
 
 describe("WeekSummary", () => {
   it("says the week fits and shows no arrows when it does", () => {
-    renderSummary(planWith(), vi.fn())
+    renderSummary(planWith())
     expect(sentence()).toHaveTextContent(/^The week fits your targets\.$/)
     const kcal = screen.getByTestId("week-fig-kcal")
     expect(kcal).toHaveAttribute("data-fit", "ok")
@@ -109,7 +108,6 @@ describe("WeekSummary", () => {
       "Carbs 48 / 45–55 %"
     )
     for (const q of ["kcal", "protein", "carbs"]) expect(arrow(q)).toBeNull()
-    expect(screen.queryByTestId("week-hint-protein")).toBeNull()
   })
 
   it("shows what the server judged, never its own reading of the numbers", () => {
@@ -170,8 +168,7 @@ describe("WeekSummary", () => {
             code: "week_protein_below_target",
           },
         ],
-      }),
-      vi.fn()
+      })
     )
     expect(sentence()).toHaveTextContent(
       /^The week nearly fits your targets\. Protein is just under your goal: 174 of 175 g a day\.$/
@@ -182,8 +179,6 @@ describe("WeekSummary", () => {
     expect(arrow("protein")).toHaveAccessibleName("just under your goal")
     expect(arrow("protein")).toHaveClass("text-ink-muted")
     expect(arrow("protein")).not.toHaveClass("text-warning")
-    // A near miss does not send the user to the assistant.
-    expect(screen.queryByTestId("week-hint-protein")).toBeNull()
   })
 
   it("calms a kept figure and leaves it out of the sentence", () => {
@@ -215,9 +210,7 @@ describe("WeekSummary", () => {
     )
   })
 
-  it("names low protein and offers to raise it through the assistant", async () => {
-    const user = userEvent.setup()
-    const onAsk = vi.fn()
+  it("names low protein", () => {
     renderSummary(
       planWith({
         state: "off",
@@ -227,8 +220,7 @@ describe("WeekSummary", () => {
           { ...proteinFig, state: "low", value: 150 },
           { ...carbsFig, state: "high", value: 58 },
         ],
-      }),
-      onAsk
+      })
     )
     expect(sentence()).toHaveTextContent(
       /^Calories fit\. Protein is too low over the week: 150 of 175 g a day\. Carbs are 58 % of the week's energy, above your range of 45–55 %\.$/
@@ -237,15 +229,6 @@ describe("WeekSummary", () => {
       "data-fit",
       "low"
     )
-    await user.click(screen.getByTestId("week-hint-protein"))
-    expect(onAsk).toHaveBeenCalledWith(
-      "Please plan more protein this week without raising the calories."
-    )
-  })
-
-  it("hides the assistant hint when the assistant is off", () => {
-    renderSummary(planWith({ state: "off", protein_days_low: 4 }))
-    expect(screen.queryByTestId("week-hint-protein")).toBeNull()
   })
 
   it("judges nothing without a target or before a day is fully planned", () => {

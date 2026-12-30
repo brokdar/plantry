@@ -807,14 +807,8 @@ function PlanView({
                 settings.data?.["plan.freezing_enabled"]?.value === "true"
               }
               onMark={(keys) => setMarked(keys ? new Set(keys) : null)}
-              onAsk={
-                assistantEnabled
-                  ? (text) => {
-                      assistantStream.setDraft(text)
-                      ask()
-                    }
-                  : undefined
-              }
+              running={running}
+              describe={describe}
             />
             <BatchHighlightProvider>
               {board.empty && !board.readOnly && !running && (

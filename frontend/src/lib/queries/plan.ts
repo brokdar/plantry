@@ -53,7 +53,13 @@ import {
 import { editHighlight } from "@/lib/stores/edit-notice"
 import { toast, toastError } from "@/lib/toast"
 
-import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
+import {
+  availabilityKeys,
+  mealKeys,
+  planKeys,
+  shoppingKeys,
+  todayKeys,
+} from "./keys"
 
 /** Every plan mutation refreshes the read models and the shopping list.
  *  Returned from `onSuccess`, the mutation stays pending until the active
@@ -62,6 +68,9 @@ import { availabilityKeys, planKeys, shoppingKeys, todayKeys } from "./keys"
  *  a failed refetch must not turn the mutation into an error (each view
  *  shows its own load error). */
 export function invalidatePlanViews(qc: QueryClient): Promise<unknown> {
+  // An invalidation lets a first request under way finish: it would answer
+  // with the ways of the plan before the change.
+  void qc.cancelQueries({ queryKey: mealKeys.ways() })
   return Promise.all([
     qc.invalidateQueries({ queryKey: planKeys.all }),
     qc.invalidateQueries({ queryKey: todayKeys.all }),
