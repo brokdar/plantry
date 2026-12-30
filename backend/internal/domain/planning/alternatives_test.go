@@ -341,6 +341,10 @@ func TestAlternatives_LightMealMainIsNoSide(t *testing.T) {
 
 				want := slices.DeleteFunc(slices.Clone(tt.want), func(id int64) bool { return id == tt.replaced })
 				assert.ElementsMatch(t, want, altIDs(alts(t, s, planning.AltRequest{PlateID: 20, What: what})))
+				if tt.slot == breakfast {
+					named := planning.AltRequest{PlateID: 20, What: what, Constraints: planning.AltConstraints{Search: "sorbet"}}
+					assert.Equal(t, []int64{sorbet}, altIDs(alts(t, s, named)), "the user named it")
+				}
 			})
 		}
 	}
