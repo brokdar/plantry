@@ -25,6 +25,7 @@ function findingText(t: TFunction, f: GateFinding): string {
   return t(`recipe_chat.gate.${f.code}`, {
     defaultValue: f.reason,
     ...f.params,
+    count: f.params?.portions ? Number(f.params.portions) : undefined,
   })
 }
 

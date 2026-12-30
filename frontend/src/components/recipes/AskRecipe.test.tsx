@@ -3,6 +3,8 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import type { RecipeCheck } from "@/lib/api/recipechange"
+import de from "@/lib/i18n/de.json"
+import en from "@/lib/i18n/en.json"
 import { renderWithRouter } from "@/test/render"
 
 import { AskRecipe } from "./AskRecipe"
@@ -74,7 +76,7 @@ describe("AskRecipe", () => {
         check: {
           ...okCheck,
           flags: [
-            flag("amounts_rescaled", { given: "1", portions: "3" }),
+            flag("amounts_too_small", { portions: "3" }),
             flag("keep_days_lowered", { days: "2", max: "1", group: "rice" }),
           ],
         },
@@ -87,8 +89,32 @@ describe("AskRecipe", () => {
     ).toBeInTheDocument()
     const flags = screen.getAllByTestId("recipe-check-flag")
     expect(flags).toHaveLength(2)
-    expect(flags[0]).toHaveTextContent("scaled to its portions (3)")
+    expect(flags[0]).toHaveTextContent(
+      "The amounts were too small for 3 portions and were adjusted."
+    )
     expect(flags[1]).toHaveTextContent("keep 1 instead of 2 days")
+  })
+
+  it.each([en, de])("every finding has a text ($recipe_chat.title)", (l) => {
+    for (const code of [
+      "keep_days",
+      "keep_days_lowered",
+      "core_temp_low",
+      "rare_unsafe",
+      "garlic_herbs_in_oil",
+      "canning",
+      "baking_ratio",
+      "kidney_beans_unboiled",
+      "raw_egg",
+      "amount_outlier",
+      "high_sodium",
+      "rare_whole_muscle",
+      "nothing_changed",
+      "amounts_too_small_one",
+      "amounts_too_large_other",
+      "amounts_unclear_other",
+    ])
+      expect(l.recipe_chat.gate).toHaveProperty(code)
   })
 
   it("a blocked variant says why and saves nothing", async () => {
