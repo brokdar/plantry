@@ -80,6 +80,10 @@ var (
 	ErrRuleIllness = errors.New("may stand for an allergy or intolerance")
 	ErrRuleUnsure  = errors.New("says more than a plain rule")
 	ErrRulePassing = errors.New("does not say that it holds every week")
+	ErrRuleSense   = errors.New("says never where the rule says want, or the other way")
+	ErrRuleDiet    = errors.New("says vegetarian or vegan")
+	ErrRuleDays    = errors.New("names other days")
+	ErrRuleMeal    = errors.New("names another meal")
 )
 
 // rule is the rule in the household's words, found where the text has those of r.
