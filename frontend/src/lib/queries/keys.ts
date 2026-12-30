@@ -51,6 +51,7 @@ export const slotKeys = {
 export const mealKeys = {
   alternatives: (start: string, input: unknown) =>
     ["plan", "alternatives", start, input] as const,
+  ways: (start: string) => ["plan", "ways", start] as const,
 }
 
 export const planKeys = {

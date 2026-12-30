@@ -24,6 +24,7 @@ vi.mock("@/lib/api/meal", () => ({
 vi.mock("@/lib/api/plates", () => ({
   addPlateComponent: vi.fn(),
   deletePlateComponent: vi.fn(),
+  updatePlateComponent: vi.fn(),
 }))
 vi.mock("@/lib/api/plan", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/plan")>()),
@@ -49,7 +50,11 @@ import {
   setAway,
 } from "@/lib/api/meal"
 import { getPlan, type Issue } from "@/lib/api/plan"
-import { addPlateComponent, deletePlateComponent } from "@/lib/api/plates"
+import {
+  addPlateComponent,
+  deletePlateComponent,
+  updatePlateComponent,
+} from "@/lib/api/plates"
 import { editHighlight } from "@/lib/stores/edit-notice"
 
 import { usePlan } from "./plan"
@@ -343,6 +348,20 @@ describe("alternativeCalls", () => {
       food_id: 9,
       portions: 1,
       cook_at: cookAt,
+    })
+    expect(replaceComponent).not.toHaveBeenCalled()
+  })
+
+  it("another amount updates the component", async () => {
+    const quantity = { op: "set_quantity", plate_component_id: 11 } as const
+    await run(5, alt([{ ...quantity, portions: 1.25 }]))
+    expect(updatePlateComponent).toHaveBeenLastCalledWith(5, 11, {
+      portions: 1.25,
+    })
+    await run(5, alt([{ ...quantity, amount: 80, unit: "g" }]))
+    expect(updatePlateComponent).toHaveBeenLastCalledWith(5, 11, {
+      amount: 80,
+      unit: "g",
     })
     expect(replaceComponent).not.toHaveBeenCalled()
   })
