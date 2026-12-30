@@ -366,15 +366,7 @@ func ingredientLines(d food.Detailed) []ingredientOut {
 	return out
 }
 
-// labelOut is an ingredient of a food for which only the label can tell
-// whether it holds the allergens (food.LeafName.OpenAllergens).
-type labelOut struct {
-	Name      string   `json:"name"`
-	Allergens []string `json:"allergens"`
-}
-
-// addLabelChecks sets CheckLabel on the items for the allergens the household
-// lists, so the model does not take silence for "free of".
+// addLabelChecks sets CheckLabel on the items.
 func addLabelChecks(ctx context.Context, svc Services, items []foodItem, foods map[int64]food.Detailed) error {
 	if svc.Profile == nil {
 		return nil
@@ -385,11 +377,7 @@ func addLabelChecks(ctx context.Context, svc Services, items []foodItem, foods m
 	}
 	listed := gates.HouseholdAllergens(p.DietaryRestrictions)
 	for i := range items {
-		for _, in := range foods[items[i].ID].Ingredients {
-			if open := in.OpenAllergens(listed); len(open) > 0 {
-				items[i].CheckLabel = append(items[i].CheckLabel, labelOut{Name: food.Data(in.Name), Allergens: open})
-			}
-		}
+		items[i].CheckLabel = labelsOf(foods[items[i].ID].Ingredients, listed)
 	}
 	return nil
 }

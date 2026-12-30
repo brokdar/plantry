@@ -276,6 +276,10 @@ type FoodFacts struct {
 	// Ingredients are the names of a recipe's ingredients, in every language
 	// stored (food rules).
 	Ingredients []string
+	// Named are the ingredients (a leaf: itself) with their stored names and the
+	// user's word on their allergens, as the household's rules read them. Set
+	// by WithHousehold.
+	Named []food.LeafName
 	// Groups are the DGE food groups in a portion (leaf: 100 g), see FoodGroups.
 	Groups FoodGroups
 	// Sweet: a leaf that is mostly sugar (see IsSweet); never a kcal filler.
