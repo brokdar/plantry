@@ -50,6 +50,17 @@ func (r FoodRule) class() diet.Class {
 	return ""
 }
 
+// names reports whether the rule names a dish or an ingredient, not a class.
+func (r FoodRule) names() bool {
+	return r.class() == "" && r.Food != foodMeat && r.Food != foodFish
+}
+
+// WantsClass reports whether a rule asks for a class of food (fish): the variety
+// rule then needs what the dishes not eaten lately hold (index.wantedAgain).
+func WantsClass(rules []foodrule.Rule) bool {
+	return slices.ContainsFunc(rules, func(r foodrule.Rule) bool { return r.Want && !FoodRule{Food: r.Food}.names() })
+}
+
 // planFoodRule is a rule on one plan: its cells and the foods it names.
 type planFoodRule struct {
 	FoodRule
@@ -83,15 +94,15 @@ func (r planFoodRule) weekly() bool { return r.Want && len(r.Weekdays) == 0 && r
 // WithFoodRules is s with the rules of a run beside the standing ones; its
 // passes keep them.
 func (s State) WithFoodRules(rules []FoodRule) State {
-	old := s.foodRules
+	old, names := s.foodRules, foldedNames{}
 	s.foodRules = nil
 	for _, r := range old {
 		if r.Standing {
-			s.foodRules = append(s.foodRules, s.planRule(r.FoodRule))
+			s.foodRules = append(s.foodRules, s.planRule(r.FoodRule, names))
 		}
 	}
 	for _, r := range rules {
-		s.foodRules = append(s.foodRules, s.planRule(r))
+		s.foodRules = append(s.foodRules, s.planRule(r, names))
 	}
 	return s
 }
@@ -99,19 +110,20 @@ func (s State) WithFoodRules(rules []FoodRule) State {
 // WithStandingRules is s with the household's rules, once its cells and foods
 // are known (the builder and the board).
 func (s State) WithStandingRules(rules []foodrule.Rule) State {
+	names := foldedNames{}
 	s.foodRules = nil
 	for _, r := range rules {
 		fr := FoodRule{Standing: true, Weekdays: r.Weekdays, SlotID: r.SlotID, Want: r.Want, Food: r.Food}
 		if r.SlotID != 0 {
 			fr.Slot = food.Data(slotName(s, r.SlotID))
 		}
-		s.foodRules = append(s.foodRules, s.planRule(fr))
+		s.foodRules = append(s.foodRules, s.planRule(fr, names))
 	}
 	return s
 }
 
-func (s State) planRule(r FoodRule) planFoodRule {
-	out := planFoodRule{FoodRule: r, cells: map[cellID]bool{}, foods: s.foodsNamed(r)}
+func (s State) planRule(r FoodRule, names foldedNames) planFoodRule {
+	out := planFoodRule{FoodRule: r, cells: map[cellID]bool{}, foods: s.foodsIn(r, names)}
 	out.eaten, out.meets = out.cells, out.foods
 	x := index{s: s}
 	if !r.Standing {
@@ -134,8 +146,8 @@ func (s State) planRule(r FoodRule) planFoodRule {
 			}
 		}
 	}
-	if r.Want && r.class() == "" && r.Food != foodMeat && r.Food != foodFish {
-		out.meets = s.foodsNamed(FoodRule{Food: r.Food})
+	if r.Want && r.names() {
+		out.meets = s.foodsIn(FoodRule{Food: r.Food}, names)
 	}
 	for _, c := range slices.Concat(s.Ahead, s.AheadRun) { // a batch for the next week keeps its rules too
 		if !r.Want && means(c) {
@@ -167,16 +179,39 @@ func (s State) plannedCells(slotShort string, weekdays []string) []plate.CellKey
 // pepperSpice is the pepper that is no vegetable.
 var pepperSpice = regexp.MustCompile(`\b(black|white|ground|salt and)[ ,]+pepper\w*|\bpepper\w*[ ,]+(black|white|ground)\b`)
 
+// foldedNames holds the names of foods and ingredients folded for the search, one
+// map for all the rules of a state: with the pepper that is a spice, and without.
+type foldedNames map[string][2]string
+
+func (n foldedNames) of(name string, spice bool) string {
+	f, ok := n[name]
+	if !ok {
+		f[0] = diet.Fold(name)
+		f[1] = pepperSpice.ReplaceAllString(f[0], "")
+		n[name] = f
+	}
+	if spice {
+		return f[0]
+	}
+	return f[1]
+}
+
 // foodsNamed are the foods the rule means. A never takes a trace of meat or fish
 // and an ingredient as well as a name; a want a real portion, and an ingredient
 // only when no main has the name.
-func (s State) foodsNamed(r FoodRule) map[int64]bool {
+func (s State) foodsNamed(r FoodRule) map[int64]bool { return s.foodsIn(r, foldedNames{}) }
+
+func (s State) foodsIn(r FoodRule, names foldedNames) map[int64]bool {
 	words, spice := diet.Words(r.Food), pepperSpice.MatchString(diet.Fold(r.Food))
+	known := map[string]bool{} // many dishes share an ingredient
 	named := func(name string) bool {
-		if name = diet.Fold(name); !spice {
-			name = pepperSpice.ReplaceAllString(name, "")
+		name = names.of(name, spice)
+		is, ok := known[name]
+		if !ok {
+			is = len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !diet.NamesFood(name, w) })
+			known[name] = is
 		}
-		return len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !diet.NamesFood(name, w) })
+		return is
 	}
 	byName := func(f FoodFacts) bool { return named(f.Name) }
 	is := func(f FoodFacts) bool { return named(f.Name) || slices.ContainsFunc(f.Ingredients, named) }
@@ -228,9 +263,103 @@ func (r planFoodRule) bars(f FoodFacts, c plate.CellKey) bool {
 	return r.foods[f.ID]
 }
 
-// ruledAt reports whether a rule holds at the meal c.
-func (s State) ruledAt(c plate.CellKey) bool {
-	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return r.cells[idOf(c)] })
+// wishAt reports whether a rule of the wish holds at the meal c.
+func (s State) wishAt(c plate.CellKey) bool {
+	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return !r.Standing && r.cells[idOf(c)] })
+}
+
+// timeLeft reports whether the empty meal c had a cooking time: one its day's
+// earlier meals left, for a breakfast or snack one the whole day left.
+func (x *index) timeLeft(c plate.CellKey) bool {
+	n := 0
+	for o := range x.occasions[dayOf(c.Date)] {
+		n += b2i(x.mealOf(c.SlotID) == mealLight || x.s.SlotOrder[o.slot] < x.s.SlotOrder[c.SlotID])
+	}
+	return !x.s.cookFull(c.Date, n) && !x.weekFull(c.Date)
+}
+
+// emptiedBy are the rules that leave the meal c without a dish: they keep off it
+// every fresh one that could be cooked for it or, with no cooking time left before
+// it, a batch that would feed it.
+func (x *index) emptiedBy(c plate.CellKey) []planFoodRule {
+	s := x.s
+	if len(s.foodRules) == 0 {
+		return nil
+	}
+	cooks := x.timeLeft(c)
+	since := c.Date.AddDate(0, 0, -7*s.Settings.VarietyWeeks)
+	by := map[int]bool{}
+	for _, f := range s.Foods {
+		if !f.isDish() || f.Archived || !isMain(f.Role, x.mealOf(c.SlotID)) || s.barred(f) != "" {
+			continue
+		}
+		could := cooks && !s.tooSlow(f, c) && !s.slotBlocked(f, c, s.householdPlates(f))
+		barred := s.barredAt(f, c)
+		if could && !barred && (s.Settings.VarietyWeeks <= 0 || !x.usedSince(f.ID, since)) {
+			return nil
+		}
+		if !barred || (!could && (cooks || !s.Settings.BatchCooking || !slices.ContainsFunc(s.Sessions, func(ss Session) bool {
+			return ss.FoodID == f.ID && plate.Before(ss.CookCell(), c, s.SlotOrder) && s.feedsUntil(f, ss.CookCell(), c)
+		}))) {
+			continue
+		}
+		for i, r := range s.foodRules {
+			by[i] = by[i] || r.bars(f, c)
+		}
+	}
+	var out []planFoodRule
+	for i, r := range s.foodRules {
+		if by[i] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// usedSince reports whether the dish was eaten on or after the day, or the state
+// cooks it from then on.
+func (x *index) usedSince(id int64, since time.Time) bool {
+	if le := x.s.Foods[id].LastEaten; le != nil && !le.Before(since) {
+		return true
+	}
+	if _, ok := x.s.earlierMeal(id, since); ok {
+		return true
+	}
+	return slices.ContainsFunc(x.cooks, func(o cookEvent) bool {
+		return x.s.dish(o.foodID) == x.s.dish(id) && !o.cell.Date.Before(since) && !x.routine(o.cell)
+	})
+}
+
+// freshLeft reports whether a dish of the want is left that is not used and that
+// the household and its rules leave for the meal c, whatever time it takes.
+func (x *index) freshLeft(r planFoodRule, c plate.CellKey, used func(id int64) bool) bool {
+	for id := range r.foods {
+		if f := x.s.Foods[id]; f.isDish() && !f.Archived && isMain(f.Role, x.mealOf(c.SlotID)) && x.s.barred(f) == "" && !x.s.barredAt(f, c) && !used(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// wantedAgain reports whether a cook that repeats a dish within span days meets a
+// standing want no earlier meal meets: one that names the dish, or a class (fish)
+// that has no fresh dish left.
+func (x *index) wantedAgain(ev cookEvent, span int) bool {
+	cells := []plate.CellKey{ev.cell}
+	if ev.session >= 0 {
+		cells = nil
+		for _, l := range x.links[x.s.Sessions[ev.session].ref()] {
+			cells = append(cells, l.Cell)
+		}
+	}
+	return slices.ContainsFunc(x.s.foodRules, func(r planFoodRule) bool {
+		return r.Standing && r.Want && r.meets[ev.foodID] && slices.ContainsFunc(cells, func(c plate.CellKey) bool {
+			since := c.Date.AddDate(0, 0, -span)
+			return r.eaten[idOf(c)] && !slices.ContainsFunc(x.s.Plates, func(p Plate) bool {
+				return r.eaten[idOf(p.Cell())] && r.meal(p.Cell()) == r.meal(c) && plate.Before(p.Cell(), c, x.s.SlotOrder) && r.metBy(x.s, foodIDs(p))
+			}) && (r.names() || !x.freshLeft(r, c, func(id int64) bool { return x.usedSince(id, since) }))
+		})
+	})
 }
 
 func breaksClass(f FoodFacts, c diet.Class) bool {
@@ -363,12 +492,22 @@ func foodIDs(p Plate) []int64 {
 	return out
 }
 
-// neverFish reports a standing rule against fish at every meal: no hint asks for
-// a fish meal then.
+// neverFish reports standing rules that leave fish no lunch or dinner: no hint
+// asks for a fish meal then.
 func (s State) neverFish() bool {
-	return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool {
-		return r.Standing && !r.Want && r.Food == foodFish && len(r.Weekdays) == 0 && r.SlotID == 0
-	})
+	x, meals := index{s: s}, 0
+	for _, c := range s.Cells {
+		if x.mealOf(c.SlotID) != mealFull {
+			continue
+		}
+		meals++
+		if !slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool {
+			return r.Standing && r.eaten[idOf(c.Key())] && ((!r.Want && r.Food == foodFish) || (r.Want && r.class() != ""))
+		}) {
+			return false
+		}
+	}
+	return meals > 0
 }
 
 // weight is what a want counts when wants compete for a meal: a standing one
@@ -496,8 +635,7 @@ func (x *index) ruleBreaks() []Issue {
 }
 
 // openWants are the wants of c that no meal of the plan so far meets and a dish
-// could still meet at c: from a batch, or cooked there without breaking the
-// time limit, the meat days or the variety weeks.
+// could still meet at c: from a batch, or cooked there (dishesFor).
 func (h *planner) openWants(c plate.CellKey) []planFoodRule {
 	var out []planFoodRule
 	for _, r := range h.s.foodRules {
@@ -507,19 +645,72 @@ func (h *planner) openWants(c plate.CellKey) []planFoodRule {
 		if slices.ContainsFunc(h.supplies, func(sup *supply) bool {
 			_, ok := h.kindAt(sup, c)
 			return ok && r.foods[sup.food] && !h.supplyOverMeat(sup, c) && !h.s.refusesAt(h.s.Foods[sup.food], c)
-		}) || len(h.freshFor(r, c)) > 0 {
+		}) {
+			out = append(out, r)
+		} else if dishes, _ := h.dishesFor(r, c); len(dishes) > 0 {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// freshFor are the dishes the rule names that may be cooked on c and repeat none.
-func (h *planner) freshFor(r planFoodRule, c plate.CellKey) []FoodFacts {
-	var out []FoodFacts
+// dishesFor are the dishes of the want that may be cooked on c without breaking the
+// time limit or the meat days: those that repeat none, and when there is none, for a
+// standing want, those that come again (as index.wantedAgain judges them).
+func (h *planner) dishesFor(r planFoodRule, c plate.CellKey) (out []FoodFacts, again bool) {
+	used := func(span int) func(int64) bool {
+		return func(id int64) bool { return h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, span) }
+	}
+	recent := used(h.keptDays())
+	var old []FoodFacts
 	for id := range r.foods {
-		if f := h.s.Foods[id]; h.mainCandidate(f, c) && !h.s.tooSlow(f, c) && !h.overMeat(f, c) && h.usedDish[h.s.dish(id)] == 0 && !h.recent(id, c.Date, h.keptDays()) {
+		switch f := h.s.Foods[id]; {
+		case !h.mainCandidate(f, c) || h.s.tooSlow(f, c) || h.overMeat(f, c):
+		case recent(id):
+			old = append(old, f)
+		default:
 			out = append(out, f)
+		}
+	}
+	if len(out) > 0 || !r.Standing || (!r.names() && h.x.freshLeft(r, c, used(7*h.s.Settings.VarietyWeeks))) {
+		return out, false
+	}
+	return old, true
+}
+
+// meatDaysAt are the meat days of the plan as the choice of f for c sees them: with
+// the days of later meals that still want a dish of meat, unless c wants f itself.
+func (h *planner) meatDaysAt(f FoodFacts, c plate.CellKey) map[int]bool {
+	if len(h.meatWants) == 0 || slices.ContainsFunc(h.meatWants, func(r planFoodRule) bool { return r.cells[idOf(c)] && r.foods[f.ID] && !h.wantMet(r, c) }) {
+		return h.meatDays
+	}
+	if key := (meatKey{idOf(c), len(h.prop.Plates)}); h.meatDue == nil || key != h.meatDueAt {
+		h.meatDueAt, h.meatDue = key, maps.Clone(h.meatDays)
+		for _, o := range h.open {
+			if !h.done[idOf(o)] && plate.Before(c, o, h.order) && slices.ContainsFunc(h.meatWants, func(r planFoodRule) bool {
+				return r.cells[idOf(o)] && !h.wantMet(r, o) && slices.ContainsFunc(slices.Collect(maps.Keys(r.foods)), func(id int64) bool { return h.mainCandidate(h.s.Foods[id], o) })
+			}) {
+				h.meatDue[dayOf(o.Date)] = true
+			}
+		}
+	}
+	return h.meatDue
+}
+
+// meatKey is what meatDaysAt depends on: the meal and how far the plan is.
+type meatKey struct {
+	cell   cellID
+	plates int
+}
+
+// onlyMeat are the wants of a day or meal only a dish of meat meets.
+func (s State) onlyMeat() (out []planFoodRule) {
+	for _, r := range s.foodRules {
+		if !r.Want || r.weekly() || r.class() != "" || len(r.foods) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(r.foods)), func(id int64) bool { f := s.Foods[id]; return f.isDish() && f.DietClass != diet.Omnivore }) {
+			out = append(out, r)
 		}
 	}
 	return out
@@ -561,12 +752,24 @@ func missed(wants []planFoodRule, f FoodFacts) (n int) {
 
 // wantRank ranks the dishes for c by the wants: the wants of c a dish misses,
 // then -1 for one a later meal wants that cannot cook it and that a batch from c
-// reaches, 1 for one of the last a later want can be met with.
+// reaches, 1 for one of the last a later want can be met with. h.again are the
+// dishes a want takes again: they rank as if they were not eaten lately.
 func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64) {
 	if len(h.s.foodRules) == 0 {
 		return func(FoodFacts) (float64, float64) { return 0, 0 }
 	}
 	here := h.openWants(c)
+	h.again = map[int64]bool{}
+	comesAgain := func(r planFoodRule, o plate.CellKey) {
+		if dishes, again := h.dishesFor(r, o); again {
+			for _, f := range dishes {
+				h.again[f.ID] = true
+			}
+		}
+	}
+	for _, r := range here {
+		comesAgain(r, c)
+	}
 	ahead, scarce := map[int64]bool{}, map[int64]bool{}
 	limit, limited := h.s.cookLimit(c.Date)
 	last := limited && len(h.occasions[dayOf(c.Date)]) >= limit-1 // c takes its day's last cooking time
@@ -583,8 +786,8 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 		if len(open) == 0 {
 			continue
 		}
-		if fresh := h.freshFor(r, open[0]); len(fresh) <= len(open) {
-			for _, f := range fresh {
+		if dishes, _ := h.dishesFor(r, open[0]); len(dishes) <= len(open) {
+			for _, f := range dishes {
 				scarce[f.ID] = true
 			}
 		}
@@ -594,6 +797,7 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 			}) {
 				continue
 			}
+			comesAgain(r, o)
 			for id := range r.foods {
 				ahead[id] = ahead[id] || (h.s.feedsUntil(h.s.Foods[id], c, o) && !h.s.refusesAt(h.s.Foods[id], o))
 			}
@@ -857,6 +1061,9 @@ func ruleNotes(s State, t Target, lang string, standing bool) []string {
 		if m.met || !of(m.rule) || !slices.ContainsFunc(m.cells, func(c plate.CellKey) bool { return days[dayOf(c.Date)] }) {
 			continue
 		}
+		if standing && slices.ContainsFunc(m.cells, func(c plate.CellKey) bool { return !x.inTarget(c) && len(x.byCell[idOf(c)]) == 0 }) {
+			continue // a meal still to be planned may meet it
+		}
 		g := group{w.text(m.rule.FoodRule), x.whyUnmet(m, lang)}
 		if _, ok := meals[g]; !ok {
 			order = append(order, g)
@@ -887,24 +1094,22 @@ func ruleNotes(s State, t Target, lang string, standing bool) []string {
 	}
 	var empty, rules []string
 	for _, c := range emptyMeals(s, t) {
-		if !s.Profile.CookDays.Cooks(c.Date.Weekday()) || (!s.ruledAt(c) && capUsed(s, t, c.Date)) {
-			continue // the lines of the cooking times name it
+		by := x.emptiedBy(c)
+		if len(by) == 0 || !s.Profile.CookDays.Cooks(c.Date.Weekday()) {
+			continue // the line of its own reason names it
 		}
-		ruled := func(standing bool) bool {
-			return slices.ContainsFunc(s.foodRules, func(r planFoodRule) bool { return r.Standing == standing && r.cells[idOf(c)] })
-		}
-		if ruled(true) && !ruled(false) != standing {
+		if slices.ContainsFunc(by, func(r planFoodRule) bool { return !r.Standing }) == standing {
 			continue // named once: beside the wish when one of its rules is there too
 		}
 		empty = append(empty, cellIn(s, c.Date, c.SlotID, lang))
-		for _, r := range s.foodRules {
-			if text := w.text(r.FoodRule); r.cells[idOf(c)] && !slices.Contains(rules, text) {
+		for _, r := range by {
+			if text := w.text(r.FoodRule); !slices.Contains(rules, text) {
 				rules = append(rules, text)
 			}
 		}
 	}
 	if len(empty) > 0 {
-		out = append(out, strings.Replace(fmt.Sprintf(w.empty, w.list(empty), w.list(rules)), " ()", "", 1))
+		out = append(out, fmt.Sprintf(w.empty, w.list(empty), w.list(rules)))
 	}
 	for _, p := range s.Plates {
 		if standing {
@@ -982,7 +1187,7 @@ func (x *index) unmetBy(m ruleMeal) (unmetWhy, *planFoodRule) {
 			return x.s.Profile.CookDays.Cooks(c.Date.Weekday()) && !x.s.tooSlow(f, c) && !x.s.slotBlocked(f, c, x.s.householdPlates(f))
 		}},
 		{unmetRecent, func(f FoodFacts, c plate.CellKey) bool {
-			return x.s.Settings.VarietyWeeks <= 0 || x.lastSeen(f.ID, c.Date).Before(since)
+			return m.rule.Standing || x.s.Settings.VarietyWeeks <= 0 || x.lastSeen(f.ID, c.Date).Before(since)
 		}},
 	}
 	type option struct {

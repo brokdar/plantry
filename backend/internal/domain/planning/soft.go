@@ -712,7 +712,12 @@ func issueID(is Issue) string {
 	if is.SessionID != nil {
 		sess = *is.SessionID
 	}
-	return fmt.Sprintf("%s|%s|%s|%d|%d|%d", is.Rule, is.Code, is.Date, slot, plate, sess)
+	key := fmt.Sprintf("%s|%s|%s|%d|%d|%d", is.Rule, is.Code, is.Date, slot, plate, sess)
+	if is.Code == CodeFoodRule || is.Code == CodeFoodRuleUnmet {
+		// One meal may break several rules, each with several foods.
+		key += fmt.Sprintf("|%v|%v", paramID(is, "food_id"), is.Params["food_rule"])
+	}
+	return key
 }
 
 func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }

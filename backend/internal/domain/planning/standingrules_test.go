@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -93,4 +94,56 @@ func TestStateParity_StandingRules(t *testing.T) {
 	assert.ElementsMatch(t, only(ev.Issues, "S13"), hints)
 	require.Len(t, hints, 2, "fish and sushi, no lentils: %v", hints)
 	assert.Equal(t, `"Sushi" (dinner, Mon, Tue)`, hints[1].Params["food_rule"])
+}
+
+// A week without leftovers cooks once a day and leaves meals empty: a rule against
+// one dish of the library is no reason for them, so the same meals are empty for the
+// same reason. A rule that leaves no dish is, and no meal with a cold plate is empty.
+func TestService_ARuleIsNotBlamedForMealsWithoutACook(t *testing.T) {
+	run := func(rules ...foodrule.Rule) (meals []string, notes string) {
+		e := newSvcEnv(t)
+		e.main("Rosenkohlauflauf", "Rosenkohl", 200, 20)
+		require.NoError(t, testsvc.Settings(e.db).Set(e.ctx, "plan.batch_cooking", "false"))
+		e.foodRules(rules...)
+		notes = e.runs.end(e.generate(e.req())).Notes
+		return slices.Sorted(maps.Keys(e.window())), notes
+	}
+	meals, notes := run()
+	require.Contains(t, notes, "Meals left empty: 9.")
+	ruled, ruledNotes := run(foodrule.Rule{Food: "Rosenkohl"})
+	assert.Equal(t, meals, ruled)
+	assert.Equal(t, notes, ruledNotes)
+
+	ruled, ruledNotes = run(foodrule.Rule{Food: "meat", Weekdays: []string{"mon"}}, foodrule.Rule{Food: "Kichererbsen", Weekdays: []string{"mon"}}, foodrule.Rule{Food: "Rosenkohl"})
+	assert.Len(t, ruled, len(meals)+1, "Monday cooks nothing and gets two cold plates")
+	assert.Contains(t, ruledNotes, "Meals left empty: 8.")
+	assert.Contains(t, ruledNotes, "Mon dinner is a cold plate")
+	assert.NotContains(t, ruledNotes, "No dish is left")
+}
+
+// Board and builder agree on a dish that comes again: a class is a reason only
+// while no other dish of it is fresh, which the board has to look up.
+func TestStateParity_ARepeatedDishThatIsWanted(t *testing.T) {
+	e := newSvcEnv(t)
+	e.generate(e.req())
+	repeats := func(rules ...foodrule.Rule) int {
+		t.Helper()
+		e.foodRules(rules...)
+		board, err := testsvc.PlanView(e.db).Plan(e.ctx, &e.start, day(svcToday))
+		require.NoError(t, err)
+		s := e.weekState(0)
+		want := only(planning.FilterBoardIssues(s, planning.Evaluate(s, planning.WindowTarget(s)).Issues), "H8")
+		assert.ElementsMatch(t, want, only(board.Issues, "H8"))
+		return len(want)
+	}
+	cod := e.main("Baked cod", "Kabeljau", 200, 20)
+	e.userPlate("2026-10-29", e.dinner, cod)
+	e.exec(`UPDATE cook_sessions SET food_id = ? WHERE id = (SELECT min(id) FROM cook_sessions WHERE cook_date = ? AND cook_slot_id = ?)`, cod, tue, e.dinner)
+	e.exec(`UPDATE plate_components SET food_id = ? WHERE id = (SELECT min(c.id) FROM plate_components c JOIN plates p ON p.id = c.plate_id WHERE p.slot_id = ? AND p.date = ?)`, cod, e.dinner, tue)
+	fish := foodrule.Rule{Food: "fish", Want: true, Weekdays: []string{"tue"}}
+	assert.Equal(t, 1, repeats())
+	assert.Equal(t, 0, repeats(fish))
+	assert.Equal(t, 0, repeats(foodrule.Rule{Food: "cod", Want: true}))
+	e.main("Baked salmon", "Lachs", 200, 20)
+	assert.Equal(t, 1, repeats(fish), "the salmon is fresh")
 }

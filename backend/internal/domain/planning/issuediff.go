@@ -29,9 +29,6 @@ func IssueKey(is Issue) string {
 		// One plate may hold several such foods and allergens.
 		return fmt.Sprintf("%s|%v|%v", issueID(is), paramID(is, "food_id"), is.Params["allergen"])
 	}
-	if is.Code == CodeFoodRule || is.Code == CodeFoodRuleUnmet {
-		return fmt.Sprintf("%s|%v|%v", issueID(is), paramID(is, "food_id"), is.Params["food_rule"]) // one meal may break several rules
-	}
 	return issueID(is)
 }
 

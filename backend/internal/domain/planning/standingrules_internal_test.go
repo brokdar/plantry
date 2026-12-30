@@ -1,13 +1,18 @@
 package planning
 
 import (
+	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
 
@@ -180,4 +185,210 @@ func TestCarries_KeepsToTheRulesOfTheNextWeek(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = carries(s.WithFoodRules([]FoodRule{{Weekdays: []string{"sat"}, Food: "meat"}}), pan, cook, next)
 	assert.True(t, ok, "a wish is about its own week")
+}
+
+// pwDish is a lunch or dinner dish of 600 kcal.
+func pwDish(id int64, name string, class diet.Class, g FoodGroups) FoodFacts {
+	return FoodFacts{
+		ID: id, Name: name, Kind: food.KindComposed, Role: food.RoleMain, DietClass: class, Groups: g,
+		Macros:            nutrition.Macros{Kcal: 600, Protein: 35, Fat: 15, Carbs: 70, Fiber: 6},
+		NutritionComplete: true, ReferencePortions: 4, Minutes: 30,
+	}
+}
+
+// pwWide is the week over a library that keeps its dishes apart for the variety
+// weeks: 28 vegan pans beside the usual ones, one goulash and one fish dish.
+func pwWide(rules ...foodrule.Rule) ChooseInput {
+	in := pwInput(pwLibrary)
+	for i := range int64(28) {
+		in.State.Foods[200+i] = pwDish(200+i, fmt.Sprintf("Pan %d", i), "vegan", FoodGroups{})
+	}
+	in.State.Foods[pwGoulash] = pwDish(pwGoulash, "Beef goulash", "omnivore", FoodGroups{MeatG: 150})
+	in.State.Foods[pwCod] = pwDish(pwCod, "Baked cod", "pescetarian", FoodGroups{FishG: 150})
+	in.State = in.State.WithStandingRules(rules)
+	return in
+}
+
+const pwGoulash, pwCod = int64(70), int64(71)
+
+// pwLastWeek is s with the dishes eaten a week before the window.
+func pwLastWeek(s State, ids ...int64) State {
+	s.Foods = maps.Clone(s.Foods)
+	d := s.Window.Start.AddDate(0, 0, -7)
+	for _, id := range ids {
+		f := s.Foods[id]
+		f.LastEaten = &d
+		s.Foods[id] = f
+	}
+	return s
+}
+
+// A plate that breaks a rule already: another dish that breaks the same rule is
+// no clean choice for it.
+func TestAlternatives_OnAPlateInBreach(t *testing.T) {
+	in := pwWide()
+	s := pwEats(in.State, []int64{pwGoulash}, pwCell(2, pwDinner)).WithStandingRules([]foodrule.Rule{never("meat", 0)})
+	res, err := Alternatives(s, in.Target, AltRequest{PlateID: 1, What: AltMain, Limit: 10, Blocked: true})
+	require.NoError(t, err)
+	require.NotEmpty(t, res.Alternatives)
+	for _, a := range res.Alternatives {
+		assert.NotEqual(t, diet.Omnivore, s.Foods[a.FoodID].DietClass, "%s is offered", a.Name)
+	}
+	require.NotEmpty(t, res.Blocked)
+	assert.Len(t, onlyCode(res.Blocked[0].Breaks, CodeFoodRule), 1)
+}
+
+// A dish wanted every week comes every week, five in a row, though the variety
+// weeks are three and one recipe matches; the check has nothing against it.
+func TestStandingRules_AWantIsMetEveryWeek(t *testing.T) {
+	in := pwWide()
+	foods := in.State.Foods
+	rules := []foodrule.Rule{want("Goulash", 0), want("fish", pwDinner, "fri")}
+	for week := range 5 {
+		in = pwWide()
+		in.State.Foods = foods
+		shiftDays(&in, 7*week)
+		in.State = in.State.WithStandingRules(rules)
+		prop, ev := pwPlan(t, in)
+		s := Merge(in.State, in.Target, prop)
+		assert.Equal(t, 200, s.wantsMet(), "week %d", week+1)
+		for _, is := range onlyRule(ev.Issues, "H8") {
+			assert.Equal(t, pwOats, is.Params["food_id"], "week %d", week+1)
+		}
+		foods = maps.Clone(foods)
+		for _, p := range prop.Plates {
+			for _, c := range p.Components {
+				f, d := foods[c.FoodID], p.Date
+				f.LastEaten = &d
+				foods[c.FoodID] = f
+			}
+		}
+	}
+}
+
+// shiftDays moves the week by n days.
+func shiftDays(in *ChooseInput, n int) {
+	in.State.Window.Start, in.State.Window.End = in.State.Window.Start.AddDate(0, 0, n), in.State.Window.End.AddDate(0, 0, n)
+	in.State.Today = in.State.Today.AddDate(0, 0, n)
+	for i := range in.State.Cells {
+		in.State.Cells[i].Date = in.State.Cells[i].Date.AddDate(0, 0, n)
+	}
+	for i := range in.Target.Cells {
+		in.Target.Cells[i].Date = in.Target.Cells[i].Date.AddDate(0, 0, n)
+	}
+}
+
+func onlyRule(issues []Issue, rule string) (out []Issue) {
+	for _, is := range issues {
+		if is.Rule == rule {
+			out = append(out, is)
+		}
+	}
+	return out
+}
+
+// A fresh dish that matches goes first; only without one a dish comes again, and
+// a class (fish) then gives no reason to repeat one while another is fresh.
+func TestStandingRules_WantsAndVariety(t *testing.T) {
+	const stew = int64(72)
+	fri := pwCell(6, pwDinner)
+	repeats := func(s State, id int64, rules ...foodrule.Rule) int {
+		return len(onlyRule(Check(pwEats(s, []int64{id}, fri).WithStandingRules(rules), WindowTarget(s)), "H8"))
+	}
+	s := pwLastWeek(pwWide().State, pwGoulash, pwCod)
+	assert.Equal(t, 1, repeats(s, pwGoulash))
+	assert.Equal(t, 1, repeats(s, pwGoulash, want("Goulash", 0, "mon")), "wanted another day")
+	assert.Equal(t, 0, repeats(s, pwGoulash, want("Goulash", 0, "fri")))
+	assert.Equal(t, 0, repeats(s, pwGoulash, want("Goulash", 0)))
+	assert.Equal(t, 0, repeats(s, pwCod, want("fish", 0, "fri")), "no other fish dish")
+	assert.Equal(t, 1, repeats(pwEats(s, []int64{pwGoulash}, pwCell(0, pwLunch)), pwGoulash, want("Goulash", 0)), "once a week is met")
+
+	s.Foods[stew] = pwDish(stew, "Fish stew", "pescetarian", FoodGroups{FishG: 150})
+	assert.Equal(t, 1, repeats(s, pwCod, want("fish", 0, "fri")), "another fish dish is fresh")
+	s.Foods[73] = pwDish(73, "Mushroom goulash", "vegan", FoodGroups{})
+	in := pwWide()
+	in.State = s.WithStandingRules([]foodrule.Rule{want("fish", pwDinner, "fri"), want("Goulash", pwDinner, "mon")})
+	prop, _ := pwPlan(t, in)
+	assert.Contains(t, pwFoodsAt(prop, fri), stew)
+	assert.Contains(t, pwFoodsAt(prop, pwCell(2, pwDinner)), int64(73))
+}
+
+// A limit of meat days leaves the day its meat dish is wanted on.
+func TestStandingRules_AWantKeepsItsMeatDay(t *testing.T) {
+	limit := 3
+	for _, food := range []string{"meat", "Goulash"} {
+		for _, batch := range []bool{true, false} {
+			in := pwWide(want(food, 0, "fri"))
+			in.State.Profile.MeatDaysPerWeekMax, in.State.Settings.BatchCooking = &limit, batch
+			for id := int64(200); id < 212; id++ { // what the household likes best
+				f := pwDish(id, in.State.Foods[id].Name, "omnivore", FoodGroups{MeatG: 60})
+				f.Taste = 5
+				in.State.Foods[id] = f
+			}
+			prop, ev := pwPlan(t, in)
+			assert.Equal(t, 100, Merge(in.State, in.Target, prop).wantsMet(), "%s, batch %t", food, batch)
+			assert.Empty(t, onlyCode(ev.Issues, CodeMeatDaysExceeded))
+		}
+	}
+}
+
+// A rule is named for an empty meal only when it left it without a dish: not one
+// no recipe was free for, nor one a rule takes a single dish of many from.
+func TestStandingRuleNotes_EmptyMeals(t *testing.T) {
+	note := func(prep func(*State), rules ...foodrule.Rule) []string {
+		in := pwInput(pwLibrary)
+		prep(&in.State)
+		in.Target.Cells = []plate.CellKey{pwCell(6, pwDinner)}
+		return standingRuleNotes(in.State.WithStandingRules(rules), in.Target, "en")
+	}
+	any := func(*State) {}
+	assert.Equal(t, []string{`Left empty: Fri dinner. No dish is left there that keeps to your food rules (no meat; no "Lentil").`},
+		note(func(s *State) {
+			for id := range s.Foods {
+				if id != 4 && id != 6 {
+					delete(s.Foods, id)
+				}
+			}
+		}, never("meat", 0), never("Lentil", 0), never("fish", 0)))
+	assert.Empty(t, note(any, never("Lentil", 0)), "every other dish is free")
+	assert.Empty(t, note(func(s *State) { s.Foods = map[int64]FoodFacts{} }, never("meat", 0)), "no dish at all")
+	cooked := func(food int64) func(*State) {
+		return func(s *State) { // lunch took the day's cooking time
+			s.Sessions = []Session{{CookSession: plate.CookSession{ID: 1, FoodID: food, CookDate: pwCell(6, pwLunch).Date, CookSlotID: pwLunch, Portions: 4}}}
+		}
+	}
+	assert.Empty(t, note(cooked(6), never("meat", 0)), "no cooking time is left")
+	assert.Len(t, note(cooked(4), never("meat", 0)), 1, "the rule keeps the day's batch off it")
+}
+
+// A run of one day says nothing of a rule for the week while other days of it
+// are still to be planned.
+func TestStandingRuleNotes_ADayOfAnOpenWeek(t *testing.T) {
+	in := pwInput(pwLibrary)
+	in.Target.Cells = []plate.CellKey{pwCell(0, pwLunch), pwCell(0, pwDinner)}
+	s := pwEats(in.State, []int64{6}, in.Target.Cells...).WithStandingRules([]foodrule.Rule{want("Lasagne", 0), want("Risotto", 0, "sat")})
+	got := standingRuleNotes(s, in.Target, "en")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0], "Risotto")
+	assert.NotContains(t, got[0], "Lasagne")
+}
+
+// No hint asks for the week's fish once the rules leave fish no lunch or dinner,
+// however they say it.
+func TestNeverFish(t *testing.T) {
+	s := pwInput(pwLibrary).State
+	for name, c := range map[string]struct {
+		rules []foodrule.Rule
+		want  bool
+	}{
+		"every meal":        {[]foodrule.Rule{never("fish", 0)}, true},
+		"all seven days":    {[]foodrule.Rule{never("fish", 0, pwDays...)}, true},
+		"lunch and dinner":  {[]foodrule.Rule{never("fish", pwLunch), never("fish", pwDinner)}, true},
+		"vegetarian always": {[]foodrule.Rule{want("vegetarian", 0)}, true},
+		"six days":          {[]foodrule.Rule{never("fish", 0, pwDays[1:]...)}, false},
+		"dinners":           {[]foodrule.Rule{never("fish", pwDinner), never("meat", pwLunch)}, false},
+		"none":              {nil, false},
+	} {
+		assert.Equal(t, c.want, s.WithStandingRules(c.rules).neverFish(), name)
+	}
 }

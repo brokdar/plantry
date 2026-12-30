@@ -11,6 +11,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
@@ -198,19 +199,18 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 		ff.LastEaten = hist[id].LastEaten
 		st.Foods[id] = ff
 	}
+	var rules []foodrule.Rule
+	if s.d.FoodRules != nil {
+		if rules, err = s.d.FoodRules(ctx); err != nil {
+			return planning.State{}, fmt.Errorf("food rules: %w", err)
+		}
+	}
 	if drafts && set.VarietyWeeks > 0 {
-		if err := s.addUneatenRecipes(ctx, &st); err != nil {
+		if err := s.addUneatenRecipes(ctx, &st, never, planning.WantsClass(rules)); err != nil {
 			return planning.State{}, err
 		}
 	}
-	if s.d.FoodRules != nil {
-		rules, err := s.d.FoodRules(ctx)
-		if err != nil {
-			return planning.State{}, fmt.Errorf("food rules: %w", err)
-		}
-		st = st.WithStandingRules(rules)
-	}
-	return st, nil
+	return st.WithStandingRules(rules), nil
 }
 
 // eatenUntil is the last day whose meals count as eaten for the variety rule: a
@@ -227,8 +227,9 @@ func eatenUntil(w window.Window, today time.Time) time.Time {
 // do not name. Only that count reads them: they carry kind, role, whether
 // they are made without heat and, when the count reads it
 // (planning.VarietyNeedsDiet), the diet class; no history (none was
-// eaten since the variety bound, up to eatenUntil).
-func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) error {
+// eaten since the variety bound, up to eatenUntil). With all they carry the facts
+// the plan's own foods have, for a food rule that asks for a class of food.
+func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State, never map[int64]bool, all bool) error {
 	since := planning.VarietySince(st.Window.Start, st.Settings.VarietyWeeks)
 	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, eatenUntil(st.Window, st.Today))
 	if err != nil {
@@ -246,7 +247,7 @@ func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) err
 		st.Foods[r.ID] = ff
 		ids = append(ids, r.ID)
 	}
-	if len(ids) == 0 || !planning.VarietyNeedsDiet(st.Profile) {
+	if len(ids) == 0 || (!all && !planning.VarietyNeedsDiet(st.Profile)) {
 		return nil
 	}
 	found, err := s.d.Foods.LookupByIDs(ctx, ids)
@@ -257,9 +258,18 @@ func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State) err
 	if err := s.d.Diets.DeriveDiet(ctx, loaded...); err != nil {
 		return fmt.Errorf("diet classes: %w", err)
 	}
+	var resolved map[int64]food.Detailed
+	if all {
+		if resolved, err = s.d.Nutrition.PerPortionDetailedMany(ctx, ids); err != nil {
+			return fmt.Errorf("nutrition of uneaten recipes: %w", err)
+		}
+	}
 	for _, f := range loaded {
 		ff := st.Foods[f.ID]
 		ff.DietClass, ff.DietAtLeast = f.DietClass, f.DietAtLeast
+		if d, ok := resolved[f.ID]; ok {
+			ff = planning.WithHousehold(planning.WithNutrition(planning.BaseFacts(f), d), d, never, st.Profile)
+		}
 		st.Foods[f.ID] = ff
 	}
 	return nil

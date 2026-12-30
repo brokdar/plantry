@@ -103,10 +103,10 @@ const (
 	CodeWeekLegumesBelow    = "week_legumes_below_dge"
 	// CodeKitchenMinutes: a day cooks longer than its kitchen minutes, as the
 	// kitchen counts them (S11, soft, no options; kitchenminutes.go).
+	CodeKitchenMinutes = "kitchen_minutes_exceeded"
 	// CodeFoodRuleUnmet: a standing food rule asks for a food no planned meal has
 	// (S13, soft, no options; params food_rule, food_rule_de).
-	CodeFoodRuleUnmet  = "food_rule_unmet"
-	CodeKitchenMinutes = "kitchen_minutes_exceeded"
+	CodeFoodRuleUnmet = "food_rule_unmet"
 )
 
 // MaxDishPortions is the most portions of a cooked dish one eater gets on a
@@ -704,7 +704,8 @@ func (x *index) component(p Plate, c Component) []Issue {
 // cook in the target. Routine cells repeat by design and are skipped. When
 // fewer eligible recipes exist than the window's unconfirmed cooks, repeats
 // are warnings (variety_relaxed): the window decides, not the target, so a
-// single-plate run relaxes the way the board does for the same plan.
+// single-plate run relaxes the way the board does for the same plan. A dish that
+// meets a standing want may come again (wantedAgain).
 //
 // On persisted data a cook whose only repeat is another cook (or a confirmed
 // plate) inside the plan window is the user's own choice of the week, not a
@@ -773,7 +774,7 @@ func (x *index) h8() []Issue {
 	for _, i := range subject {
 		ev := x.cooks[i]
 		prev, repeat := x.repeatOf(i, ev.cell.Date.AddDate(0, 0, -span))
-		if !repeat {
+		if !repeat || x.wantedAgain(ev, span) {
 			continue
 		}
 		code, sev := CodeVarietyRepeat, SeverityViolation

@@ -209,7 +209,7 @@ func (h *planner) runSpan(f FoodFacts, cook plate.CellKey, slotID int64, want in
 	if f.Groups.FishG >= minMealG {
 		want = min(want, max(1, DGEFishMaxMeals-h.dgeState().fishMeals))
 	}
-	meat := maps.Clone(h.meatDays)
+	meat := maps.Clone(h.meatDaysAt(f, cook))
 	limit := h.s.Profile.MeatDaysPerWeekMax
 	omni := limit != nil && f.DietClass == diet.Omnivore
 	if omni && h.s.Window.Contains(cook.Date) {

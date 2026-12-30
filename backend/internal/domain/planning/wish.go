@@ -341,7 +341,7 @@ const maxUnused, maxQuote = 5, 80
 // meal of the plan, a never of a diet (which bars nothing a cook would name), and
 // a want of something the household does not eat.
 func (s State) refusedRule(r FoodRule, w ruleWords) string {
-	p := s.planRule(r)
+	p := s.planRule(r, foldedNames{})
 	if len(p.cells) == 0 {
 		return w.noMeal
 	}

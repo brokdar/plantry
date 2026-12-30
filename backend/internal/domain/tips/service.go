@@ -661,6 +661,9 @@ func (y *run) leftBatch(st planning.State, p planning.Plate, sess int64) []plann
 }
 
 func issueKey(is planning.Issue) string {
+	if is.Code == planning.CodeFoodRule {
+		return planning.IssueKey(is) // one meal may break several rules
+	}
 	var slot, plateID, sess int64
 	if is.SlotID != nil {
 		slot = *is.SlotID
