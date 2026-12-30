@@ -38,7 +38,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v65"
+const PromptVersion = "v66"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {

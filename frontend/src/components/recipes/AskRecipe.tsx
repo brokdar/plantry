@@ -9,6 +9,7 @@ import type {
   AskResult,
   EditPreview,
   GateFinding,
+  PerPortion,
   RecipeCheck,
   RecipeProposal,
 } from "@/lib/api/recipechange"
@@ -101,6 +102,23 @@ function DiffList({
   )
 }
 
+/** What the change does to one portion, by the program's own figures. */
+function PerPortionLine({ figures }: { figures?: PerPortion }) {
+  const { t } = useTranslation()
+  if (!figures?.shown) return null
+  const { before, after } = figures
+  return (
+    <p className="text-small tabular-nums" data-testid="recipe-per-portion">
+      {t("recipe_chat.per_portion", {
+        kcal: before.kcal,
+        kcal_after: after.kcal,
+        protein: before.protein_g,
+        protein_after: after.protein_g,
+      })}
+    </p>
+  )
+}
+
 function EditPreviewCard({
   preview,
   proposal,
@@ -138,6 +156,7 @@ function EditPreviewCard({
         before={preview.before.steps}
         after={preview.after.steps}
       />
+      <PerPortionLine figures={preview.per_portion} />
       {preview.confirmed_dates.length > 0 && (
         <p
           className="text-small text-warning"
@@ -224,6 +243,7 @@ function Outcome({
           <li key={i}>{c}</li>
         ))}
       </ul>
+      <PerPortionLine figures={v.per_portion} />
       {v.check.flags.length > 0 && <Findings check={v.check} />}
     </div>
   )

@@ -66,10 +66,12 @@ type Result struct {
 	// Name is the saved name: a variant's gets an ending when it was taken.
 	Name string `json:"name,omitempty"`
 	// Portions is the number of portions the saved amounts are for.
-	Portions float64        `json:"portions,omitempty"`
-	Changes  []string       `json:"changes"`
-	Undo     foodevent.Undo `json:"undo"`
-	Check    Check          `json:"check"`
+	Portions float64 `json:"portions,omitempty"`
+	// PerPortion is nil when nothing was saved or a nutrition value is missing.
+	PerPortion *PerPortion    `json:"per_portion,omitempty"`
+	Changes    []string       `json:"changes"`
+	Undo       foodevent.Undo `json:"undo"`
+	Check      Check          `json:"check"`
 }
 
 // Content is the visible part of a recipe for a before/after diff.
@@ -87,7 +89,9 @@ type Preview struct {
 	// redesign D1) from today on that hold the recipe: their shopping
 	// changes (VAR-2).
 	ConfirmedDates []string `json:"confirmed_dates"`
-	Check          Check    `json:"check"`
+	// PerPortion is nil when the check blocks or a nutrition value is missing.
+	PerPortion *PerPortion `json:"per_portion,omitempty"`
+	Check      Check       `json:"check"`
 	// plan is the matching the preview ran, for EditPreviewed.
 	plan planned
 }
@@ -196,11 +200,11 @@ func (s *Service) Variant(ctx context.Context, baseID int64, p Proposal) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	return saved(out, p, undo, pl.check), nil
+	return saved(out, p, undo, pl), nil
 }
 
-func saved(f *food.Food, p Proposal, undo foodevent.Undo, chk Check) Result {
-	return Result{Food: f, FoodID: f.ID, Name: f.Name, Portions: PortionsOf(f), Changes: p.Changes, Undo: undo, Check: chk}
+func saved(f *food.Food, p Proposal, undo foodevent.Undo, pl planned) Result {
+	return Result{Food: f, FoodID: f.ID, Name: f.Name, Portions: PortionsOf(f), PerPortion: pl.per, Changes: p.Changes, Undo: undo, Check: pl.check}
 }
 
 // PreviewEdit shows an in-place edit of recipe id before it is saved: the
@@ -232,6 +236,7 @@ func (s *Service) PreviewEdit(ctx context.Context, id int64, p Proposal) (Previe
 		Before:         contentOf(base),
 		After:          Content{Name: strings.TrimSpace(p.Name), Ingredients: lines, Steps: p.Steps},
 		ConfirmedDates: dates,
+		PerPortion:     pl.per,
 		Check:          pl.check,
 		plan:           pl,
 	}, nil
@@ -299,7 +304,7 @@ func (s *Service) edit(ctx context.Context, base *food.Food, p Proposal, pl plan
 	if err != nil {
 		return Result{}, err
 	}
-	return saved(out, p, undo, pl.check), nil
+	return saved(out, p, undo, pl), nil
 }
 
 // ReplaceLines swaps the ingredient lines of recipe id in place and adds
@@ -490,6 +495,8 @@ type planned struct {
 	rescaled bool
 	// keepDays are the fewer keep days a variant is saved with, 0 for the base's.
 	keepDays int
+	// per is the comparison with the base, nil for a blocked change.
+	per *PerPortion
 }
 
 // plan matches the proposal's lines and runs the gates. It writes nothing:
@@ -598,7 +605,10 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal, variant
 	}
 	chk.Blocks, chk.Flags = nonNil(res.Blocks), nonNil(res.Flags)
 	pl.check = chk
-	return pl, nil
+	if !chk.Blocked() {
+		pl.per, err = s.perPortion(ctx, base, pl)
+	}
+	return pl, err
 }
 
 // safeKeepDays are the days a recipe may keep when keeping it too long is its
@@ -628,25 +638,30 @@ func safeKeepDays(res *gates.Result) int {
 // to the catalogue (P3, MATCH-3).
 func (s *Service) children(ctx context.Context, pl planned, o food.Origin) ([]food.FoodComponent, error) {
 	out := make([]food.FoodComponent, 0, len(pl.drafts))
-	for i, d := range pl.drafts {
-		m := pl.lines[i]
+	for i, m := range pl.lines {
 		id, _, err := food.EnsureLeaf(ctx, s.foods, s.origins, m.Candidates[m.Pick], o)
 		if err != nil {
 			return nil, err
 		}
-		c := food.FoodComponent{ChildID: id, Amount: d.Amount, Unit: d.Unit, SortOrder: i, GramsSource: food.GramsSourceDirect}
-		switch {
-		case d.ToTaste || m.Grams == nil:
-			c.Amount, c.Unit, c.Grams, c.ToTaste = 1, "g", 1, true
-		default:
-			c.Grams = *m.Grams
-			if c.Amount <= 0 || c.Unit == "" {
-				c.Amount, c.Unit = c.Grams, "g"
-			}
-		}
-		out = append(out, c)
+		out = append(out, pl.component(i, id))
 	}
 	return out, nil
+}
+
+// component is line i as a recipe line of food id.
+func (pl planned) component(i int, id int64) food.FoodComponent {
+	d, m := pl.drafts[i], pl.lines[i]
+	c := food.FoodComponent{ChildID: id, Amount: d.Amount, Unit: d.Unit, SortOrder: i, GramsSource: food.GramsSourceDirect}
+	switch {
+	case d.ToTaste || m.Grams == nil:
+		c.Amount, c.Unit, c.Grams, c.ToTaste = 1, "g", 1, true
+	default:
+		c.Grams = *m.Grams
+		if c.Amount <= 0 || c.Unit == "" {
+			c.Amount, c.Unit = c.Grams, "g"
+		}
+	}
+	return c
 }
 
 // household is the part of the profile the gates read, and the recipe

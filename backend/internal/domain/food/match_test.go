@@ -367,4 +367,5 @@ func TestMatch_PickCarriesTheStoredAllergens(t *testing.T) {
 		assert.Equal(t, map[string]bool{"celery": true}, l.Candidates[l.Pick].Stored, l.Name)
 	}
 	assert.Nil(t, res.Lines[1].Candidates[res.Lines[1].Pick].ExistingID, "found by the source, not in the catalogue")
+	assert.Equal(t, blend.ID, res.Lines[1].Candidates[res.Lines[1].Pick].LeafID)
 }

@@ -73,12 +73,19 @@ func decodeRecipeInput(input json.RawMessage) (recipeInput, error) {
 	return in, nil
 }
 
+// perPortionNote stands beside the figures and only there: the reply gets them
+// from the program (replyTurn.noteRecipe).
+const perPortionNote = "The program tells the user these figures; do not repeat them."
+
 // changeOutput is a save's tool output: saved or blocked, with the check.
 func changeOutput(res recipechange.Result, extra map[string]any) json.RawMessage {
 	out := map[string]any{"saved": res.FoodID != 0, "check": res.Check}
 	if res.FoodID != 0 {
 		out["recipe_id"], out["name"], out["portions"] = res.FoodID, food.Data(res.Name), res.Portions
 		out["changes"], out["undo"] = res.Changes, res.Undo
+	}
+	if per := res.PerPortion; per != nil {
+		out["per_portion"] = map[string]any{"before": per.Before, "after": per.After, "shown": per.Shown, "note": perPortionNote}
 	}
 	for k, v := range extra {
 		out[k] = v
@@ -128,7 +135,7 @@ func toolEditRecipe(svc Services) Tool {
 			if err != nil {
 				return nil, ToolEffectNone, err
 			}
-			diff := map[string]any{"before": pv.Before, "after": pv.After}
+			diff := map[string]any{"recipe_id": in.RecipeID, "before": pv.Before, "after": pv.After}
 			if pv.Check.Blocked() {
 				return changeOutput(recipechange.Result{Check: pv.Check}, diff), ToolEffectNone, nil
 			}
@@ -141,7 +148,7 @@ func toolEditRecipe(svc Services) Tool {
 			}
 			if len(pv.ConfirmedDates) > 0 && !in.Confirmed {
 				diff["needs_confirmation"], diff["confirmed_dates"] = true, pv.ConfirmedDates
-				return changeOutput(recipechange.Result{Check: pv.Check}, diff), ToolEffectNone, nil
+				return changeOutput(recipechange.Result{Check: pv.Check, PerPortion: pv.PerPortion}, diff), ToolEffectNone, nil
 			}
 			res, err := rc.EditPreviewed(ctx, in.RecipeID, in.Recipe, pv)
 			if err != nil {

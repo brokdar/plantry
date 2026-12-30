@@ -145,6 +145,32 @@ func (r *NutritionResolver) PerPortionDetailedMany(ctx context.Context, ids []in
 	return out, nil
 }
 
+// PerPortionOf is PerPortionDetailed of the recipe f as it is given, saved or
+// not. added are the foods of its lines that are not stored yet, by the child id
+// the lines use. Only Macros, Missing and Complete are set.
+func (r *NutritionResolver) PerPortionOf(ctx context.Context, f *Food, added map[int64]*Food) (Detailed, error) {
+	var ids []int64
+	for _, c := range f.Children {
+		if added[c.ChildID] == nil {
+			ids = append(ids, c.ChildID)
+		}
+	}
+	nodes, err := LoadTrees(ctx, r.repo, ids)
+	if err != nil {
+		return Detailed{}, err
+	}
+	maps.Copy(nodes, added)
+	total, missing, _, err := (&walk{nodes: nodes, memo: map[int64]subtree{}}).total(f, 0)
+	if err != nil {
+		return Detailed{}, err
+	}
+	portions := float64(1)
+	if f.ReferencePortions != nil && *f.ReferencePortions > 0 {
+		portions = *f.ReferencePortions
+	}
+	return Detailed{Macros: scale(total, 1/portions), Missing: sortedMissing(missing), Complete: len(missing) == 0}, nil
+}
+
 // DraftLine is one ingredient line of an unsaved recipe: a leaf food, or
 // FoodID 0 for a line without a match (named in Missing, contributing 0).
 type DraftLine struct {

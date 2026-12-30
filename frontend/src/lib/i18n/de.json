@@ -3869,6 +3869,7 @@
     "unmatched": "Kein Lebensmittel für „{{line}}“ gefunden.",
     "check_ok": "Nichts zu beanstanden. Jede Zeile ist zugeordnet, keine Regel ist verletzt.",
     "changes_title": "Was sich geändert hat",
+    "per_portion": "Pro Portion: {{kcal}} → {{kcal_after}} kcal, {{protein}} → {{protein_after}} g Eiweiß.",
     "gate": {
       "unmatched_ingredient": "{{name}} ist keinem Lebensmittel zugeordnet.",
       "amounts_too_small_one": "Die Mengen waren zu klein für {{count}} Portion und wurden angepasst.",

@@ -194,6 +194,54 @@ describe("AskRecipe", () => {
     )
   })
 
+  it.each([
+    ["variant", true],
+    ["variant", false],
+    ["edit", true],
+    ["edit", false],
+  ] as const)(
+    "%s: the figures of a portion are told when shown is %s",
+    async (kind, shown) => {
+      const per_portion = {
+        before: { kcal: 610, protein_g: 35 },
+        after: { kcal: 680, protein_g: 45 },
+        shown,
+      }
+      const content = { name: "Curry", ingredients: [], steps: [] }
+      vi.mocked(askAboutRecipe).mockResolvedValue({
+        kind,
+        proposal: { ...content, changes: [] },
+        ...(kind === "variant"
+          ? {
+              variant: {
+                food_id: 9,
+                per_portion,
+                changes: ["More tofu."],
+                undo,
+                check: okCheck,
+              },
+            }
+          : {
+              preview: {
+                before: content,
+                after: content,
+                confirmed_dates: [],
+                per_portion,
+                check: okCheck,
+              },
+            }),
+      })
+      renderWithRouter(<AskRecipe recipeId={7} />)
+      await userEvent.click(await screen.findByTestId("ask-chip-variant"))
+      const card = await screen.findByTestId(
+        kind === "variant" ? "recipe-chat-variant" : "recipe-edit-preview"
+      )
+      const line = "Per portion: 610 → 680 kcal, 35 → 45 g protein."
+      if (shown) expect(card).toHaveTextContent(line)
+      else expect(card).not.toHaveTextContent("Per portion")
+    }
+  )
+
   it("Check this recipe runs the check without asking the model", async () => {
     vi.mocked(checkRecipe).mockResolvedValue({
       lines: [{ text: "1 pinch magic", matched: false }],

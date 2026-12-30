@@ -232,6 +232,8 @@ type replyTurn struct {
 	// undoable holds the block as it was before each change saved in this
 	// turn, newest last: an undo of that change takes the block back (addWrite).
 	undoable []*replyBlock
+	// recipes are the turn's recipe changes, saved or waiting for a yes (noteRecipe).
+	recipes []recipeChange
 	// drops, when set, collects every sentence of the model's final text the
 	// reply leaves out, with the reason (F6: agent.reply.lint).
 	drops *[]lintDrop
@@ -1523,7 +1525,7 @@ func composeReply(model string, t replyTurn) string {
 		told, ok = t.noSaveLine(model)
 	}
 	// Code lines follow: the model's text keeps only sentences in their language.
-	t.coded = ok
+	t.coded = ok || len(t.recipeLines(langEN)) > 0
 	reply := composeModelReply(model, t)
 	if !ok || (floor && saysFloorKept(reply, t.underFloor)) {
 		return reply
@@ -1647,7 +1649,7 @@ func composeModelReply(model string, t replyTurn) string {
 		}
 		text = strings.Join(kept, " ")
 	}
-	if text == "" && strings.TrimSpace(model) != "" && t.block == nil && !t.coded {
+	if text == "" && strings.TrimSpace(model) != "" && t.block == nil && !t.coded && len(t.recipes) == 0 {
 		if lg == langDE {
 			return fallbackDE
 		}
@@ -1661,21 +1663,27 @@ func composeModelReply(model string, t replyTurn) string {
 		// (V81 L2, tune-v2c guests-09).
 		drop(text, why)
 		text = ""
-		if t.block == nil && !t.coded {
+		if t.block == nil && !t.coded && len(t.recipes) == 0 {
 			if lg == langDE {
 				return fallbackDE
 			}
 			return fallbackEN
 		}
 	}
-	if t.block == nil || !t.write {
-		return text
-	}
+	lines := t.recipeLines(lg)
 	var parts []string
 	if text != "" {
 		parts = append(parts, text)
 	}
-	var lines []string
+	if state := t.recipeState(text, lg); state != "" {
+		parts = append(parts, state)
+	}
+	if t.block == nil || !t.write {
+		if len(lines) > 0 {
+			parts = append(parts, strings.Join(lines, "\n"))
+		}
+		return strings.Join(parts, "\n\n")
+	}
 	if t.block.nothingSaved {
 		if lg == langDE {
 			lines = append(lines, "- "+nothingChangedDE)
@@ -1749,7 +1757,7 @@ func finalizeMessage(m *llm.Message, t replyTurn) {
 			texts = append(texts, c.Text)
 		}
 	}
-	if _, coded := t.noSaveLine(""); first < 0 && (t.block == nil || !t.write) && !coded {
+	if _, coded := t.noSaveLine(""); first < 0 && (t.block == nil || !t.write) && !coded && len(t.recipes) == 0 {
 		return
 	}
 	reply := composeReply(strings.Join(texts, "\n\n"), t)

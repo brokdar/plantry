@@ -38,6 +38,8 @@ type Candidate struct {
 	// (Food.GateAllergens), also of an external one EnsureLeaf would reuse a
 	// leaf for; nil for a food new to the catalogue.
 	Stored map[string]bool `json:"-"`
+	// LeafID is that leaf, 0 for a food new to the catalogue.
+	LeafID int64 `json:"-"`
 	// leafNames are all names of a local candidate, for matching.
 	leafNames []leafName
 
