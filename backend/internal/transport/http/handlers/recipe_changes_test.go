@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,7 @@ type rcEnv struct {
 	curry *food.Food
 	svc   *recipechange.Service
 	prof  *profile.Service
+	model *fake.Client
 }
 
 func askTurn(input string) fake.Turn {
@@ -87,7 +89,7 @@ func newRCEnv(t *testing.T, turns ...fake.Turn) *rcEnv {
 	r.Get("/api/foods/{id}/changes", h.Changes)
 	r.Post("/api/food-events/revert", handlers.NewFoodEventHandler(events).Revert)
 	se.api = r
-	return &rcEnv{subEnv: se, curry: curry, svc: svc, prof: prof}
+	return &rcEnv{subEnv: se, curry: curry, svc: svc, prof: prof, model: client}
 }
 
 func (e *rcEnv) path(id int64, rest string) string {
@@ -319,4 +321,66 @@ func TestRecipeChange_UsersAllergenWordDecidesTheCheck(t *testing.T) {
 	code, _ = e.do(t, http.MethodPost, "/api/food-events/revert", res["undo"])
 	require.Equal(t, http.StatusOK, code)
 	assert.Len(t, blocks(e.curry.ID), 1, "Undo brings the tomato back with its word")
+}
+
+// Asked "is this safe for my celery allergy?" the model saw the ingredient lines
+// only: neither the household's allergens, nor which ingredient holds one, which
+// only the label can judge, nor what the user said about one.
+func TestRecipeChange_AskKnowsTheAllergens(t *testing.T) {
+	t.Parallel()
+	answer := askTurn(`{"kind":"answer","answer":"Check the label of the Bratwurst."}`)
+	e := newRCEnv(t, answer, answer, answer)
+	ctx := context.Background()
+	src := food.SourceManual
+	leaves := map[string]int64{}
+	ref := 2.0
+	pan := &food.Food{Name: "Pan", Kind: food.KindComposed, ReferencePortions: &ref}
+	stock := &food.Food{Name: "Stock", Kind: food.KindComposed, ReferencePortions: &ref}
+	for i, name := range []string{"Bratwurst", "Ketchup", "Knollensellerie", "Reis"} {
+		lf := &food.Food{Name: name, Kind: food.KindLeaf, Source: &src}
+		require.NoError(t, e.foods.Create(ctx, lf))
+		leaves[name] = lf.ID
+		in := pan
+		if name == "Knollensellerie" {
+			in = stock
+		}
+		in.Children = append(in.Children, food.FoodComponent{ChildID: lf.ID, Amount: 100, Unit: "g", Grams: 100, SortOrder: i})
+	}
+	require.NoError(t, e.foods.Create(ctx, stock))
+	pan.Children = append(pan.Children, food.FoodComponent{ChildID: stock.ID, Amount: 100, Unit: "g", Grams: 100, SortOrder: 9})
+	require.NoError(t, e.foods.Create(ctx, pan))
+	free := false
+	_, err := e.foods.SetAllergens(ctx, leaves["Ketchup"], map[string]*bool{"celery": &free})
+	require.NoError(t, err)
+
+	// ask is the prompt of the question for a household with the chips.
+	ask := func(chips ...string) (system, user string) {
+		t.Helper()
+		p, err := e.prof.Get(ctx)
+		require.NoError(t, err)
+		p.DietaryRestrictions = chips
+		_, err = e.prof.Update(ctx, p)
+		require.NoError(t, err)
+		code, out := e.do(t, http.MethodPost, e.path(pan.ID, "/ask"), map[string]string{"request": "Is this safe for my celery allergy?"})
+		require.Equal(t, http.StatusOK, code, out)
+		reqs := e.model.Requests()
+		last := reqs[len(reqs)-1]
+		return last.System, last.Messages[0].Content[0].Text
+	}
+	without, user := ask()
+	assert.NotContains(t, without, "allerg")
+	other, _ := ask("low carb")
+	assert.Equal(t, without, other, "a chip that names no allergen")
+
+	system, sameUser := ask("Sellerie", "low carb")
+	assert.Equal(t, user, sameUser)
+	added, ok := strings.CutPrefix(system, without)
+	require.True(t, ok, system)
+	assert.Contains(t, added, `"Sellerie", that is celery`)
+	assert.Contains(t, added, "\n- \"Bratwurst\": check the label for celery\n")
+	assert.Contains(t, added, "\n- \"Ketchup\": the user says it is free of celery\n")
+	assert.Contains(t, added, "\n- \"Knollensellerie\": holds celery\n", "also of a recipe inside the recipe")
+	assert.NotContains(t, added, "Reis")
+	assert.NotContains(t, added, "low carb")
+	assert.Contains(t, added, "Never call the recipe safe or free of an allergen")
 }
