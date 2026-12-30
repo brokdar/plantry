@@ -58,9 +58,9 @@ func NewService(
 // tags, and ≥1 plate ids whose components will become the preset's plate
 // compositions.
 type CreateFromPlatesInput struct {
-	Name     string
-	Tags     []string
-	PlateIDs []int64
+	Name     string   `json:"name"`
+	Tags     []string `json:"tags"`
+	PlateIDs []int64  `json:"plate_ids"`
 }
 
 // CreateFromPlates creates a preset from one or more existing planner plates.

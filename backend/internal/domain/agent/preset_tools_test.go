@@ -160,6 +160,25 @@ func TestPresetTools_NotRegisteredWithoutService(t *testing.T) {
 	}
 }
 
+// The plates and tags of the call reach the service: without them every call was
+// refused with "plate_ids must not be empty".
+func TestCreatePresetFromPlates_PassesTheWholeInput(t *testing.T) {
+	t.Parallel()
+	var got preset.CreateFromPlatesInput
+	ts, err := NewToolSet(Services{Presets: &stubPresetSvc{
+		createFn: func(_ context.Context, in preset.CreateFromPlatesInput) (*preset.Preset, error) {
+			got = in
+			return &preset.Preset{ID: 1, Name: in.Name}, nil
+		},
+	}})
+	require.NoError(t, err)
+
+	_, _, _, err = ts.Execute(context.Background(), "create_preset_from_plates",
+		json.RawMessage(`{"name":"Monday","tags":["quick"],"plate_ids":[4,7]}`))
+	require.NoError(t, err)
+	assert.Equal(t, preset.CreateFromPlatesInput{Name: "Monday", Tags: []string{"quick"}, PlateIDs: []int64{4, 7}}, got)
+}
+
 func TestApplyPreset_SchemaValidatesTargetDate(t *testing.T) {
 	t.Parallel()
 	ts, err := NewToolSet(presetServices(&stubPresetSvc{}))

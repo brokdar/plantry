@@ -65,6 +65,7 @@ func TestRun_UnmetBlockFollowsTheModelsText(t *testing.T) {
 		{"lookup found nothing", "find_foods", `{"items":[],"total":0}`, "No such dish.", "No such dish.\n\n- " + nothingChangedEN + "\n- Left out: the change to Mon 23 Nov dinner (x).", `{"search":"beef goulash"}`},
 		{"an empty filter search: told as a look-up", "find_foods", `{"items":[],"total":0}`, "No such dish.", "No such dish.\n\n- " + nothingChangedEN + "\n- Left out: the change to Mon 23 Nov dinner (x).", `{"roles":["main"]}`},
 		{"lookup found a dish", "find_foods", `{"items":[{"id":1}],"total":1}`, "Here it is.", "Here it is.\n\n- " + nothingChangedEN + "\n- Left out: the change to Mon 23 Nov dinner (x).", ""},
+		{"a routine was saved, the plan was not the request", "create_preset_from_plates", `{"id":1,"name":"Sundays","plate_count":1}`, "Saved as a routine.", "Saved as a routine.", ""},
 		{"a question stands", "", "", "Which one do you want?", "Which one do you want?", ""},
 		{"a question stands after a read tool", "get_plan", `{"days":[]}`, "Which one do you want?", "Which one do you want?", ""},
 	} {
