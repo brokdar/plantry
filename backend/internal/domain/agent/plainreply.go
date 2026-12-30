@@ -216,6 +216,7 @@ type replyTurn struct {
 	noAlt    bool // find_alternatives found nothing: the question of the model does not stand (noSaveLine)
 	failed   bool // a write tool failed with an error and saved nothing (noSaveLine)
 	coded    bool // code lines follow the model's text (composeReply)
+	routine  bool // a routine was saved, changed or deleted: the request was not about the plan (noSaveLine)
 	unlock   bool // unlock ran: the user answers its card, the change waits (noSaveLine)
 	// found are the foods lookups for the message's words found, with every
 	// word of the search in their name (noSaveLine, deniesFound); missedQ are
@@ -259,6 +260,9 @@ func (t *replyTurn) noteTool(name string, input, output json.RawMessage, err err
 	if json.Unmarshal(output, &obj) != nil {
 		t.ran = true
 		return
+	}
+	if name == "create_preset_from_plates" || name == "update_preset" || name == "delete_preset" {
+		t.routine = true
 	}
 	if obj["dry_run"] == true {
 		t.checked = true
@@ -382,8 +386,8 @@ func (t *replyTurn) namesQuery(query string) bool {
 // none of these fires on a G1 ask or a read-only answer (no write was tried).
 func (t replyTurn) noSaveLine(model string) (fact, bool) {
 	// A turn that asked to unlock waits for the user's answer on the card:
-	// the change is not left out.
-	if t.block != nil || t.unlock {
+	// the change is not left out. Nor is it when the turn saved a routine.
+	if t.block != nil || t.unlock || t.routine {
 		return fact{}, false
 	}
 	reason := func(en, de string) (fact, bool) {
