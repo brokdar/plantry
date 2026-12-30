@@ -1285,6 +1285,17 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	finishPlan := func(ch Chooser, last Proposal) (prop Proposal, runLog map[string]any) {
 		prop, capNotes := capPortions(base, last)
 		chooserNotes, orig := prop.Notes, prop
+		own := orig.Own
+		if !orig.OwnSet {
+			own = orig.Notes
+		}
+		// The model's own sentence goes through the reply rewriter the chat uses.
+		own = plainwords.Reply(own)
+		if j.side != nil && !isHeuristic(ch) {
+			// The chooser's own lines are for the model: the note says them in the household's words.
+			prop.Notes = joinNotes(slices.Concat([]string{own}, capNotes, newRepairer(cin, prop).openNotes(lang))...)
+			return prop, map[string]any{"chooser_notes": chooserNotes}
+		}
 		// The week's meat stays within its budget and holds a fish meal whenever a
 		// verified swap exists, whatever the chooser left. A model's plan also gets
 		// its quantities finished in Go (portions, a side, add-ons), the way the
@@ -1335,23 +1346,13 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			}
 			// The saved note says what the plan is, computed from it; the lines
 			// of the passes stay in the run log.
-			own := prop.Own
-			if !prop.OwnSet {
-				own = orig.Notes
-			}
-			// The model's own sentence goes through the reply rewriter the chat uses.
-			own = plainwords.Reply(own)
 			prop.Notes = joinNotes(append([]string{own}, savedPlanNotes(cin, orig, prop)...)...)
 			runLog = map[string]any{"chooser_notes": chooserNotes, "changes": append(slices.Clone(capNotes), finishNotes...)}
-			// A plan that still breaks a hard rule keeps the chooser's warnings: they are true of it.
-			if len(openHard(Merge(base, j.target, prop), j.target)) > 0 {
-				var warn []string
-				for _, l := range strings.Split(chooserNotes, "\n") {
-					if strings.HasPrefix(l, "Warning, not resolved") {
-						warn = append(warn, l)
-					}
-				}
-				prop.Notes = joinNotes(append([]string{prop.Notes}, warn...)...)
+			// A plan that still breaks a hard rule says what the model left open and
+			// the finishing did not change (a cold plate it added has its own line).
+			if !isHeuristic(ch) && len(openHard(Merge(base, j.target, prop), j.target)) > 0 {
+				left := newRepairer(cin, orig).openNotes(lang)
+				prop.Notes = joinNotes(append([]string{prop.Notes}, slices.DeleteFunc(newRepairer(cin, prop).openNotes(lang), func(l string) bool { return !slices.Contains(left, l) })...)...)
 			}
 		} else if len(capNotes) > 0 {
 			prop.Notes = joinNotes(append([]string{prop.Notes}, capNotes...)...)

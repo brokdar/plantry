@@ -42,34 +42,68 @@ func (r *repairer) advisories() []string {
 	return append(r.missingMains(), r.cookDaysAdvice()...)
 }
 
+// openNotes are the advisories the plan still has, in the words of a note.
+func (r *repairer) openNotes(lang string) []string {
+	w, out := noteTexts[lang], []string(nil)
+	if r.in.Side != nil {
+		for _, f := range r.otherRole() {
+			out = append(out, fmt.Sprintf(w.sideRole, f.Name, plainName(r.s, r.in.Side.FoodID)))
+		}
+		return out
+	}
+	for _, m := range r.mainless() {
+		out = append(out, fmt.Sprintf(w.noMain, cellIn(r.s, m.Date, m.SlotID, lang), r.names(m, plainName)))
+	}
+	if n, limit := r.overCookDays(); limit > 0 {
+		out = append(out, fmt.Sprintf(w.overCookDays, n, limit))
+	}
+	return out
+}
+
 // cookDaysAdvice is the advisory for a plan that cooks on more days than the
 // limit the model itself stated (submit_plan max_cook_days).
 func (r *repairer) cookDaysAdvice() []string {
-	limit := r.prop.MaxCookDays
-	if limit <= 0 {
-		return nil
-	}
-	if n := cookDays(Evaluate(r.s, r.in.Target)); n > limit {
+	if n, limit := r.overCookDays(); limit > 0 {
 		return []string{fmt.Sprintf("The plan cooks on %d days, but the instruction allows %d. Fix: cook bigger batches on fewer days and let other plates eat them as leftovers (keep days and freezing permitting).", n, limit)}
 	}
 	return nil
+}
+
+// overCookDays are the plan's cooking days and the limit they pass, 0 for none.
+func (r *repairer) overCookDays() (n, limit int) {
+	if limit = r.prop.MaxCookDays; limit <= 0 {
+		return 0, 0
+	}
+	if n = cookDays(Evaluate(r.s, r.in.Target)); n <= limit {
+		return 0, 0
+	}
+	return n, limit
 }
 
 // sideRoleChanged reports a side swap whose new side has another role than
 // the replaced one (a veg side swapped for a second starch).
 func (r *repairer) sideRoleChanged() []string {
 	sw := r.in.Side
+	var out []string
+	for _, f := range r.otherRole() {
+		out = append(out, fmt.Sprintf("%s has role %s, but the replaced side %s has role %s. Fix: keep the role; choose a candidate with role %s.",
+			cell(f.Name), roleName(f.Role), foodName(r.s, sw.FoodID), sw.Role, sw.Role))
+	}
+	return out
+}
+
+// otherRole are the new sides of another role than the replaced one.
+func (r *repairer) otherRole() []FoodFacts {
 	if !roleKept(r.in) {
 		return nil // no other side of that role exists: any side will do
 	}
-	var out []string
+	var out []FoodFacts
 	for _, ss := range r.s.Sessions {
 		if !ss.Proposed() {
 			continue
 		}
-		if f, ok := r.x.food(ss.FoodID); ok && f.Role != sw.Role {
-			out = append(out, fmt.Sprintf("%s has role %s, but the replaced side %s has role %s. Fix: keep the role; choose a candidate with role %s.",
-				foodName(r.s, ss.FoodID), roleName(f.Role), foodName(r.s, sw.FoodID), sw.Role, sw.Role))
+		if f, ok := r.x.food(ss.FoodID); ok && f.Role != r.in.Side.Role {
+			out = append(out, f)
 		}
 	}
 	return out
@@ -83,28 +117,44 @@ func roleName(r food.Role) string {
 }
 
 func (r *repairer) missingMains() []string {
+	var out []string
+	for _, m := range r.mainless() {
+		out = append(out, fmt.Sprintf("%s has no main (only %s). Fix: every lunch and dinner plate needs a recipe with role main (a standalone recipe such as oats is a breakfast, not a main); add one (or eat a main from a session) and keep the side next to it.",
+			r.cellLabel(m.Cell()), r.names(m, foodName)))
+	}
+	return out
+}
+
+// names are the foods of a plate, each as name writes it.
+func (r *repairer) names(p Plate, name func(State, int64) string) string {
+	var out []string
+	for _, c := range p.Components {
+		out = append(out, name(r.s, c.FoodID))
+	}
+	return strings.Join(out, " + ")
+}
+
+// mainless are the proposed lunches and dinners without a main.
+func (r *repairer) mainless() []Plate {
 	if !hasFullMains(r.s) {
 		return nil
 	}
-	var out []string
+	var out []Plate
 	for _, p := range r.s.Plates {
 		if !p.Proposed() || !r.x.inTarget(p.Cell()) || r.x.routine(p.Cell()) {
 			continue
 		}
 		kind := r.x.mealOf(p.SlotID)
 		hasMain, unknown := false, false
-		var names []string
 		for _, c := range p.Components {
 			f, ok := r.x.food(c.FoodID)
 			unknown = unknown || !ok
-			names = append(names, foodName(r.s, c.FoodID))
 			if ok && isMain(f.Role, kind) {
 				hasMain = true
 			}
 		}
 		if !hasMain && !unknown {
-			out = append(out, fmt.Sprintf("%s has no main (only %s). Fix: every lunch and dinner plate needs a recipe with role main (a standalone recipe such as oats is a breakfast, not a main); add one (or eat a main from a session) and keep the side next to it.",
-				r.cellLabel(p.Cell()), strings.Join(names, " + ")))
+			out = append(out, p)
 		}
 	}
 	return out

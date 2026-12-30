@@ -45,6 +45,7 @@ type noteWords struct {
 	stillOpen                              string
 	notSaved, notSavedRule, dayRepeat      string // a run that saved nothing
 	keptRepeat, keptRepeatPart, capped     string
+	noMain, overCookDays, sideRole         string // what a model's plan left open
 	modelPlan, modelBroke, modelEmpty      string
 	why                                    map[string]string
 	sameWhy                                [6]string
@@ -79,7 +80,8 @@ var noteTexts = map[string]noteWords{
 		notSaved:  "Nothing was saved: %s.", notSavedRule: "A hard rule is still open, so nothing was saved: %s.",
 		dayRepeat:  "%s would be the main at both meals of the day and no other main or cold plate fits",
 		keptRepeat: "Dish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): %s.", keptRepeatPart: "%s on %s",
-		capped:    "%s: portions lowered from %s to %s (%s; at most %s portions of a dish per person).",
+		capped: "%s: portions lowered from %s to %s (%s; at most %s portions of a dish per person).",
+		noMain: "%s has no main dish, only %s.", overCookDays: "The plan cooks on %d days, your wish allows %d.", sideRole: "%s is another kind of side than %s.",
 		modelPlan: "The model's plan %s; this is the heuristic plan instead.", modelBroke: "broke %s", modelEmpty: "left meals empty",
 		why: map[string]string{
 			excludeNever:    "it holds something you never eat",
@@ -119,7 +121,8 @@ var noteTexts = map[string]noteWords{
 		notSaved:  "Es wurde nichts gespeichert: %s.", notSavedRule: "Eine feste Regel ist noch verletzt, darum wurde nichts gespeichert: %s.",
 		dayRepeat:  "%s wäre bei beiden Mahlzeiten des Tages das Hauptgericht, und weder ein anderes Hauptgericht noch ein kalter Teller passt",
 		keptRepeat: "Abwechslung der Gerichte: Kein anderes Gericht passt, darum gibt es diese kurz nach dem letzten Mal wieder (der Plan hatte vorher genauso viele Wiederholungen): %s.", keptRepeatPart: "%s am %s",
-		capped:    "%s: Portionen von %s auf %s gesenkt (%s; höchstens %s Portionen eines Gerichts pro Person).",
+		capped: "%s: Portionen von %s auf %s gesenkt (%s; höchstens %s Portionen eines Gerichts pro Person).",
+		noMain: "%s hat kein Hauptgericht, nur %s.", overCookDays: "Der Plan kocht an %d Tagen, dein Wunsch erlaubt %d.", sideRole: "%s ist eine andere Art Beilage als %s.",
 		modelPlan: "Der Plan des Modells %s; das hier ist stattdessen der berechnete Plan.", modelBroke: "hielt nicht alles ein: %s", modelEmpty: "ließ Mahlzeiten leer",
 		why: map[string]string{
 			excludeNever:    "es enthält etwas, das du nie isst",
