@@ -145,7 +145,7 @@ func (e *planToolEnv) wire() {
 		Changes: sqlite.NewAIChangeRepo(db),
 		State:   testsvc.PlanState(db), Tx: sqlite.NewTxRunner(db), Light: sqlite.NewPlanLightRepo(db), Undo: e.changes,
 		Presets:  preset.NewService(sqlite.NewPresetRepo(db), foods, e.plates, sqlite.NewTxRunner(db), foods, foods),
-		Accepted: sqlite.NewPlanAcceptRepo(db).List,
+		Accepted: sqlite.NewPlanAcceptRepo(db).List, FoodRules: testsvc.FoodRules(db),
 	})
 	require.NoError(t, err)
 	e.ctx = agent.WithWindow(agent.WithToday(context.Background(), planToday), window.Window{Start: planStart, End: planStart.AddDate(0, 0, 6)})

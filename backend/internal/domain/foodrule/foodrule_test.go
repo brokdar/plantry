@@ -261,3 +261,40 @@ func TestSuggest_AFailedReadIsSaidAndLogged(t *testing.T) {
 		assert.Equal(t, []string{c.run}, log.ends)
 	}
 }
+
+// Offer says what a rule would be saved as, or which saved rules keep it out,
+// and saves nothing.
+func TestService_Offer(t *testing.T) {
+	t.Parallel()
+	saved := []foodrule.Rule{never("fish", 0, "fri"), want("Pizza", 0, "sat")}
+	many := make([]foodrule.Rule, foodrule.MaxRules)
+	for _, c := range []struct {
+		name     string
+		saved    []foodrule.Rule
+		in, out  foodrule.Rule
+		allergen bool
+		err      error
+		atFault  []foodrule.Rule
+	}{
+		{"cleaned", saved, never("Fleisch", 0, "sun", "mon"), never("meat", 0, "mon", "sun"), false, nil, nil},
+		{"an allergen at every meal", saved, never("Nüsse", 0), foodrule.Rule{Weekdays: []string{}, Food: "Nüsse"}, true, nil, nil},
+		{"an allergen on one day", saved, never("Nüsse", 0, "mon"), never("Nüsse", 0, "mon"), false, nil, nil},
+		{"saved already", saved, never("Fisch", 0, "fri"), foodrule.Rule{}, false, domain.ErrDuplicateFoodRule, saved[:1]},
+		{"against a saved one", saved, never("pizza", 0), foodrule.Rule{}, false, domain.ErrFoodRulesClash, saved[1:]},
+		{"no such food", saved, never("vegan", 0), foodrule.Rule{}, false, domain.ErrInvalidFoodRuleFood, nil},
+		{"a meal not in use", saved, never("meat", brunch), foodrule.Rule{}, false, domain.ErrFoodRuleSlotUnknown, nil},
+		{"no such meal", saved, never("meat", 9), foodrule.Rule{}, false, domain.ErrFoodRuleSlotUnknown, nil},
+		{"two saved ones contradict each other", []foodrule.Rule{never("meat", 0), want("meat", 0, "fri")}, never("fish", 0), foodrule.Rule{}, false, domain.ErrFoodRulesClash, []foodrule.Rule{never("meat", 0), want("meat", 0, "fri")}},
+		{"the list is full", many, never("fish", 0), foodrule.Rule{}, false, domain.ErrTooManyFoodRules, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := &store{rules: slices.Clone(c.saved)}
+			got, atFault, err := foodrule.NewService(s, meals{}, s).Offer(t.Context(), c.in)
+			require.ErrorIs(t, err, c.err)
+			assert.Equal(t, foodrule.Suggestion{Rule: c.out, Allergen: c.allergen}, got)
+			assert.Equal(t, c.atFault, atFault)
+			assert.Equal(t, c.saved, s.rules)
+		})
+	}
+}

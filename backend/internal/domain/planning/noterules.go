@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,41 +35,23 @@ func (e *LLMExtractor) ReadNotes(ctx context.Context, slots []slot.TimeSlot, tod
 	}
 	var in struct {
 		FoodRules []struct {
-			Rule     string   `json:"rule"`
-			Food     string   `json:"food"`
-			Slot     string   `json:"slot"`
-			Weekdays []string `json:"weekdays"`
-			Words    string   `json:"words"`
+			ReadRule
+			Slot string `json:"slot"`
 		} `json:"food_rules"`
 	}
 	if json.Unmarshal(raw, &in) != nil { // also no answer at all
 		return nil, domain.ErrNotesUnread
 	}
 	text := noteText{text: notes}
-	ill := text.illness()
 	var out []foodrule.Suggestion
 	for _, r := range in.FoodRules {
 		found := text.find(r.Words)
-		if len(found) == 0 || (r.Rule != "never" && r.Rule != "want") {
-			continue
-		}
-		// Words that are in the notes more than once stand for every sentence
-		// that has them.
-		own := make([]span, len(found))
-		for i, at := range found {
-			own[i] = text.sentence(at)
-		}
-		name, ok := text.food(r.Food, found[0], own[0])
-		if slices.ContainsFunc(ill, func(p span) bool { return slices.ContainsFunc(own, p.meets) || namesFood(notes[p.from:p.to], name) }) {
+		rule, err := text.rule(r.ReadRule, found)
+		if errors.Is(err, ErrRuleIllness) {
 			out = append(out, foodrule.Suggestion{Illness: true})
-			continue
 		}
-		if !ok || slices.ContainsFunc(own, func(p span) bool { return unsureWords.MatchString(diet.Fold(notes[p.from:p.to])) }) {
+		if err != nil {
 			continue
-		}
-		rule := foodrule.Rule{Weekdays: r.Weekdays, Want: r.Rule == "want", Food: name}
-		if len(rule.Weekdays) == len(foodrule.Weekdays) && !rule.Want {
-			rule.Weekdays = nil // the same rule
 		}
 		if name := strings.ToLower(strings.TrimSpace(r.Slot)); name != "" {
 			i := slices.IndexFunc(slots, func(sl slot.TimeSlot) bool { return s.slotIs(sl.ID, name) })
@@ -77,9 +60,55 @@ func (e *LLMExtractor) ReadNotes(ctx context.Context, slots []slot.TimeSlot, tod
 			}
 			rule.SlotID = slots[i].ID
 		}
-		out = append(out, foodrule.Suggestion{Rule: rule, Quote: text.quote(found[0], own[0])})
+		out = append(out, foodrule.Suggestion{Rule: rule, Quote: text.quote(found[0], text.sentence(found[0]))})
 	}
 	return out, nil
+}
+
+// ReadRule is a food rule as a model reads it in the household's own text, with
+// the words of the text it comes from.
+type ReadRule struct {
+	Rule     string   `json:"rule"` // never or want
+	Food     string   `json:"food"`
+	Weekdays []string `json:"weekdays"`
+	Words    string   `json:"words"`
+}
+
+// Why the household's text gives no rule.
+var (
+	ErrRuleNotSaid = errors.New("no such words in the text")
+	ErrRuleIllness = errors.New("may stand for an allergy or intolerance")
+	ErrRuleUnsure  = errors.New("says more than a plain rule")
+	ErrRulePassing = errors.New("does not say that it holds every week")
+	ErrRuleSense   = errors.New("says never where the rule says want, or the other way")
+	ErrRuleDiet    = errors.New("says vegetarian or vegan")
+	ErrRuleDays    = errors.New("names other days")
+	ErrRuleMeal    = errors.New("names another meal")
+)
+
+// rule is the rule in the household's words, found where the text has those of r.
+// Words that are in it more than once stand for every sentence that has them.
+func (t noteText) rule(r ReadRule, found []span) (foodrule.Rule, error) {
+	if len(found) == 0 || (r.Rule != "never" && r.Rule != "want") {
+		return foodrule.Rule{}, ErrRuleNotSaid
+	}
+	own := t.sentencesOf(found)
+	name, ok := t.food(r.Food, found[0], own[0])
+	switch {
+	case slices.ContainsFunc(t.illness(), func(p span) bool {
+		return slices.ContainsFunc(own, p.meets) || namesFood(t.text[p.from:p.to], name)
+	}):
+		return foodrule.Rule{}, ErrRuleIllness
+	case !ok:
+		return foodrule.Rule{}, ErrRuleNotSaid
+	case t.says(own, unsureWords):
+		return foodrule.Rule{}, ErrRuleUnsure
+	}
+	rule := foodrule.Rule{Weekdays: r.Weekdays, Want: r.Rule == "want", Food: name}
+	if len(rule.Weekdays) == len(foodrule.Weekdays) && !rule.Want {
+		rule.Weekdays = nil // the same rule
+	}
+	return rule, nil
 }
 
 // unsureWords, in a sentence's folded text, say that it is more than a plain
@@ -111,7 +140,8 @@ type span struct{ from, to int }
 
 func (a span) meets(b span) bool { return a.from < b.to && b.from < a.to }
 
-// noteText is the household's notes, cleaned as data (food.Notes).
+// noteText is the household's notes, cleaned as data (food.Notes), or what the
+// user wrote in a chat (SaidRule).
 type noteText struct{ text string }
 
 // find is where the words are in the notes, each time.
@@ -146,6 +176,20 @@ func (t noteText) sentence(at span) span {
 		}
 	}
 	return out
+}
+
+// sentencesOf is the sentence of each part.
+func (t noteText) sentencesOf(parts []span) []span {
+	out := make([]span, len(parts))
+	for i, at := range parts {
+		out[i] = t.sentence(at)
+	}
+	return out
+}
+
+// says reports whether one of the parts has the words, in folded text.
+func (t noteText) says(parts []span, words *regexp.Regexp) bool {
+	return slices.ContainsFunc(parts, func(p span) bool { return words.MatchString(diet.Fold(t.text[p.from:p.to])) })
 }
 
 // illness are the sentences that speak of an allergy or intolerance, each with

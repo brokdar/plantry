@@ -1,4 +1,5 @@
 import type { FoodEventUndo } from "@/lib/api/foods"
+import type { FoodRuleOffer } from "@/lib/api/food-rules"
 import type { Statement } from "@/lib/api/taste"
 import type {
   ConversationChange,
@@ -37,7 +38,9 @@ export interface TranscriptTurn {
    *  token (create_variant, edit_recipe, set_recipe_attributes). */
   recipeChanges: RecipeChange[]
   /** Taste or health statements the turn's record_preference calls
-   *  proposed; each shows [Always] / [Just this week] chips (TASTE-8). */
+   *  proposed; each shows [Always] / [Just this week] chips (TASTE-8). Also
+   *  the food rules offer_food_rule offers. Held by the user turn's last
+   *  message. */
   statements: StatementProposal[]
 }
 
@@ -45,7 +48,7 @@ export interface TranscriptTurn {
 export interface StatementProposal {
   /** The tool call's id. */
   id: string
-  statement: Statement
+  statement: Statement | FoodRuleOffer
 }
 
 const RECIPE_TOOLS = ["create_variant", "edit_recipe", "set_recipe_attributes"]
@@ -152,7 +155,7 @@ export function buildTranscript(
   const failed = new Set<string>()
   const recipeUndo = new Map<string, FoodEventUndo>()
   const recipeIdOf = new Map<string, number>()
-  const statementOf = new Map<string, Statement>()
+  const statementOf = new Map<string, StatementProposal["statement"]>()
   let pendingUnlock: UnlockRequestPayload | null = null
   let n = 0
   for (const m of messages) {
@@ -182,7 +185,9 @@ export function buildTranscript(
         if (typeof result?.recipe_id === "number")
           recipeIdOf.set(key, result.recipe_id)
       }
-      const proposed = result?.statement as Statement | undefined
+      const proposed = result?.statement as
+        | StatementProposal["statement"]
+        | undefined
       if (proposed?.kind && !b.tool_result_is_error)
         statementOf.set(key, proposed)
       const preview = previewRows(b)
@@ -273,8 +278,8 @@ export function buildTranscript(
     })
     userTurnOf.push(userTurn)
   }
-  groupFailures(turns, userTurnOf)
-  // A message whose only content was a failure that moved on shows nothing.
+  groupByUserTurn(turns, userTurnOf)
+  // A message whose only content was a failure or a statement that moved on shows nothing.
   const shown = turns.filter(
     (t) =>
       t.text !== "" ||
@@ -294,8 +299,9 @@ export function buildTranscript(
 /** Moves each user turn's failures to one message of that turn: the last
  *  with a change, else the last; and sets `partial` on it. A failure and the
  *  change that fixed it sit in different assistant messages, and the failure
- *  line must not come first. */
-function groupFailures(turns: TranscriptTurn[], userTurnOf: number[]) {
+ *  line must not come first. Statements go to the last message: they wait for
+ *  a tap, so they stand under the reply, however long it is. */
+function groupByUserTurn(turns: TranscriptTurn[], userTurnOf: number[]) {
   const byUserTurn = new Map<number, TranscriptTurn[]>()
   turns.forEach((turn, i) => {
     const list = byUserTurn.get(userTurnOf[i]) ?? []
@@ -303,6 +309,9 @@ function groupFailures(turns: TranscriptTurn[], userTurnOf: number[]) {
     byUserTurn.set(userTurnOf[i], list)
   })
   for (const list of byUserTurn.values()) {
+    const statements = list.flatMap((t) => t.statements)
+    for (const t of list) t.statements = []
+    list[list.length - 1].statements = statements
     const failures = list.flatMap((t) => t.failures)
     if (failures.length === 0) continue
     const made = (t: TranscriptTurn) =>

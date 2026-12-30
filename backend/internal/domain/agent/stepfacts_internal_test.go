@@ -26,13 +26,14 @@ func (themeSetter) Set(context.Context, time.Time, theme.Theme) (theme.Result, e
 func TestDescribers_CoverEveryRegisteredTool(t *testing.T) {
 	t.Parallel()
 	tools := defaultTools(Services{
-		Presets:  struct{ PresetService }{},
-		PlanView: struct{ PlanReader }{},
-		Planner:  struct{ Planner }{},
-		Undo:     &Changes{},
-		Recipes:  RecipeTools{Changes: struct{ RecipeChanger }{}, Attributes: struct{ AttributeSetter }{}},
-		Finds:    FindTools{Requester: struct{ FindRequester }{}},
-		Themes:   ThemeTools{Setter: themeSetter{}},
+		FoodRules: struct{ FoodRuleOffers }{},
+		Presets:   struct{ PresetService }{},
+		PlanView:  struct{ PlanReader }{},
+		Planner:   struct{ Planner }{},
+		Undo:      &Changes{},
+		Recipes:   RecipeTools{Changes: struct{ RecipeChanger }{}, Attributes: struct{ AttributeSetter }{}},
+		Finds:     FindTools{Requester: struct{ FindRequester }{}},
+		Themes:    ThemeTools{Setter: themeSetter{}},
 	})
 	require.NotEmpty(t, tools)
 	for _, tool := range tools {

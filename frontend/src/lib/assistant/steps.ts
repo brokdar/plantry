@@ -39,6 +39,7 @@ const TOOL_KEYS: Record<string, string> = {
   confirm: "confirm",
   unlock: "unlock",
   record_preference: "record_preference",
+  offer_food_rule: "offer_food_rule",
   create_variant: "recipe",
   edit_recipe: "recipe",
   set_recipe_attributes: "recipe",
@@ -57,6 +58,7 @@ const READ_KEYS = new Set([
   "find_alternatives",
   "find_ways",
   "read_settings",
+  "offer_food_rule",
 ])
 
 /** The text key of a step: the fact's, else the tool's, else `other`. */

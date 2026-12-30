@@ -99,6 +99,7 @@ func newEnv(t *testing.T, dbName string, start time.Time) *env {
 		PlanView: testsvc.PlanView(db), Planner: e.planner, Cells: avail, Availability: avail,
 		Changes: sqlite.NewAIChangeRepo(db),
 		State:   e.state, Tx: sqlite.NewTxRunner(db), Light: sqlite.NewPlanLightRepo(db), Undo: changes,
+		FoodRules: testsvc.FoodRules(db),
 	})
 	require.NoError(t, err)
 	e.ctx = context.Background()

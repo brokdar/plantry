@@ -58,6 +58,17 @@ export function suggestFoodRules(): Promise<FoodRuleSuggestions> {
   return apiFetch("/food-rules/suggest", { method: "POST" })
 }
 
+/** A lasting wish the chat may keep as a rule (offer_food_rule); it is not saved. */
+export interface FoodRuleOffer {
+  kind: "food_rule"
+  want: boolean
+  food: string
+  weekdays: Weekday[]
+  slot_id: number | null
+  /** As for a suggested rule. */
+  allergen: boolean
+}
+
 /** Saves the whole list in its order, or refuses it and changes nothing. */
 export function putFoodRules(rules: FoodRule[]): Promise<FoodRulesResponse> {
   return apiFetch("/food-rules", {
