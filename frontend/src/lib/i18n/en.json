@@ -829,6 +829,86 @@
         "line": "You never eat {{name}}.",
         "add": "Add {{name}} to Never"
       },
+      "rules": {
+        "title": "Food rules",
+        "effect": "What you never eat, or want to eat, on certain days or at certain meals. Plantry plans every week by these rules.",
+        "empty": "No rules yet. For example: never fish on Fridays, or pizza once a week.",
+        "note": "A new rule doesn't change your current plan. A meal that breaks a “never” is marked there.",
+        "add": "Add a rule",
+        "edit": "Change",
+        "edit_label": "Change: {{rule}}",
+        "removed": "Rule removed",
+        "changed_elsewhere": "This rule was changed somewhere else in the meantime. Nothing was saved, and the list is up to date again.",
+        "form_new": "New rule",
+        "form_edit": "Change rule",
+        "kind_label": "What kind of rule?",
+        "kind": {
+          "never": "Never",
+          "want": "Wanted"
+        },
+        "food_label": "What is it about?",
+        "food": {
+          "meat": "Meat",
+          "fish": "Fish",
+          "vegetarian": "Vegetarian",
+          "vegan": "Vegan",
+          "words": "Dish or ingredient"
+        },
+        "words_placeholder": "For example: pizza",
+        "days_label": {
+          "daily": "On which days? None chosen means every day.",
+          "weekly": "On which days? None chosen means once a week, on any day."
+        },
+        "meal_label": "At which meal?",
+        "meal_any": "Any meal",
+        "preview_label": "Your rule",
+        "preview_empty": "Choose what the rule is about.",
+        "matches": {
+          "never_zero": "Matches none of your recipes at the moment.",
+          "never_one": "Matches {{count}} of your recipes",
+          "never_other": "Matches {{count}} of your recipes",
+          "want_zero": "None of your dishes fits: the planner can't keep this wish yet.",
+          "want_one": "{{count}} of your dishes fits",
+          "want_other": "{{count}} of your dishes fit"
+        },
+        "refused": {
+          "invalid_food": "Enter a dish or an ingredient, at most 60 characters. Vegetarian and vegan can only be wanted, not ruled out.",
+          "slot_unknown": "This meal no longer exists. Choose another one.",
+          "duplicate": "You already have this rule.",
+          "clash": "This contradicts your rule “{{rule}}”.",
+          "saved_clash": "Two of your saved rules contradict each other: “{{rule}}” and “{{other}}”. Change or remove one of them first."
+        },
+        "sentence": {
+          "never": "never {{food}} {{meals}} {{days}}",
+          "want": "{{food}} {{meals}} {{days}}",
+          "food": {
+            "meat": "meat",
+            "fish": "fish",
+            "vegetarian": "vegetarian",
+            "vegan": "vegan"
+          },
+          "meals": "for {{meals, lowercase}}",
+          "own_meals": "for {{meals}}",
+          "own_meal": "{{meal}}",
+          "snack": "as a snack",
+          "not_in_use": "(not in use)",
+          "weekly": "once a week",
+          "daily": "every day",
+          "work_week": "from Monday to Friday",
+          "weekend": "at weekends",
+          "on": "on {{days}}",
+          "span": "{{from}} to {{to}}",
+          "day": {
+            "mon": "Mondays",
+            "tue": "Tuesdays",
+            "wed": "Wednesdays",
+            "thu": "Thursdays",
+            "fri": "Fridays",
+            "sat": "Saturdays",
+            "sun": "Sundays"
+          }
+        }
+      },
       "love": {
         "title": "You love",
         "effect": "The plan picks these more often.",

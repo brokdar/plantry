@@ -809,7 +809,7 @@ func (b *Builder) ThemeLibrary(ctx context.Context, t theme.Theme, today time.Ti
 }
 
 // RuleDishes counts, per rule, the library's recipes it means: those a never keeps
-// off its meals, a side too, or the dishes that meet a want.
+// off its meals, a side too, or the dishes that meet a want at one of its meals.
 func (b *Builder) RuleDishes(ctx context.Context, rules []foodrule.Rule, today time.Time) ([]int, error) {
 	w := window.Window{Start: dateOnly(today), End: dateOnly(today).AddDate(0, 0, window.Length-1)}
 	s, err := b.Build(ctx, w, today, w.Start, w.End)
@@ -817,9 +817,11 @@ func (b *Builder) RuleDishes(ctx context.Context, rules []foodrule.Rule, today t
 		return nil, err
 	}
 	out := make([]int, len(rules))
+	x := index{s: s}
 	for i, r := range rules {
+		kind := x.mealOf(r.SlotID) // without a slot: the lunches and dinners
 		for id := range s.foodsNamed(FoodRule{Want: r.Want, Food: r.Food}) {
-			if f := s.Foods[id]; (f.isDish() || (!r.Want && f.Composed())) && !f.Archived {
+			if f := s.Foods[id]; f.Composed() && !f.Archived && (!r.Want || (f.isDish() && isMain(f.Role, kind))) {
 				out[i]++
 			}
 		}

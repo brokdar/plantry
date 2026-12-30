@@ -63,6 +63,27 @@ func TestFoodRules_SaveAndRead(t *testing.T) {
 	assert.Equal(t, []any{}, body["items"])
 }
 
+// A want counts only the dishes that can be the main of one of its meals: a
+// breakfast dish is none for the lunches and dinners.
+func TestFoodRules_AWantCountsWhatItsMealsCanHold(t *testing.T) {
+	a := newRulesAPI(t)
+	breakfast := a.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active, kind) VALUES ('slot.breakfast', 'coffee', 1, 1, 'light')`)
+	a.insert(`INSERT INTO foods (name, kind, role, reference_portions) VALUES ('Porridge', 'composed', 'standalone', 2)`)
+	for _, c := range []struct {
+		rule   string
+		dishes float64
+	}{
+		{`{"rule":"want","food":"Porridge"}`, 0},
+		{fmt.Sprintf(`{"rule":"want","food":"Porridge","slot_id":%d}`, a.dinner), 0},
+		{fmt.Sprintf(`{"rule":"want","food":"Porridge","slot_id":%d}`, breakfast), 1},
+		{`{"rule":"never","food":"Porridge"}`, 1},
+	} {
+		code, body := a.do(http.MethodPut, "/api/food-rules", `{"items":[`+c.rule+`]}`)
+		require.Equal(t, http.StatusOK, code, body)
+		assert.Equal(t, c.dishes, body["items"].([]any)[0].(map[string]any)["dishes"], c.rule)
+	}
+}
+
 // A list with one wrong rule is refused as a whole, with the key and the number
 // of the rule.
 func TestFoodRules_Refused(t *testing.T) {

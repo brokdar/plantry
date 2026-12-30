@@ -16,6 +16,7 @@ import { themeLabel, useWindowThemes } from "@/lib/queries/themes"
 
 import { SettingsGroup } from "../controls"
 import { FoodPicker } from "../FoodPicker"
+import { FoodRulesGroup } from "../FoodRulesGroup"
 import { ColdStart } from "./ColdStart"
 
 /** Settings → Taste (TASTE-11): what the household told the app and what the
@@ -46,6 +47,7 @@ export function TasteSection() {
     <div className="flex flex-col gap-8" data-testid="taste-page">
       {chefOn && <ColdStart />}
       <NeverGroup foods={taste.never} />
+      <FoodRulesGroup />
       <ItemGroup id="love" items={love} />
       <ItemGroup id="rather_not" items={rather} />
       <ItemGroup id="leanings" items={leanings} />
