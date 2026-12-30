@@ -3,7 +3,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
-import type { StoredFoodRule } from "@/lib/api/food-rules"
+import type { FoodRule, StoredFoodRule } from "@/lib/api/food-rules"
 import type { TimeSlot } from "@/lib/api/slots"
 import { foodRuleSentence } from "@/lib/food-rule-text"
 import {
@@ -26,18 +26,21 @@ export function FoodRulesGroup() {
   const { data: rules } = useFoodRules()
   const slots = useTimeSlots().data?.items
   const { remove, isPending } = useRemoveFoodRule()
-  // The place of the rule in the form.
-  const [open, setOpen] = useState<number | "new" | null>(null)
+  // The key of the rule in the form, or "new".
+  const [open, setOpen] = useState<string | null>(null)
   // The button that opened the last form takes the focus when it is back.
-  const [back, setBack] = useState<number | "new" | null>(null)
+  const [back, setBack] = useState<string | null>(null)
   const addRef = useRef<HTMLButtonElement>(null)
-  function close() {
-    setBack(open)
+  function close(saved?: FoodRule) {
+    setBack(saved && open !== "new" ? foodRuleKey(saved) : open)
     setOpen(null)
   }
 
   if (!rules || !slots) return null
   const full = rules.length >= MAX_RULES
+  // A rule that is gone, changed on another device, has no form any more.
+  const editing =
+    open === "new" || rules.some((rule) => foodRuleKey(rule) === open)
   return (
     <SettingsGroup
       title={t("settings_page.taste.rules.title")}
@@ -49,27 +52,29 @@ export function FoodRulesGroup() {
         </p>
       )}
       <ul data-testid="food-rules">
-        {rules.map((rule, i) =>
-          open === i ? (
-            <li key="form" className="border-b border-line last:border-b-0">
+        {rules.map((rule, i) => {
+          const key = foodRuleKey(rule)
+          return open === key ? (
+            <li key={key} className="border-b border-line last:border-b-0">
               <FoodRuleForm rule={rule} slots={slots} onClose={close} />
             </li>
           ) : (
             <RuleRow
-              key={foodRuleKey(rule)}
+              key={key}
               rule={rule}
               slots={slots}
-              focusEdit={back === i}
-              onEdit={() => setOpen(i)}
-              // While a form is open a removal would move its rule's place.
-              removable={open === null && !isPending}
+              focusEdit={back === key}
+              // One form at a time, and nothing else changes beside it.
+              editable={!editing}
+              onEdit={() => setOpen(key)}
+              removable={!editing && !isPending}
               onRemove={() => {
                 setBack(null)
                 remove(rule, i, () => addRef.current?.focus())
               }}
             />
           )
-        )}
+        })}
       </ul>
       {open === "new" ? (
         <FoodRuleForm slots={slots} onClose={close} />
@@ -78,10 +83,13 @@ export function FoodRulesGroup() {
           ref={addRef}
           type="button"
           variant="outline"
-          className="mt-3 self-start pointer-coarse:h-11"
-          disabled={full}
+          className="mt-3 self-start aria-disabled:opacity-50 pointer-coarse:h-11"
+          // Not disabled: it takes the focus back also when the list is full.
+          aria-disabled={full || editing || undefined}
           autoFocus={back === "new"}
-          onClick={() => setOpen("new")}
+          onClick={() => {
+            if (!full && !editing) setOpen("new")
+          }}
         >
           <Plus data-icon="inline-start" strokeWidth={1.5} aria-hidden />
           {t("settings_page.taste.rules.add")}
@@ -100,6 +108,7 @@ function RuleRow({
   rule,
   slots,
   focusEdit,
+  editable,
   removable,
   onEdit,
   onRemove,
@@ -107,6 +116,7 @@ function RuleRow({
   rule: StoredFoodRule
   slots: TimeSlot[]
   focusEdit: boolean
+  editable: boolean
   removable: boolean
   onEdit: () => void
   onRemove: () => void
@@ -136,6 +146,7 @@ function RuleRow({
           size="sm"
           className="pointer-coarse:h-11"
           autoFocus={focusEdit}
+          disabled={!editable}
           onClick={onEdit}
           aria-label={t("settings_page.taste.rules.edit_label", {
             rule: sentence,

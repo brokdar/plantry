@@ -838,6 +838,7 @@
         "edit": "Change",
         "edit_label": "Change: {{rule}}",
         "removed": "Rule removed",
+        "changed_elsewhere": "This rule was changed somewhere else in the meantime. Nothing was saved, and the list is up to date again.",
         "form_new": "New rule",
         "form_edit": "Change rule",
         "kind_label": "What kind of rule?",
@@ -874,7 +875,8 @@
           "invalid_food": "Enter a dish or an ingredient, at most 60 characters. Vegetarian and vegan can only be wanted, not ruled out.",
           "slot_unknown": "This meal no longer exists. Choose another one.",
           "duplicate": "You already have this rule.",
-          "clash": "This contradicts your rule “{{rule}}”."
+          "clash": "This contradicts your rule “{{rule}}”.",
+          "saved_clash": "Two of your saved rules contradict each other: “{{rule}}” and “{{other}}”. Change or remove one of them first."
         },
         "sentence": {
           "never": "never {{food}} {{meals}} {{days}}",

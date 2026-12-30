@@ -24,7 +24,11 @@ import {
   foodRuleSentence,
   isWholeMeal,
 } from "@/lib/food-rule-text"
-import { FoodRuleRefused, useSaveFoodRule } from "@/lib/queries/food-rules"
+import {
+  FoodRuleRefused,
+  foodRuleRefusal,
+  useSaveFoodRule,
+} from "@/lib/queries/food-rules"
 import { slotLabel } from "@/lib/slot-label"
 import { cn } from "@/lib/utils"
 
@@ -39,20 +43,18 @@ type Topic = FoodClass | "words"
 /** Writes one food rule, new or an existing one (`rule`), and says it as a
  *  sentence before it is saved. A refusal stays beside its field. */
 export function FoodRuleForm({
-  rule,
+  rule: was,
   slots,
   onClose,
 }: {
   rule?: FoodRule
   slots: TimeSlot[]
-  onClose: () => void
+  /** Gets the rule as saved, nothing when cancelled. */
+  onClose: (saved?: FoodRule) => void
 }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const save = useSaveFoodRule()
-  // As it was when the form opened: a save changes the list before the form
-  // closes.
-  const [was] = useState(rule)
+  const save = useSaveFoodRule(onClose)
   const stored = was && FOOD_CLASSES.find((c) => c === was.food)
   const [kind, setKind] = useState(was?.rule ?? "never")
   const [topic, setTopic] = useState<Topic | null>(
@@ -75,21 +77,13 @@ export function FoodRuleForm({
   const daily = kind === "never" || isWholeMeal(next.food)
 
   const refused = save.error instanceof FoodRuleRefused ? save.error : null
-  const reason = refused?.messageKey.replace("error.food_rule.", "")
-  const other = refused?.other
-  const refusal =
-    reason === "too_many"
-      ? t("error.food_rule.too_many")
-      : reason &&
-        t(`settings_page.taste.rules.refused.${reason}`, {
-          rule: other && foodRuleSentence(other, slots, i18n),
-        })
+  const reason = refused?.reason
   const place =
     reason === "invalid_food" || reason === "slot_unknown" ? reason : "rule"
   const errorAt = (at: string) =>
-    refusal && place === at ? (
+    refused && place === at ? (
       <p id={`${id}-error`} role="alert" className="text-small text-danger">
-        {refusal}
+        {foodRuleRefusal(refused, slots, i18n)}
       </p>
     ) : null
 
@@ -126,8 +120,7 @@ export function FoodRuleForm({
       className="flex flex-col gap-5 py-4 outline-none"
       onSubmit={(e) => {
         e.preventDefault()
-        if (next.food && !save.isPending)
-          save.mutate({ was, next }, { onSuccess: onClose })
+        if (next.food && !save.isPending) save.mutate({ was, next })
       }}
     >
       <h4 id={`${id}-title`} className="text-body font-semibold text-ink">
@@ -269,7 +262,8 @@ export function FoodRuleForm({
         <Button
           type="button"
           variant="outline"
-          onClick={onClose}
+          disabled={save.isPending}
+          onClick={() => onClose()}
           className="pointer-coarse:h-11"
         >
           {t("common.cancel")}

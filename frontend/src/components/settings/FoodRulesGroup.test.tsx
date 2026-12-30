@@ -57,6 +57,13 @@ const refuse = (code: string, params?: Record<string, string>) =>
       new ApiError(400, `error.food_rule.${code}`, undefined, params)
     )
 
+function undoRemoval() {
+  const [message, options] = vi.mocked(toast).mock.calls[0]!
+  expect(message).toBe("Rule removed")
+  const undo = options?.action as unknown as { onClick: () => void }
+  undo.onClick()
+}
+
 const rows = () => screen.queryAllByTestId("food-rule")
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
 const radio = (name: string) => screen.getByRole("radio", { name })
@@ -214,6 +221,100 @@ describe("FoodRulesGroup", () => {
     expect(rows()).toHaveLength(2)
   })
 
+  it("opens one form at a time and gives the focus back on Cancel", async () => {
+    const user = userEvent.setup()
+    renderWithRouter(<FoodRulesGroup />)
+    const change = "Change: Never fish on Fridays"
+    await user.click(await screen.findByRole("button", { name: change }))
+    expect(button("Change: Pizza for dinner once a week")).toBeDisabled()
+    expect(button("Remove Pizza for dinner once a week")).toBeDisabled()
+    await user.click(button("Add a rule"))
+    expect(screen.getAllByRole("form")).toHaveLength(1)
+    expect(radio("Fish")).toBeChecked()
+
+    await user.click(button("Cancel"))
+    expect(button(change)).toHaveFocus()
+    await user.click(button("Add a rule"))
+    expect(button(change)).toBeDisabled()
+  })
+
+  it("keeps the rule in the form when Undo brings back one before it", async () => {
+    const user = userEvent.setup()
+    renderWithRouter(<FoodRulesGroup />)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Remove Never fish on Fridays",
+      })
+    )
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    await user.click(button("Change: Pizza for dinner once a week"))
+    undoRemoval()
+    expect(await screen.findByText("Never fish on Fridays")).toBeVisible()
+    await user.click(button("Friday"))
+    await user.click(button("Save"))
+    await waitFor(() => expect(screen.queryByRole("form")).toBeNull())
+    expect(sent().at(-1)).toEqual([
+      plain(noFish),
+      { ...plain(pizza), weekdays: ["fri"] },
+    ])
+  })
+
+  // A lunch switched off later can make two saved rules contradict each other.
+  it("names both rules when two saved ones contradict each other", async () => {
+    const both =
+      "Two of your saved rules contradict each other: “Never fish on Fridays” and “Pizza for dinner once a week”. Change or remove one of them first."
+    const user = userEvent.setup()
+    items = [noFish, pizza, stored({ food: "meat" })]
+    renderWithRouter(<FoodRulesGroup />)
+    await user.click(await screen.findByRole("button", { name: "Add a rule" }))
+    await user.click(radio("Dish or ingredient"))
+    await user.type(screen.getByRole("textbox"), "Kohlrabi")
+    refuse("clash", { rule: "2", other: "1" })
+    await user.click(button("Save"))
+    expect(await screen.findByRole("alert")).toHaveTextContent(both)
+
+    await user.click(button("Cancel"))
+    refuse("clash", { rule: "2", other: "1" })
+    await user.click(button("Remove Never meat"))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(both))
+    expect(rows()).toHaveLength(3)
+  })
+
+  it.each(["Change", "Remove"])(
+    "saves nothing when the rule was changed elsewhere: %s",
+    async (action) => {
+      const user = userEvent.setup()
+      renderWithRouter(<FoodRulesGroup />)
+      await screen.findByText("Never fish on Fridays")
+      items = [stored({ weekdays: ["mon"] }), pizza]
+      if (action === "Change") {
+        await user.click(button("Change: Never fish on Fridays"))
+        await user.click(button("Save"))
+      } else await user.click(button("Remove Never fish on Fridays"))
+
+      expect(await screen.findByText("Never fish on Mondays")).toBeVisible()
+      expect(vi.mocked(toastError).mock.calls[0]![0]).toMatchObject({
+        messageKey: "settings_page.taste.rules.changed_elsewhere",
+      })
+      expect(putFoodRules).not.toHaveBeenCalled()
+      expect(button("Change: Never fish on Mondays")).toBeEnabled()
+    }
+  )
+
+  it("keeps the focus on the add button when the list is full", async () => {
+    const user = userEvent.setup()
+    items = Array.from({ length: 19 }, (_, i) => stored({ food: `Dish ${i}` }))
+    renderWithRouter(<FoodRulesGroup />)
+    await user.click(await screen.findByRole("button", { name: "Add a rule" }))
+    await user.click(radio("Fish"))
+    await user.click(button("Save"))
+    await waitFor(() => expect(button("Add a rule")).toHaveFocus())
+    expect(rows()).toHaveLength(20)
+    expect(button("Add a rule")).toHaveAttribute("aria-disabled", "true")
+    await user.click(button("Add a rule"))
+    expect(screen.queryByRole("form")).toBeNull()
+  })
+
   it("removes a rule and Undo puts it back in its place", async () => {
     const user = userEvent.setup()
     renderWithRouter(<FoodRulesGroup />)
@@ -225,10 +326,7 @@ describe("FoodRulesGroup", () => {
     await waitFor(() => expect(button("Add a rule")).toHaveFocus())
     expect(rows()).toHaveLength(1)
 
-    const [message, options] = vi.mocked(toast).mock.calls[0]!
-    expect(message).toBe("Rule removed")
-    const undo = options?.action as unknown as { onClick: () => void }
-    undo.onClick()
+    undoRemoval()
     await waitFor(() => expect(rows()).toHaveLength(2))
     expect(sent()).toEqual([[plain(pizza)], [plain(noFish), plain(pizza)]])
   })

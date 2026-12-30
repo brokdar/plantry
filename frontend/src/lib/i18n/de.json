@@ -838,6 +838,7 @@
         "edit": "Ändern",
         "edit_label": "Ändern: {{rule}}",
         "removed": "Regel entfernt",
+        "changed_elsewhere": "Diese Regel wurde inzwischen woanders geändert. Es wurde nichts gespeichert, und die Liste ist wieder aktuell.",
         "form_new": "Neue Regel",
         "form_edit": "Regel ändern",
         "kind_label": "Was für eine Regel?",
@@ -874,7 +875,8 @@
           "invalid_food": "Gebt ein Gericht oder eine Zutat ein, höchstens 60 Zeichen. Vegetarisch und vegan könnt ihr nur wünschen, nicht ausschließen.",
           "slot_unknown": "Diese Mahlzeit gibt es nicht mehr. Wählt eine andere.",
           "duplicate": "Diese Regel habt ihr schon.",
-          "clash": "Das widerspricht eurer Regel „{{rule}}“."
+          "clash": "Das widerspricht eurer Regel „{{rule}}“.",
+          "saved_clash": "Zwei eurer gespeicherten Regeln widersprechen sich: „{{rule}}“ und „{{other}}“. Ändert oder entfernt zuerst eine davon."
         },
         "sentence": {
           "never": "{{days}} nie {{food}} {{meals}}",
