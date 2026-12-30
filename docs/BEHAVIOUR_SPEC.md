@@ -6,7 +6,7 @@ v1.26 is a copy of v1.25 with the rows below. "Never pasta" found only what has 
 
 | ID | Change |
 |---|---|
-| Words of a food (rules and wishes) | The word of a kind of food means its members too, in English and German: pasta (spaghetti, lasagne, Spätzle, gnocchi), nuts (tree nuts and peanuts), bread (rolls, toast, flatbread), rice (risotto), potatoes (chips), mushrooms, cheese, berries, cabbage and legumes. It goes one way: "no spaghetti" keeps penne on the table. A name that only looks like the kind is none: beef broth is no bread, rice noodles are no rice, chickpeas are no peas, breadcrumbs are no bread. |
+| Words of a food (rules and wishes) | One word for a kind of food means its members too, in English and German: pasta (spaghetti, lasagne, Spätzle, gnocchi), nuts (tree nuts and peanuts), bread (rolls, toast, flatbread), rice (risotto, sushi), potatoes (fries, chips), mushrooms, cheese, berries, cabbage and legumes. It goes one way: "no spaghetti" keeps penne on the table. A name that only looks like the kind is none: beef broth is no bread, rice noodles are no rice, tortilla chips are no potatoes, chickpeas are no peas, breadcrumbs are no bread. A food of more than one word ("cream cheese", "pasta sauce") is found by its words as before, without members. |
 | Notes of a run | Every line of a run's notes is in the household's language, with its day and meal names and dates, also the line of a run that saved nothing. |
 
 ---
