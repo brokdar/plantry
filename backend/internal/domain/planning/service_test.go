@@ -48,11 +48,47 @@ type svcEnv struct {
 	start                    time.Time
 }
 
+// svcFixture is the seeded database every svcEnv starts from, with the ids of
+// its rows: the first caller builds it and the others copy the file.
+var svcFixture struct {
+	once sync.Once
+	db   []byte
+	env  svcEnv
+}
+
 func newSvcEnv(t testing.TB) *svcEnv {
 	t.Helper()
 	parallel(t)
-	db := testhelper.NewTestDB(t)
-	e := &svcEnv{t: t, ctx: context.Background(), db: db, start: day(sat)}
+	svcFixture.once.Do(func() {
+		e := svcEnv{t: t, ctx: context.Background(), db: testhelper.NewTestDB(t), start: day(sat)}
+		e.wire()
+		e.seed()
+		svcFixture.env, svcFixture.db = e, testhelper.SnapshotDB(t, e.db)
+	})
+	if svcFixture.db == nil {
+		t.Fatal("the service fixture failed to build in the test that built it")
+	}
+	e := svcFixture.env
+	e.t, e.db = t, testhelper.NewTestDBFrom(t, svcFixture.db)
+	e.mains, e.sides = slices.Clone(e.mains), slices.Clone(e.sides)
+	e.wire()
+	return &e
+}
+
+// wire builds the services over e.db.
+func (e *svcEnv) wire() {
+	e.deps = testsvc.PlanningDeps(e.db)
+	e.plates = testsvc.Plates(e.db)
+	_, e.avail = testsvc.Plan(e.db)
+	e.runs = newFakeRuns(e.t, e.db)
+	e.deps.RunLog, e.deps.Runs = e.runs, e.runs
+	e.deps.Go = func(f func()) { f() }
+	e.svc = planning.NewService(e.deps)
+}
+
+// seed writes the fixture's settings, slots, foods, presets and history.
+func (e *svcEnv) seed() {
+	t, db := e.t, e.db
 	e.breakfast = e.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.breakfast', 'coffee', 0, 1)`)
 	e.lunch = e.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.lunch', 'sun', 1, 1)`)
 	e.dinner = e.insert(`INSERT INTO time_slots (name_key, icon, sort_order, active) VALUES ('slot.dinner', 'moon', 2, 1)`)
@@ -98,9 +134,6 @@ func newSvcEnv(t testing.TB) *svcEnv {
 	pp := e.insert(`INSERT INTO preset_plates (preset_id, slot_id) VALUES (?, ?)`, preset, e.breakfast)
 	e.exec(`INSERT INTO preset_components (preset_plate_id, food_id, portions) VALUES (?, ?, 1)`, pp, e.oats)
 
-	e.deps = testsvc.PlanningDeps(db)
-	e.plates = testsvc.Plates(db)
-	_, e.avail = testsvc.Plan(db)
 	var defaults []availability.Default
 	for wd := 0; wd < 5; wd++ {
 		defaults = append(defaults, availability.Default{Weekday: wd, SlotID: e.breakfast, Mode: availability.ModeRoutine, PresetID: &preset})
@@ -110,11 +143,6 @@ func newSvcEnv(t testing.TB) *svcEnv {
 	for i, d := range []string{"2026-10-25", "2026-10-28", "2026-11-01"} {
 		e.userPlate(d, e.dinner, e.mains[i])
 	}
-	e.runs = newFakeRuns(t, db)
-	e.deps.RunLog, e.deps.Runs = e.runs, e.runs
-	e.deps.Go = func(f func()) { f() }
-	e.svc = planning.NewService(e.deps)
-	return e
 }
 
 // parallelTests holds the tests parallel has already switched.
