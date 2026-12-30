@@ -95,6 +95,23 @@ func TestRecipeTools_CreateVariantSavesAndBlockRefuses(t *testing.T) {
 	assert.NotEmpty(t, got["check"].(map[string]any)["blocks"])
 }
 
+// Amounts copied from find_foods are per portion; the save is the whole recipe
+// and says for how many portions and under which name.
+func TestRecipeTools_VariantOfPerPortionAmounts(t *testing.T) {
+	t.Parallel()
+	e := newRecipeToolEnv(t)
+	in := recipe("100 g chickpeas", "75 g tomato", "1 g chili flakes")
+	in["name"] = "Curry"
+	got := e.call(t, "create_variant", map[string]any{"recipe_id": e.curry.ID, "recipe": in})
+	require.Equal(t, true, got["saved"], got)
+	assert.InDelta(t, 4, got["portions"], 0)
+	assert.Equal(t, "Curry (variant)", got["name"])
+	v, err := e.foods.Get(context.Background(), int64(got["recipe_id"].(float64)))
+	require.NoError(t, err)
+	assert.InDelta(t, 400, v.Children[0].Grams, 0)
+	assert.InDelta(t, 4, v.Children[2].Grams, 0)
+}
+
 func TestRecipeTools_EditAsksBeforeConfirmedPlates(t *testing.T) {
 	t.Parallel()
 	e := newRecipeToolEnv(t)

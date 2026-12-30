@@ -22,11 +22,13 @@ func TestFindFoods_Ingredients(t *testing.T) {
 	}
 
 	t.Run("one food asked for lists per portion", func(t *testing.T) {
+		assert.InDelta(t, 2, item(`{"ids":[3]}`)["portions"], 0, "the portions the recipe makes, to turn g into its amounts")
 		assert.Equal(t, []any{map[string]any{"name": "Rice", "g": 100.0}, map[string]any{"name": "Mystery sauce", "g": 50.0}}, item(`{"ids":[3]}`)["ingredients"])
 	})
 	t.Run("a list search leaves them out", func(t *testing.T) {
 		for _, it := range execJSON(t, ts, "find_foods", `{"ids":[1,3]}`)["items"].([]any) {
 			assert.NotContains(t, it, "ingredients")
+			assert.NotContains(t, it, "portions")
 		}
 	})
 	t.Run("detail adds them to a list", func(t *testing.T) {
