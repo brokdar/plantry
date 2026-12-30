@@ -37,7 +37,12 @@ func (m outside) Match(ctx context.Context, req food.MatchRequest) (*food.MatchR
 	for i, l := range req.Lines {
 		if m.news[l.Name] {
 			kcal, macro := 350.0, 8.0
-			res.Lines[i] = food.LineMatch{Grams: &l.Amount, Candidates: []food.Candidate{{
+			grams := l.Amount
+			if l.PortionGrams != nil {
+				grams *= *l.PortionGrams
+				kcal = 120 // canned
+			}
+			res.Lines[i] = food.LineMatch{Grams: &grams, Candidates: []food.Candidate{{
 				Name: l.Name, Source: food.SourceFDC, FdcID: 9000 + i, Kcal100g: &kcal, Protein100g: &macro, Fat100g: &macro, Carbs100g: &macro,
 			}}}
 		}
@@ -81,7 +86,7 @@ func (e *env) leaf(t *testing.T, name string) int64 {
 		return id
 	}
 	src, kcal, macro := food.SourceManual, 150.0, 5.0
-	if name == "Reis" {
+	if name == "Reis" || name == "Kichererbsen" { // dry
 		kcal = 350
 	}
 	f := &food.Food{Name: name, Kind: food.KindLeaf, Source: &src, Kcal100g: &kcal, Protein100g: &macro, Fat100g: &macro, Carbs100g: &macro}
@@ -179,13 +184,13 @@ func TestVariant_AmountsPerPortionAreScaledToTheRecipe(t *testing.T) {
 	assert.Equal(t, append(shakshuka[:9:9], "4 g Chiliflocken"), e.lines(t, res.FoodID))
 	assert.InDelta(t, 2, res.Portions, 0)
 	_, flags := codes(res.Check)
-	assert.Contains(t, flags, "amounts_rescaled")
+	assert.Contains(t, flags, "amounts_too_small")
 	assert.Equal(t, "4 g Chiliflocken", res.Check.Lines[9].Text)
 
 	// A line too small to tell the two numbers apart does not decide.
 	pinch := e.recipe(t, "Shakshuka mit Salz", 2, 2, append(shakshuka[:9:9], "1 g Salz"))
-	res = e.variant(t, pinch, proposal("Shakshuka mit Salz, mild", append(shakshukaPerPortion[:9:9], "0.5 g Salz")...))
-	assert.Equal(t, append(shakshuka[:9:9], "1 g Salz"), e.lines(t, res.FoodID))
+	res = e.variant(t, pinch, proposal("Shakshuka mit Salz und Chili", append(shakshukaPerPortion[:9:9], "0.5 g Salz", "2 g Chiliflocken")...))
+	assert.Equal(t, append(shakshuka[:9:9], "1 g Salz", "4 g Chiliflocken"), e.lines(t, res.FoodID))
 
 	// The tofu is the change: 200 g a portion in a recipe of three.
 	base = e.recipe(t, "Tofu-Pfanne", 3, 1, tofuPan)
@@ -193,18 +198,22 @@ func TestVariant_AmountsPerPortionAreScaledToTheRecipe(t *testing.T) {
 	assert.Equal(t, with(tofuPan, 0, "600 g Tofu, natur"), e.lines(t, res.FoodID))
 }
 
-func TestEdit_AmountsPerPortionAreScaledInThePreviewAndTheSave(t *testing.T) {
+// "Triple all amounts" corrects a recipe that is wrong as a whole: an edit is
+// never scaled back, only flagged.
+func TestEdit_IsNeverScaled(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	base := e.recipe(t, "Shakshuka", 2, 2, shakshuka)
-	p := proposal("Shakshuka", with(shakshukaPerPortion, 6, "60 g Feta")...)
+	base := e.recipe(t, "Tofu-Pfanne", 3, 1, []string{"200 g Tofu, natur", "100 g Brokkoli", "50 g Karotten", "20 g Erdnussmus"})
+	tripled := []string{"600 g Tofu, natur", "300 g Brokkoli", "150 g Karotten", "60 g Erdnussmus"}
+	p := proposal("Tofu-Pfanne", tripled...)
 	pv, err := e.svc.PreviewEdit(context.Background(), base.ID, p)
 	require.NoError(t, err)
-	want := with(shakshuka, 6, "120 g Feta")
-	assert.Equal(t, want, pv.After.Ingredients)
+	assert.Equal(t, tripled, pv.After.Ingredients)
+	_, flags := codes(pv.Check)
+	assert.Equal(t, []string{"amounts_unclear"}, flags)
 	res, err := e.svc.Edit(context.Background(), base.ID, p)
 	require.NoError(t, err)
-	assert.Equal(t, want, e.lines(t, res.FoodID))
+	assert.Equal(t, tripled, e.lines(t, res.FoodID))
 }
 
 // What the user asked for is never "corrected".
@@ -230,38 +239,94 @@ func TestVariant_RealChangesStayAsProposed(t *testing.T) {
 			require.NotZero(t, res.FoodID, res.Check.Blocks)
 			assert.Equal(t, lines, e.lines(t, res.FoodID))
 			_, flags := codes(res.Check)
-			assert.NotContains(t, flags, "amounts_rescaled")
+			for _, f := range flags {
+				assert.NotContains(t, f, "amounts_")
+			}
 		})
 	}
 }
 
-// Two of three ingredients halved and the third gone is a change.
-func TestVariant_TwoHalvedLinesOfThreeAreAChange(t *testing.T) {
+// Amounts that look wrong without one clear number of portions stay as proposed
+// and are flagged, never scaled and never refused.
+func TestVariant_UnclearPortionsStayAndAreFlagged(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
-	base := e.recipe(t, "Eier mit Feta", 2, 2, []string{"220 g Eier", "80 g Feta", "160 g Fladenbrot"})
-	lines := []string{"110 g Eier", "40 g Feta"}
-	assert.Equal(t, lines, e.lines(t, e.variant(t, base, proposal("Eier mit Feta, klein", lines...)).FoodID))
-}
-
-func TestVariant_UnclearPortionsAreRefusedWithTheNumber(t *testing.T) {
-	t.Parallel()
-	cases := map[string][]string{
-		"one line left whole": with(shakshukaPerPortion, 1, "400 g Tomaten, gehackt (Dose)"),
-		"no common factor":    {"80 g Eier", "200 g Tomaten, gehackt (Dose)", "40 g Paprika, rot", "60 g Zwiebeln", "2 g Knoblauch", "6 g Olivenöl"},
+	cases := map[string]struct{ base, lines []string }{
+		"halved with something new": {
+			[]string{"250 g Nudeln", "200 g Bergkäse"},
+			[]string{"125 g Nudeln", "100 g Bergkäse", "300 g Brokkoli"},
+		},
+		"two halved, one gone": {
+			[]string{"220 g Eier", "80 g Feta", "160 g Fladenbrot"},
+			[]string{"110 g Eier", "40 g Feta"},
+		},
+		"one line left whole": {shakshuka, with(shakshukaPerPortion, 1, "400 g Tomaten, gehackt (Dose)")},
+		"no common factor":    {shakshuka, []string{"80 g Eier", "200 g Tomaten, gehackt (Dose)", "40 g Paprika, rot", "60 g Zwiebeln", "2 g Knoblauch", "6 g Olivenöl"}},
 	}
-	for name, lines := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newEnv(t)
-			base := e.recipe(t, "Shakshuka", 2, 2, shakshuka)
-			res := e.variant(t, base, proposal("Shakshuka anders", lines...))
-			assert.Zero(t, res.FoodID)
-			require.Len(t, res.Check.Blocks, 1)
-			assert.Equal(t, "portions_mixed", res.Check.Blocks[0].Code)
-			assert.Contains(t, res.Check.Blocks[0].Reason, "for all 2 portions together")
+			e.leaf(t, "Brokkoli")
+			res := e.variant(t, e.recipe(t, "Pfanne", 2, 1, tc.base), proposal("Pfanne, klein", tc.lines...))
+			assert.Equal(t, tc.lines, e.lines(t, res.FoodID))
+			_, flags := codes(res.Check)
+			assert.Contains(t, flags, "amounts_unclear")
 		})
 	}
+}
+
+// Only the words differ: "ohne Sellerie" with the same sausage is a promise the
+// recipe does not keep.
+func TestChange_OfWordsOnlyIsRefused(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.leaf(t, "Paprika")
+	e.household(t, func(p *profile.Profile) { p.DietaryRestrictions = []string{"Sellerieallergie"} })
+	base := e.recipe(t, "Bratwurst-Reispfanne", 4, 1, []string{"700 g Bratwurst", "700 g Naturreis"})
+	p := proposal("Bratwurst-Reispfanne ohne Sellerie", "700 g Bratwurst (Etikett auf Sellerie prüfen)", "700 g Naturreis")
+	res := e.variant(t, base, p)
+	assert.Zero(t, res.FoodID)
+	blocks, _ := codes(res.Check)
+	assert.Equal(t, []string{"nothing_changed"}, blocks)
+	pv, err := e.svc.PreviewEdit(context.Background(), base.ID, p)
+	require.NoError(t, err)
+	blocks, _ = codes(pv.Check)
+	assert.Equal(t, []string{"nothing_changed"}, blocks)
+
+	amount, step, swap := p, p, p
+	amount.Ingredients = []string{"600 g Bratwurst", "700 g Naturreis"}
+	step.Steps = []string{"Alles 20 Minuten garen."}
+	swap.Ingredients = []string{"700 g Paprika", "700 g Naturreis"}
+	for name, p := range map[string]recipechange.Proposal{"amount": amount, "step": step, "swap": swap} {
+		blocks, _ := codes(e.variant(t, base, p).Check)
+		assert.Empty(t, blocks, name)
+	}
+}
+
+// Two cans are not two cans of the dry chickpeas the recipe has.
+func TestVariant_CannedIsNotTheDryFoodOfTheBase(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, "Kichererbsen")
+	e.leaf(t, "Karotten")
+	base := e.recipe(t, "Kichererbsentopf", 2, 2, []string{"200 g Kichererbsen", "300 g Karotten"})
+	p := proposal("Kichererbsentopf aus der Dose", "2 Dosen Kichererbsen", "300 g Karotten")
+	for range 2 { // the second time the canned food is in the library
+		res := e.variant(t, base, p)
+		assert.Equal(t, []string{"800 g Kichererbsen (Dose)", "300 g Karotten"}, e.lines(t, res.FoodID))
+	}
+}
+
+// Spoons and kilos are read as ml and g: the scaled line says so.
+func TestVariant_ScaledLinesNameTheUnitOfTheAmount(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.leaf(t, "Wasser")
+	e.leaf(t, "Kartoffeln")
+	base := e.recipe(t, "Tofu-Pfanne", 3, 1, tofuPan)
+	res := e.variant(t, base, proposal("Tofu-Pfanne mit Kartoffeln", append(tofuPanPerPortion[:11:11], "2 EL Wasser", "0.5 kg Kartoffeln")...))
+	require.NotZero(t, res.FoodID, res.Check.Blocks)
+	assert.Equal(t, "90 ml Wasser", res.Check.Lines[11].Text)
+	assert.Equal(t, "1500 g Kartoffeln", res.Check.Lines[12].Text)
 }
 
 // The base is kept two days, one too many for rice.
@@ -300,24 +365,75 @@ func TestEdit_BaseProblemWarnsAndANewOneBlocks(t *testing.T) {
 
 	blocks, _ = codes(edit(e.recipe(t, "Tofu mit Brokkoli", 3, 2, tofuPan[:4]), proposal("Tofu mit Reis", append(tofuPan[:4:4], "225 g Reis")...)))
 	assert.Equal(t, []string{"keep_days"}, blocks, "new with the edit")
+
+	// A second dish that keeps too long is new although rice is there already.
+	fish := e.recipe(t, "Reis mit Hähnchen", 3, 4, []string{"225 g Reis", "400 g Hähnchenbrust"})
+	e.leaf(t, "Lachs")
+	blocks, _ = codes(edit(fish, proposal("Reis mit Lachs", "225 g Reis", "400 g Lachs")))
+	assert.Equal(t, []string{"keep_days"}, blocks)
 }
 
-// A lower temperature than the base's is worse, not the same.
-func TestVariant_WorseThanTheBaseBlocks(t *testing.T) {
+// hazard saves a variant of a recipe of lines and steps and returns its check.
+func hazard(t *testing.T, lines, steps, newLines, newSteps []string) (blocks, flags []string) {
+	t.Helper()
+	e := newEnv(t)
+	for _, l := range newLines {
+		_, name, _ := strings.Cut(l, " g ")
+		e.leaf(t, name)
+	}
+	p := proposal("Anders als vorher", newLines...)
+	p.Steps = newSteps
+	return codes(e.variant(t, e.recipe(t, "Gericht", 2, 1, lines, steps...), p).Check)
+}
+
+// A safety block is the base's own only from the same ingredient or step.
+func TestVariant_NewHazardOfTheSameKindBlocks(t *testing.T) {
+	t.Parallel()
+	garlic := []string{"50 g Knoblauchöl", "300 g Karotten"}
+	beans := []string{"50 g Bohnenpaste", "300 g Karotten"}
+	mince := []string{"300 g Rinderhack", "300 g Karotten"}
+	chicken := []string{"400 g Hähnchenbrust", "300 g Brokkoli"}
+	cases := map[string]struct {
+		code                            string
+		lines, steps, newLines, newStep []string
+		own                             bool
+	}{
+		"oil, more carrots":    {"garlic_herbs_in_oil", garlic, []string{"Garen."}, with(garlic, 1, "400 g Karotten"), []string{"Garen.", "Umrühren."}, true},
+		"oil, rosemary in oil": {"garlic_herbs_in_oil", garlic, []string{"Garen."}, append(garlic[:2:2], "5 g Rosmarin"), []string{"Garen.", "Rosmarin mit Öl bedecken und zwei Wochen lagern."}, false},
+		"oil, a second one":    {"garlic_herbs_in_oil", garlic, []string{"Garen."}, append(garlic[:2:2], "20 g Rosmarinöl"), []string{"Garen."}, false},
+		"paste, more carrots":  {"canning", beans, []string{"Fermentierte Paste einrühren."}, with(beans, 1, "400 g Karotten"), []string{"Fermentierte Paste einrühren."}, true},
+		"paste, preserved":     {"canning", beans, []string{"Fermentierte Paste einrühren."}, with(beans, 1, "400 g Karotten"), []string{"Fermentierte Paste einrühren.", "In Gläsern einwecken."}, false},
+		"rare, more carrots":   {"rare_unsafe", mince, []string{"Rosa braten."}, with(mince, 1, "400 g Karotten"), []string{"Rosa braten."}, true},
+		"rare, chicken added":  {"rare_unsafe", mince, []string{"Rosa braten."}, append(mince[:2:2], "300 g Hähnchenbrust"), []string{"Rosa braten."}, false},
+		"core, the same":       {"core_temp_low", chicken, []string{"Auf 65 °C Kerntemperatur garen."}, with(chicken, 1, "400 g Brokkoli"), []string{"Auf 65 °C Kerntemperatur garen."}, true},
+		"core, hotter":         {"core_temp_low", chicken, []string{"Auf 65 °C Kerntemperatur garen."}, chicken, []string{"Auf 68 °C Kerntemperatur garen."}, true},
+		"core, colder":         {"core_temp_low", chicken, []string{"Auf 65 °C Kerntemperatur garen."}, chicken, []string{"Auf 60 °C Kerntemperatur garen."}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			blocks, flags := hazard(t, tc.lines, tc.steps, tc.newLines, tc.newStep)
+			if tc.own {
+				assert.Empty(t, blocks)
+				assert.Contains(t, flags, tc.code)
+			} else {
+				assert.Equal(t, []string{tc.code}, blocks)
+			}
+		})
+	}
+}
+
+// A dough nearer to what works than the base's is not refused, one further off is.
+func TestVariant_BakingRatioBlocksOnlyWhenWorse(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	lines := []string{"400 g Hähnchenbrust", "300 g Brokkoli"}
-	base := e.recipe(t, "Hähnchen", 2, 1, lines, "Das Hähnchen auf 65 °C Kerntemperatur garen.")
-	p := proposal("Hähnchen mit mehr Brokkoli", "400 g Hähnchenbrust", "400 g Brokkoli")
-	p.Steps = []string{"Das Hähnchen auf 65 °C Kerntemperatur garen."}
-	res := e.variant(t, base, p)
-	blocks, flags := codes(res.Check)
+	cake := []string{"200 g Mehl", "200 g Milch", "100 g Butter", "400 g Zucker"}
+	base := e.recipe(t, "Kuchen", 8, 1, cake)
+	blocks, flags := codes(e.variant(t, base, proposal("Kuchen mit weniger Zucker", with(cake, 3, "340 g Zucker")...)).Check)
 	assert.Empty(t, blocks)
-	assert.Contains(t, flags, "core_temp_low")
-
-	p.Steps = []string{"Das Hähnchen auf 60 °C Kerntemperatur garen."}
-	blocks, _ = codes(e.variant(t, base, p).Check)
-	assert.Equal(t, []string{"core_temp_low"}, blocks)
+	assert.Contains(t, flags, "baking_ratio")
+	blocks, _ = codes(e.variant(t, base, proposal("Kuchen mit mehr Zucker", with(cake, 3, "440 g Zucker")...)).Check)
+	assert.Equal(t, []string{"baking_ratio"}, blocks)
 }
 
 // An allergen or the diet blocks although the base holds the same food.

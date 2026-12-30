@@ -525,12 +525,16 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal, variant
 	if err != nil {
 		return planned{}, err
 	}
-	kept, err := s.ownFoods(ctx, base, nodes, drafts, lines)
+	kept, err := s.ownFoods(ctx, base, nodes, drafts, lines, lang)
 	if err != nil {
 		return planned{}, err
 	}
 	ref := PortionsOf(base)
-	given, mixed := givenPortions(base.Children, kept, lines, ref)
+	given, off := givenPortions(base.Children, kept, lines, ref)
+	if given > 0 && !variant {
+		// The edit may correct a recipe whose amounts are wrong as a whole.
+		given, off = 0, true
+	}
 	if given > 0 {
 		rescale(base.Children, kept, drafts, lines, float64(given)/ref)
 	}
@@ -569,19 +573,24 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal, variant
 		}
 		r.Ingredients = append(r.Ingredients, gates.Ingredient{FoodID: id, Name: name, Grams: grams, ToTaste: d.ToTaste, Matched: ln.Matched, Stored: stored})
 	}
-	res := againstBase(gates.Check(r, h), was.Blocks)
+	res := againstBase(r, h, kept, was.Blocks, stepTexts(base.Instructions))
 	pl := planned{drafts: drafts, lines: lines, lang: lang, rescaled: given > 0}
 	portions := formatAmount(ref)
-	if given > 0 {
-		res.Flags = append(res.Flags, gates.Finding{
-			Code: "amounts_rescaled", Ingredient: -1, Step: -1, Params: map[string]string{"given": fmt.Sprint(given), "portions": portions},
-			Reason: fmt.Sprintf("The amounts were for %d of the recipe's %s portions and were scaled to all of them.", given, portions),
-		})
+	flag := func(code, reason string) {
+		res.Flags = append(res.Flags, gates.Finding{Code: code, Ingredient: -1, Step: -1, Params: map[string]string{"portions": portions}, Reason: reason})
 	}
-	if mixed {
+	switch {
+	case off:
+		flag("amounts_unclear", fmt.Sprintf("The amounts may not be for the recipe's %s portions. They stay as proposed.", portions))
+	case given > 0 && float64(given) < ref:
+		flag("amounts_too_small", fmt.Sprintf("The amounts were too small for %s portions and were adjusted.", portions))
+	case given > 0:
+		flag("amounts_too_large", fmt.Sprintf("The amounts were too large for %s portions and were adjusted.", portions))
+	}
+	if unchanged(base, kept, drafts, lines, p.Steps) {
 		res.Blocks = append(res.Blocks, gates.Finding{
-			Code: "portions_mixed", Ingredient: -1, Step: -1, Params: map[string]string{"portions": portions},
-			Reason: fmt.Sprintf("Most amounts are not for the recipe's %s portions. Give every amount for all %s portions together, an unchanged ingredient as in the original.", portions, portions),
+			Code: "nothing_changed", Ingredient: -1, Step: -1,
+			Reason: "Nothing changed: the same foods, amounts and steps as the original. Swap or change an ingredient, or save nothing and answer, for example that a label has to be checked.",
 		})
 	}
 	if variant {
