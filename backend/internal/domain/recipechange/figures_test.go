@@ -128,6 +128,8 @@ func TestAsksFigures(t *testing.T) {
 	for request, want := range map[string]bool{
 		"mach es eiweißreicher": true, "Mehr Eiweiss bitte": true, "with more protein": true, "fewer calories": true, "weniger Kalorien": true,
 		"make it lighter": true, "etwas leichter bitte": true, "eine leichte Variante": true, "unter 500 kcal": true,
+		"less energy": true, "weniger Energie": true, "a light version": true, "mach es leicht": true, "ein leichtes Abendessen daraus": true,
+		"mach es leicht schärfer": false, "light soy sauce": false, "leichte Sojasauce": false, "light and fluffy": false,
 		"vielleicht mit Kokosjoghurt": false, "spicier": false, "ohne Sellerie": false, "a delightful sauce": false,
 	} {
 		assert.Equal(t, want, recipechange.AsksFigures(request), request)

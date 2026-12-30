@@ -30,7 +30,11 @@ const (
 	minProteinG = 1
 )
 
-var figureWords = regexp.MustCompile(`(?i)protein|eiwei(ß|ss)|\bkcal\b|calori|kalori|\blight|\bleicht`)
+// figureWords name energy or protein, or wish for a light dish: "lighter", "a
+// light version", "mach es leicht", not "light soy sauce" or "leicht schärfer".
+var figureWords = regexp.MustCompile(`(?i)protein|eiwei(ß|ss)|\bkcal\b|calori|kalori|\benerg(y|ie)|\blighter\b|\bleichter(e[nmrs]?)?\b` +
+	`|\b(light|leichte[nmrs]?)\s+(version|varia|recipe|rezept|dish|gericht|meal|mahlzeit|\w*essen\b|lunch|dinner)` +
+	`|\b(light|leicht)\s*([.,;!?]|please\b|bitte\b|$)`)
 
 // AsksFigures reports a request about energy or protein ("lighter", "mehr
 // Eiweiß"): it gets the figures also when they do not move.
