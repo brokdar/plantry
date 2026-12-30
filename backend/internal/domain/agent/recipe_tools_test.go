@@ -111,6 +111,21 @@ func TestRecipeTools_VariantSaysPortionsNameAndDoubts(t *testing.T) {
 	assert.Equal(t, "amounts_unclear", flags[0].(map[string]any)["code"])
 }
 
+// The result says the program's own figures of a portion before and after, in a
+// save and in a preview that waits for the user's yes.
+func TestRecipeTools_SayTheFiguresPerPortion(t *testing.T) {
+	t.Parallel()
+	e := newRecipeToolEnv(t)
+	got := e.call(t, "create_variant", map[string]any{"recipe_id": e.curry.ID, "recipe": recipe("800 g chickpeas", "300 g tomato")})
+	per := got["per_portion"].(map[string]any)
+	assert.Equal(t, map[string]any{"kcal": 134.0, "protein_g": 9.0}, per["before"])
+	assert.Equal(t, map[string]any{"kcal": 254.0, "protein_g": 14.0}, per["after"])
+	assert.Contains(t, per["note"], "do not repeat")
+
+	got = e.call(t, "create_variant", map[string]any{"recipe_id": e.curry.ID, "recipe": recipe("400 g chickpeas", "2 tbsp dragon salt")})
+	assert.NotContains(t, got, "per_portion", "nothing was saved")
+}
+
 func TestRecipeTools_EditAsksBeforeConfirmedPlates(t *testing.T) {
 	t.Parallel()
 	e := newRecipeToolEnv(t)

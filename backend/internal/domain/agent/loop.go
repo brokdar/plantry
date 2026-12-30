@@ -393,8 +393,11 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 			toolNumbers(view, turnReply.numbers)
 			datesIn(string(output), turnReply.dates, false)
 			turnReply.open = append(turnReply.open, openNamesIn(output)...)
-			if call.ToolUseName == findWaysName {
+			switch call.ToolUseName {
+			case findWaysName:
 				turnReply.ways = waysBlock(output)
+			case createVariantName, editRecipeName:
+				turnReply.noteRecipe(output)
 			}
 			if writeTools[call.ToolUseName] {
 				turnReply.write = true
