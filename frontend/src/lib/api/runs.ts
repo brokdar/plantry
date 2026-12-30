@@ -10,6 +10,7 @@ export type RunKind =
   | "classify"
   | "import_fallback"
   | "lookup"
+  | "note_rules"
   | "untracked"
   | "chef_attributes"
   | "chef_match"

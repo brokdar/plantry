@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronRight } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -13,6 +13,7 @@ import { useSetSetting, useSettingItems } from "@/lib/queries/settings"
 import { AIProviderControls } from "../AIProviderControls"
 import { ChefOnDialog } from "../ChefOnDialog"
 import { ChefSites } from "../ChefSites"
+import { NoteRules } from "../NoteRules"
 import { NotesInput } from "../NotesInput"
 import { formatUSD } from "../insights/format"
 import { PricesEditor } from "../PricesEditor"
@@ -59,7 +60,7 @@ export function AssistantSection() {
       )}
 
       <SettingsGroup>
-        <NotesRow />
+        <NotesRow hasKey={hasKey} />
         <DailySuggestionRow />
         <RetentionRow />
       </SettingsGroup>
@@ -203,8 +204,8 @@ function ChefCapRow() {
 }
 
 /** `profile.system_prompt`, saved on blur; a text over the limit stays in the
- *  field instead. */
-function NotesRow() {
+ *  field instead. With a provider the food rules in it can be found. */
+function NotesRow({ hasKey }: { hasKey: boolean }) {
   const { t } = useTranslation()
   const { data: profile } = useProfile()
   const { data: items } = useSettingItems()
@@ -213,15 +214,20 @@ function NotesRow() {
   const [draft, setDraft] = useState<string | null>(null)
   const stored = profile?.system_prompt ?? ""
   const text = draft ?? stored
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
 
   function commit() {
     if (draft === null || notesTooLong(draft, stored)) return
     setDraft(null)
     if (draft === stored) return
-    patch.mutate(
-      { system_prompt: draft.trim() === "" ? null : draft },
-      { onSuccess: markSaved }
-    )
+    const save = patch
+      .mutateAsync({ system_prompt: draft.trim() === "" ? null : draft })
+      .then(markSaved)
+    saving.current = save
+    save.catch(() => {
+      // The hook has said it, and the field shows the stored notes again.
+      if (saving.current === save) saving.current = Promise.resolve()
+    })
   }
 
   return (
@@ -244,6 +250,16 @@ function NotesRow() {
         onChange={setDraft}
         onBlur={commit}
       />
+      {hasKey && text.trim() !== "" && (
+        <NoteRules
+          unsaved={text !== stored}
+          blocked={notesTooLong(text, stored)}
+          save={() => {
+            commit() // a tap does not take the focus from the field everywhere
+            return saving.current
+          }}
+        />
+      )}
     </SettingRow>
   )
 }

@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/client"
 import {
   listFoodRules,
   putFoodRules,
+  suggestFoodRules,
   type FoodRule,
 } from "@/lib/api/food-rules"
 import type { TimeSlot } from "@/lib/api/slots"
@@ -124,6 +125,15 @@ function useChangeRules(onSaved?: (rule: FoodRule) => void) {
 /** Adds or replaces a rule; the form shows a refusal beside its fields. */
 export const useSaveFoodRule = (onSaved: (rule: FoodRule) => void) =>
   useChangeRules(onSaved)
+
+/** The food rules in the stored notes to the assistant; a model reads them. */
+export function useSuggestFoodRules() {
+  const { t } = useTranslation()
+  return useMutation({
+    mutationFn: () => suggestFoodRules(),
+    onError: (err) => toastError(err, t),
+  })
+}
 
 /** Removes the rule at a place; Undo puts it back there. */
 export function useRemoveFoodRule() {
