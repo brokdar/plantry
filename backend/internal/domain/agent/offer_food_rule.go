@@ -77,7 +77,7 @@ func toolOfferFoodRule(svc Services) Tool {
 			for _, no := range noRule {
 				if errors.Is(err, no.err) {
 					out := map[string]any{"offered": false, "reason": no.reason}
-					if no.err == domain.ErrDuplicateFoodRule {
+					if errors.Is(err, domain.ErrDuplicateFoodRule) {
 						out["already_saved"] = true
 					}
 					if len(atFault) > 0 {
@@ -133,15 +133,14 @@ func (t *replyTurn) noteRule(output json.RawMessage) {
 	t.ruleRefused = t.ruleRefused || !r.Offered && !r.Known
 }
 
-// openOffer reports a rule offered earlier in the conversation that is not among
-// the saved ones, and whether the last reply before this message offered it.
-func openOffer(history []llm.Message, st planning.State) (open, last bool) {
+// openOffer reports a message about a rule offered earlier in the conversation that
+// is not among the saved ones.
+func openOffer(user string, history []llm.Message, st planning.State) bool {
+	if !aboutOffer.MatchString(diet.Fold(user)) {
+		return false
+	}
 	saved := planning.StandingRules(st)
-	users := 0
-	for _, m := range slices.Backward(history) {
-		if m.Role == llm.RoleUser && messageText(m) != "" {
-			users++
-		}
+	for _, m := range history {
 		for _, c := range m.Content {
 			var r struct {
 				Statement struct {
@@ -159,11 +158,11 @@ func openOffer(history []llm.Message, st planning.State) (open, last bool) {
 			}
 			text := planning.StandingRules(st.WithStandingRules([]foodrule.Rule{rule}))[0]
 			if !slices.ContainsFunc(saved, func(s string) bool { return strings.EqualFold(s, text) }) {
-				open, last = true, last || users == 1
+				return true
 			}
 		}
 	}
-	return open, last
+	return false
 }
 
 // ruleLine is told in the place of a claim that a rule is saved.
@@ -173,7 +172,7 @@ func (t replyTurn) ruleLine(lg lang) string {
 	case t.ruleOffered:
 		de, en = "Du kannst das hier als Regel speichern.", "You can save this as a rule here."
 	case t.ruleOpen:
-		de, en = "Die Regel ist noch nicht gespeichert: Das macht der Knopf an der Regel weiter oben.", "The rule is not saved yet: the button beside it further up does that."
+		de, en = "Die Regel ist noch nicht gespeichert.", "The rule is not saved yet."
 	}
 	if lg == langDE {
 		return de
@@ -181,38 +180,44 @@ func (t replyTurn) ruleLine(lg lang) string {
 	return en
 }
 
-// The words of claimsRule, for folded text. "Kept" is said of a rule only: a meal
-// is kept as it is.
+// The words of claimsRule, for folded text.
 const (
-	ruleSavedWords = `saved|stored|recorded|noted|remember(ed)?|in mind|added|done|all set|gespeichert|eingetragen|hinterlegt|festgehalten|notiert|gemerkt|merke|vermerkt|hinterkopf|aufgenommen|hinzugefuegt|uebernommen|erledigt`
-	ruleKeptWords  = ruleSavedWords + `|kept|set up|in place|active|applies|angelegt|aktiv|gilt`
+	ruleSavedWords = `saved|recorded|noted|remember(ed)?|in mind|added|done|all set|gespeichert|eingetragen|hinterlegt|festgehalten|notiert|gemerkt|merke|vermerkt|hinterkopf|aufgenommen|hinzugefuegt|uebernommen|erledigt`
+	fillWords      = `ok|okay|yes|ja|gern|sure|great|got|alles|klar|i|ich|it|that|this|your|wish|es|das|dir|mir|deinen|wunsch|ve|ll|s|have|is|has|been|habe|ist|wurde|will|for|you|fuer|dich|euch|now|jetzt`
 )
 
 var (
-	saysSaved   = regexp.MustCompile(`\b(` + ruleSavedWords + `)\b`)
-	saysKept    = regexp.MustCompile(`\b(` + ruleKeptWords + `)\b`)
+	// aboutOffer is a message that agrees to an offer, asks to keep it or names a rule.
+	aboutOffer = regexp.MustCompile(`\b(yes|ja|ok|okay|gerne?|keep|saved?|remember|merk\w*|gemerkt|(ge)?speicher\w*|behalt\w*|rules?|(essens)?regeln?)\b`)
+
+	saysSaved = regexp.MustCompile(`\b(` + ruleSavedWords + `)\b`)
+	// saysKept is said of a rule only: food is stored and a meal is kept as it is.
+	saysKept = regexp.MustCompile(`\b(` + ruleSavedWords + `|stored|kept|set up|angelegt)\b`)
+	// bareSaved is an answer that says no more than that, or says it first ("Done,
+	// I've saved that for you", "Noted: no fish").
+	bareSaved   = regexp.MustCompile(`^\W*((` + fillWords + `)\W+)*(` + ruleSavedWords + `)\b((` + fillWords + `|` + ruleSavedWords + `)\b|\W)*([:,].*)?$`)
 	fromNowOn   = regexp.MustCompile(`\b(from now on|ab jetzt|ab sofort|kuenftig)\b`)
 	namesRule   = regexp.MustCompile(`\b(rules?|(essens)?regeln?|(every|each) week|jede woche|dauerhaft|permanently)\b`)
 	namesWish   = regexp.MustCompile(`\b(never|always|nie|niemals|immer|(every|jede\w?) (\w+day|\w+tag|mittwoch)|\w+days|\w+tags|mittwochs)\b`)
 	alreadySaid = regexp.MustCompile(`\b(already|schon|bereits)\b`)
 	// notClaimed takes such a word back ("not saved yet"), says what the user's tap
 	// does, or names a saved rule that stands against the wish.
-	notClaimed = regexp.MustCompile(`(\b(not|nothing|no( food)? rules?|nichts?|keine (essens)?regeln?)|n['’]t) (\w+ ){0,4}(` + ruleKeptWords + `)\b|\b(tap|button|chip|click|tipp\w*|knopf|klick\w*|schaltflaeche)\b|\b(once|if|when|sobald|wenn|falls) (you|du|ihr)\b|\b(your|the|an?|other|deine?|eine?|die) (saved|gespeicherten?) |\b(conflicts?|contradicts?|against (it|that|this)|widerspr\w+|dagegen|entgegen)\b`)
+	notClaimed = regexp.MustCompile(`(\b(not|nothing|no( food)? rules?|nichts?|keine (essens)?regeln?)|n['’]t) (\w+ ){0,4}(` + ruleSavedWords + `|stored|kept)\b|\b(tap|button|chip|click|tipp\w*|knopf|klick\w*|schaltflaeche)\b|\b(once|if|when|sobald|wenn|falls) (you|du|ihr)\b|\b(your|the|an?|other|deine?|eine?|die) (saved|gespeicherten?) |\b(conflicts?|contradicts?|against (it|that|this)|widerspr\w+|dagegen|entgegen)\b`)
 )
 
 // claimsRule reports a text with a sentence that says a rule is kept which only the
-// user's tap saves. Without a rule word the sentence counts right after the offer,
-// when nothing else was done that it may be about.
+// user's tap saves. Without a rule word it must be a bare answer in a turn that did
+// nothing else, or in the turn of the offer name the wish.
 func (t replyTurn) claimsRule(text string) bool {
 	if !t.ruleOffered && !t.ruleOpen && (!t.ruleRefused || t.ruleKnown) {
 		return false
 	}
-	asked := t.ruleOffered || t.ruleRefused || t.ruleOpenLast
 	return slices.ContainsFunc(sentences(strings.NewReplacer(";", ". ", "\n", ". ").Replace(diet.Fold(text))), func(s string) bool {
 		if strings.HasSuffix(s, "?") || notClaimed.MatchString(s) || t.ruleKnown && alreadySaid.MatchString(s) {
 			return false
 		}
 		return fromNowOn.MatchString(s) || saysKept.MatchString(s) && namesRule.MatchString(s) ||
-			asked && !t.noted && saysSaved.MatchString(s) && (namesWish.MatchString(s) || !t.savedChange() && len(t.recipes) == 0 && !t.routine)
+			!t.noted && (t.ruleOffered || t.ruleRefused) && saysSaved.MatchString(s) && namesWish.MatchString(s) ||
+			!t.noted && !t.savedChange() && len(t.recipes) == 0 && !t.routine && bareSaved.MatchString(s)
 	})
 }

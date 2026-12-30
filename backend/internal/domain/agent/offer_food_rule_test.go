@@ -166,9 +166,11 @@ func TestOfferFoodRule_WithAPlanChange(t *testing.T) {
 	c := newRuleChat(t)
 	a, b := c.twoDinners()
 	move := fmt.Sprintf(`{"ops":[{"op":"replace","plate_id":%d,"position":"main","food_id":%d}]}`, a.ID, b.Components[0].FoodID)
-	_, texts := c.say("Never fish on Fridays, and swap that dinner", "", "The swap is saved. The rule is saved too.",
+	res, texts := c.say("Never fish on Fridays, and swap that dinner", "", "The swap is saved. The rule is saved too.",
 		"apply_changes", move, offerTool, `{"rule":"never","food":"fish","words":"Never fish on Fridays","weekdays":["fri"]}`)
 	require.Len(t, texts, 1)
+	require.Equal(t, true, res[1]["offered"], res[1]["reason"])
+	assert.Nil(t, res[1]["statement"].(map[string]any)["slot_id"], "the whole Friday")
 	assert.Contains(t, texts[0], "The swap is saved.")
 	assert.NotContains(t, texts[0], "The rule is saved")
 }
@@ -192,6 +194,7 @@ func TestOfferFoodRule_ClaimsPerSentence(t *testing.T) {
 		{"beside the button", "Never fish on Fridays", "I've saved the rule for you; tap the button below.", alone, []string{offerTool, offer}},
 		{"a word with an umlaut first", "Never fish on Fridays", "Ich habe das übernommen.", alone, []string{offerTool, offer}},
 		{"done", "Never fish on Fridays", "Done!", alone, []string{offerTool, offer}},
+		{"food in the fridge", "Never fish on Fridays", "The soup can be stored in the fridge.", "The soup can be stored in the fridge.", []string{offerTool, offer}},
 		{"from now on", "Never fish on Fridays", "From now on there is no fish on Fridays.", alone, []string{offerTool, offer}},
 		{"the meal stays", "Never fish on Fridays", "Dinner on Friday is kept as it is.", "Dinner on Friday is kept as it is.", []string{offerTool, offer}},
 		{"not saved", "Never fish on Fridays", "I haven't changed the plan or saved a rule.", "I haven't changed the plan or saved a rule.", []string{offerTool, offer}},
@@ -220,26 +223,25 @@ func TestOfferFoodRule_LaterTurns(t *testing.T) {
 	t.Parallel()
 	const (
 		offer = `{"rule":"never","food":"fish","words":"Never fish on Fridays","weekdays":["fri"]}`
-		open  = "The rule is not saved yet: the button beside it further up does that."
+		open  = "The rule is not saved yet."
 	)
 	c := newRuleChat(t)
 	c.say("Never fish on Fridays", "", "The button below keeps it.", offerTool, offer)
 	for _, x := range []struct{ user, model, want string }{
 		{"Yes please, keep it", "Done, saved as a rule.", open},
-		{"What is for dinner?", "Friday has soup. The plan is saved by itself.", "Friday has soup. The plan is saved by itself."},
+		{"Yes please", "Done, I've saved that for you.", open},
+		{"Ja gern, merk dir das", "Gespeichert: freitags nie Fisch.", "Die Regel ist noch nicht gespeichert."},
+		{"What is for dinner?", "Friday has soup with bread added. It can be stored in the fridge. Simmer it until it is done.", "Friday has soup with bread added. It can be stored in the fridge. Simmer it until it is done."},
+		{"Ok, and how long does it cook?", "Simmer it until it is done. Then the soup is saved for later.", "Simmer it until it is done. Then the soup is saved for later."},
 		{"And the rule?", "It holds. Your rule is saved for every week.", "It holds. " + open},
 	} {
 		_, texts := c.say(x.user, "", x.model)
 		assert.Equal(t, []string{x.want}, texts, x.model)
 	}
-	c.conv = nil
-	c.say("Never fish on Fridays", "", "The button below keeps it.", offerTool, offer)
-	_, texts := c.say("Yes please", "", "Done, I've saved that for you.")
-	assert.Equal(t, []string{open}, texts, "right after the offer no rule need be named")
-	_, texts = c.say("Yes, keep it", "", "Done, saved as a rule.", offerTool, offer)
+	_, texts := c.say("Yes, keep it", "", "Done, saved as a rule.", offerTool, offer)
 	assert.Equal(t, []string{"You can save this as a rule here."}, texts, "offered again")
 
 	require.NoError(t, testsvc.FoodRules(c.db).Replace(context.Background(), []foodrule.Rule{{Weekdays: []string{"fri"}, Food: "fish"}}))
-	_, texts = c.say("Thanks", "", "Your rule is saved for every week.")
+	_, texts = c.say("Is the rule saved?", "", "Your rule is saved for every week.")
 	assert.Equal(t, []string{"Your rule is saved for every week."}, texts, "tapped")
 }

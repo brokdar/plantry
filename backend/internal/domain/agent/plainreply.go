@@ -237,9 +237,8 @@ type replyTurn struct {
 	// ruleOffered: the app shows a food rule to save under the reply; ruleRefused:
 	// one was asked for and not offered; ruleKnown: it is saved already (noteRule).
 	ruleOffered, ruleRefused, ruleKnown bool
-	// ruleOpen: a rule offered earlier is not saved; ruleOpenLast: the last reply
-	// offered it (openOffer).
-	ruleOpen, ruleOpenLast bool
+	// ruleOpen: the message is about a rule offered earlier and not saved (openOffer).
+	ruleOpen bool
 	// noted: the turn noted a taste, a health statement or a week theme.
 	noted bool
 	// drops, when set, collects every sentence of the model's final text the

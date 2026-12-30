@@ -72,8 +72,8 @@ type RunRequest struct {
 	// plan are the numbers of the plan page's verdict and the days the user
 	// keeps a break on, as the turn began (planNumbers).
 	plan planNumbers
-	// ruleOpen and ruleOpenLast tell of a food rule offered and not saved (openOffer).
-	ruleOpen, ruleOpenLast bool
+	// ruleOpen: the message is about a food rule offered and not saved (openOffer).
+	ruleOpen bool
 	// Effort is the reasoning effort (ai.reasoning_effort.chat); empty: the
 	// provider default.
 	Effort string
@@ -128,7 +128,7 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 
 	requests, turns, conts, continuation, wrapUp := 0, 0, 0, false, false
 	// What the final reply is judged against and completed with (see composeReply).
-	turnReply := replyTurn{user: req.UserText, numbers: map[string]bool{}, locale: req.Locale, foods: req.FoodNames, earlier: earlierUserTexts(req.History), state: map[string]bool{}, dates: map[dateKey]bool{}, unmet: req.unmet, underFloor: req.underFloor, goals: req.plan.goals, figures: req.plan.figures, keptDays: req.plan.keptDays, ruleOpen: req.ruleOpen, ruleOpenLast: req.ruleOpenLast}
+	turnReply := replyTurn{user: req.UserText, numbers: map[string]bool{}, locale: req.Locale, foods: req.FoodNames, earlier: earlierUserTexts(req.History), state: map[string]bool{}, dates: map[dateKey]bool{}, unmet: req.unmet, underFloor: req.underFloor, goals: req.plan.goals, figures: req.plan.figures, keptDays: req.plan.keptDays, ruleOpen: req.ruleOpen}
 	stateNumbers(req.SystemPrompt, turnReply.state)
 	datesIn(planState(req.SystemPrompt), turnReply.dates, false)
 	turnReply.year = isoYear(planState(req.SystemPrompt))

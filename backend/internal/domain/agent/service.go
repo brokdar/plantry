@@ -301,8 +301,8 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 		unmet:          unmet,
 		underFloor:     underFloorBlock(dayKcal, st),
 		plan:           planNumbersOf(board),
+		ruleOpen:       openOffer(req.UserText, history, st),
 	}
-	runReq.ruleOpen, runReq.ruleOpenLast = openOffer(history, st)
 	if chatProgrammatic {
 		runReq.CodeExecution = true
 		switch {
