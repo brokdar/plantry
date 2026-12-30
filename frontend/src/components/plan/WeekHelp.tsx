@@ -18,6 +18,7 @@ import { cellLabel } from "@/lib/plan/meal-actions"
 import { figureOf, isOpenFigure } from "@/lib/plan/verdict"
 import {
   useApplyAlternative,
+  useIsApplying,
   useWeekHelp,
   type DescribeAlsoChanged,
 } from "@/lib/queries/meal"
@@ -30,7 +31,8 @@ const action = "h-11 md:pointer-fine:h-8"
  * What helps a week that does not fit (`POST /api/plan/ways`), asked when it
  * opens and again after every change of the plan: changes the server tried,
  * each applied with one Undo, and facts beside them, which are never said to
- * be the reason. While it asks, the last answer keeps its place, unseen.
+ * be the reason. While it asks or a change is saved, the last answer keeps its
+ * place, unseen.
  */
 export function WeekHelp({
   id,
@@ -50,7 +52,11 @@ export function WeekHelp({
   const { t } = useTranslation()
   const help = useWeekHelp(plan.window.start)
   const apply = useApplyAlternative(describe)
-  // A second tap can come before the buttons are drawn disabled.
+  // Also a change applied before the list was closed and opened again.
+  const saving = useIsApplying()
+  const busy = help.isFetching || saving
+  const region = useRef<HTMLDivElement>(null)
+  // A second tap can come before the buttons are hidden.
   const applying = useRef(false)
 
   function applyWay(way: WeekWay) {
@@ -63,23 +69,31 @@ export function WeekHelp({
     apply.mutateAsync({ plateId: way.plate_id, alt: way }).then(done, done)
   }
 
+  const none = t(`plan.week.help.${noneKey(plan)}`)
+  const ways = help.data?.ways ?? []
   return (
     <div
+      ref={region}
       id={id}
       role="region"
+      tabIndex={-1}
       aria-label={t("plan.week.hint_help")}
-      aria-busy={help.isFetching}
+      aria-busy={busy}
       data-testid="week-help"
-      className="relative min-h-11 flex-[1_1_100%] text-small"
+      className="relative min-h-11 flex-[1_1_100%] text-small outline-none"
     >
-      {help.isFetching && (
+      <p role="status" className="sr-only">
+        {!busy &&
+          help.data &&
+          (ways.length > 0
+            ? t("plan.week.help.found", { count: ways.length })
+            : none)}
+      </p>
+      {busy && (
         <Skeleton className="absolute inset-0 max-w-[70ch] rounded-cell" />
       )}
       <div
-        className={cn(
-          "flex max-w-[70ch] flex-col gap-3",
-          help.isFetching && "invisible"
-        )}
+        className={cn("flex max-w-[70ch] flex-col gap-3", busy && "invisible")}
       >
         {help.isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-x-4">
@@ -87,7 +101,11 @@ export function WeekHelp({
             <Button
               variant="outline"
               className={action}
-              onClick={() => void help.refetch()}
+              onClick={() => {
+                // The button goes: the focus stays with the list.
+                region.current?.focus({ preventScroll: true })
+                void help.refetch()
+              }}
             >
               {t("common.retry")}
             </Button>
@@ -95,17 +113,14 @@ export function WeekHelp({
         ) : (
           help.data && (
             <>
-              {help.data.ways.length === 0 && (
-                <p className="text-ink">{t("plan.week.help.none")}</p>
-              )}
+              {ways.length === 0 && <p className="text-ink">{none}</p>}
               <ul className="flex flex-col gap-3">
-                {help.data.ways.map((way) => (
+                {ways.map((way) => (
                   <WayRow
                     key={`${way.date}-${way.kind}-${way.food_id}`}
                     id={`${id}-${way.date}`}
                     way={way}
                     plan={plan}
-                    disabled={apply.isPending}
                     onPoint={onPoint}
                     onApply={() => applyWay(way)}
                   />
@@ -122,6 +137,21 @@ export function WeekHelp({
   )
 }
 
+/** What to say without a way. The server looks for ways of the days that are
+ *  off from today on: only with such a day was anything looked for. */
+function noneKey(plan: Plan): "none" | "none_off" | "none_due" {
+  const judged = plan.days.filter((d) => d.verdict)
+  if (
+    judged.some(
+      (d) => d.verdict?.state === "off" && d.date >= plan.window.today
+    )
+  )
+    return "none"
+  return judged.some((d) => d.verdict?.figures.some((f) => f.state !== "ok"))
+    ? "none_due"
+    : "none_off"
+}
+
 /** Side by side where there is room, else the action below (`HintList`). */
 const row =
   "flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-ink-muted"
@@ -131,14 +161,12 @@ function WayRow({
   id,
   way,
   plan,
-  disabled,
   onPoint,
   onApply,
 }: {
   id: string
   way: WeekWay
   plan: Plan
-  disabled: boolean
   onPoint: (key: string | null) => void
   onApply: () => void
 }) {
@@ -148,6 +176,9 @@ function WayRow({
   const point = () => onPoint(`${way.date}|${way.slot_id}`)
   const slotName = (slot: number) =>
     slotLabel(t, plan.slots.find((s) => s.id === slot)?.name_key ?? "")
+  // Kept is not fine: such a week is never said to fit (`weekSentence`).
+  const kept =
+    !!plan.verdict && plan.verdict.kept + plan.verdict.breaks_kept > 0
   const list = new Intl.ListFormat(i18n.language, { type: "conjunction" })
   return (
     <li
@@ -167,6 +198,7 @@ function WayRow({
         <span className="tabular-nums">
           {effectText(way, plan, i18n)}
           {way.week_state_after === "fits" &&
+            !kept &&
             ` ${t("plan.week.help.week_fits")}`}
         </span>
         {way.check_label && (
@@ -185,7 +217,6 @@ function WayRow({
         variant="outline"
         aria-describedby={id}
         className={action}
-        disabled={disabled}
         onClick={onApply}
       >
         {t("plan.week.help.apply")}
@@ -228,7 +259,8 @@ function CauseRow({ cause }: { cause: WeekCause }) {
   )
 }
 
-/** The change in words: "1¼ instead of 1½ portions of Banana shake". */
+/** The change in words: "1¼ instead of 1½ portions of Banana shake". The
+ *  amounts are per eater, said where more than one eats. */
 function changeText(way: WeekWay, plan: Plan, f: Formatter): string {
   const portions = way.unit === "portion"
   const amount = (n: number) =>
@@ -238,17 +270,21 @@ function changeText(way: WeekWay, plan: Plan, f: Formatter): string {
           amount: formatAmount(n, f),
         })
       : formatQuantity(n, way.unit, f, 0)
-  const { food, kind } = way
-  if (kind === "portion") {
+  const plate = plan.cells.find((c) => c.plate?.id === way.plate_id)?.plate
+  const food =
+    (plate?.eaters ?? 1) > 1
+      ? f.t("plan.week.help.each", { food: way.food })
+      : way.food
+  if (way.kind === "portion") {
     return f.t("plan.week.help.way_portion", {
       food,
       from: amount(way.from ?? 0),
       to: portions ? formatAmount(way.to, f) : formatNumber(way.to, f),
     })
   }
-  const old = plan.cells
-    .find((c) => c.plate?.id === way.plate_id)
-    ?.plate?.components.find((c) => c.food_id === way.replaces)?.food_name
+  const old = plate?.components.find(
+    (c) => c.food_id === way.replaces
+  )?.food_name
   return f.t(`plan.week.help.way_${old ? "swap" : "add"}`, {
     food,
     old,
@@ -257,7 +293,8 @@ function changeText(way: WeekWay, plan: Plan, f: Formatter): string {
 }
 
 /** The figures of the day that are off now, before and after. A way is only
- *  told when the server found its day to fit with it. */
+ *  told when the server found its day to fit with it, which also covers a day
+ *  with a figure the user kept: that one is not said to fit. */
 function effectText(way: WeekWay, plan: Plan, f: Formatter): string {
   const verdict = plan.days.find((d) => d.date === way.date)?.verdict
   const off = (["kcal", "protein"] as const).filter((q) =>
@@ -273,7 +310,8 @@ function effectText(way: WeekWay, plan: Plan, f: Formatter): string {
       after: formatNumber(after, f, digits),
     })
   })
-  return f.t("plan.week.help.day_fits", {
+  const kept = verdict?.figures.some((fig) => fig.kept)
+  return f.t(`plan.week.help.day_${kept ? "moves" : "fits"}`, {
     day: weekdayShort(way.date, f),
     figures: figures.join(", "),
   })

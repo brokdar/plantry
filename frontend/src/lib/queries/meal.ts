@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -143,6 +148,13 @@ export function useAlternatives(
   })
 }
 
+const APPLY_KEY = ["apply-alternative"]
+
+/** An alternative or a way is being saved, by whatever part of the screen. */
+export function useIsApplying() {
+  return useIsMutating({ mutationKey: APPLY_KEY }) > 0
+}
+
 /** What helps the week (writes nothing). Always asked anew when it opens, and
  *  again after every plan change while it is open. */
 export function useWeekHelp(start: string) {
@@ -168,6 +180,7 @@ export function useApplyAlternative(describe?: DescribeAlsoChanged) {
   const { t } = useTranslation()
   const offerRevert = useRevertUndo()
   return useMutation({
+    mutationKey: APPLY_KEY,
     mutationFn: async ({
       plateId,
       alt,

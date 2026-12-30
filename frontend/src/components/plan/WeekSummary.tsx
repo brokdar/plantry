@@ -89,7 +89,6 @@ export function WeekSummary({
   const helpId = useId()
   // The meal of the way pointed at.
   const [wayCell, setWayCell] = useState<string | null>(null)
-  const section = useRef<HTMLElement>(null)
   const sentenceRef = useRef<HTMLParagraphElement>(null)
   const note = plan.planner_note
   // The newest note that is no news here: the one the board opened on, unless
@@ -209,14 +208,16 @@ export function WeekSummary({
    *  unless the user has moved on. */
   function focusSentence() {
     const active = document.activeElement
-    if (active === document.body || section.current?.contains(active)) {
+    if (
+      active === document.body ||
+      document.getElementById(helpId)?.contains(active)
+    ) {
       sentenceRef.current?.focus({ preventScroll: true })
     }
   }
 
   return (
     <section
-      ref={section}
       aria-label={t("plan.week.label")}
       data-testid="week-summary"
       className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[12px] border border-line bg-panel px-[18px] py-3.5"
