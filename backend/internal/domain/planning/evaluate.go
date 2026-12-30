@@ -57,7 +57,7 @@ type Evaluation struct {
 	// reaches (State.aheadReach).
 	ahead int
 	// wants is how many wants of the run's food rules are met (State.wantsMet).
-	wants int
+	wants [2]int
 }
 
 // WeekEval is the weekly kcal ledger per eater over the window's complete

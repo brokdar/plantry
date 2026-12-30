@@ -6,7 +6,7 @@ v1.29 is a copy of v1.28 with the row below. "Goulash once a week" and "vegetari
 
 | ID | Change |
 |---|---|
-| PL (day before week) | What a meal or a day asks for goes before what one meal of the week is enough for (a dish or an ingredient wanted without a day), whoever says which; inside each of the two a standing want goes before a wish's. A dish of the week is not preferred for a meal when a meal that would eat it asks for something else, also when an earlier meal of that day cooks it. A dish wanted once a week and for a day is cooked for the day, which meets both. The limits, the allergens, the diet, every never and the kitchen's minutes still go first, and no meal stays empty for a want. |
+| PL (day before week) | What a meal or a day asks for goes before what one meal of the week is enough for (a dish or an ingredient wanted without a day), whoever says which; inside each of the two a standing want goes before a wish's. That holds for the choice of a dish and for every later change of the plan. A meal that only the batch of an earlier one can feed counts too: a dish that keeps what it asks for goes before the dish of the week; where no dish does, the dish of the week goes first. A dish wanted once a week and for a day is cooked for the day, which meets both, when that day can still cook it for all its meals; else it is cooked when it can be. The limits, the allergens, the diet, every never and the kitchen's minutes still go first, and no meal stays empty for a want. |
 
 ---
 # Plantry assistant: behaviour spec v1.28 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)

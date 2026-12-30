@@ -396,7 +396,7 @@ func (s State) aheadReach() (n int) {
 // keepsBatches reports whether a change keeps every meal that continues a run
 // (State.SameDish), every meal of the next week a batch reaches and every want met.
 func (e Evaluation) keepsBatches(before Evaluation) bool {
-	return e.runs >= before.runs && e.ahead >= before.ahead && e.wants >= before.wants
+	return e.runs >= before.runs && e.ahead >= before.ahead && slices.Compare(e.wants[:], before.wants[:]) >= 0
 }
 
 // eatFirst reports whether a meal eats from batch a before batch b, both of an
