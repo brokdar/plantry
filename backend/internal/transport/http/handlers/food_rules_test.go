@@ -44,11 +44,13 @@ func TestFoodRules_SaveAndRead(t *testing.T) {
 	list := fmt.Sprintf(`{"items":[
 		{"weekdays":["fri"],"slot_id":null,"rule":"never","food":"Fisch"},
 		{"weekdays":[],"slot_id":%d,"rule":"want","food":"Linsen"},
-		{"rule":"never","food":"Koriander"}]}`, a.dinner)
+		{"rule":"never","food":"Koriander"},
+		{"rule":"never","food":"Linsensalat"}]}`, a.dinner)
 	want := []any{
 		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0},
 		map[string]any{"weekdays": []any{}, "slot_id": float64(a.dinner), "rule": "want", "food": "Linsen", "dishes": 1.0},
 		map[string]any{"weekdays": []any{}, "slot_id": nil, "rule": "never", "food": "Koriander", "dishes": 0.0},
+		map[string]any{"weekdays": []any{}, "slot_id": nil, "rule": "never", "food": "Linsensalat", "dishes": 1.0}, // a side
 	}
 	code, body = a.do(http.MethodPut, "/api/food-rules", list)
 	require.Equal(t, http.StatusOK, code, body)
