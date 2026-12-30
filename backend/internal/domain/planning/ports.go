@@ -81,6 +81,9 @@ type ChooseInput struct {
 	// (spreadDishes): 0 without it, n for the breakfasts and snacks and the
 	// lunches and dinners of the window's first n-1 days.
 	spread int
+	// before are the cooks a walk makes on the day before the meal that wants the
+	// dish (cookDayBefore).
+	before []dayBefore
 }
 
 // SideSwap is the side a side scope replaces: its session's occasion and

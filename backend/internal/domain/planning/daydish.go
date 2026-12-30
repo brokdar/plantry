@@ -171,8 +171,8 @@ func (h *planner) coldInstead(c plate.CellKey) (bool, error) {
 // prop) and costs nothing that one gives (dayCost.holds). The lunches and
 // dinners of all days are spread first, then of one day less at the week's end
 // until a walk holds, at last those of no day, only the breakfasts and snacks.
-func spreadDishes(in ChooseInput, h *planner, prop Proposal, err error) (*planner, Proposal) {
-	if _, limited := in.State.Settings.dayDishLimit(); !limited || err != nil {
+func spreadDishes(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) {
+	if _, limited := in.State.Settings.dayDishLimit(); !limited {
 		return h, prop
 	}
 	plain := dayCostOf(in, prop, true)

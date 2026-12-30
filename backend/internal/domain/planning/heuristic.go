@@ -39,19 +39,38 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 	if in.Side != nil {
 		prop, err = h.side(*in.Side)
 	} else {
-		h, prop, err = walkWeek(in)
-		h, prop = spreadDishes(in, h, prop, err)
-		if err == nil {
-			// The week's meat budget and one fish meal, by verified swaps
-			// (the picks above only weigh them as tie-breaks).
-			var notes []string
-			prop, notes = guardWeek(in.State, in.Target, prop, idSet(in.Exclude), in.wantsFish(), sidePickerFor(in, prop))
-			prop = varyBatches(in.State, in.Target, prop, idSet(in.Exclude))
-			prop.Notes = joinNotes(append([]string{prop.Notes}, notes...)...)
+		if h, prop, err = walkWeek(in); err == nil {
+			h, prop = settleWalk(in, h, prop)
 		}
 	}
 	h.recordChoices(ctx)
 	return prop, err
+}
+
+// settleWalk is the plan of a walk: with what it cooks the day before (cookDayBefore)
+// and the passes over the finished walk. The passes change both plans, so it gives way to
+// the finished plan without those cooks where it misses a want of that one or costs more.
+func settleWalk(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) {
+	passes := func(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) {
+		h, prop = spreadDishes(in, h, prop)
+		// The week's meat budget and one fish meal, by verified swaps
+		// (the picks above only weigh them as tie-breaks).
+		prop, notes := guardWeek(in.State, in.Target, prop, idSet(in.Exclude), in.wantsFish(), sidePickerFor(in, prop))
+		prop = varyBatches(in.State, in.Target, prop, idSet(in.Exclude))
+		prop.Notes = joinNotes(append([]string{prop.Notes}, notes...)...)
+		return h, prop
+	}
+	ahead, ah, ap := cookDayBefore(in, h, prop)
+	ah, ap = passes(ahead, ah, ap)
+	if len(ahead.before) == 0 {
+		return ah, ap
+	}
+	h, prop = passes(in, h, prop)
+	if losesWant(Merge(in.State, in.Target, prop).wants(), Merge(in.State, in.Target, ap).wants()) ||
+		dayCostOf(in, ap, true).dearer(dayCostOf(in, prop, true), in.MaxCookDays == 0) {
+		return h, prop
+	}
+	return ah, ap
 }
 
 // walkWeek is the walk over the target's cells with its reruns: for meals the
@@ -299,6 +318,12 @@ func newPlanner(in ChooseInput) *planner {
 		}
 	}
 	h.closeDays()
+	for _, b := range in.before {
+		if h.forced == nil {
+			h.forced = map[cellID]plate.CellKey{}
+		}
+		h.forced[idOf(b.cook)] = b.meal
+	}
 	return h
 }
 
@@ -406,7 +431,7 @@ func (h *planner) plan() (Proposal, error) {
 		// earlier cell eats from the latest proposed session that may still
 		// feed it, which cooks more; so does any cell of a day that may not
 		// cook again. Only a cell nothing can feed cooks early.
-		if h.s.Settings.BatchCooking && (maxed || !h.lastOpenOfDay(c)) {
+		if h.s.Settings.BatchCooking && (maxed || !h.lastOpenOfDay(c) || h.cookedBefore(c) != nil) {
 			if h.s.runDays(c.SlotID) > 0 {
 				if h.growRun(c, maxed) {
 					continue
@@ -1949,6 +1974,9 @@ func (h *planner) isForced(c plate.CellKey) bool {
 // cell a forced cook on c is for; true when c is not forced.
 func (h *planner) reachesForced(f FoodFacts, c plate.CellKey) bool {
 	target, ok := h.forced[idOf(c)]
+	if slices.ContainsFunc(h.in.before, func(b dayBefore) bool { return b.cook.Equal(c) && !b.foods[f.ID] }) {
+		return false
+	}
 	if ok && h.s.fewDays() && h.x.mealOf(target.SlotID) == mealFull && !h.mayFeed(f, target) {
 		return false
 	}
