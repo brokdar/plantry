@@ -7,11 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
@@ -93,4 +95,70 @@ func TestH5_StandingRules(t *testing.T) {
 		})
 	}
 	assert.Positive(t, total, "the weeks have such meals")
+}
+
+// PL (day before week, v1.29): what a day asks for is met before a dish one meal of
+// the week is enough for, also when only a wish asks for the day, and a dish wanted
+// once a week and for a day is cooked for the day.
+func TestPL_ADayGoesBeforeADishOfTheWeek(t *testing.T) {
+	for _, h := range households {
+		s := newEnv(t, "gen-"+h, plannerWks[0]).st()
+		var dishes []string
+		for _, f := range s.Foods {
+			if holdsNamed(f, "meat") && f.Role == food.RoleMain {
+				dishes = append(dishes, f.Name)
+			}
+		}
+		slices.Sort(dishes)
+		for _, dish := range dishes[:min(3, len(dishes))] {
+			week := foodrule.Rule{Want: true, Food: dish}
+			for name, c := range map[string]struct {
+				day   time.Weekday
+				rules []foodrule.Rule
+				wish  []planning.FoodRule
+				met   func(eaten []planning.FoodFacts) bool
+			}{
+				"the same dish": {
+					day:   time.Wednesday,
+					rules: []foodrule.Rule{week, {Want: true, Food: dish, Weekdays: []string{"wed"}}},
+					met: func(eaten []planning.FoodFacts) bool {
+						return slices.ContainsFunc(eaten, func(f planning.FoodFacts) bool { return f.Name == dish })
+					},
+				},
+				"a wish for the day": {
+					day:   time.Saturday, // the first day of the week, where the dish would go
+					rules: []foodrule.Rule{week},
+					wish:  []planning.FoodRule{{Want: true, Food: "vegetarian", Weekdays: []string{"sat"}}},
+					met: func(eaten []planning.FoodFacts) bool {
+						return !slices.ContainsFunc(eaten, func(f planning.FoodFacts) bool { return holdsNamed(f, "meat") || holdsNamed(f, "fish") })
+					},
+				},
+			} {
+				t.Run(h+"/"+dish+"/"+name, func(t *testing.T) {
+					e := newEnv(t, "gen-"+h, plannerWks[0])
+					require.NoError(t, testsvc.FoodRules(e.db).Replace(e.ctx, c.rules))
+					req := planning.Request{Start: plannerWks[0], Today: today, Chooser: airun.ChooserHeuristic}
+					if c.wish != nil {
+						e.deps.Extractor = ruleReader{c.wish}
+						req.Chooser, req.Instruction = airun.ChooserLLM, "food rules"
+					}
+					id, err := planning.NewService(e.deps).Generate(e.ctx, req)
+					require.NoError(t, err)
+					run, err := e.deps.Runs.PlanRun(e.ctx, id)
+					require.NoError(t, err)
+					require.NotEqual(t, airun.StatusError, run.Status, run.Notes)
+					after, eaten := e.st(), []planning.FoodFacts{}
+					for _, p := range after.Plates {
+						if after.Window.Contains(p.Date) && p.Date.Weekday() == c.day && (slotWord(after, p.SlotID) == "lunch" || slotWord(after, p.SlotID) == "dinner") {
+							for _, pc := range p.Components {
+								eaten = append(eaten, after.Foods[pc.FoodID])
+							}
+						}
+					}
+					require.NotEmpty(t, eaten)
+					assert.True(t, c.met(eaten), run.Notes)
+				})
+			}
+		}
+	}
 }

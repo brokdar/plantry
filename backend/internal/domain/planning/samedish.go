@@ -220,7 +220,7 @@ func (h *planner) runSpan(f FoodFacts, cook plate.CellKey, slotID int64, want in
 		if o.SlotID != slotID || c.Mode != availability.ModePlan || !h.s.Window.Contains(o.Date) || plate.Before(o, cook, h.order) {
 			continue
 		}
-		if h.done[idOf(o)] || !h.x.inTarget(o) || len(h.x.byCell[idOf(o)]) > 0 || h.s.barredAt(f, o) || (!o.Equal(cook) && missed(h.openWants(o), f) > 0) {
+		if h.done[idOf(o)] || !h.x.inTarget(o) || len(h.x.byCell[idOf(o)]) > 0 || h.s.barredAt(f, o) || (!o.Equal(cook) && slices.ContainsFunc(h.openWants(o), func(r planFoodRule) bool { return !r.foods[f.ID] })) {
 			if len(cells) == 0 {
 				continue
 			}

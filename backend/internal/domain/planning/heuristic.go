@@ -1696,7 +1696,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		// what the household likes better, but not one too light or with too
 		// little protein for its days: it is on that many of them.
 		runWeak, runKey := 0.0, 0.0
-		starves, missesWant, wantedLater := wantRank(f)
+		starves, missesDay, missesWeek, wantedLater := wantRank(f)
 		if runs {
 			runWeak = max(tooLight, b2f(f.Macros.Protein < runProtein*f.Macros.Kcal))
 			runKey = -float64(len(h.runSpan(f, c, runSlot, h.s.runDays(runSlot))))
@@ -1708,7 +1708,7 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
 			// A household that cooks on few days keeps its meat days (H5)
 			// before the meal the cook is forced for.
-			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), starves, used, kept, missesWant, wantedLater, recent, b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
+			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), starves, used, kept, missesDay, missesWeek, wantedLater, recent, b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), tooLight, last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}

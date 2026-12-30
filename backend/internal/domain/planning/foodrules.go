@@ -546,7 +546,7 @@ func (s State) neverFish() bool {
 }
 
 // weight is what a want counts when wants compete for a meal: a standing one
-// goes before every want of a wish.
+// goes before every want of a wish in the same group of missed.
 func (r FoodRule) weight() int {
 	if r.Standing {
 		return 100
@@ -678,7 +678,7 @@ func (x *index) ruleBreaks() []Issue {
 func (h *planner) openWants(c plate.CellKey) []planFoodRule {
 	var out []planFoodRule
 	for _, r := range h.s.foodRules {
-		if !r.Want || !r.cells[idOf(c)] || h.wantMet(r, c) {
+		if !r.Want || !r.cells[idOf(c)] || h.wantMet(r, c) || h.waits(r, c) {
 			continue
 		}
 		if slices.ContainsFunc(h.supplies, func(sup *supply) bool {
@@ -691,6 +691,23 @@ func (h *planner) openWants(c plate.CellKey) []planFoodRule {
 		}
 	}
 	return out
+}
+
+// waits reports whether the want of the week r leaves the meal c to a later one: an
+// open meal that asks, for its own day, for a dish that meets r too.
+func (h *planner) waits(r planFoodRule, c plate.CellKey) bool {
+	return r.weekly() && slices.ContainsFunc(h.s.foodRules, func(q planFoodRule) bool {
+		if !q.Want || q.weekly() || slices.ContainsFunc(slices.Collect(maps.Keys(q.foods)), func(id int64) bool { return h.s.Foods[id].isDish() && !r.foods[id] }) {
+			return false
+		}
+		return slices.ContainsFunc(h.open, func(o plate.CellKey) bool {
+			if !q.cells[idOf(o)] || !r.cells[idOf(o)] || h.done[idOf(o)] || !plate.Before(c, o, h.order) || h.wantMet(q, o) {
+				return false
+			}
+			dishes, _ := h.dishesFor(q, o)
+			return len(dishes) > 0
+		})
+	})
 }
 
 // dishesFor are the dishes of the want that may be cooked on c without breaking the
@@ -802,25 +819,31 @@ func (h *planner) wantMet(r planFoodRule, o plate.CellKey) bool {
 		})
 }
 
-// missed is how many of the wants a dish does not meet, by weight.
-func missed(wants []planFoodRule, f FoodFacts) (n int) {
+// missed is how many of the wants a dish does not meet, by weight: those of the meal
+// or its day, and those one meal of the week is enough for, which another day can meet.
+func missed(wants []planFoodRule, f FoodFacts) (day, week int) {
 	for _, r := range wants {
-		if !r.foods[f.ID] {
-			n += r.weight()
+		switch {
+		case r.foods[f.ID]:
+		case r.weekly():
+			week += r.weight()
+		default:
+			day += r.weight()
 		}
 	}
-	return n
+	return day, week
 }
 
 // wantRank ranks the dishes for c by the rules: starves is 1 for one that leaves a
-// later meal of the day empty (starvedBy), miss the wants of c it misses, later -1
-// for one a later meal wants that cannot cook it and that a batch from c reaches, 1
-// for one of the last a later want can be met with or a later meal of a never can
-// eat. h.again are the dishes a want takes again: they rank as if they were not
-// eaten lately.
-func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (starves, miss, later float64) {
+// later meal of the day empty (starvedBy), missDay and missWeek are the wants of c it
+// misses (missed), later is -1 for one a later meal wants that cannot cook it and that
+// a batch from c reaches, 1 for one of the last a later want can be met with or a later
+// meal of a never can eat. That a dish is wanted once a week counts for nothing where
+// it breaks what a meal that would eat it asks for. h.again are the dishes a want takes
+// again: they rank as if they were not eaten lately.
+func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (starves, missDay, missWeek, later float64) {
 	if len(h.s.foodRules) == 0 {
-		return func(FoodFacts) (float64, float64, float64) { return 0, 0, 0 }
+		return func(FoodFacts) (float64, float64, float64, float64) { return 0, 0, 0, 0 }
 	}
 	here := h.openWants(c)
 	h.again = map[int64]bool{}
@@ -841,10 +864,20 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (starves, miss, late
 	if last {
 		starved = h.starvedBy(c)
 	}
+	asks := func(meals ...plate.CellKey) (out []planFoodRule) { // what the meals want for themselves or their day
+		for _, o := range meals {
+			out = append(out, slices.DeleteFunc(h.openWants(o), planFoodRule.weekly)...)
+		}
+		return out
+	}
+	fed := asks(starved...)
 	for _, r := range h.s.foodRules {
 		ruled := r.cells[idOf(c)]
 		if !r.Want && ruled {
 			continue // c is no better place for a dish than the later meals
+		}
+		if h.waits(r, c) {
+			continue
 		}
 		var open []plate.CellKey
 		for _, o := range h.open {
@@ -878,18 +911,28 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (starves, miss, late
 				continue
 			}
 			comesAgain(r, o)
+			var asked []planFoodRule
+			if r.weekly() {
+				asked = append(asks(o), fed...)
+			}
 			for id := range r.foods {
-				ahead[id] = ahead[id] || (h.s.feedsUntil(h.s.Foods[id], c, o) && !h.s.refusesAt(h.s.Foods[id], o))
+				f := h.s.Foods[id]
+				broken, _ := missed(asked, f)
+				ahead[id] = ahead[id] || (h.s.feedsUntil(f, c, o) && !h.s.refusesAt(f, o) && broken == 0)
 			}
 		}
 	}
-	return func(f FoodFacts) (float64, float64, float64) {
+	return func(f FoodFacts) (float64, float64, float64, float64) {
 		later := b2f(scarce[f.ID])
 		if ahead[f.ID] {
 			later = -1
 		}
 		starves := slices.ContainsFunc(starved, func(o plate.CellKey) bool { return h.s.barredAt(f, o) })
-		return b2f(starves), float64(missed(here, f)), later
+		day, week := missed(here, f)
+		if broken, _ := missed(fed, f); broken > 0 {
+			_, week = missed(here, FoodFacts{})
+		}
+		return b2f(starves), float64(day), float64(week), later
 	}
 }
 
