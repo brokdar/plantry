@@ -77,6 +77,7 @@ var describers = map[string]describer{
 	"confirm":                   fixed(llm.StepWrite, "confirm"),
 	"unlock":                    fixed(llm.StepWrite, "unlock"),
 	"record_preference":         fixed(llm.StepWrite, "record_preference"),
+	offerFoodRuleName:           fixed(llm.StepRead, offerFoodRuleName),
 	"create_variant":            descRecipeWrite,
 	"edit_recipe":               descRecipeWrite,
 	"set_recipe_attributes":     descRecipeWrite,

@@ -98,6 +98,12 @@ func TestMessageLang_ShortQuestionsDecide(t *testing.T) {
 		{[]string{"Thanks", "Mach den Freitag leichter"}, "de", "en"},
 		{[]string{"Sure, save it", "Mach den Freitag leichter"}, "de", "en"},
 		{[]string{"yes please, Käsespätzle on Friday", "Mach den Freitag leichter"}, "de", "en"},
+		// A lasting wish is often just such words, and may name a dish of the other language.
+		{[]string{"Freitags nie Fisch"}, "en", "de"},
+		{[]string{"Immer Porridge", "Make Friday lighter"}, "en", "de"},
+		{[]string{"Never fish"}, "de", "en"},
+		{[]string{"Never Käsespätzle on Fridays"}, "de", "en"},
+		{[]string{"Sonntagsbraten every Sunday", "Mach den Freitag leichter"}, "de", "en"},
 		{[]string{"Okay", "Mach den Freitag leichter"}, "en", "de"}, // ok/okay decide nothing: the earlier message does
 	} {
 		assert.Equal(t, c.want, agent.MessageLangCode(c.texts, foods, c.locale), c.texts[0])

@@ -126,6 +126,8 @@ type Services struct {
 	Recipes RecipeTools
 	// Taste may be nil: record_preference then records no taste statement.
 	Taste TasteStatements
+	// FoodRules may be nil: offer_food_rule is then not registered.
+	FoodRules FoodRuleOffers
 	// Finds wire find_recipe; a nil Requester leaves it out.
 	Finds FindTools
 	// Themes wire set_week_theme; a nil Setter leaves it out.
@@ -425,6 +427,9 @@ func defaultTools(svc Services) []Tool {
 	}
 	if svc.Undo != nil {
 		tools = append(tools, toolUndoLastChange(svc))
+	}
+	if svc.FoodRules != nil {
+		tools = append(tools, toolOfferFoodRule(svc))
 	}
 	tools = append(tools, recipeTools(svc)...)
 	if svc.Finds.Requester != nil {

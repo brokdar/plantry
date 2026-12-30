@@ -94,6 +94,8 @@ type chatTurn struct {
 	// away is set when the message says the user is away (awayStated): a day
 	// that leaves the plan is then an away day, not a day of 0 kcal.
 	away bool
+	// said is what the user wrote in the conversation, the newest first.
+	said []string
 }
 
 type turnKey struct{}

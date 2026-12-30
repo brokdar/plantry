@@ -234,6 +234,9 @@ type replyTurn struct {
 	undoable []*replyBlock
 	// recipes are the turn's recipe changes, saved or waiting for a yes (noteRecipe).
 	recipes []recipeChange
+	// ruleOffered: the app shows a food rule to save under the reply; ruleUnsaved:
+	// one was asked for and is not saved (noteRule).
+	ruleOffered, ruleUnsaved bool
 	// drops, when set, collects every sentence of the model's final text the
 	// reply leaves out, with the reason (F6: agent.reply.lint).
 	drops *[]lintDrop
@@ -506,8 +509,8 @@ func messageLang(texts, foods []string, locale string) (lang, bool) {
 // shared marker words; none is a word of the other language ("was", "will",
 // "so", "in", "ok", "okay" stay out).
 var (
-	englishAsk = regexp.MustCompile(`(?i)\b(how|what|when|why|which|where|who|does|do|did|much|many|long|take|takes|it|this|that|there|have|has|for|at|today|tomorrow|would|could|should|me|i|we|our|make|less|more|thanks|thank|sure|save|great|fine|perfect)\b`)
-	germanAsk  = regexp.MustCompile(`(?i)\b(wie|wann|warum|wieso|weshalb|wo|woher|wohin|welche\w*|wieviel\w*|dauer\w*|gibt|kostet|brauch\w*|kann|soll|sollte|hat|habe|haben|sind|lange|viel|viele|heute|morgen|gestern|schon|etwas|bei|von|zu|uns|wir|es|sie|er|essen|danke|passt|gerne?|genau|prima|mach\w*|speicher\w*)\b`)
+	englishAsk = regexp.MustCompile(`(?i)\b(how|what|when|why|which|where|who|does|do|did|much|many|long|take|takes|it|this|that|there|have|has|for|at|today|tomorrow|would|could|should|me|i|we|our|make|less|more|thanks|thank|sure|save|great|fine|perfect|never|always|every|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b`)
+	germanAsk  = regexp.MustCompile(`(?i)\b(wie|wann|warum|wieso|weshalb|wo|woher|wohin|welche\w*|wieviel\w*|dauer\w*|gibt|kostet|brauch\w*|kann|soll|sollte|hat|habe|haben|sind|lange|viel|viele|heute|morgen|gestern|schon|etwas|bei|von|zu|uns|wir|es|sie|er|essen|danke|passt|gerne?|genau|prima|mach\w*|speicher\w*|nie|niemals|immer|jede[nrsm]?|(?:mon|diens|donners|frei|sams|sonn)tags|mittwochs)\b`)
 )
 
 // languageLine is the prompt's last line: the turn's language, computed in
@@ -1329,6 +1332,9 @@ func lintModelText(text string, t replyTurn, lg lang) string {
 	if t.deniesFound(text) {
 		return "not_found"
 	}
+	if t.claimsRule(text) {
+		return "rule_claim"
+	}
 	withBlock := t.write && t.block != nil
 	if withBlock {
 		if banned.MatchString(stripExtraPerson(text)) {
@@ -1649,7 +1655,7 @@ func composeModelReply(model string, t replyTurn) string {
 		}
 		text = strings.Join(kept, " ")
 	}
-	if text == "" && strings.TrimSpace(model) != "" && t.block == nil && !t.coded && len(t.recipes) == 0 {
+	if text == "" && strings.TrimSpace(model) != "" && t.block == nil && !t.coded && len(t.recipes) == 0 && !t.ruleOffered {
 		if lg == langDE {
 			return fallbackDE
 		}
@@ -1663,7 +1669,7 @@ func composeModelReply(model string, t replyTurn) string {
 		// (V81 L2, tune-v2c guests-09).
 		drop(text, why)
 		text = ""
-		if t.block == nil && !t.coded && len(t.recipes) == 0 {
+		if t.block == nil && !t.coded && len(t.recipes) == 0 && !t.ruleOffered {
 			if lg == langDE {
 				return fallbackDE
 			}
@@ -1681,6 +1687,9 @@ func composeModelReply(model string, t replyTurn) string {
 	if t.block == nil || !t.write {
 		if len(lines) > 0 {
 			parts = append(parts, strings.Join(lines, "\n"))
+		}
+		if len(parts) == 0 && t.ruleOffered {
+			return ruleOffer(lg)
 		}
 		return strings.Join(parts, "\n\n")
 	}
@@ -1757,7 +1766,7 @@ func finalizeMessage(m *llm.Message, t replyTurn) {
 			texts = append(texts, c.Text)
 		}
 	}
-	if _, coded := t.noSaveLine(""); first < 0 && (t.block == nil || !t.write) && !coded && len(t.recipes) == 0 {
+	if _, coded := t.noSaveLine(""); first < 0 && (t.block == nil || !t.write) && !coded && len(t.recipes) == 0 && !t.ruleOffered {
 		return
 	}
 	reply := composeReply(strings.Join(texts, "\n\n"), t)
@@ -1917,6 +1926,7 @@ func earlierUserTexts(history []llm.Message) []string {
 func sanitizeToolMessage(m *llm.Message, t replyTurn) {
 	strict := t
 	strict.write, strict.block = true, &replyBlock{}
+	strict.ruleUnsaved = strict.ruleUnsaved || slices.ContainsFunc(m.Content, func(c llm.ContentBlock) bool { return c.ToolUseName == offerFoodRuleName })
 	out := m.Content[:0:0]
 	for _, c := range m.Content {
 		if c.Type == llm.ContentTypeText {

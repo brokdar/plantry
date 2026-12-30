@@ -33,7 +33,7 @@ The owner: "It's currently only a number game and missing the chef's perspective
 
 ### 2.2 Verified state of the code (2026-11-24)
 
-- The assistant lives only on `/plan`; its tools edit plans (`get_plan`, `find_foods`, `find_alternatives`, `apply_changes`, `regenerate`, `undo_last_change`, `confirm`, `unlock`, preset tools, `record_preference`). It has no recipe write access; undo covers plan changes only (`/ai/changes/{id}/undo`).
+- The assistant lives only on `/plan`; its tools edit plans (`get_plan`, `find_foods`, `find_alternatives`, `apply_changes`, `regenerate`, `undo_last_change`, `confirm`, `unlock`, preset tools, `record_preference`, `offer_food_rule`). It has no recipe write access; undo covers plan changes only (`/ai/changes/{id}/undo`).
 - `planning/pairing.go` holds name-based misfit rules and states that "the library has no cuisine or dish-type data". Side choice has no taste key.
 - `profile.ApplyFeedback` keeps flat `likes`/`dislikes` tag lists. Feedback statuses are `loved`, `disliked`, `not_eaten`; notes are stored and never read. Today asks for feedback on every recent eaten plate (`planview/today.go`).
 - Plate components reference foods with `ON DELETE RESTRICT`: a food ever planned cannot be deleted. Plate nutrition is computed live from the recipe; plates hold no nutrition snapshot.

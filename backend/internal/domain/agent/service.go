@@ -38,7 +38,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v66"
+const PromptVersion = "v67"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {
@@ -285,7 +285,7 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 	ctx = withWindow(withToday(ctx, req.Today), w)
 	cells, unmet := unmetOfTurn(history, req.UserText, w, st.SlotNames, st)
 	dayKcal := namedDayKcal(req.UserText, w, req.Today)
-	ctx = withTurn(ctx, chatTurn{conversationID: conv.ID, seq: s.turns.Add(1), unlocks: s.unlocks, named: namedFoods(req.UserText, st.Foods), cells: cells, dayKcal: dayKcal, away: awayStated.MatchString(diet.Fold(req.UserText))})
+	ctx = withTurn(ctx, chatTurn{conversationID: conv.ID, seq: s.turns.Add(1), unlocks: s.unlocks, named: namedFoods(req.UserText, st.Foods), cells: cells, dayKcal: dayKcal, away: awayStated.MatchString(diet.Fold(req.UserText)), said: append([]string{req.UserText}, earlierUserTexts(history)...)})
 	runReq := RunRequest{
 		ConversationID: conv.ID,
 		Model:          model,

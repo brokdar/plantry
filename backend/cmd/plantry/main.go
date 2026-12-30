@@ -498,6 +498,7 @@ func run() error {
 		Cells:             availabilitySvc,
 		Changes:           changeRepo,
 		Steps:             changeRepo,
+		FoodRules:         foodRuleSvc,
 		State: func(ctx context.Context, w window.Window, today time.Time) (planning.State, error) {
 			return planBuilder.Build(ctx, w, today, w.Start, w.End)
 		},
