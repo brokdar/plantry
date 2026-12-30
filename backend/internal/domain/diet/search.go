@@ -118,16 +118,124 @@ func Words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
-// nuts are the endings that make a word a nut ("walnuts", "Haselnüsse").
-var nuts = []string{"nut", "nuss", "nuesse"}
+// TreeNuts are the words of the tree nuts and of what is made of them, for the
+// kind "nuts" and the allergen words (gates).
+var TreeNuts = []string{
+	"mandel", "almond", "walnuss", "walnut", "haselnuss", "hazelnut", "cashew", "pistazie", "pistachio", "pekan", "pecan", "paranuss",
+	"macadamia", "pinienkern", "marzipan", "nougat",
+}
 
-// notKinds are the words that end like a food they are no kind of.
-var notKinds = []string{"coconut", "kokosnuss", "kokosnuesse", "muskatnuss", "butternut", "doughnut", "tamarind", "leberkaese", "fleischkaese"}
+// foodKind is a kind of food a rule or a wish names with one word.
+type foodKind struct {
+	words   []string // name the kind; plural endings are found too
+	members []string // belong to it and say so in no word of the kind; keywords as in match
+	not     []string // hold its word, but are another food or only made with it
+}
 
-// NamesFood reports whether the folded text names the food of the typed word or
-// a kind of it: MatchesWord, or a word that ends in the food ("tomaten" finds
+// foodKinds are the kinds with a member or a look-alike the words alone get
+// wrong, folded, en and de. A member never stands for its kind.
+var foodKinds = []foodKind{
+	{
+		words: []string{"noodle", "nudel", "pasta"},
+		members: []string{
+			"spaghetti", "penne", "tagliatelle", "lasagn", "macaroni", "makkaroni", "spaetzle", "gnocchi", "fusilli", "farfalle", "rigatoni", "linguin",
+			"fettuccin", "pappardelle", "tortellini", "tortelloni", "ravioli", "cannelloni", "maultasche", "vermicelli", "=orzo", "=ramen", "=udon", "=soba",
+		},
+		not: []string{
+			"courgette noodle", "zucchini noodle", "zucchininudel", "spaghetti squash", "spaghettikuerbis",
+			"pasta sauce", "pastasauce", "nudelsauce", "spaghetti sauce", "spaghettisauce",
+		},
+	},
+	{
+		words:   []string{"nut", "nuss", "nuesse"},
+		members: append([]string{"=nut", "=nuts", "nuss-", "nuesse", "peanut", "groundnut", "erdnuss"}, TreeNuts...),
+		not:     []string{"kokosnuss", "kokosnuesse", "muskatnuss", "muskatnuesse", "nutmeg", "nutrition", "erdmandel", "nussschinken"},
+	},
+	{
+		words: []string{"bread", "brot"},
+		members: []string{
+			"=flatbread", "=flatbreads", "=cornbread", "broetchen", "baguette", "ciabatta", "focaccia", "bagel", "=toast", "=toasts", "vollkorntoast",
+			"sandwich", "=bun", "=buns", "=naan", "=pita", "=semmel", "=semmeln",
+		},
+		not: []string{" broth", "bread crumb", "brotkrume", "brotbroesel"},
+	},
+	{
+		words:   []string{"rice", "reis"},
+		members: []string{"risotto"},
+		not:     []string{"rice noodle", "reisnudel", "rice vinegar", "reisessig", "rice wine", "reiswein"},
+	},
+	{
+		words:   []string{"potato", "kartoffel", "erdapfel"},
+		members: []string{"=pommes", "=fries", "roesti"},
+		not:     []string{"potato starch", "potato flour", "kartoffelstaerke", "kartoffelmehl", "stir fries"},
+	},
+	{
+		words:   []string{"mushroom", "pilz", "champignon"},
+		members: []string{"shiitake", "pfifferling", "chanterelle", "porcini", "portobello", "seitling"},
+	},
+	{
+		words: []string{"cheese", "kaese"},
+		members: []string{
+			"parmesan", "parmigian", "pecorino", "mozzarella", "burrata", "feta-", "gouda", "emmental", "edamer", "cheddar", "halloumi", "ricotta",
+			"mascarpone", "gruyere", "camembert", "=brie", "gorgonzola", "roquefort", "manchego", "raclette", "paneer",
+		},
+		not: []string{"leberkaese", "fleischkaese"},
+	},
+	{
+		words: []string{"berry", "berries", "beere"},
+		members: []string{
+			"=berry", "=berries", "beeren", "strawberr", "blueberr", "raspberr", "blackberr", "cranberr", "erdbeer", "himbeer", "heidelbeer", "blaubeer",
+			"brombeer", "johannisbeer", "preiselbeer",
+		},
+		not: []string{" beer ", "lorbeer", "wacholderbeere", "juniper berr"},
+	},
+	{
+		words:   []string{"cabbage", "kohl"},
+		members: []string{"sauerkraut", "rotkraut", "blaukraut", "weisskraut", "krautsalat", "wirsing", "coleslaw"},
+		not:     []string{"kohlrabi"},
+	},
+	{words: []string{"legume", "pulse", "huelsenfrucht", "huelsenfruechte"}, members: legumes, not: slices.Concat([]string{"linseed"}, greenBeans, notLegumes)},
+	{words: []string{"bean", "bohne"}, not: append([]string{"vanilla bean"}, notLegumes...)},
+	{words: []string{"pea", "erbse"}, not: append([]string{"kichererbse"}, notLegumes...)},
+	{words: []string{"lentil", "linse"}, not: []string{"linseed"}},
+	{words: []string{"beef", "rind"}, not: []string{"tamarind"}},
+	{words: []string{"salmon", "lachs"}, not: []string{"seelachs"}},
+}
+
+// NamesFood reports whether the folded text names the food: for each of its
+// words NamesWord, or for a kind of food a member of it ("pasta" finds
+// "Spaghetti", "spaghetti" no penne).
+func NamesFood(folded, food string) bool { return names(folded, food, true) }
+
+// NamesWord reports whether the folded text has the words of the food: each as
+// MatchesWord finds it, or a word that ends in it ("tomaten" finds
 // "Kirschtomaten", "auberginen" "Aubergine").
-func NamesFood(folded, word string) bool {
+func NamesWord(folded, food string) bool { return names(folded, food, false) }
+
+func names(folded, food string, members bool) bool {
+	food = spaced(Fold(food))
+	ws := strings.Fields(food)
+	return len(ws) > 0 && !slices.ContainsFunc(ws, func(w string) bool {
+		i := slices.IndexFunc(foodKinds, func(k foodKind) bool {
+			return slices.ContainsFunc(k.words, func(m string) bool { return namesMember(w, m) })
+		})
+		if i < 0 {
+			return !namesWord(folded, w)
+		}
+		text := spaced(folded)
+		for _, n := range foodKinds[i].not {
+			if !strings.Contains(food, n) { // the user means "rice noodles" by that name
+				text = strings.ReplaceAll(text, n, " ")
+			}
+		}
+		return !namesWord(text, w) && (!members || !anyMatch(Words(text), foodKinds[i].members))
+	})
+}
+
+// spaced are the words of a text with a space around each.
+func spaced(s string) string { return " " + strings.Join(Words(s), " ") + " " }
+
+func namesWord(folded, word string) bool {
 	alts := SearchAlternatives(word)
 	if MatchesWord(folded, alts) {
 		return true
@@ -144,14 +252,11 @@ func NamesFood(folded, word string) bool {
 				ends = append(ends, one)
 			}
 		}
-		if slices.ContainsFunc(nuts, func(n string) bool { return namesMember(alts[0].Word, n) }) {
-			ends = nuts
-		}
 	}
 	return slices.ContainsFunc(Words(folded), func(w string) bool {
 		return slices.ContainsFunc(ends, func(e string) bool {
 			at := strings.LastIndex(w, e)
 			return at >= 0 && namesMember(w[at:], e)
-		}) && !slices.ContainsFunc(notKinds, func(n string) bool { return namesMember(w, n) })
+		})
 	})
 }

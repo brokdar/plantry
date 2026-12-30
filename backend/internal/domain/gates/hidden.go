@@ -74,11 +74,10 @@ func plantDairyCuts(extra ...string) *strings.Replacer {
 
 var allergenGroups = []allergenGroup{
 	{
-		code: "nuts", keywords: []string{
-			"mandel", "almond", "walnuss", "walnut", "haselnuss", "hazelnut", "cashew", "pistazie", "pistachio", "pekan", "pecan", "paranuss",
-			"brazil nut", "macadamia", "pinienkern", "pine nut", "pignoli", "marzipan", "nougat", "krokant", "praline", "gianduja", "frangipane",
+		code: "nuts", keywords: append([]string{
+			"brazil nut", "pine nut", "pignoli", "krokant", "praline", "gianduja", "frangipane",
 			"amarett", "nuss", "nuesse", "=nut", "=nuts", "-nut", "-nuts", "studentenfutter", "trail mix",
-		},
+		}, diet.TreeNuts...),
 		not: strings.NewReplacer("kokosnuss", " ", "kokosnuesse", " ", "coconut", " ", "muskatnuss", " ", "muskatnuesse", " ", "nutmeg", " ",
 			"erdnuss", " ", "erdnuesse", " ", "peanut", " ", "groundnut", " ", "butternut", " ", "erdmandel", " ", "tiger nut", " ", "chestnut", " ",
 			"doughnut", " ", "donut", " ", "nussschinken", " "),

@@ -204,13 +204,13 @@ func (n foldedNames) of(name string, spice bool) string {
 func (s State) foodsNamed(r FoodRule) map[int64]bool { return s.foodsIn(r, foldedNames{}) }
 
 func (s State) foodsIn(r FoodRule, names foldedNames) map[int64]bool {
-	words, spice := diet.Words(r.Food), pepperSpice.MatchString(diet.Fold(r.Food))
+	spice := pepperSpice.MatchString(diet.Fold(r.Food))
 	known := map[string]bool{} // many dishes share an ingredient
 	named := func(name string) bool {
 		name = names.of(name, spice)
 		is, ok := known[name]
 		if !ok {
-			is = len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !diet.NamesFood(name, w) })
+			is = diet.NamesFood(name, r.Food)
 			known[name] = is
 		}
 		return is
@@ -1307,6 +1307,6 @@ func (r FoodRule) in(text string) bool {
 		if c := foodrule.ClassOf(w); c != "" {
 			return c == r.Food
 		}
-		return slices.ContainsFunc(diet.Words(r.Food), func(f string) bool { return len(f) > 3 && diet.NamesFood(diet.Fold(w), f) })
+		return slices.ContainsFunc(diet.Words(r.Food), func(f string) bool { return len(f) > 3 && diet.NamesWord(diet.Fold(w), f) })
 	})
 }
