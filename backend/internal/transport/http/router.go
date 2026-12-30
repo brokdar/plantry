@@ -273,6 +273,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 					r.Get("/replan/preview", h.PlanGenerate.ReplanPreview)
 					r.Post("/replan", h.PlanGenerate.Replan)
 					r.Post("/alternatives", h.PlanGenerate.Alternatives)
+					r.Post("/ways", h.PlanGenerate.Ways)
 				}
 				if h.ChefPlan != nil {
 					r.Post("/opened", h.ChefPlan.Opened)

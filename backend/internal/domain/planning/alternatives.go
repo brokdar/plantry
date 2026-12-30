@@ -277,7 +277,7 @@ func Alternatives(s State, t Target, req AltRequest) (AltResult, error) {
 			return AltResult{}, err
 		}
 	}
-	base := Evaluate(s, t)
+	base := evaluateWith(s, t, false, true) // the options of its issues are not read
 	hard, soft := hardKeys(base.Issues), softKeys(base.Issues)
 	x := newIndex(s, t)
 	baseCooks := x.occasions[dayOf(p.Date)]
@@ -581,16 +581,7 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 func (s *Service) Alternatives(ctx context.Context, start, today time.Time, req AltRequest) (AltResult, error) {
 	var out AltResult
 	err := s.d.Tx.InTx(ctx, func(ctx context.Context) error {
-		sd, err := plate.IntSetting(ctx, s.d.Settings, settings.KeyPlanShoppingDay)
-		if err != nil {
-			return err
-		}
-		start := dateOnly(start)
-		if !window.IsStart(start, sd) {
-			return fmt.Errorf("%w: %s", domain.ErrInvalidPlanStart, start.Format(time.DateOnly))
-		}
-		w := window.Containing(start, sd)
-		st, err := s.d.Builder.Build(ctx, w, dateOnly(today), w.Start, w.End)
+		st, err := s.windowState(ctx, start, today)
 		if err != nil {
 			return err
 		}
@@ -598,6 +589,21 @@ func (s *Service) Alternatives(ctx context.Context, start, today time.Time, req 
 		return err
 	})
 	return out, err
+}
+
+// windowState is the state of the whole window at start (a shopping day), built
+// the way the generator does.
+func (s *Service) windowState(ctx context.Context, start, today time.Time) (State, error) {
+	sd, err := plate.IntSetting(ctx, s.d.Settings, settings.KeyPlanShoppingDay)
+	if err != nil {
+		return State{}, err
+	}
+	start = dateOnly(start)
+	if !window.IsStart(start, sd) {
+		return State{}, fmt.Errorf("%w: %s", domain.ErrInvalidPlanStart, start.Format(time.DateOnly))
+	}
+	w := window.Containing(start, sd)
+	return s.d.Builder.Build(ctx, w, dateOnly(today), w.Start, w.End)
 }
 
 // altTarget resolves the component req replaces (-1 for add) and the other

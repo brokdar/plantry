@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.32 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
+
+v1.32 is a copy of v1.31 with the row below. A week that does not fit said by how much, and left the user to find out what to do about it. Everything not listed below is v1.31 unchanged; where the row below and the v1.31 text disagree, the row below wins.
+
+## Changelog v1.31 -> v1.32
+
+| ID | Change |
+|---|---|
+| WW (help for the week) | For a week that does not fit the program can say what helps, without a model and without changing the plan. **Ways:** for at most three days that are off, today or later and the one furthest off first, one change that was tried on a copy of the plan: another portion of a dish, else a food added, else another main or side. A way is told only when it brings its day into range and opens nothing: no rule, no warning that was not there, no figure of the week that leaves its range or, once out of it, moves further out at all; and no pot cooked on an earlier day grows. Each way is tested on the plan as it is, not together with the others, so after one is saved the program is asked again. A pinned meal, a meal nobody is there for, a dish the household must not eat and a day the user keeps as it is get none. A food new on the plate says which label to read (NU). **Causes** are facts beside the week, never "that is why": how many of the mains the household eats have the share of protein its goal asks for, only when protein is open and at most half of them have it; and how many meals stay empty on days without a cooking time left, with the settings for that. Nothing found is an answer: no way is made up. PRED: each way, saved as the plan page saves it, brings its day into range with no new and no worse issue. |
+
+---
 # Plantry assistant: behaviour spec v1.31 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
 
 v1.31 is a copy of v1.30 with the row below. "Vegetarian lunch on Mondays" and "goulash on Monday evening" can both be kept by a household that cooks once a day when the lunch is cooked on Sunday, but the plan met only one of them. Everything not listed below is v1.30 unchanged; where the row below and the v1.30 text disagree, the row below wins.
