@@ -5,15 +5,16 @@ import {
   CookingPot,
   Hourglass,
   Info,
+  Lightbulb,
   NotebookText,
   Plus,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react"
 import {
   useEffect,
   useEffectEvent,
   useId,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -27,20 +28,20 @@ import { isOpenHint } from "@/lib/plan/hints"
 import {
   calmOf,
   figureNumbers,
-  figureOf,
-  isOpenFigure,
   stateWord,
   weekSentence,
 } from "@/lib/plan/verdict"
+import type { DescribeAlsoChanged } from "@/lib/queries/meal"
 import { tip } from "@/lib/tip"
 import { cn } from "@/lib/utils"
 
 import { HintList } from "./HintList"
+import { WeekHelp } from "./WeekHelp"
 
-/** A hint button's tiles, or the assistant request it opens. */
+/** A hint button's tiles, or the list of what helps it opens. */
 type WeekHint =
   | { kind: "mark"; id: string; keys: string[] }
-  | { kind: "ask"; id: string; text: string }
+  | { kind: "help"; id: string }
 
 /**
  * The week summary card (plan redesign D10): a one-sentence verdict, the
@@ -49,8 +50,8 @@ type WeekHint =
  * computed from the plan, each hidden at 0. Sentence, figures and arrows
  * render the server's verdict (`plan.verdict`, the planner's own check);
  * nothing here compares a number with a target. Pointing at
- * a hint marks its tiles; "Eiweiß erhöhen" opens the assistant with that
- * request. Below them, folded, the soft hints about the week as a whole
+ * a hint marks its tiles; "Was hilft?", on a week that is off or not judged,
+ * opens what the server found that helps (`WeekHelp`). Below them, folded, the soft hints about the week as a whole
  * (its averages, meat, fish, a dish too often) and every hint the user
  * kept, each with Keep or its way back, and what the planner noted when it
  * planned the week.
@@ -60,8 +61,9 @@ export function WeekSummary({
   board,
   followed,
   freezing,
+  running,
+  describe,
   onMark,
-  onAsk,
 }: {
   plan: Plan
   board: Board
@@ -69,10 +71,12 @@ export function WeekSummary({
   followed?: number
   /** `plan.freezing_enabled`: freezing is among the ways out. */
   freezing: boolean
+  /** The planner is planning this week: nothing to apply to it now. */
+  running?: boolean
+  /** Words for what else an applied change did (its toast). */
+  describe?: DescribeAlsoChanged
   /** The tiles to mark, or null to mark none. */
   onMark: (keys: string[] | null) => void
-  /** Absent when the assistant is off. */
-  onAsk?: (text: string) => void
 }) {
   const { t, i18n } = useTranslation()
   const today = todayISO()
@@ -81,6 +85,12 @@ export function WeekSummary({
   // that is gone (its count reached 0) marks nothing.
   const [pinned, setPinned] = useState<string | null>(null)
   const [pointed, setPointed] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpId = useId()
+  // The meal of the way pointed at.
+  const [wayCell, setWayCell] = useState<string | null>(null)
+  const section = useRef<HTMLElement>(null)
+  const sentenceRef = useRef<HTMLParagraphElement>(null)
   const note = plan.planner_note
   // The newest note that is no news here: the one the board opened on, unless
   // it opened to show that run.
@@ -92,18 +102,15 @@ export function WeekSummary({
   const cells = board.days.flatMap((d) => d.cells)
   const verdict = plan.verdict
   const figures = verdict?.figures ?? []
-  const sentence = weekSentence(
-    verdict,
-    cells.some((c) => c.plate),
-    i18n
-  )
-  // Protein is short over the week, or on at least half of its days.
-  const weekProtein = figureOf(verdict, "protein")
-  const proteinShort =
-    !!verdict &&
-    ((isOpenFigure(weekProtein) && !weekProtein.near) ||
-      (verdict.protein_days_low > 0 &&
-        verdict.protein_days_low * 2 >= verdict.days))
+  const planned = cells.some((c) => c.plate)
+  const sentence = weekSentence(verdict, planned, i18n)
+  const helpable =
+    !board.readOnly &&
+    !running &&
+    planned &&
+    (verdict?.state === "off" || verdict?.state === "unjudged")
+  // A week that fits again closes the list: it is asked only on a tap.
+  if (helpOpen && !helpable) setHelpOpen(false)
   const open = cells.filter(
     (c) => !c.plate && c.mode === "plan" && c.date >= today
   )
@@ -175,17 +182,13 @@ export function WeekSummary({
       tip: tip(t("plan.week.hint_cook_title"), t("plan.week.hint_cook_tip")),
     })
   }
-  if (onAsk && !board.readOnly && proteinShort) {
+  if (helpable) {
     hints.push({
-      kind: "ask",
-      id: "protein",
-      text: t("plan.week.ask_protein"),
-      icon: Sparkles,
-      label: t("plan.week.hint_protein"),
-      tip: tip(
-        t("plan.week.hint_protein_title"),
-        t("plan.week.hint_protein_tip")
-      ),
+      kind: "help",
+      id: "help",
+      icon: Lightbulb,
+      label: t("plan.week.hint_help"),
+      tip: tip(t("plan.week.hint_help"), t("plan.week.hint_help_tip")),
     })
   }
 
@@ -195,21 +198,34 @@ export function WeekSummary({
   }
   // A pinned hint that is gone is unpinned: it does not come back pressed.
   if (pinned !== null && !markHint(pinned)) setPinned(null)
-  const marking = (markHint(pointed) ?? markHint(pinned))?.keys.join(",") ?? ""
+  const marking =
+    wayCell ?? (markHint(pointed) ?? markHint(pinned))?.keys.join(",") ?? ""
   const report = useEffectEvent((keys: string) =>
     onMark(keys ? keys.split(",") : null)
   )
   useEffect(() => report(marking), [marking])
 
+  /** The row that was used is gone: the focus goes to the week's sentence,
+   *  unless the user has moved on. */
+  function focusSentence() {
+    const active = document.activeElement
+    if (active === document.body || section.current?.contains(active)) {
+      sentenceRef.current?.focus({ preventScroll: true })
+    }
+  }
+
   return (
     <section
+      ref={section}
       aria-label={t("plan.week.label")}
       data-testid="week-summary"
       className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[12px] border border-line bg-panel px-[18px] py-3.5"
     >
       <p
+        ref={sentenceRef}
+        tabIndex={-1}
         data-testid="week-verdict"
-        className="flex-[1_1_100%] text-[17px] leading-snug font-bold text-ink"
+        className="flex-[1_1_100%] text-[17px] leading-snug font-bold text-ink outline-none"
       >
         {sentence}
       </p>
@@ -268,7 +284,7 @@ export function WeekSummary({
         <div className="ml-auto flex flex-wrap gap-1.5">
           {hints.map((h) => {
             const Icon = h.icon
-            const pressed = h.kind === "mark" && pinned === h.id
+            const pressed = h.kind === "mark" ? pinned === h.id : helpOpen
             return (
               <button
                 key={h.id}
@@ -276,11 +292,13 @@ export function WeekSummary({
                 data-testid={`week-hint-${h.id}`}
                 data-tip={h.tip}
                 aria-pressed={h.kind === "mark" ? pressed : undefined}
+                aria-expanded={h.kind === "help" ? pressed : undefined}
+                aria-controls={h.kind === "help" ? helpId : undefined}
                 onPointerEnter={() => h.kind === "mark" && setPointed(h.id)}
                 onPointerLeave={() => setPointed(null)}
                 onClick={() => {
-                  if (h.kind === "ask") {
-                    onAsk?.(h.text)
+                  if (h.kind === "help") {
+                    setHelpOpen(!pressed)
                     return
                   }
                   setPinned(pressed ? null : h.id)
@@ -305,6 +323,15 @@ export function WeekSummary({
             )
           })}
         </div>
+      )}
+      {helpOpen && helpable && (
+        <WeekHelp
+          id={helpId}
+          plan={plan}
+          describe={describe}
+          onPoint={setWayCell}
+          onApplied={focusSentence}
+        />
       )}
       <WeekHints board={board} />
       {note && (

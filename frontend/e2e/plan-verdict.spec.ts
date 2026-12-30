@@ -2,7 +2,10 @@ import {
   API,
   apiRequest,
   expect,
+  cleanupFood,
   futureWindow,
+  seedComposedFood,
+  seedLeafFood,
   seedRecipeLibrary,
   test,
   uid,
@@ -161,6 +164,108 @@ test("a generated week: sentence, arrows and marks agree, and keeping a day's ca
     await ctx.delete(`/api/plan?from=${start}&to=${days[6]}`)
     await setTarget(kcalBefore)
     await library.cleanup()
+    await ctx.dispose()
+  }
+})
+
+test("What helps: the way for a light day is applied, makes the day fit, and Undo brings the plan back", async ({
+  page,
+}) => {
+  const tag = uid()
+  const { start, days } = await futureWindow()
+  const ctx = await apiRequest.newContext({ baseURL: API })
+  const readPlan = async () =>
+    (await (await ctx.get(`/api/plan?start=${start}`)).json()) as RawPlan & {
+      cells: { date: string; slot_id: number; mode: string; plate: unknown }[]
+    }
+  const { kcal_target: kcalBefore } = (await (
+    await ctx.get("/api/profile")
+  ).json()) as { kcal_target: number | null }
+  const setTarget = async (kcal: number | null) =>
+    expect(
+      (await ctx.put("/api/profile", { data: { kcal_target: kcal } })).ok()
+    ).toBeTruthy()
+  // 200 kcal per 100 g, a quarter of it protein, a third fat.
+  const base = await seedLeafFood({
+    name: `Base ${tag}`,
+    kcal_100g: 200,
+    protein_100g: 13,
+    fat_100g: 6.7,
+    carbs_100g: 22,
+    fiber_100g: 3,
+  })
+  const dishes: { id: number; name: string }[] = []
+
+  try {
+    await setTarget(1800)
+    // Every meal of the week is planned, each day with a dish of its own
+    // that fills it; the first day's holds 85 % of that.
+    const cells = (await readPlan()).cells.filter((c) => c.mode === "plan")
+    for (const [i, date] of days.entries()) {
+      const meals = cells.filter((c) => c.date === date)
+      const grams = (900 / meals.length) * (i === 0 ? 0.85 : 1)
+      const dish = await seedComposedFood({
+        name: `Dish ${i} ${tag}`,
+        role: "main",
+        children: [
+          { child_id: base.id, amount: grams, unit: "g", grams, sort_order: 0 },
+        ],
+      })
+      dishes.push(dish)
+      for (const { slot_id } of meals) {
+        const res = await ctx.post("/api/plates", {
+          data: {
+            date,
+            slot_id,
+            eaters: 1,
+            components: [{ food_id: dish.id, portions: 1 }],
+          },
+        })
+        expect(res.ok(), await res.text()).toBeTruthy()
+        const { id } = (await res.json()) as { id: number }
+        // A pinned meal gets no way.
+        expect((await ctx.post(`/api/plates/${id}/unlock`)).ok()).toBeTruthy()
+      }
+    }
+    const before = await readPlan()
+    expect(kcalOf(before.days[0].verdict)?.state).toBe("low")
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    let asked = 0
+    page.on("request", (r) => {
+      if (r.url().includes("/api/plan/ways")) asked++
+    })
+    await page.goto(`/plan?start=${start}`)
+    const button = page.getByRole("button", { name: "What helps?" })
+    await expect(button).toBeVisible()
+    expect(asked, "asked only on a tap").toBe(0)
+    await button.click()
+    const way = page.getByTestId("week-way").filter({ hasText: dishes[0].name })
+    await expect(way).toContainText("then it fits")
+
+    const saved = page.waitForResponse(
+      (r) => r.url().includes("/api/plates/") && r.request().method() === "PUT"
+    )
+    await way.getByRole("button", { name: "Apply" }).click()
+    expect((await saved).ok()).toBeTruthy()
+    const kcal = page
+      .locator(`[data-testid="day-header"][data-date="${days[0]}"]`)
+      .getByTestId("day-kcal")
+    await expect(kcal).toHaveAttribute("data-fit", "ok")
+    await expect(way).toHaveCount(0)
+
+    const reverted = page.waitForResponse((r) =>
+      r.url().endsWith("/api/plan/revert")
+    )
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    expect((await reverted).ok()).toBeTruthy()
+    await expect(kcal).toHaveAttribute("data-fit", "low")
+    expect((await readPlan()).days).toEqual(before.days)
+  } finally {
+    await ctx.delete(`/api/plan?from=${start}&to=${days[6]}`)
+    await setTarget(kcalBefore)
+    for (const d of dishes) await cleanupFood(d.id)
+    await cleanupFood(base.id)
     await ctx.dispose()
   }
 })
