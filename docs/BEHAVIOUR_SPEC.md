@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.27 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
+
+v1.27 is a copy of v1.26 with the row below. Only the food lookup said that an ingredient's label must be read, so asked about a planned dish, a replacement or the recipe itself the assistant could call a dish safe that may hold the household's allergen. Everything not listed below is v1.26 unchanged; where the row below and the v1.26 text disagree, the row below wins.
+
+## Changelog v1.26 -> v1.27
+
+| ID | Change |
+|---|---|
+| NU2b (assistant) | What is open in a dish is said wherever the assistant reads dishes: the food lookup, the plan state and `get_plan` (each dish once, with the allergens), the alternatives (also for a side swapped along with the dish), the ways to make a meal, a day or the week fit better and their offers (for each food they add), the meals a re-plan changed and "Ask about this recipe". The recipe question also knows the household's allergens, which ingredient holds one and what the user said an ingredient is free of; its answer names only these ingredients, says of all others in at most one sentence that nothing in their names points to the allergen and that this rules nothing out, and says "du" in German. The assistant names an ingredient that holds a listed allergen; for an open one it says once to check its label; it never calls a dish safe or free of an allergen and gives no medical advice. After a saved change that sentence stands beside the two of the reply, also with "before cooking", when the data of the conversation names the ingredient as open. Not covered: the dishes in the options of an issue, in the offer the program itself writes under a reply, and those a routine puts on the plan are not marked there, only in the plan once they are on it. A household that lists no allergen, or a plan without an open ingredient, reads no word about it. |
+
+---
 # Plantry assistant: behaviour spec v1.26 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
 
 v1.26 is a copy of v1.25 with the rows below. "Never pasta" found only what has "pasta" in its name, so a week without pasta could hold spaghetti. Everything not listed below is v1.25 unchanged; where a row below and the v1.25 text disagree, the row below wins.
