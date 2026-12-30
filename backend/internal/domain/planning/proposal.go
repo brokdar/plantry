@@ -35,6 +35,9 @@ type Proposal struct {
 	// dayLost names what the heuristic's walks with fewer repeats of a dish on
 	// one day (S12) gave up, for the run log (dayRepeats).
 	dayLost []string
+	// plain is the plan without the cooks this one makes on the day before a meal
+	// that wants the dish (settleWalk); nil without such a cook.
+	plain *Proposal
 }
 
 // ProposedSession is a session the proposal cooks.

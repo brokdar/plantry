@@ -826,9 +826,10 @@ func (s State) onlyMeat() (out []planFoodRule) {
 }
 
 // wantsElse reports whether the meal c, or its day, wants something else than f.
-// What one meal of the week is enough for keeps no batch off a meal.
+// What one meal of the week is enough for keeps no batch off a meal, nor does a want
+// the walk cooks another wanted dish the day before for (cookedBefore).
 func (h *planner) wantsElse(c plate.CellKey, f FoodFacts) bool {
-	return slices.ContainsFunc(h.openWants(c), func(r planFoodRule) bool { return !r.weekly() && !r.foods[f.ID] })
+	return !h.cookedBefore(c)[f.ID] && slices.ContainsFunc(h.openWants(c), func(r planFoodRule) bool { return !r.weekly() && !r.foods[f.ID] })
 }
 
 // wantMet reports whether a meal already meets what r wants of the meal o.

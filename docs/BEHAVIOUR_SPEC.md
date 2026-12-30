@@ -1,3 +1,14 @@
+# Plantry assistant: behaviour spec v1.31 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
+
+v1.31 is a copy of v1.30 with the row below. "Vegetarian lunch on Mondays" and "goulash on Monday evening" can both be kept by a household that cooks once a day when the lunch is cooked on Sunday, but the plan met only one of them. Everything not listed below is v1.30 unchanged; where the row below and the v1.30 text disagree, the row below wins.
+
+## Changelog v1.30 -> v1.31
+
+| ID | Change |
+|---|---|
+| PL (cooked the day before) | When the lunch and dinner of a day want two different dishes and the day has no cooking time for both, one of them is cooked the day before, for the evening before and that meal. Only with batch cooking, on a day before that is in the plan and may cook, and with a dish that keeps until then. No other want is missed for it, no meal stays empty, no more meals are over the day's dish limit, and the cooking times a day, the cooking days, the kitchen's minutes, the meat days and the meals per dish are no worse than without it; the hints on meat, fish and legumes a week may be, when the wanted dish has meat or fish. Where that cannot be done, as on the first day of the plan, the plan is as before and its note names the want it misses. |
+
+---
 # Plantry assistant: behaviour spec v1.30 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
 
 v1.30 is a copy of v1.29 with the rows below. A lasting wish said in the chat ("never fish on Fridays") was met in the plan at hand and forgotten with the next one, and the user had to know the settings to keep it. Everything not listed below is v1.29 unchanged; where a row below and the v1.29 text disagree, the row below wins.

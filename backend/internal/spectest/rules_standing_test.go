@@ -162,3 +162,47 @@ func TestPL_ADayGoesBeforeADishOfTheWeek(t *testing.T) {
 		}
 	}
 }
+
+// PL (cooked ahead for the day, v1.31): of two dishes wanted at the two meals of a day
+// that cooks once, one is cooked the day before, and both days cook no more often.
+func TestPL_TwoDishesOfADayThatCooksOnce(t *testing.T) {
+	both := 0
+	for _, h := range households {
+		s := newEnv(t, "gen-"+h, plannerWks[0]).st()
+		var dish string // a dish of meat, the first by name
+		for _, f := range s.Foods {
+			if holdsNamed(f, "meat") && f.Role == food.RoleMain && (dish == "" || f.Name < dish) {
+				dish = f.Name
+			}
+		}
+		if dish == "" || !s.Settings.BatchCooking || s.Settings.MaxCookOccasionsPerDay != 1 {
+			continue
+		}
+		slotOf := map[string]int64{}
+		for id := range s.SlotKind {
+			slotOf[slotWord(s, id)] = id
+		}
+		t.Run(h, func(t *testing.T) {
+			e := newEnv(t, "gen-"+h, plannerWks[0])
+			require.NoError(t, testsvc.FoodRules(e.db).Replace(e.ctx, []foodrule.Rule{
+				{Want: true, Food: "vegetarian", SlotID: slotOf["lunch"], Weekdays: []string{"wed"}},
+				{Want: true, Food: dish, SlotID: slotOf["dinner"], Weekdays: []string{"wed"}},
+			}))
+			id, err := planning.NewService(e.deps).Generate(e.ctx, planning.Request{Start: plannerWks[0], Today: today, Chooser: airun.ChooserHeuristic})
+			require.NoError(t, err)
+			run, err := e.deps.Runs.PlanRun(e.ctx, id)
+			require.NoError(t, err)
+			require.NotEqual(t, airun.StatusError, run.Status, run.Notes)
+			after := e.st()
+			ev := planning.Evaluate(after, planning.WindowTarget(after))
+			for _, d := range ev.Days {
+				assert.LessOrEqual(t, d.CookOccasions, 1, d.Date)
+			}
+			for _, is := range ev.Issues {
+				assert.NotEqual(t, "S13", is.Rule, "%v: %s", is.Params, run.Notes)
+			}
+			both++
+		})
+	}
+	assert.Positive(t, both, "a household cooks once a day")
+}
