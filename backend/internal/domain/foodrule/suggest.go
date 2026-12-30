@@ -26,8 +26,9 @@ type Suggestion struct {
 	// Illness marks what may stand for an allergy or intolerance the notes speak
 	// of: a food rule is no protection from one, so it is not offered.
 	Illness bool
-	// Allergen reports a never of an allergen group (nuts): the notes name no
-	// allergy, but there may be one.
+	// Allergen reports a never of an allergen group (nuts) at every meal of every
+	// day: the notes name no allergy, but there may be one. Nobody is allergic on
+	// Fridays only.
 	Allergen bool
 }
 
@@ -125,7 +126,7 @@ func (s *Service) offer(ctx context.Context, found []Suggestion, slots []slot.Ti
 			slices.ContainsFunc(out.Items, func(o Suggestion) bool { return same(o.Rule, f.Rule) }) {
 			continue
 		}
-		f.Allergen = !f.Want && len(gates.RestrictionAllergens(f.Food)) > 0
+		f.Allergen = !f.Want && len(f.Weekdays) == 0 && f.SlotID == 0 && len(gates.RestrictionAllergens(f.Food)) > 0
 		out.Items = append(out.Items, f)
 	}
 	return out, nil

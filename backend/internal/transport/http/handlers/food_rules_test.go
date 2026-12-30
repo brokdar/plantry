@@ -194,15 +194,17 @@ func answers(input string) llm.Client {
 // The rules in the stored notes come back as a PUT takes them, with the words
 // they come from; nothing is saved, and the run is logged.
 func TestFoodRules_Suggest(t *testing.T) {
-	a, ask := askNotes(t, "Freitags kein Fisch, abends Linsen. Lena hat eine Nussallergie, also keine Nüsse.", answers(`{"food_rules":[
+	a, ask := askNotes(t, "Freitags kein Fisch, abends Linsen. Nie Eier. Lena hat eine Nussallergie, also keine Nüsse.", answers(`{"food_rules":[
 		{"rule":"never","food":"fish","weekdays":["fri"],"words":"Freitags kein Fisch"},
 		{"rule":"want","food":"lentils","slot":"dinner","words":"abends Linsen"},
+		{"rule":"never","food":"Eier","words":"Nie Eier"},
 		{"rule":"never","food":"Nüsse","words":"keine Nüsse"}]}`))
 	code, body := ask()
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, map[string]any{"allergy": true, "items": []any{
-		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": true},
+		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": false},
 		map[string]any{"weekdays": []any{}, "slot_id": float64(a.dinner), "rule": "want", "food": "Linsen", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": false},
+		map[string]any{"weekdays": []any{}, "slot_id": nil, "rule": "never", "food": "Eier", "dishes": 0.0, "quote": "Nie Eier.", "allergen": true},
 	}}, body)
 	_, saved := a.do(http.MethodGet, "/api/food-rules", "")
 	assert.Equal(t, []any{}, saved["items"])
@@ -213,7 +215,7 @@ func TestFoodRules_Suggest(t *testing.T) {
 	code, body = a.do(http.MethodPut, "/api/food-rules", `{"items":[{"weekdays":["fri"],"rule":"never","food":"fish"}]}`)
 	require.Equal(t, http.StatusOK, code, body)
 	_, body = ask()
-	assert.Len(t, body["items"], 1, "a saved rule is not offered again")
+	assert.Len(t, body["items"], 2, "a saved rule is not offered again")
 }
 
 func TestFoodRules_SuggestNothingOrNoAnswer(t *testing.T) {

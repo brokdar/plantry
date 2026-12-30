@@ -87,7 +87,7 @@ func (h *FoodRuleHandler) responses(ctx context.Context, rules []foodrule.Rule) 
 type suggestedRuleResponse struct {
 	foodRuleResponse
 	Quote string `json:"quote"`
-	// Allergen is true for a never of an allergen group.
+	// Allergen is true for a never of an allergen group at every meal of every day.
 	Allergen bool `json:"allergen"`
 }
 

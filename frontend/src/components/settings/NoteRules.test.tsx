@@ -39,6 +39,15 @@ const noFish: SuggestedFoodRule = {
   food: "fish",
   dishes: 3,
   quote: "freitags kein Fisch",
+  allergen: false,
+}
+const noMilk: SuggestedFoodRule = {
+  weekdays: [],
+  slot_id: null,
+  rule: "never",
+  food: "milk",
+  dishes: 2,
+  quote: "No milk.",
   allergen: true,
 }
 const pizza: SuggestedFoodRule = {
@@ -107,7 +116,7 @@ describe("NoteRules", () => {
       ],
     })
     vi.mocked(suggestFoodRules).mockResolvedValue({
-      items: [noFish, pizza],
+      items: [noFish, pizza, noMilk],
       allergy: false,
     })
   })
@@ -118,13 +127,14 @@ describe("NoteRules", () => {
     expect(status()).toBeEmptyDOMElement()
 
     await ask()
-    await waitFor(() => expect(status()).toHaveTextContent("2 rules found"))
+    await waitFor(() => expect(status()).toHaveTextContent("3 rules found"))
     const rows = await screen.findAllByTestId("note-rule")
     expect(rows.map((r) => r.firstElementChild!.textContent)).toEqual([
-      "Never fish on FridaysYour note: “freitags kein Fisch”Because of an allergy? Then enter it under “You & household”; a food rule is no protection. Open You & household",
+      "Never fish on FridaysYour note: “freitags kein Fisch”",
       "Pizza for dinner once a weekYour note: “Pizza night!”",
+      "Never milkYour note: “No milk.”Because of an allergy? Then enter it under “You & household”; a food rule is no protection. Open You & household",
     ])
-    expect(within(rows[0]!).getByRole("link")).toHaveAttribute(
+    expect(within(rows[2]!).getByRole("link")).toHaveAttribute(
       "href",
       "/settings/household"
     )

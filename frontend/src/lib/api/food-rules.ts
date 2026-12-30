@@ -43,7 +43,7 @@ export function listFoodRules(): Promise<FoodRulesResponse> {
 /** A rule the household's notes state, in the words of the notes. */
 export interface SuggestedFoodRule extends StoredFoodRule {
   quote: string
-  /** A never of an allergen group: there may be an allergy behind it. */
+  /** A never of an allergen group at every meal of every day: there may be an allergy behind it. */
   allergen: boolean
 }
 

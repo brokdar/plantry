@@ -201,13 +201,16 @@ func TestSuggest_OffersWhatCouldBeSaved(t *testing.T) {
 		ill,
 		from(want("Pizza", dinner, "sun", "sat")),
 		from(want("pizza", dinner, "sat", "sun")),
-		from(never("Haselnüsse", 0)), from(want("Käse", 0, "sun")), // an allergen group, named by a never and a want
+		// Allergen groups: only the never of every meal may be an allergy.
+		from(never("Haselnüsse", 0)), from(never("Eier", 0, "fri")), from(never("Milch", lunch)), from(want("Käse", 0, "sun")),
 	}}
 	out, log, err := suggest(t, h, never("fish", 0, "fri"), never("meat", 0, "mon"))
 	require.NoError(t, err)
 	assert.Equal(t, foodrule.Suggestions{Allergy: true, Items: []foodrule.Suggestion{
 		{Rule: want("Pizza", dinner, "sat", "sun"), Quote: "words Pizza"},
 		{Rule: never("Haselnüsse", 0, []string{}...), Quote: "words Haselnüsse", Allergen: true},
+		{Rule: never("Eier", 0, "fri"), Quote: "words Eier"},
+		{Rule: never("Milch", lunch, []string{}...), Quote: "words Milch"},
 		{Rule: want("Käse", 0, "sun"), Quote: "words Käse"},
 	}}, out)
 	assert.Equal(t, []airun.Kind{airun.KindNoteRules}, log.kinds)
