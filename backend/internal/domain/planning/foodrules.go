@@ -3,6 +3,7 @@ package planning
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"regexp"
 	"slices"
@@ -55,10 +56,11 @@ func (r FoodRule) names() bool {
 	return r.class() == "" && r.Food != foodMeat && r.Food != foodFish
 }
 
-// WantsClass reports whether a rule asks for a class of food (fish): the variety
-// rule then needs what the dishes not eaten lately hold (index.wantedAgain).
-func WantsClass(rules []foodrule.Rule) bool {
-	return slices.ContainsFunc(rules, func(r foodrule.Rule) bool { return r.Want && !FoodRule{Food: r.Food}.names() })
+// VarietyNeedsFacts reports whether the variety rule needs what the dishes not
+// eaten lately hold: for a rule that keeps some off a meal (index.ruledRepeat) or
+// asks for a class of food (index.wantedAgain).
+func VarietyNeedsFacts(rules []foodrule.Rule) bool {
+	return slices.ContainsFunc(rules, func(r foodrule.Rule) bool { return !r.Want || !FoodRule{Food: r.Food}.names() })
 }
 
 // planFoodRule is a rule on one plan: its cells and the foods it names.
@@ -334,24 +336,57 @@ func (x *index) usedSince(id int64, since time.Time) bool {
 // the household and its rules leave for the meal c, whatever time it takes.
 func (x *index) freshLeft(r planFoodRule, c plate.CellKey, used func(id int64) bool) bool {
 	for id := range r.foods {
-		if f := x.s.Foods[id]; f.isDish() && !f.Archived && isMain(f.Role, x.mealOf(c.SlotID)) && x.s.barred(f) == "" && !x.s.barredAt(f, c) && !used(id) {
+		if f := x.s.Foods[id]; x.dishAt(f, c) && !x.s.barredAt(f, c) && !used(id) {
 			return true
 		}
 	}
 	return false
 }
 
+// dishAt reports whether f is a dish for the meal c that the household may eat.
+func (x *index) dishAt(f FoodFacts, c plate.CellKey) bool {
+	return f.isDish() && !f.Archived && isMain(f.Role, x.mealOf(c.SlotID)) && x.s.barred(f) == ""
+}
+
+// fedBy are the meals that eat the cook, its own for one without a batch.
+func (x *index) fedBy(ev cookEvent) []plate.CellKey {
+	if ev.session < 0 {
+		return []plate.CellKey{ev.cell}
+	}
+	var cells []plate.CellKey
+	for _, l := range x.links[x.s.Sessions[ev.session].ref()] {
+		cells = append(cells, l.Cell)
+	}
+	return cells
+}
+
+// ruledRepeat reports whether a cook repeats a dish within days because the
+// standing rules leave a meal it feeds no other: they keep off it every dish not
+// used in that time.
+func (x *index) ruledRepeat(ev cookEvent, days int) bool {
+	if len(x.s.foodRules) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(x.fedBy(ev), func(c plate.CellKey) bool {
+		since, kept := c.Date.AddDate(0, 0, -days), false
+		for id, f := range x.s.Foods {
+			if !x.dishAt(f, c) || x.usedSince(id, since) {
+				continue
+			}
+			if !slices.ContainsFunc(x.s.foodRules, func(r planFoodRule) bool { return r.Standing && !r.Want && r.bars(f, c) }) {
+				return false
+			}
+			kept = true
+		}
+		return kept
+	})
+}
+
 // wantedAgain reports whether a cook that repeats a dish within span days meets a
 // standing want no earlier meal meets: one that names the dish, or a class (fish)
 // that has no fresh dish left.
 func (x *index) wantedAgain(ev cookEvent, span int) bool {
-	cells := []plate.CellKey{ev.cell}
-	if ev.session >= 0 {
-		cells = nil
-		for _, l := range x.links[x.s.Sessions[ev.session].ref()] {
-			cells = append(cells, l.Cell)
-		}
-	}
+	cells := x.fedBy(ev)
 	return slices.ContainsFunc(x.s.foodRules, func(r planFoodRule) bool {
 		return r.Standing && r.Want && r.meets[ev.foodID] && slices.ContainsFunc(cells, func(c plate.CellKey) bool {
 			since := c.Date.AddDate(0, 0, -span)
@@ -597,6 +632,10 @@ func ruleText(r FoodRule, lang string) string {
 	return fmt.Sprintf("%s (%s)", w.text(r), w.when(r.Slot, r.Weekdays, none, lang))
 }
 
+// FoodRuleLimit tells the assistant what it cannot do about a food rule, and what
+// the user can.
+const FoodRuleLimit = "you cannot change, lift or skip a food rule, not for one day either: never offer it, and offer only dishes that keep to the rules. The user can change a rule in the settings under Taste (Geschmack), or put the dish on the plan by hand and keep it"
+
 // StandingRules are the household's food rules in words, for the models.
 func StandingRules(s State) []string {
 	var out []string
@@ -658,24 +697,47 @@ func (h *planner) openWants(c plate.CellKey) []planFoodRule {
 // time limit or the meat days: those that repeat none, and when there is none, for a
 // standing want, those that come again (as index.wantedAgain judges them).
 func (h *planner) dishesFor(r planFoodRule, c plate.CellKey) (out []FoodFacts, again bool) {
-	used := func(span int) func(int64) bool {
-		return func(id int64) bool { return h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, span) }
+	out, old := h.cookable(maps.Keys(r.foods), c)
+	if len(out) > 0 || !r.Standing || (!r.names() && h.x.freshLeft(r, c, h.eatenBefore(c, 7*h.s.Settings.VarietyWeeks))) {
+		return out, false
 	}
-	recent := used(h.keptDays())
-	var old []FoodFacts
-	for id := range r.foods {
+	return old, true
+}
+
+// cookable are the dishes that may be cooked on c without breaking the time limit
+// or the meat days: those that repeat none, and those that do.
+func (h *planner) cookable(ids iter.Seq[int64], c plate.CellKey) (fresh, old []FoodFacts) {
+	recent := h.eatenBefore(c, h.keptDays())
+	for id := range ids {
 		switch f := h.s.Foods[id]; {
 		case !h.mainCandidate(f, c) || h.s.tooSlow(f, c) || h.overMeat(f, c):
 		case recent(id):
 			old = append(old, f)
 		default:
-			out = append(out, f)
+			fresh = append(fresh, f)
 		}
 	}
-	if len(out) > 0 || !r.Standing || (!r.names() && h.x.freshLeft(r, c, used(7*h.s.Settings.VarietyWeeks))) {
-		return out, false
+	return fresh, old
+}
+
+// eatenBefore reports whether the plan cooks a dish or it was eaten within span days
+// before c.
+func (h *planner) eatenBefore(c plate.CellKey, span int) func(id int64) bool {
+	return func(id int64) bool { return h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, span) }
+}
+
+// starvedBy are the lunches and dinners of its day that a cook on c leaves to its
+// batch: c takes the day's last cooking time and no other batch feeds them.
+func (h *planner) starvedBy(c plate.CellKey) (out []plate.CellKey) {
+	if !h.s.Settings.BatchCooking || h.coldOnly || h.aheadPick {
+		return nil
 	}
-	return old, true
+	for _, o := range h.open {
+		if dayOf(o.Date) == dayOf(c.Date) && !h.done[idOf(o)] && plate.Before(c, o, h.order) && h.x.mealOf(o.SlotID) == mealFull && !h.batchReaches(o, h.eaters(o.Date)) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // meatDaysAt are the meat days of the plan as the choice of f for c sees them: with
@@ -750,13 +812,15 @@ func missed(wants []planFoodRule, f FoodFacts) (n int) {
 	return n
 }
 
-// wantRank ranks the dishes for c by the wants: the wants of c a dish misses,
-// then -1 for one a later meal wants that cannot cook it and that a batch from c
-// reaches, 1 for one of the last a later want can be met with. h.again are the
-// dishes a want takes again: they rank as if they were not eaten lately.
-func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64) {
+// wantRank ranks the dishes for c by the rules: starves is 1 for one that leaves a
+// later meal of the day empty (starvedBy), miss the wants of c it misses, later -1
+// for one a later meal wants that cannot cook it and that a batch from c reaches, 1
+// for one of the last a later want can be met with or a later meal of a never can
+// eat. h.again are the dishes a want takes again: they rank as if they were not
+// eaten lately.
+func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (starves, miss, later float64) {
 	if len(h.s.foodRules) == 0 {
-		return func(FoodFacts) (float64, float64) { return 0, 0 }
+		return func(FoodFacts) (float64, float64, float64) { return 0, 0, 0 }
 	}
 	here := h.openWants(c)
 	h.again = map[int64]bool{}
@@ -773,17 +837,33 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 	ahead, scarce := map[int64]bool{}, map[int64]bool{}
 	limit, limited := h.s.cookLimit(c.Date)
 	last := limited && len(h.occasions[dayOf(c.Date)]) >= limit-1 // c takes its day's last cooking time
+	var starved []plate.CellKey
+	if last {
+		starved = h.starvedBy(c)
+	}
 	for _, r := range h.s.foodRules {
-		if !r.Want {
-			continue
+		ruled := r.cells[idOf(c)]
+		if !r.Want && ruled {
+			continue // c is no better place for a dish than the later meals
 		}
 		var open []plate.CellKey
 		for _, o := range h.open {
-			if r.cells[idOf(o)] && !h.done[idOf(o)] && plate.Before(c, o, h.order) && r.meal(o) != r.meal(c) && !h.wantMet(r, o) {
+			if !r.cells[idOf(o)] || h.done[idOf(o)] || !plate.Before(c, o, h.order) {
+				continue
+			}
+			if (!r.Want && h.x.mealOf(o.SlotID) == mealFull) || (r.Want && (!ruled || r.meal(o) != r.meal(c)) && !h.wantMet(r, o)) {
 				open = append(open, o)
 			}
 		}
 		if len(open) == 0 {
+			continue
+		}
+		if !r.Want {
+			if dishes, _ := h.cookable(maps.Keys(h.s.Foods), open[0]); len(dishes) <= len(open) {
+				for _, f := range dishes {
+					scarce[f.ID] = true
+				}
+			}
 			continue
 		}
 		if dishes, _ := h.dishesFor(r, open[0]); len(dishes) <= len(open) {
@@ -803,12 +883,13 @@ func (h *planner) wantRank(c plate.CellKey) func(FoodFacts) (miss, later float64
 			}
 		}
 	}
-	return func(f FoodFacts) (float64, float64) {
+	return func(f FoodFacts) (float64, float64, float64) {
 		later := b2f(scarce[f.ID])
 		if ahead[f.ID] {
 			later = -1
 		}
-		return float64(missed(here, f)), later
+		starves := slices.ContainsFunc(starved, func(o plate.CellKey) bool { return h.s.barredAt(f, o) })
+		return b2f(starves), float64(missed(here, f)), later
 	}
 }
 

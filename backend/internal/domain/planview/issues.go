@@ -206,7 +206,7 @@ func (s *Service) checkState(ctx context.Context, in checkInput) (planning.State
 		}
 	}
 	if drafts && set.VarietyWeeks > 0 {
-		if err := s.addUneatenRecipes(ctx, &st, never, planning.WantsClass(rules)); err != nil {
+		if err := s.addUneatenRecipes(ctx, &st, never, planning.VarietyNeedsFacts(rules)); err != nil {
 			return planning.State{}, err
 		}
 	}
@@ -228,7 +228,7 @@ func eatenUntil(w window.Window, today time.Time) time.Time {
 // they are made without heat and, when the count reads it
 // (planning.VarietyNeedsDiet), the diet class; no history (none was
 // eaten since the variety bound, up to eatenUntil). With all they carry the facts
-// the plan's own foods have, for a food rule that asks for a class of food.
+// the plan's own foods have, for the food rules (planning.VarietyNeedsFacts).
 func (s *Service) addUneatenRecipes(ctx context.Context, st *planning.State, never map[int64]bool, all bool) error {
 	since := planning.VarietySince(st.Window.Start, st.Settings.VarietyWeeks)
 	rows, err := s.d.Recipes.UneatenRecipes(ctx, since, eatenUntil(st.Window, st.Today))

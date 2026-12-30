@@ -166,7 +166,7 @@ func TestStandingRules_NoneIsTheSameState(t *testing.T) {
 	assert.Equal(t, s, s.WithStandingRules(nil))
 	assert.Equal(t, s, s.WithStandingRules([]foodrule.Rule{}).WithFoodRules(nil))
 	with := RenderPlanSummary(s.WithStandingRules([]foodrule.Rule{never("fish", 0, "fri"), want("vegetarian", pwLunch)}), nil)
-	assert.Contains(t, with, "\n- food rule of the user: no fish (Fri)\n- food rule of the user: wanted: vegetarian (lunch, every day)\n")
+	assert.Contains(t, with, "\n- food rule of the user: no fish (Fri)\n- food rule of the user: wanted: vegetarian (lunch, every day)\n- food rules: "+FoodRuleLimit+".\n")
 	assert.NotContains(t, RenderPlanSummary(s, nil), "food rule")
 	prompt := RenderPrompt(ChooseInput{State: s.WithStandingRules([]foodrule.Rule{never("fish", 0, "fri")})})
 	assert.Contains(t, prompt, "no fish (Fri)")
@@ -391,4 +391,89 @@ func TestNeverFish(t *testing.T) {
 	} {
 		assert.Equal(t, c.want, s.WithStandingRules(c.rules).neverFish(), name)
 	}
+}
+
+// pwScarce is the week over a library of ten meat dishes, two others and nothing
+// for breakfast, one cooking time a day: a breakfast cooks the day's dish.
+func pwScarce(rules ...foodrule.Rule) ChooseInput {
+	in := pwInput(nil)
+	for i := range int64(10) {
+		in.State.Foods[100+i] = pwDish(100+i, fmt.Sprintf("Chicken pan %d", i), "omnivore", FoodGroups{MeatG: 100})
+	}
+	in.State.Foods[1] = pwDish(1, "Spaetzle", "vegetarian", FoodGroups{})
+	in.State.Foods[2] = pwDish(2, "Lasagne", "vegetarian", FoodGroups{})
+	in.State = in.State.WithStandingRules(rules)
+	return in
+}
+
+// pwLikes is in with the dishes at the top of the household's taste.
+func pwLikes(in ChooseInput, ids ...int64) ChooseInput {
+	for _, id := range ids {
+		f := in.State.Foods[id]
+		f.Taste = 5
+		in.State.Foods[id] = f
+	}
+	return in
+}
+
+// The day's one cooking time goes to a dish its later meals may eat, and to the one
+// the day wants, also when the breakfast takes it.
+func TestStandingRules_TheDaysOnlyCook(t *testing.T) {
+	sat := []plate.CellKey{pwCell(0, pwBreakfast), pwCell(0, pwLunch), pwCell(0, pwDinner)}
+	in := pwLikes(pwScarce(never("Chicken", pwDinner)), 100)
+	in.Target.Cells = sat
+	prop, _ := pwPlan(t, in)
+	assert.NotEmpty(t, pwFoodsAt(prop, sat[2]), "the dinner is not left without a dish")
+
+	in.State = pwLastWeek(in.State, 1, 2)
+	prop, _ = pwPlan(t, in)
+	assert.NotEmpty(t, pwFoodsAt(prop, sat[2]), "nor when only the others were eaten lately")
+
+	in = pwLikes(pwScarce(want("Lasagne", 0, "sat")), 100)
+	prop, _ = pwPlan(t, in)
+	s := Merge(in.State, in.Target, prop)
+	assert.Equal(t, 100, s.wantsMet())
+	assert.Contains(t, pwFoodsAt(prop, sat[2]), int64(2))
+}
+
+// The last dishes that keep to a day's rule are left for that day, however much the
+// household likes them.
+func TestStandingRules_KeepsTheDishesOfARuledDay(t *testing.T) {
+	in := pwLikes(pwScarce(never("meat", 0, "fri")), 1, 2)
+	prop, ev := pwPlan(t, in)
+	for _, slot := range []int64{pwLunch, pwDinner} {
+		assert.NotEmpty(t, pwFoodsAt(prop, pwCell(6, slot)))
+	}
+	assert.Empty(t, onlyRule(ev.Issues, "H8"))
+	assert.Empty(t, onlyCode(ev.Issues, CodeMissingPlate))
+}
+
+// A dish comes again where the rules leave a meal no fresh one: a warning, and no
+// meal stays empty for it. While they leave one it is a repeat like any other.
+func TestStandingRules_ComesAgainOnARuledDay(t *testing.T) {
+	in := pwWide()
+	fri, friday := pwCell(6, pwDinner), []foodrule.Rule{never("Pan", 0, "fri"), never("meat", 0, "fri")}
+	for id, f := range in.State.Foods {
+		if id < 200 && id != pwCod && f.isDish() && f.Role != food.RoleStandalone {
+			delete(in.State.Foods, id) // the pans, the cod and the oats are left
+		}
+	}
+	s := pwLastWeek(in.State, pwCod)
+	h8 := func(s State, rules ...foodrule.Rule) []Issue {
+		return onlyRule(Check(pwEats(s, []int64{pwCod}, fri).WithStandingRules(rules), WindowTarget(s)), "H8")
+	}
+	code := func(issues []Issue) string { require.Len(t, issues, 1); return issues[0].Code }
+	assert.Equal(t, CodeVarietyRepeat, code(h8(s)))
+	assert.Equal(t, CodeVarietyRepeat, code(h8(s, never("Pan", 0, "thu"))), "another day")
+	assert.Equal(t, CodeVarietyRelaxed, code(h8(s, friday...)))
+
+	in.State = s.WithStandingRules(friday)
+	prop, ev := pwPlan(t, in)
+	assert.Contains(t, pwFoodsAt(prop, fri), pwCod)
+	for _, is := range onlyRule(ev.Issues, "H8") {
+		assert.Equal(t, CodeVarietyRelaxed, is.Code)
+	}
+
+	s.Foods[80] = pwDish(80, "Risotto", "vegetarian", FoodGroups{})
+	assert.Equal(t, CodeVarietyRepeat, code(h8(s, friday...)), "the risotto is fresh")
 }

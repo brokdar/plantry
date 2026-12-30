@@ -146,4 +146,14 @@ func TestStateParity_ARepeatedDishThatIsWanted(t *testing.T) {
 	assert.Equal(t, 0, repeats(foodrule.Rule{Food: "cod", Want: true}))
 	e.main("Baked salmon", "Lachs", 200, 20)
 	assert.Equal(t, 1, repeats(fish), "the salmon is fresh")
+
+	// Rules that keep every fresh dish off the day by what is in it leave it the cod.
+	never := func(food string) foodrule.Rule { return foodrule.Rule{Food: food, Weekdays: []string{"tue"}} }
+	code := func(rules ...foodrule.Rule) string {
+		repeats(rules...)
+		s := e.weekState(0)
+		return only(planning.Evaluate(s, planning.WindowTarget(s)).Issues, "H8")[0].Code
+	}
+	assert.Equal(t, planning.CodeVarietyRepeat, code(never("Rinderhackfleisch"), never("Kichererbsen")), "the salmon is fresh")
+	assert.Equal(t, planning.CodeVarietyRelaxed, code(never("Rinderhackfleisch"), never("Kichererbsen"), never("Lachs")))
 }

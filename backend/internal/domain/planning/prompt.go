@@ -195,8 +195,12 @@ func RenderPlanSummary(s State, issues []Issue) string {
 	writeSettings(&settings, ChooseInput{State: s})
 	// The chat reads cooking times; the planner's own prompt keeps its words.
 	b.WriteString(strings.ReplaceAll(settings.String(), "cooking occasions", "cooking times"))
-	for _, r := range StandingRules(s) {
+	rules := StandingRules(s)
+	for _, r := range rules {
 		b.WriteString("- food rule of the user: " + r + "\n")
+	}
+	if len(rules) > 0 {
+		b.WriteString("- food rules: " + FoodRuleLimit + ".\n")
 	}
 	x := newIndex(s, Target{})
 	writeSummaryCells(&b, x)

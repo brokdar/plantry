@@ -705,7 +705,8 @@ func (x *index) component(p Plate, c Component) []Issue {
 // fewer eligible recipes exist than the window's unconfirmed cooks, repeats
 // are warnings (variety_relaxed): the window decides, not the target, so a
 // single-plate run relaxes the way the board does for the same plan. A dish that
-// meets a standing want may come again (wantedAgain).
+// meets a standing want may come again (wantedAgain); one the standing rules leave
+// a meal no other for is a warning too (ruledRepeat).
 //
 // On persisted data a cook whose only repeat is another cook (or a confirmed
 // plate) inside the plan window is the user's own choice of the week, not a
@@ -790,6 +791,14 @@ func (x *index) h8() []Issue {
 		cold := coldRelaxed && x.s.Foods[ev.foodID].NoHeat && !x.heatLeft(ev.cell.Date)
 		if (lightRelaxed || cold) && x.lightCook(ev) {
 			code, sev = CodeVarietyRelaxed, SeverityWarning
+		}
+		if days := span; code == CodeVarietyRepeat {
+			if near {
+				days = kept
+			}
+			if x.ruledRepeat(ev, days) {
+				code, sev, near = CodeVarietyRelaxed, SeverityWarning, false
+			}
 		}
 		if !x.merged && code == CodeVarietyRepeat && x.s.Window.Contains(prev) {
 			code, sev = CodeVarietyRepeatWeek, SeverityWarning

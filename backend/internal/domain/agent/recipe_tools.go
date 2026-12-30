@@ -194,7 +194,7 @@ func editBreaksRule(ctx context.Context, svc Services, in recipeInput, pv recipe
 		return nil, nil
 	}
 	why, whyDE := hardWhyIn(ctx, svc, w, hard[0], before, acc)
-	return refusedWhole("changing the recipe "+food.Quote(pv.Before.Name), "das Rezept "+deQuote(pv.Before.Name)+" ändern", why, whyDE), nil
+	return refusedWhole("changing the recipe "+food.Quote(pv.Before.Name), "das Rezept "+deQuote(pv.Before.Name)+" ändern", why, whyDE, hard[0].Code), nil
 }
 
 func toolSetAttributes(as AttributeSetter) Tool {

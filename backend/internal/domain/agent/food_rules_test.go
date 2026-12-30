@@ -16,6 +16,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodevent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/recipechange"
@@ -140,6 +141,7 @@ func TestFoodRules_EveryWriteToolRefuses(t *testing.T) {
 			assert.Equal(t, false, res["saved"], "%v", res)
 			day := z.ruled.Date.Format("Mon")
 			assert.Contains(t, res["refused"], fmt.Sprintf(`no "Zander" (%s)`, day))
+			assert.Contains(t, res["next"], planning.FoodRuleLimit, "it offers no way around the rule")
 			skipped, _ := res["skipped"].([]any)
 			require.Len(t, skipped, 1)
 			assert.Contains(t, skipped[0].(map[string]any)["why_de"], "ohne „Zander“ (")
