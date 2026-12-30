@@ -201,6 +201,7 @@ type replyTurn struct {
 	dates   map[dateKey]bool // the days the code wrote (plan state, tool results) or the user named: a date naming one is no figure
 	year    int              // the year of the turn's ISO dates, 0 when none: a weekday before a date is checked against it
 	foods   []string         // the names of the foods of the plan: a write's text names none the block does not
+	open    []string         // the ingredients the turn's data names as ones whose label to check (saysLabel)
 	// goals and figures are the numbers of the plan page's verdict when the
 	// turn began (planNumbers): a goal (target, range, minimum) holds whatever
 	// the turn saves, a measured figure only while the turn saved nothing.
@@ -1386,8 +1387,14 @@ func lintModelText(text string, t replyTurn, lg lang) string {
 		}
 		// A question claims nothing about the cooking; after a saved change it
 		// is dropped as a question, on a turn that saved nothing it stands.
-		asks := !saved && strings.HasSuffix(strings.TrimSpace(text), "?") && len(sentences(text)) == 1
-		if modelCookingWords.MatchString(withoutCookingNames(text)) && !asks && !cookingBacked(text, t) {
+		one := len(sentences(text)) == 1
+		asks := !saved && strings.HasSuffix(strings.TrimSpace(text), "?") && one
+		// "Check the label of the X before cooking" says when to read it.
+		label, claims := one && t.saysLabel(text), text
+		if label {
+			claims = beforeCooking.ReplaceAllString(text, " ")
+		}
+		if modelCookingWords.MatchString(withoutCookingNames(claims)) && !asks && !cookingBacked(text, t) {
 			return "cooking_claim"
 		}
 		// The one offer after a change is the program's (G3). A turn that saved
@@ -1411,7 +1418,10 @@ func lintModelText(text string, t replyTurn, lg lang) string {
 		// the user quoted (lab C2, C3), as a read-only answer may. A sentence
 		// that puts a dish somewhere is no such sentence unless it negates or
 		// asks: "I put the salad on Friday" is a change that did not happen.
-		kept := func(name string) bool { return !dishAction.MatchString(text) && t.block.keeps(name) }
+		// A label sentence names its ingredient the same way.
+		kept := func(name string) bool {
+			return !dishAction.MatchString(text) && (t.block.keeps(name) || label && slices.ContainsFunc(t.open, func(o string) bool { return strings.EqualFold(o, name) }))
+		}
 		asIs := !saved && !unnegatedDone(text) &&
 			(!placing.MatchString(text) || negation.MatchString(text) || strings.HasSuffix(strings.TrimSpace(text), "?"))
 		userLower := strings.ToLower(t.user)
@@ -1604,7 +1614,8 @@ func composeModelReply(model string, t replyTurn) string {
 	// geändert." was cut by position while the two before it were dropped).
 	// A sentence that says a goal is not reached is the honest answer the
 	// user asked for: it is no third sentence and stands without the one
-	// before it (lab D6: "Damit bleiben wir deutlich unter den 165 g").
+	// before it (lab D6: "Damit bleiben wir deutlich unter den 165 g"). So
+	// does the label to check, which every reply about the dish has to name.
 	capped := t.savedChange()
 	if ss := sentences(text); lintModelText(text, t, lg) != "" || capped && len(ss) > 2 {
 		// The text keeps every sentence the lint passes: a sentence that breaks it
@@ -1617,18 +1628,18 @@ func composeModelReply(model string, t replyTurn) string {
 		prevDropped, counted := false, 0
 		for _, s := range ss {
 			why := lintModelText(s, t, lg)
-			short := shortfall.MatchString(s)
+			free := shortfall.MatchString(s) || t.saysLabel(s)
 			switch {
 			case why != "":
 				drop(s, why)
-			case t.block != nil && t.write && prevDropped && !short && (pointsBack.MatchString(s) && !dummyIt.MatchString(s) || bareAsk(s)):
+			case t.block != nil && t.write && prevDropped && !free && (pointsBack.MatchString(s) && !dummyIt.MatchString(s) || bareAsk(s)):
 				why = "dangling"
 				drop(s, why)
-			case capped && counted == 2 && !short:
+			case capped && counted == 2 && !free:
 				drop(s, "third_sentence")
 			default:
 				kept = append(kept, s)
-				if !short {
+				if !free {
 					counted++
 				}
 			}

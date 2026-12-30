@@ -293,6 +293,7 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 		UserText:       req.UserText,
 		Locale:         st.Profile.Locale,
 		FoodNames:      foodNamesOf(st),
+		openNames:      openNames(st),
 		History:        history,
 		Tools:          s.tools.Describe(),
 		Effort:         s.effort(ctx),

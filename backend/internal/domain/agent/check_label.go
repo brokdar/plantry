@@ -1,7 +1,11 @@
 package agent
 
 import (
+	"encoding/json"
+	"maps"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/gates"
@@ -88,4 +92,59 @@ func labelledWays(st planning.State, ways []planning.Way) (out []labelledWay, an
 		any = any || len(out[i].CheckLabel) > 0
 	}
 	return out, any
+}
+
+// openNames are the names of the ingredients to check of the plan's foods.
+func openNames(st planning.State) (names []string) {
+	for _, d := range planLabels(st, slices.Sorted(maps.Keys(st.Foods))) {
+		for _, in := range d.Ingredients {
+			names = append(names, in.Name)
+		}
+	}
+	return names
+}
+
+// openNamesIn are the names the check_label lists of a tool result hold: of
+// ingredients (labelOut) or of dishes with them (dishLabels).
+func openNamesIn(result json.RawMessage) (names []string) {
+	var v any
+	if !strings.Contains(string(result), `"check_label"`) || json.Unmarshal(result, &v) != nil {
+		return nil
+	}
+	var walk func(v any, listed bool)
+	walk = func(v any, listed bool) {
+		switch x := v.(type) {
+		case map[string]any:
+			name, _ := x["name"].(string)
+			if _, open := x["allergens"]; listed && open {
+				names = append(names, name)
+			}
+			for k, e := range x {
+				walk(e, listed || k == "check_label")
+			}
+		case []any:
+			for _, e := range x {
+				walk(e, listed)
+			}
+		}
+	}
+	walk(v, false)
+	return names
+}
+
+var (
+	labelWord = regexp.MustCompile(`(?i)\b(?:labels?|packag\w+|ingredients? list|etikett\w*|zutatenliste\w*|zutatenverzeichnis\w*|(?:ver)?packung\w*)\b`)
+	// beforeCooking is when to read a label ("before cooking", "bevor du
+	// kochst"): it claims no cooking.
+	beforeCooking = regexp.MustCompile(`(?i)\b(?:before|bevor|ehe|vor dem|vorm)\b[^.!?,;:]{0,30}?\b(?:cook\w*|koch\w*)`)
+)
+
+// saysLabel reports a sentence that names the label and an ingredient the
+// turn's data holds as one to check, so no invented one passes.
+func (t replyTurn) saysLabel(sentence string) bool {
+	return labelWord.MatchString(sentence) && slices.ContainsFunc(t.open, func(name string) bool {
+		short, _, _ := strings.Cut(name, ",") // "Bratwurst, raw" is told as "Bratwurst"
+		short, _, _ = strings.Cut(short, "(")
+		return namesFood(sentence, short)
+	})
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/fake"
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
@@ -219,6 +221,28 @@ func TestCheckLabel_NamedInWaysAndAReplan(t *testing.T) {
 		assert.NotContains(t, ids, float64(after.Components[0].FoodID), "the main holds no sausage")
 		assert.Contains(t, res["check_label_note"], "Never call the dish free of it or safe")
 	})
+}
+
+// A write's reply keeps the label sentence for an ingredient the prompt's plan
+// names, with no tool that repeats it.
+func TestCheckLabel_ReplyKeepsTheSentenceForADishOfThePlan(t *testing.T) {
+	t.Parallel()
+	e := newPlanToolEnv(t)
+	p, _ := e.freshMain()
+	sausage := e.insert(`INSERT INTO foods (name, kind, source) VALUES ('Bratwurst', 'leaf', 'manual')`)
+	e.sql(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams) VALUES (?, ?, 1, 'g', 1)`, p.Components[0].FoodID, sausage)
+	e.sql(`UPDATE user_profile SET dietary_restrictions = '["Sellerie"]' WHERE id = 1`)
+	const sentence = "Check the label of the Bratwurst for celery before cooking."
+	end := endTurn(fake.ScriptedUsage{})
+	end.Message.Content[0].Text = "Done. " + sentence
+	script := &fake.Script{Turns: []fake.Turn{
+		toolTurn("tu_1", "apply_changes", fmt.Sprintf(`{"ops":[{"op":"set_eaters","plate_id":%d,"eaters":%v}]}`, p.ID, p.Eaters+2)), end,
+	}}
+	_, err := e.planChat(context.Background(), e.chatOverPlan(fake.NewFromScript(script), sqlite.NewTxRunner(e.db)), "more eaters")
+	require.NoError(t, err)
+	var reply string
+	require.NoError(t, e.db.QueryRow(`SELECT content FROM ai_messages ORDER BY id DESC LIMIT 1`).Scan(&reply))
+	assert.Contains(t, reply, sentence)
 }
 
 // dayWithout is a day of the week no meal of which eats the food.
