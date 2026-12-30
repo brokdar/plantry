@@ -38,11 +38,26 @@ export interface RecipeContent {
   steps: string[]
 }
 
+/** Energy and protein of one portion, in whole numbers. */
+export interface PortionFigures {
+  kcal: number
+  protein_g: number
+}
+
+/** What a change does to one portion; `shown` when it is worth telling. */
+export interface PerPortion {
+  before: PortionFigures
+  after: PortionFigures
+  shown: boolean
+}
+
 /** A saved change: `food_id` is 0 when the check blocked it. */
 export interface RecipeChangeResult {
   food_id: number
   /** The saved name: a variant's gets an ending when it was taken. */
   name?: string
+  /** Missing when a nutrition value is missing. */
+  per_portion?: PerPortion
   changes: string[]
   undo: FoodEventUndo
   check: RecipeCheck
@@ -53,6 +68,7 @@ export interface EditPreview {
   after: RecipeContent
   /** Dates of confirmed plates from today on that hold the recipe. */
   confirmed_dates: string[]
+  per_portion?: PerPortion
   check: RecipeCheck
 }
 

@@ -105,6 +105,9 @@ test("Make a variant saves a variant with its changes list, and Undo removes it"
     await page.getByTestId("ask-chip-variant").click()
     const saved = page.getByTestId("recipe-chat-variant")
     await expect(saved).toContainText("Yoghurt makes it creamy.")
+    await expect(saved.getByTestId("recipe-per-portion")).toHaveText(
+      "Per portion: 360 → 470 kcal, 24 → 28 g protein."
+    )
     await expect(saved.getByRole("link")).toHaveText(`Creamy stew ${tag}`)
 
     const ctx = await apiRequest.newContext({ baseURL: API })
@@ -123,6 +126,51 @@ test("Make a variant saves a variant with its changes list, and Undo removes it"
       .not.toContain(`Creamy stew ${tag}`)
     await ctx.dispose()
     await cleanupFood(yoghurt.id).catch(() => {})
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await rm(path, { force: true })
+    await cleanupFood(recipe.id)
+    await cleanupFood(beans.id).catch(() => {})
+  }
+})
+
+test("an edit shows the figures of a portion before it is saved", async ({
+  page,
+}) => {
+  const tag = uid()
+  const { beans, recipe } = await seedRecipe(tag)
+  const path = await useScript(
+    turn({
+      kind: "edit",
+      recipe: {
+        name: `Stew${tag}`,
+        ingredients: [`200 g Beans${tag}`],
+        steps: ["Simmer for 20 minutes."],
+        changes: ["Fewer beans make it lighter."],
+      },
+    }),
+    `plantry-recipe-chat-${tag}-c.json`
+  )
+  try {
+    await mockSettingValues(page, {
+      "chef.enabled": "true",
+      "ai.provider": "fake",
+    })
+    await page.goto(`/recipes/${recipe.id}`)
+    await page.getByTestId("ask-input").fill("change the recipe: lighter")
+    await page.getByTestId("ask-input").press("Enter")
+    const line = page.getByTestId("recipe-per-portion")
+    await expect(line).toHaveText(
+      "Per portion: 360 → 240 kcal, 24 → 16 g protein."
+    )
+    await page.getByTestId("recipe-edit-save").click()
+    await expect(page.getByTestId("recipe-edit-preview")).toHaveCount(0)
+    const ctx = await apiRequest.newContext({ baseURL: API })
+    const now = (await (
+      await ctx.get(`/api/foods/${recipe.id}/nutrition`)
+    ).json()) as { kcal: number }
+    expect(now.kcal).toBeCloseTo(240)
+    await ctx.dispose()
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await rm(path, { force: true })
