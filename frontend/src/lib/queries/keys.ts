@@ -100,6 +100,10 @@ export const tasteKeys = {
   all: ["taste"] as const,
 }
 
+export const foodRuleKeys = {
+  all: ["food-rules"] as const,
+}
+
 export const kitchenKeys = {
   detail: ["kitchen"] as const,
 }

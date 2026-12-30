@@ -829,6 +829,84 @@
         "line": "Ihr esst nie {{name}}.",
         "add": "{{name}} zu „Nie“ hinzufügen"
       },
+      "rules": {
+        "title": "Essensregeln",
+        "effect": "Was es an bestimmten Tagen oder zu bestimmten Mahlzeiten nie geben soll und was ihr euch wünscht. Plantry plant jede Woche danach.",
+        "empty": "Noch keine Regeln. Zum Beispiel: freitags nie Fisch, oder einmal pro Woche Pizza.",
+        "note": "Eine neue Regel ändert euren jetzigen Plan nicht. Eine Mahlzeit, die gegen ein „Nie“ verstößt, ist dort markiert.",
+        "add": "Regel hinzufügen",
+        "edit": "Ändern",
+        "edit_label": "Ändern: {{rule}}",
+        "removed": "Regel entfernt",
+        "form_new": "Neue Regel",
+        "form_edit": "Regel ändern",
+        "kind_label": "Was für eine Regel?",
+        "kind": {
+          "never": "Nie",
+          "want": "Gewünscht"
+        },
+        "food_label": "Worum geht es?",
+        "food": {
+          "meat": "Fleisch",
+          "fish": "Fisch",
+          "vegetarian": "Vegetarisch",
+          "vegan": "Vegan",
+          "words": "Gericht oder Zutat"
+        },
+        "words_placeholder": "Zum Beispiel: Pizza",
+        "days_label": {
+          "daily": "An welchen Tagen? Ohne Auswahl jeden Tag.",
+          "weekly": "An welchen Tagen? Ohne Auswahl einmal pro Woche, egal wann."
+        },
+        "meal_label": "Bei welcher Mahlzeit?",
+        "meal_any": "Egal welche",
+        "preview_label": "Eure Regel",
+        "preview_empty": "Wählt, worum es in der Regel geht.",
+        "matches": {
+          "never_zero": "Betrifft im Moment keines eurer Rezepte.",
+          "never_one": "Betrifft {{count}} eurer Rezepte",
+          "never_other": "Betrifft {{count}} eurer Rezepte",
+          "want_zero": "Keines eurer Gerichte passt: Der Planer kann diesen Wunsch noch nicht erfüllen.",
+          "want_one": "{{count}} eurer Gerichte passt",
+          "want_other": "{{count}} eurer Gerichte passen"
+        },
+        "refused": {
+          "invalid_food": "Gebt ein Gericht oder eine Zutat ein, höchstens 60 Zeichen. Vegetarisch und vegan könnt ihr nur wünschen, nicht ausschließen.",
+          "slot_unknown": "Diese Mahlzeit gibt es nicht mehr. Wählt eine andere.",
+          "duplicate": "Diese Regel habt ihr schon.",
+          "clash": "Das widerspricht eurer Regel „{{rule}}“."
+        },
+        "sentence": {
+          "never": "{{days}} nie {{food}} {{meals}}",
+          "want": "{{days}} {{food}} {{meals}}",
+          "food": {
+            "meat": "Fleisch",
+            "fish": "Fisch",
+            "vegetarian": "vegetarisch",
+            "vegan": "vegan"
+          },
+          "meals": "zum {{meals}}",
+          "own_meals": "bei {{meals}}",
+          "own_meal": "„{{meal}}“",
+          "snack": "als Snack",
+          "not_in_use": "(nicht in Gebrauch)",
+          "weekly": "einmal pro Woche",
+          "daily": "jeden Tag",
+          "work_week": "montags bis freitags",
+          "weekend": "am Wochenende",
+          "on": "{{days}}",
+          "span": "{{from}} bis {{to}}",
+          "day": {
+            "mon": "montags",
+            "tue": "dienstags",
+            "wed": "mittwochs",
+            "thu": "donnerstags",
+            "fri": "freitags",
+            "sat": "samstags",
+            "sun": "sonntags"
+          }
+        }
+      },
       "love": {
         "title": "Das liebt ihr",
         "effect": "Der Plan wählt das öfter.",
