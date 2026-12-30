@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -85,6 +86,16 @@ func TestSaidRule(t *testing.T) {
 		{[]string{"Einmal pro Woche vegetarisch"}, want("vegetarian", "Einmal pro Woche vegetarisch"), planning.ErrRuleUnsure},
 		{[]string{"A vegetarian dinner every week"}, want("vegetarian", "A vegetarian dinner every week"), planning.ErrRuleUnsure},
 		{[]string{"Jeden Freitag Fisch, kein Fleisch"}, never("fish", "Jeden Freitag Fisch, kein Fleisch", "fri"), planning.ErrRuleSense},
+		// A lasting wish that starts now is no wish for now.
+		{[]string{"Jeden Freitag bitte Fisch, auch schon diese Woche."}, want("fish", "Jeden Freitag bitte Fisch", "fri"), nil},
+		{[]string{"Jeden Freitag bitte Fisch, auch schon diese Woche."}, want("fish", "Jeden Freitag bitte Fisch, auch schon diese Woche.", "fri"), nil},
+		{[]string{"Fish every Friday, also this week"}, want("fish", "Fish every Friday", "fri"), nil},
+		{[]string{"Never fish on Fridays, starting this week!"}, never("fish", "Never fish on Fridays", "fri"), nil},
+		{[]string{"Diese Woche nie Fleisch"}, never("meat", "nie Fleisch"), planning.ErrRuleUnsure},
+		{[]string{"Auch diese Woche nie Fleisch"}, never("meat", "nie Fleisch"), planning.ErrRuleUnsure},
+		{[]string{"Bitte, auch diese Woche nie Fleisch"}, never("meat", "nie Fleisch"), planning.ErrRuleUnsure},
+		{[]string{"Kein Fisch am Freitag, auch diese Woche"}, never("fish", "Kein Fisch am Freitag", "fri"), planning.ErrRulePassing},
+		{[]string{"Jeden Freitag Fisch, auch diese Woche?"}, want("fish", "Jeden Freitag Fisch", "fri"), planning.ErrRulePassing},
 		{[]string{"Sonntags immer Sonntagsbraten"}, want("Sonntagsbraten", "Sonntags immer Sonntagsbraten", "sun"), nil},
 
 		// Never or want.
@@ -166,6 +177,23 @@ func TestSaidRule_Meal(t *testing.T) {
 		}
 		require.NoError(t, err, "%s %d", c.said, c.slot)
 		assert.Equal(t, c.slot, got.SlotID, c.said)
+	}
+	// A meal beside the quoted words is not about them when it goes with another day.
+	for _, c := range []struct {
+		said, words string
+		err         error
+	}{
+		{"Fridays never meat, and pizza every Saturday night.", "Fridays never meat", nil},
+		{"Pizza every Saturday night, and Fridays never meat", "Fridays never meat", nil},
+		{"Freitags nie Fleisch, und samstags abends Pizza", "Freitags nie Fleisch", nil},
+		{"Samstagabends Pizza und freitags nie Fleisch", "freitags nie Fleisch", nil},
+		{"Fridays never meat for dinner", "Fridays never meat", planning.ErrRuleMeal},
+		{"Fridays never meat for dinner, and pizza every Saturday", "Fridays never meat", planning.ErrRuleMeal},
+		{"Fridays never meat, I mean Friday nights", "Fridays never meat", planning.ErrRuleMeal},
+		{"Zum Abendessen freitags nie Fleisch, samstags Pizza", "freitags nie Fleisch", planning.ErrRuleMeal},
+	} {
+		_, err := planning.SaidRule([]string{c.said}, planning.ReadRule{Rule: "never", Food: "meat", Words: c.words, Weekdays: []string{"fri"}}, 0, slots)
+		assert.True(t, errors.Is(err, c.err), "%s: %v", c.said, err) //nolint:testifylint // nil is a case too
 	}
 	// The evening of a day is a meal too; Sonnabend is a day.
 	_, err := planning.SaidRule([]string{"Sonntagabends nie Pilze"}, planning.ReadRule{Rule: "never", Food: "Pilze", Words: "Sonntagabends nie Pilze", Weekdays: []string{"sun"}}, 3, slots)
