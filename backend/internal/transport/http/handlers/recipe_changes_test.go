@@ -389,7 +389,7 @@ func TestRecipeChange_AskKnowsTheAllergens(t *testing.T) {
 	assert.Contains(t, added, "at most one short closing sentence")
 	assert.Contains(t, without, `in German say "du", never "Sie"`)
 	// "Make it celery-free" brought the same sausage as "ohne Sellerie".
-	assert.Contains(t, without, "When no food, amount or step would change")
+	assert.Contains(t, without, "When no food, amount or step would change (only \"check the label\") and the user asks for no new name")
 }
 
 // twice is a matcher that brings one online food for every line, implausible

@@ -238,8 +238,17 @@ func rescale(base []food.FoodComponent, kept []int, drafts []importer.DraftIngre
 	}
 }
 
+// renames reports an edit that gives the recipe another name, which claims no
+// more to be free of something than the old one: with the same foods that would
+// be a false promise.
+func renames(was, now string) bool {
+	old := gates.FreeClaims(was)
+	return !sameText(was, now) &&
+		!slices.ContainsFunc(gates.FreeClaims(now), func(c string) bool { return !slices.Contains(old, c) })
+}
+
 // unchanged reports a proposal with the foods, amounts and steps of the base:
-// only its words differ, so its name would promise what it does not do.
+// only its words differ.
 func unchanged(base *food.Food, kept []int, drafts []importer.DraftIngredient, lines []food.LineMatch, steps []string) bool {
 	if len(lines) != len(base.Children) {
 		return false

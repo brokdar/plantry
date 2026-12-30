@@ -303,6 +303,64 @@ func TestChange_OfWordsOnlyIsRefused(t *testing.T) {
 	}
 }
 
+// A new name is a change of its own in an edit, unless it claims the recipe free
+// of something: the food is the same.
+func TestEdit_RenamesButPromisesNothingNew(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		was, now string
+		ok       bool
+	}{
+		"rename":              {"Bratwurst-Reispfanne", "Omas Wurstpfanne", true},
+		"celery-free":         {"Bratwurst-Reispfanne", "Bratwurst-Reispfanne (selleriefrei)", false},
+		"inflected":           {"Bratwurst-Reispfanne", "Selleriefreie Bratwurst-Reispfanne", false},
+		"english":             {"Sausage rice", "Celery-free sausage rice", false},
+		"vegan":               {"Bratwurst-Reispfanne", "Vegane Reispfanne", false},
+		"without gluten":      {"Bratwurst-Reispfanne", "Reispfanne ohne Gluten", false},
+		"without celery":      {"Sausage rice", "Sausage rice without celery", false},
+		"celery free":         {"Sausage rice", "Celery free sausage rice", false},
+		"free of":             {"Sausage rice", "Sausage rice, free of celery", false},
+		"frei von":            {"Bratwurst-Reispfanne", "Reispfanne frei von Zucker und Sellerie", false},
+		"cream is dairy":      {"Bratwurst-Reispfanne", "Reispfanne ohne Sahne", false},
+		"harmless ohne":       {"Bratwurst-Reispfanne", "Pfanne ohne Stress", true},
+		"ohne, then mit":      {"Bratwurst-Reispfanne", "Pfanne ohne Stress mit Sellerie", true},
+		"the claim was there": {"Glutenfreie Reispfanne", "Omas Reispfanne (glutenfrei)", true},
+		"the same name":       {"Bratwurst-Reispfanne", "Bratwurst-Reispfanne", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			lines := []string{"700 g Bratwurst", "700 g Naturreis"}
+			base := e.recipe(t, tc.was, 4, 1, lines)
+			p := proposal(tc.now, lines...)
+			pv, err := e.svc.PreviewEdit(context.Background(), base.ID, p)
+			require.NoError(t, err)
+			res, err := e.svc.Edit(context.Background(), base.ID, p)
+			require.NoError(t, err)
+			got, err := e.foods.Get(context.Background(), base.ID)
+			require.NoError(t, err)
+			for _, chk := range []recipechange.Check{pv.Check, res.Check} {
+				blocks, _ := codes(chk)
+				if tc.ok {
+					assert.Empty(t, blocks)
+				} else {
+					assert.Equal(t, []string{"nothing_changed"}, blocks)
+				}
+			}
+			if tc.ok {
+				assert.Equal(t, tc.now, got.Name)
+			} else {
+				assert.Zero(t, res.FoodID)
+				assert.Equal(t, tc.was, got.Name)
+			}
+			p.Name += " neu"
+			blocks, _ := codes(e.variant(t, base, p).Check)
+			assert.Equal(t, []string{"nothing_changed"}, blocks, "a variant with only a name")
+		})
+	}
+}
+
 // Two cans are not two cans of the dry chickpeas the recipe has.
 func TestVariant_CannedIsNotTheDryFoodOfTheBase(t *testing.T) {
 	t.Parallel()

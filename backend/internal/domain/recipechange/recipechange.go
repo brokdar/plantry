@@ -587,7 +587,7 @@ func (s *Service) plan(ctx context.Context, base *food.Food, p Proposal, variant
 	case given > 0:
 		flag("amounts_too_large", fmt.Sprintf("The amounts were too large for %s portions and were adjusted.", portions))
 	}
-	if unchanged(base, kept, drafts, lines, p.Steps) {
+	if unchanged(base, kept, drafts, lines, p.Steps) && (variant || !renames(base.Name, p.Name)) {
 		res.Blocks = append(res.Blocks, gates.Finding{
 			Code: "nothing_changed", Ingredient: -1, Step: -1,
 			Reason: "Nothing changed: the same foods, amounts and steps as the original. Swap or change an ingredient, or save nothing and answer, for example that a label has to be checked.",
