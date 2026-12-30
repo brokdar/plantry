@@ -1,3 +1,15 @@
+# Plantry assistant: behaviour spec v1.26 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
+
+v1.26 is a copy of v1.25 with the rows below. "Never pasta" found only what has "pasta" in its name, so a week without pasta could hold spaghetti. Everything not listed below is v1.25 unchanged; where a row below and the v1.25 text disagree, the row below wins.
+
+## Changelog v1.25 -> v1.26
+
+| ID | Change |
+|---|---|
+| Words of a food (rules and wishes) | The word of a kind of food means its members too, in English and German: pasta (spaghetti, lasagne, Spätzle, gnocchi), nuts (tree nuts and peanuts), bread (rolls, toast, flatbread), rice (risotto), potatoes (chips), mushrooms, cheese, berries, cabbage and legumes. It goes one way: "no spaghetti" keeps penne on the table. A name that only looks like the kind is none: beef broth is no bread, rice noodles are no rice, chickpeas are no peas, breadcrumbs are no bread. |
+| Notes of a run | Every line of a run's notes is in the household's language, with its day and meal names and dates, also the line of a run that saved nothing. |
+
+---
 # Plantry assistant: behaviour spec v1.25 (DECIDED by the orchestrator 2026-12-29; not signed by the owner)
 
 v1.25 is a copy of v1.24 with the rows below. "Never fish on Fridays" or "pizza on Saturday" holds every week, but could only be written into the wish of each single run. Everything not listed below is v1.24 unchanged; where a row below and the v1.24 text disagree, the row below wins.
