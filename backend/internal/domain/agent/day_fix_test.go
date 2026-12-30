@@ -432,7 +432,7 @@ func TestFindWays_CompoundGrowingALightLunchClearsItsMark(t *testing.T) {
 // names ONE recommended offer, the lowest the day goes without leaving its
 // range, whose figures are the dry run of its own ops.
 func TestFindWays_ImpossibleDayNumberOffersTheLowestVerifiedStep(t *testing.T) {
-	testhelper.Slow(t, "searches and checks many plan changes; one goroutine, nothing for -race to find")
+	testhelper.Slow(t, "searches and checks many plan changes; each subtest has its own database and one goroutine, nothing for -race to find")
 	t.Parallel()
 	var offered atomic.Int64
 	eachDraftDay(t, func(t *testing.T, e *planToolEnv, p plate.Plate) {
