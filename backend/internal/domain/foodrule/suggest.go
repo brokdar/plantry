@@ -126,8 +126,47 @@ func (s *Service) offer(ctx context.Context, found []Suggestion, slots []slot.Ti
 			slices.ContainsFunc(out.Items, func(o Suggestion) bool { return same(o.Rule, f.Rule) }) {
 			continue
 		}
-		f.Allergen = !f.Want && len(f.Weekdays) == 0 && f.SlotID == 0 && len(gates.RestrictionAllergens(f.Food)) > 0
+		f.Allergen = barsAllergen(f.Rule)
 		out.Items = append(out.Items, f)
 	}
 	return out, nil
+}
+
+// barsAllergen is Suggestion.Allergen.
+func barsAllergen(r Rule) bool {
+	return !r.Want && len(r.Weekdays) == 0 && r.SlotID == 0 && len(gates.RestrictionAllergens(r.Food)) > 0
+}
+
+// Offer is r as it would be saved behind the saved rules; it saves nothing. A
+// refusal comes with the saved rules at fault: the one r equals or contradicts,
+// or two that contradict each other.
+func (s *Service) Offer(ctx context.Context, r Rule) (out Suggestion, atFault []Rule, err error) {
+	saved, err := s.repo.List(ctx)
+	if err != nil {
+		return out, nil, err
+	}
+	slots, err := s.slots.List(ctx, false)
+	if err != nil {
+		return out, nil, err
+	}
+	if len(saved) >= MaxRules {
+		return out, nil, domain.ErrTooManyFoodRules
+	}
+	if r.SlotID != 0 && !slices.ContainsFunc(slots, func(sl slot.TimeSlot) bool { return sl.ID == r.SlotID && sl.Active }) {
+		return out, nil, fmt.Errorf("%w: %d", domain.ErrFoodRuleSlotUnknown, r.SlotID)
+	}
+	all, err := check(append(slices.Clone(saved), r), slots)
+	var bad *Error
+	if errors.As(err, &bad) {
+		for _, i := range []int{bad.Other, bad.Index} {
+			if i >= 0 && i < len(saved) {
+				atFault = append(atFault, saved[i])
+			}
+		}
+	}
+	if err != nil {
+		return out, atFault, err
+	}
+	r = all[len(saved)]
+	return Suggestion{Rule: r, Allergen: barsAllergen(r)}, nil, nil
 }

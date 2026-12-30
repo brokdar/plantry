@@ -117,22 +117,31 @@ func (s *Service) Replace(ctx context.Context, rules []Rule) error {
 		if err != nil {
 			return err
 		}
-		out := make([]Rule, len(rules))
-		for i, r := range rules {
-			if out[i], err = clean(r, slots); err != nil {
-				return &Error{Index: i, Other: -1, Err: err}
-			}
-			for j, o := range out[:i] {
-				if same(o, out[i]) {
-					return &Error{Index: i, Other: j, Err: domain.ErrDuplicateFoodRule}
-				}
-				if clash(o, out[i], slots) || clash(out[i], o, slots) {
-					return &Error{Index: i, Other: j, Err: domain.ErrFoodRulesClash}
-				}
-			}
+		out, err := check(rules, slots)
+		if err != nil {
+			return err
 		}
 		return s.repo.Replace(ctx, out)
 	})
+}
+
+// check is the list as it is stored, or its first refusal (Error).
+func check(rules []Rule, slots []slot.TimeSlot) (out []Rule, err error) {
+	out = make([]Rule, len(rules))
+	for i, r := range rules {
+		if out[i], err = clean(r, slots); err != nil {
+			return nil, &Error{Index: i, Other: -1, Err: err}
+		}
+		for j, o := range out[:i] {
+			if same(o, out[i]) {
+				return nil, &Error{Index: i, Other: j, Err: domain.ErrDuplicateFoodRule}
+			}
+			if clash(o, out[i], slots) || clash(out[i], o, slots) {
+				return nil, &Error{Index: i, Other: j, Err: domain.ErrFoodRulesClash}
+			}
+		}
+	}
+	return out, nil
 }
 
 // clean is r as it is stored: its days in order, its food cleaned as data and a
