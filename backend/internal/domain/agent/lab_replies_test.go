@@ -252,3 +252,40 @@ func TestLabReply_C1_QuestionAfterARefusal(t *testing.T) {
 		"- Left out: replacing \"Teriyaki salmon with rice and broccoli\" with \"Chicken tikka traybake with cauliflower and chickpeas\" at Wed 30 Dec lunch (it would create a problem on Wed 30 Dec: cooking times per day (2 cooking times, at most 1; already cooking that day: \"Turkey meatballs in tomato sauce with spaghetti\" at Wed 30 Dec dinner)).\n\n"+
 		"I can also use \"Beef lasagne\" instead of \"Teriyaki salmon with rice and broccoli\" on Wed 30 Dec lunch: the dish you asked for cannot go there (Wed 30 Dec would then hold 2181 kcal): say so if you want it.", got)
 }
+
+// Which ingredient's label to read is asked of every reply about a dish that
+// may hold an allergen the household lists (labelNote). After a saved change
+// it was dropped as a third sentence, and "before cooking" as a cooking claim.
+func TestLabReply_KeepsTheLabelToCheck(t *testing.T) {
+	t.Parallel()
+	found := labCall{"find_alternatives", `{"alternatives":[{"food_id":9,"name":"Bratwurst with mash","check_label":[{"name":"Bratwurst, raw","allergens":["celery"]}]}]}`}
+	saved := labCall{"apply_changes", `{"dry_run":false,"saved":true,"report":{"facts":[{"class":2,"kind":"meal","status":"ok","en":"Fri 1 Jan dinner: \"Beef lasagne\" replaced by \"Bratwurst with mash\".","de":"Freitag, 1. Jan. Abendessen: „Beef lasagne“ ersetzt durch „Bratwurst with mash“."}]}}`}
+	for _, c := range []struct{ name, user, two, label, invented, claim, block string }{
+		{
+			"en", "Please swap the dinner on Friday", "I swapped the dinner. It is a hearty dish.",
+			"Check the labels of the Bratwurst for celery before cooking.", "Check the label of the mustard for celery before cooking.",
+			"Check the label of the Bratwurst, which you cook twice.",
+			"\n\n- Fri 1 Jan dinner: \"Beef lasagne\" replaced by \"Bratwurst with mash\".",
+		},
+		{
+			"de", "Bitte tausch das Abendessen am Freitag", "Ich habe das Abendessen getauscht. Es ist ein herzhaftes Gericht.",
+			"Schau auf dem Etikett der Bratwurst nach, ob Sellerie drin ist, bevor du kochst.", "Schau auf dem Etikett vom Senf nach, ob Sellerie drin ist, bevor du kochst.",
+			"Schau auf dem Etikett der Bratwurst nach, die du zweimal kochst.",
+			"\n\n- Freitag, 1. Jan. Abendessen: „Beef lasagne“ ersetzt durch „Bratwurst with mash“.",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			req := RunRequest{UserText: c.user, FoodNames: append([]string{"Bratwurst, raw", "Bratwurst"}, labStrengthFoods...)}
+			assert.Equal(t, c.two+" "+c.label+c.block, labReply(t, req, c.two+" "+c.label, found, saved), "as the third sentence")
+			assert.Equal(t, c.label+c.block, labReply(t, req, c.label, found, saved), "on its own")
+			assert.Equal(t, c.block[2:], labReply(t, req, c.label, saved), "no result says the Bratwurst is open")
+			assert.Equal(t, c.two+c.block, labReply(t, req, c.two+" "+c.invented, found, saved), "an ingredient no result names")
+			assert.Equal(t, c.two+c.block, labReply(t, req, c.two+" "+c.claim, found, saved), "a cooking claim beside the label")
+
+			// The dish was offered in the last turn, this one applies it.
+			req.History = []llm.Message{{Role: llm.RoleTool, Content: []llm.ContentBlock{{Type: llm.ContentTypeToolResult, ToolResultContent: json.RawMessage(found.result)}}}}
+			assert.Equal(t, c.two+" "+c.label+c.block, labReply(t, req, c.two+" "+c.label, saved), "an offer of the last turn")
+		})
+	}
+}

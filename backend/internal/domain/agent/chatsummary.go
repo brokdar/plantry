@@ -37,7 +37,8 @@ func evaluateAsSeen(st planning.State) planning.Evaluation { return chatView(st)
 // window with its role, diet class, a recipe's total minutes (prep + cook,
 // when known) and kcal and protein per portion (a leaf: per 100 g), and every
 // day's kcal per eater with its target, band, floor, room to the band top,
-// the slots that cook and the light or hearty meals. The prompt puts it before
+// the slots that cook and the light or hearty meals. A food with an ingredient
+// whose label the household should check names it (planLabels). The prompt puts it before
 // the cells, so a cut never takes the computed facts.
 func chatFacts(st planning.State) string {
 	var foods []int64
@@ -63,6 +64,7 @@ func chatFacts(st planning.State) string {
 	slices.Sort(foods)
 	var b strings.Builder
 	b.WriteString("\nFoods on the plan (name | id to pass as food_id, never to say | role, diet class, a recipe's total minutes, kcal and protein per portion, a leaf per 100 g; other foods: find_foods):\n")
+	labels := planLabels(st, foods)
 	for _, id := range foods {
 		f := st.Foods[id]
 		role := string(f.Role)
@@ -81,7 +83,18 @@ func chatFacts(st planning.State) string {
 		if f.DietClass != "" {
 			class = " | " + string(f.DietClass)
 		}
-		fmt.Fprintf(&b, "%s | id %d | %s%s%s | %.0f kcal, %.0f g protein %s\n", food.Data(f.Name), f.ID, role, class, minutes, f.Macros.Kcal, f.Macros.Protein, per)
+		check := ""
+		if i := slices.IndexFunc(labels, func(d dishLabels) bool { return d.FoodID == id }); i >= 0 {
+			names := make([]string, len(labels[i].Ingredients))
+			for j, in := range labels[i].Ingredients {
+				names[j] = in.Name + " (" + strings.Join(in.Allergens, ", ") + ")"
+			}
+			check = " | check_label " + strings.Join(names, ", ")
+		}
+		fmt.Fprintf(&b, "%s | id %d | %s%s%s | %.0f kcal, %.0f g protein %s%s\n", food.Data(f.Name), f.ID, role, class, minutes, f.Macros.Kcal, f.Macros.Protein, per, check)
+	}
+	if len(labels) > 0 {
+		b.WriteString(labelNote + "\n")
 	}
 	// Day figures come from the evaluation; the day's target is scaled to its
 	// planned meals (a "No plate" meal asks less) and moved by light meals.

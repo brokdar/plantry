@@ -60,6 +60,9 @@ type RunRequest struct {
 	UserText  string
 	Locale    string
 	FoodNames []string
+	// openNames are the ingredients of the plan's foods whose label is to be
+	// checked for a listed allergen (openNames).
+	openNames []string
 	// unmet is what the reply tells when the message asks to change a meal
 	// it names and the turn writes nothing (unmetChange).
 	unmet *replyBlock
@@ -128,6 +131,12 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 	datesIn(planState(req.SystemPrompt), turnReply.dates, false)
 	turnReply.year = isoYear(planState(req.SystemPrompt))
 	datesIn(req.UserText, turnReply.dates, true)
+	turnReply.open = append(turnReply.open, req.openNames...)
+	for _, m := range req.History {
+		for _, c := range m.Content {
+			turnReply.open = append(turnReply.open, openNamesIn(c.ToolResultContent)...)
+		}
+	}
 	for {
 		if requests++; requests > MaxRequests {
 			break
@@ -383,6 +392,7 @@ func Run(ctx context.Context, req RunRequest, client llm.Client, tools *ToolSet,
 			// view, which rewrites words.
 			toolNumbers(view, turnReply.numbers)
 			datesIn(string(output), turnReply.dates, false)
+			turnReply.open = append(turnReply.open, openNamesIn(output)...)
 			if call.ToolUseName == findWaysName {
 				turnReply.ways = waysBlock(output)
 			}

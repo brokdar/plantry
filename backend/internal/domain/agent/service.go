@@ -38,7 +38,7 @@ const chatProgrammatic = false
 
 // PromptVersion identifies the chat system prompt template. Bump it on every
 // change to the prompt.
-const PromptVersion = "v63"
+const PromptVersion = "v64"
 
 // SettingsReader is the subset of settings.Service that the agent needs.
 type SettingsReader interface {
@@ -293,6 +293,7 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest, out chan<- llm.Even
 		UserText:       req.UserText,
 		Locale:         st.Profile.Locale,
 		FoodNames:      foodNamesOf(st),
+		openNames:      openNames(st),
 		History:        history,
 		Tools:          s.tools.Describe(),
 		Effort:         s.effort(ctx),

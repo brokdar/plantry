@@ -46,6 +46,14 @@ func TestComposeReply_BlockAndOfferAreCodeRendered(t *testing.T) {
 			assert.True(t, strings.HasPrefix(got, "- Fri 27 Nov dinner"), "the block goes out alone: %q", got)
 		})
 	}
+	t.Run("keeps what only the label tells", func(t *testing.T) {
+		got := composeReply("Check the label of the curry paste for celery.", turn)
+		assert.True(t, strings.HasPrefix(got, "Check the label of the curry paste for celery."), got)
+		de := turn
+		de.user = "Bitte tausch das Abendessen am Freitag"
+		got = composeReply("Lies auf dem Etikett der Currypaste nach, ob Sellerie drin ist.", de)
+		assert.True(t, strings.HasPrefix(got, "Lies auf dem Etikett der Currypaste nach, ob Sellerie drin ist."), got)
+	})
 	t.Run("denies moved cooking", func(t *testing.T) {
 		moved := turn
 		moved.block = &replyBlock{facts: []fact{{Class: classMoved, Kind: kindCook, Status: statusOK, EN: "Mon 23 Nov at lunch you cook X.", DE: "x"}}}
