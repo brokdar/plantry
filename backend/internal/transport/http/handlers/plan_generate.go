@@ -26,6 +26,7 @@ type planGenerateService interface {
 	Replan(ctx context.Context, req planning.ReplanRequest) (*planning.ReplanResult, error)
 	WizardQuota(ctx context.Context, on bool, start time.Time) (int, error)
 	Alternatives(ctx context.Context, start, today time.Time, req planning.AltRequest) (planning.AltResult, error)
+	WeekHelp(ctx context.Context, start, today time.Time) (planning.WeekHelp, error)
 }
 
 // PlanGenerateHandler starts generations and reports their runs (spec §3.2,
@@ -175,6 +176,27 @@ func (h *PlanGenerateHandler) Alternatives(w http.ResponseWriter, r *http.Reques
 	}
 	if out.Alternatives == nil {
 		out.Alternatives = []planning.Alternative{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// Ways handles POST /api/plan/ways?start&today: tested changes that bring a
+// day of the week into its range, and causes (planning.HelpWeek). No body,
+// writes nothing.
+func (h *PlanGenerateHandler) Ways(w http.ResponseWriter, r *http.Request) {
+	start, err := time.Parse(time.DateOnly, r.URL.Query().Get("start"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "error.plan.invalid_start")
+		return
+	}
+	today, ok := parseToday(w, r.URL.Query().Get("today"), h.now)
+	if !ok {
+		return
+	}
+	out, err := h.svc.WeekHelp(r.Context(), start, today)
+	if err != nil {
+		writePlanError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
