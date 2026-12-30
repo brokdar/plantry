@@ -215,7 +215,7 @@ function Outcome({
           params={{ id: String(v.food_id) }}
           className="underline"
         >
-          {result.proposal?.name ?? t("recipe_chat.open_variant")}
+          {v.name ?? result.proposal?.name ?? t("recipe_chat.open_variant")}
         </Link>
       </p>
       <ul className="list-disc pl-5 text-small text-ink-muted">
@@ -223,6 +223,7 @@ function Outcome({
           <li key={i}>{c}</li>
         ))}
       </ul>
+      {v.check.flags.length > 0 && <Findings check={v.check} />}
     </div>
   )
 }

@@ -1447,6 +1447,9 @@
       "cross_site": "Plantry refused a change sent from another website.",
       "content_type": "Plantry refused a change in an unexpected format."
     },
+    "recipe": {
+      "duplicate_name": "The recipe was not saved: a new ingredient in it has the name of one you already have."
+    },
     "ingredient": {
       "duplicate_name": "An ingredient with this name already exists.",
       "in_use": "This ingredient is used in a component and cannot be deleted.",
@@ -3770,6 +3773,10 @@
     "changes_title": "What changed",
     "gate": {
       "unmatched_ingredient": "{{name}} is not matched to a food.",
+      "keep_days": "It is set to keep {{days}} days. With these ingredients that is longer than is safe ({{max}} at most).",
+      "keep_days_lowered": "It is saved to keep {{max}} instead of {{days}} days: longer is not safe with these ingredients.",
+      "amounts_rescaled": "The amounts were not given for the whole recipe. They were scaled to its portions ({{portions}}).",
+      "portions_mixed": "Some amounts are not for the whole recipe (portions: {{portions}}). Ask again.",
       "allergen": "{{name}} contains {{allergen}}.",
       "diet_conflict": "{{name}} does not fit the diet.",
       "never_item": "{{name}} is on the never list.",

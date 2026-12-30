@@ -41,6 +41,8 @@ export interface RecipeContent {
 /** A saved change: `food_id` is 0 when the check blocked it. */
 export interface RecipeChangeResult {
   food_id: number
+  /** The saved name: a variant's gets an ending when it was taken. */
+  name?: string
   changes: string[]
   undo: FoodEventUndo
   check: RecipeCheck

@@ -55,6 +55,42 @@ describe("AskRecipe", () => {
     expect(screen.getByRole("link", { name: "Spicy" })).toBeInTheDocument()
   })
 
+  it("a saved variant shows its saved name and what was adjusted", async () => {
+    const flag = (code: string, params: Record<string, string>) => ({
+      code,
+      ingredient: -1,
+      step: -1,
+      params,
+      reason: "English reason of the backend",
+    })
+    vi.mocked(askAboutRecipe).mockResolvedValue({
+      kind: "variant",
+      proposal: { name: "Curry", ingredients: [], steps: [], changes: [] },
+      variant: {
+        food_id: 9,
+        name: "Curry (variant)",
+        changes: ["More tofu."],
+        undo,
+        check: {
+          ...okCheck,
+          flags: [
+            flag("amounts_rescaled", { given: "1", portions: "3" }),
+            flag("keep_days_lowered", { days: "2", max: "1", group: "rice" }),
+          ],
+        },
+      },
+    })
+    renderWithRouter(<AskRecipe recipeId={7} />)
+    await userEvent.click(await screen.findByTestId("ask-chip-variant"))
+    expect(
+      await screen.findByRole("link", { name: "Curry (variant)" })
+    ).toBeInTheDocument()
+    const flags = screen.getAllByTestId("recipe-check-flag")
+    expect(flags).toHaveLength(2)
+    expect(flags[0]).toHaveTextContent("scaled to its portions (3)")
+    expect(flags[1]).toHaveTextContent("keep 1 instead of 2 days")
+  })
+
   it("a blocked variant says why and saves nothing", async () => {
     vi.mocked(askAboutRecipe).mockResolvedValue({
       kind: "variant",
