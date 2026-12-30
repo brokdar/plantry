@@ -6,7 +6,7 @@ v1.31 is a copy of v1.30 with the row below. "Vegetarian lunch on Mondays" and "
 
 | ID | Change |
 |---|---|
-| PL (cooked the day before) | When the lunch and dinner of a day want two different dishes and the day has no cooking time for both, one of them is cooked the day before, for the evening before and that meal. Only with batch cooking, on a day before that is in the plan and may cook, and with a dish that keeps until then. No other want is missed for it, no meal stays empty, no dish is eaten at more meals of a day, and the cooking times a day, the cooking days, the kitchen's minutes, the meat days and the meals per dish are no worse than without it; the hints on meat, fish and legumes a week may be, when the wanted dish has meat or fish. Where that cannot be done, as on the first day of the plan, the plan is as before and its note names the want it misses. |
+| PL (cooked the day before) | When the lunch and dinner of a day want two different dishes and the day has no cooking time for both, one of them is cooked the day before, for the evening before and that meal. Only with batch cooking, on a day before that is in the plan and may cook, and with a dish that keeps until then. No other want is missed for it, no meal stays empty, no more meals are over the day's dish limit, and the cooking times a day, the cooking days, the kitchen's minutes, the meat days and the meals per dish are no worse than without it; the hints on meat, fish and legumes a week may be, when the wanted dish has meat or fish. Where that cannot be done, as on the first day of the plan, the plan is as before and its note names the want it misses. |
 
 ---
 # Plantry assistant: behaviour spec v1.30 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)

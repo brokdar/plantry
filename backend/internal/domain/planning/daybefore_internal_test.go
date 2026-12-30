@@ -76,4 +76,20 @@ func TestDayBefore_TheDayBeforeKeepsItsWant(t *testing.T) {
 	}
 }
 
+// The earlier cook is for a want the plan would miss: where the later passes meet both
+// without it, the week has no cooking time more.
+func TestDayBefore_NoCookWithoutAWantGained(t *testing.T) {
+	in := pwScarce()
+	in.State.Foods[pwGoulash] = pwDish(pwGoulash, "Beef goulash", "omnivore", FoodGroups{MeatG: 150})
+	in.State.Foods[pwCod] = pwDish(pwCod, "Baked cod", "pescetarian", FoodGroups{FishG: 150})
+	in.State = in.State.WithStandingRules([]foodrule.Rule{want("Chicken", 0, "wed"), want("Goulash", 0, "wed")})
+	assertWantsMet(t, in)
+	_, ev := pwPlan(t, in)
+	cooks := 0
+	for _, d := range ev.Days {
+		cooks += d.CookOccasions
+	}
+	assert.Equal(t, 5, cooks)
+}
+
 func first(p Proposal, _ Evaluation) Proposal { return p }

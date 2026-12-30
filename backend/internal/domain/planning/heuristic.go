@@ -49,7 +49,8 @@ func (Heuristic) Choose(ctx context.Context, in ChooseInput) (Proposal, error) {
 
 // settleWalk is the plan of a walk: with what it cooks the day before (cookDayBefore)
 // and the passes over the finished walk. The passes change both plans, so it gives way to
-// the finished plan without those cooks where it misses a want of that one or costs more.
+// the finished plan without those cooks where that one is as good (aheadHolds), else it
+// holds that one (Proposal.plain).
 func settleWalk(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) {
 	passes := func(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) {
 		h, prop = spreadDishes(in, h, prop)
@@ -66,10 +67,10 @@ func settleWalk(in ChooseInput, h *planner, prop Proposal) (*planner, Proposal) 
 		return ah, ap
 	}
 	h, prop = passes(in, h, prop)
-	if losesWant(Merge(in.State, in.Target, prop).wants(), Merge(in.State, in.Target, ap).wants()) ||
-		dayCostOf(in, ap, true).dearer(dayCostOf(in, prop, true), in.MaxCookDays == 0) {
+	if !in.aheadHolds(ap, prop) {
 		return h, prop
 	}
+	ap.plain = &prop
 	return ah, ap
 }
 

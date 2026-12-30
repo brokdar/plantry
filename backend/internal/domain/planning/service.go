@@ -1370,6 +1370,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		// anything against that.
 		lost, dropped := last.dayLost, false
 		limitedBase, limitedIn := base, cin
+		cin.noAhead = true // the limit goes before a want only an earlier cook meets
 		base.Settings.MaxDishMealsPerDay, cin.State.Settings.MaxDishMealsPerDay = NoDayDishLimit, NoDayDishLimit
 		if plast, perr := j.chooser.Choose(ctx, cin); perr == nil {
 			pprop, plog := finishPlan(j.chooser, plast)
@@ -1385,6 +1386,25 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		// Of two heuristic.choices steps the second is the plan without the limit.
 		runLog["day_limit_dropped"] = dropped
 		runLog["day_repeats"] = dayRepeats(Merge(base, j.target, prop), j.target, lost, dropped)
+		return prop, runLog, last
+	}
+	// settled finishes a chooser's proposal. One that cooks a dish the day before gives
+	// way to the plan without that cook, finished as it would be alone, unless it still
+	// holds against it.
+	settled := func(ch Chooser, last Proposal) (Proposal, map[string]any, Proposal) {
+		prop, runLog := finishPlan(ch, last)
+		if last.plain == nil {
+			return underDayLimit(prop, runLog, last)
+		}
+		pprop, plog := finishPlan(ch, *last.plain)
+		pprop, plog, plast := underDayLimit(pprop, plog, *last.plain)
+		if !cin.aheadHolds(prop, pprop) {
+			return pprop, plog, plast
+		}
+		if _, limited := plog["day_repeats"]; limited {
+			runLog["day_limit_dropped"] = false
+			runLog["day_repeats"] = dayRepeats(Merge(base, j.target, prop), j.target, last.dayLost, false)
+		}
 		return prop, runLog, last
 	}
 	// withinWish gives a finished heuristic plan way to the one made without the
@@ -1403,8 +1423,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		base.SameDish, base.AheadRun = nil, nil
 		cin.State = base
 		if plast, perr := ch.Choose(ctx, cin); perr == nil {
-			pprop, plog := finishPlan(ch, plast)
-			pprop, plog, plast = underDayLimit(pprop, plog, plast)
+			pprop, plog, plast := settled(ch, plast)
 			without := wishCost(Merge(base, j.target, pprop), j.target)
 			if dropped = slices.Compare(without[:], with[:]) < 0; dropped {
 				prop, runLog, last = pprop, plog, plast
@@ -1415,8 +1434,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		runLog["same_dish_dropped"] = dropped
 		return prop, runLog, last
 	}
-	prop, runLog := finishPlan(j.chooser, last)
-	prop, runLog, last = underDayLimit(prop, runLog, last)
+	prop, runLog, last := settled(j.chooser, last)
 	prop, runLog, last = withinWish(j.chooser, prop, runLog, last)
 	// One dish that comes again too soon (H8) and the run saves nothing. Food rules
 	// can leave a meal no other: the walk runs again and those meals take no such
@@ -1443,8 +1461,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		if perr != nil {
 			break
 		}
-		prop, runLog = finishPlan(j.chooser, plast)
-		prop, runLog, last = underDayLimit(prop, runLog, plast)
+		prop, runLog, last = settled(j.chooser, plast)
 		prop, runLog, last = withinWish(j.chooser, prop, runLog, last)
 	}
 	// fillsRan says KR7's fallbacks (fillEmptyMeals) ran on the plan kept.
@@ -1458,7 +1475,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		}
 		stage(StageChoosing)
 		if hlast, herr := hc.Choose(ctx, cin); herr == nil {
-			hprop, hlog := finishPlan(hc, hlast)
+			hprop, hlog, hlast := settled(hc, hlast)
 			hprop, hlog, hlast = withinWish(hc, hprop, hlog, hlast)
 			if hopen := openHard(Merge(base, j.target, hprop), j.target); len(hopen) < len(open) {
 				w := noteTexts[lang]

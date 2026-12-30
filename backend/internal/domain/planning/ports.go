@@ -84,6 +84,8 @@ type ChooseInput struct {
 	// before are the cooks a walk makes on the day before the meal that wants the
 	// dish (cookDayBefore).
 	before []dayBefore
+	// noAhead leaves them out.
+	noAhead bool
 }
 
 // SideSwap is the side a side scope replaces: its session's occasion and

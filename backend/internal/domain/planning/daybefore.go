@@ -23,7 +23,7 @@ const dayBeforeWalks = 3
 // until now missed, and that costs nothing dayCost counts but a cooking time the day
 // before has left. in then holds its cooks.
 func cookDayBefore(in ChooseInput, h *planner, prop Proposal) (ChooseInput, *planner, Proposal) {
-	if len(in.State.foodRules) == 0 || !in.State.Settings.BatchCooking {
+	if len(in.State.foodRules) == 0 || !in.State.Settings.BatchCooking || in.noAhead {
 		return in, h, prop
 	}
 	kept, wants := Merge(in.State, in.Target, Proposal{}).wants(), Merge(in.State, in.Target, prop).wants()
@@ -54,6 +54,13 @@ func cookDayBefore(in ChooseInput, h *planner, prop Proposal) (ChooseInput, *pla
 		}
 	}
 	return in, h, prop
+}
+
+// aheadHolds reports whether the plan with a cook on the day before meets a want that the
+// plain one misses, misses none that one meets and is not dearer.
+func (in ChooseInput) aheadHolds(ahead, plain Proposal) bool {
+	got, was := Merge(in.State, in.Target, ahead).wants(), Merge(in.State, in.Target, plain).wants()
+	return losesWant(got, was) && !losesWant(was, got) && !dayCostOf(in, ahead, true).dearer(dayCostOf(in, plain, true), in.MaxCookDays == 0)
 }
 
 // dearer reports whether c repeats more dishes on a day than was or loses anything
