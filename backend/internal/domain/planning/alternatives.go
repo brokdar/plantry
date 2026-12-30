@@ -693,8 +693,10 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		onPlate[c.FoodID] = true
 	}
 	var oldComp *Component
+	var oldRole food.Role
 	if old >= 0 {
 		oldComp = &p.Components[old]
+		oldRole = s.Foods[oldComp.FoodID].Role
 	}
 	kind := x.mealOf(p.SlotID)
 	// An omnivore household eats any class (unknown too, as H5 warns only);
@@ -722,7 +724,7 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		dietOff := !fitsDiet(f.DietClass, household)
 		off := dietOff || f.Never
 		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
-		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
+		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (oddMain(f.Role, req.What, oldRole) && req.Constraints.Search == "") || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue
@@ -864,6 +866,13 @@ func (x *index) onlyConfirmed(k plate.CellKey) bool {
 func (s State) cookedBy(ss plate.CookSession, p Plate) bool {
 	cd, pd := dayOf(ss.CookDate), dayOf(p.Date)
 	return cd < pd || (cd == pd && s.SlotOrder[ss.CookSlotID] <= s.SlotOrder[p.SlotID])
+}
+
+// oddMain reports a recipe no light meal is offered as its main unasked, though its
+// plate takes any (isMain): one that is no main, no standalone dish and not of the
+// role it replaces. Who searches for a dish by name finds it.
+func oddMain(role food.Role, what string, oldRole food.Role) bool {
+	return (what == AltMeal || what == AltMain) && !varietyRole(role) && role != oldRole
 }
 
 func fitsPosition(f FoodFacts, what string, kind mealKind) bool {

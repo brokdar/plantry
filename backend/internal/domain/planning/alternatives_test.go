@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
 
 const (
@@ -303,6 +304,49 @@ func TestAlternatives(t *testing.T) {
 			}
 			tt.assert(t, alts(t, s, tt.req))
 		})
+	}
+}
+
+// A breakfast takes any recipe, but a side dish is offered as its main only
+// where the replaced dish is one of the same role.
+func TestAlternatives_LightMealMainIsNoSide(t *testing.T) {
+	const (
+		porridge int64 = 44 // no role
+		spinach  int64 = 45 // side_veg
+		sorbet   int64 = 46 // dessert
+	)
+	mains := []int64{chili, curry, soup, stew, lasagne, porridge}
+	for _, tt := range []struct {
+		name     string
+		slot     int64
+		replaced int64
+		want     []int64
+	}{
+		{"a standalone dish", breakfast, oats, mains},
+		{"a main", breakfast, curry, append([]int64{oats}, mains...)},
+		{"a side eaten as breakfast", breakfast, broccoli, append([]int64{oats, spinach}, mains...)},
+		{"a side eaten as lunch", lunch, broccoli, mains},
+	} {
+		for _, what := range []string{planning.AltMain, planning.AltMeal} {
+			t.Run(tt.name+"/"+what, func(t *testing.T) {
+				s := altState()
+				s.SlotKind = map[int64]slot.Kind{breakfast: slot.KindLight}
+				s.Foods[porridge] = recipe(porridge, "Porridge", "", "vegan", 300)
+				s.Foods[spinach] = recipe(spinach, "Spinach", food.RoleSideVeg, "vegan", 90)
+				s.Foods[sorbet] = recipe(sorbet, "Sorbet", food.RoleDessert, "vegan", 150)
+				p := persisted(20, mon, tt.slot, false, tt.replaced, 4)
+				p.Components[0].Position = plate.PositionMain
+				s.Sessions = []planning.Session{persistedSession(4, tt.replaced, mon, tt.slot, 1, false)}
+				s.Plates = []planning.Plate{p}
+
+				want := slices.DeleteFunc(slices.Clone(tt.want), func(id int64) bool { return id == tt.replaced })
+				assert.ElementsMatch(t, want, altIDs(alts(t, s, planning.AltRequest{PlateID: 20, What: what})))
+				if tt.slot == breakfast {
+					named := planning.AltRequest{PlateID: 20, What: what, Constraints: planning.AltConstraints{Search: "sorbet"}}
+					assert.Equal(t, []int64{sorbet}, altIDs(alts(t, s, named)), "the user named it")
+				}
+			})
+		}
 	}
 }
 
