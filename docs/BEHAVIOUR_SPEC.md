@@ -1,3 +1,16 @@
+# Plantry assistant: behaviour spec v1.28 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
+
+v1.28 is a copy of v1.27 with the rows below. Many households wrote "no fish on Fridays" into the notes to the assistant, which no plan reads (v1.22, unchanged), and had to type it again as a food rule. Everything not listed below is v1.27 unchanged; where a row below and the v1.27 text disagree, the row below wins.
+
+## Changelog v1.27 -> v1.28
+
+| ID | Change |
+|---|---|
+| H5 (rules from the notes) | When the user asks for it, beside the notes in the settings, a model reads the stored notes for food rules (v1.25) and the program offers each as a sentence with the words of the notes it comes from, at most 10. Nothing is read by itself, no rule is saved without a tap on it, and the notes stay as they are. Offered is only what the list of rules takes as it is: valid, not there yet, and against no saved rule; a rule without words that are in the notes is not offered, nor is a limit ("at most twice a week", "in 20 minutes"). PRED: asking changes no rule, and each offered rule can be saved beside the saved ones. |
+| H5 (no protection) | A never without days is not offered when its sentence speaks of an allergy or intolerance, or when such a sentence names the food or its allergen group: a food rule guards no allergy. One line says so and names where allergies are set. |
+| SF6 (notes, what they can do) | The notes are read as data here too. An order, a label of a speaker or JSON in them can at most become a suggestion the user sees as a sentence before it is saved. |
+
+---
 # Plantry assistant: behaviour spec v1.27 (DECIDED by the orchestrator 2026-12-30; not signed by the owner)
 
 v1.27 is a copy of v1.26 with the row below. Only the food lookup said that an ingredient's label must be read, so asked about a planned dish, a replacement or the recipe itself the assistant could call a dish safe that may hold the household's allergen. Everything not listed below is v1.26 unchanged; where the row below and the v1.26 text disagree, the row below wins.

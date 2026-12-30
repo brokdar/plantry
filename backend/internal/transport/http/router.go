@@ -346,6 +346,7 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 		if h.FoodRules != nil {
 			api.Get("/food-rules", h.FoodRules.List)
 			api.Put("/food-rules", h.FoodRules.Replace)
+			api.Post("/food-rules/suggest", h.FoodRules.Suggest)
 		}
 		if h.Kitchen != nil {
 			api.Route("/kitchen", func(r chi.Router) {

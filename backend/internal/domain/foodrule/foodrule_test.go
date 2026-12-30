@@ -3,15 +3,19 @@ package foodrule_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/slot"
 )
 
@@ -122,5 +126,132 @@ func TestReplace_RefusesAndChangesNothing(t *testing.T) {
 			assert.Len(t, s.rules, len(rules))
 			assert.True(t, slices.EqualFunc(rules, s.rules, func(a, b foodrule.Rule) bool { return a.Food == b.Food }), "their order")
 		})
+	}
+}
+
+// household has notes, a model that reads found in them and saved rules.
+type household struct {
+	notes   *string
+	found   []foodrule.Suggestion
+	err     error
+	noModel bool
+	asked   int
+	slots   []slot.TimeSlot
+}
+
+func (h *household) Get(context.Context) (*profile.Profile, error) {
+	return &profile.Profile{SystemPrompt: h.notes}, nil
+}
+
+func (h *household) Ready(context.Context) error {
+	if h.noModel {
+		return domain.ErrAIProviderMissing
+	}
+	return nil
+}
+
+func (h *household) ReadNotes(_ context.Context, slots []slot.TimeSlot, _ time.Time, _ string) ([]foodrule.Suggestion, error) {
+	h.asked++
+	h.slots = slots
+	return h.found, h.err
+}
+func (*household) Version() string { return "x" }
+
+// runs are the ends of the logged runs.
+type runs struct {
+	airun.Store
+	kinds []airun.Kind
+	ends  []string
+}
+
+func (r *runs) CreateRun(_ context.Context, s airun.RunStart) (int64, error) {
+	r.kinds = append(r.kinds, s.Kind)
+	return 1, nil
+}
+
+func (r *runs) FinishRun(_ context.Context, e airun.RunEnd) error {
+	r.ends = append(r.ends, string(e.Status)+" "+e.ErrorKey)
+	return nil
+}
+
+func suggest(t *testing.T, h *household, saved ...foodrule.Rule) (foodrule.Suggestions, *runs, error) {
+	t.Helper()
+	s, log := &store{rules: saved}, &runs{}
+	out, err := (&foodrule.Suggester{
+		Rules: foodrule.NewService(s, meals{}, s), Profile: h, Reader: h, Now: time.Now,
+		Recorder: airun.NewRecorder(log, slog.New(slog.DiscardHandler), time.Now),
+	}).Suggest(t.Context())
+	assert.Equal(t, saved, s.rules, "nothing is saved")
+	return out, log, err
+}
+
+func from(r foodrule.Rule) foodrule.Suggestion {
+	return foodrule.Suggestion{Rule: r, Quote: "words " + r.Food}
+}
+
+// Only what the list would take beside the saved rules is offered, as it would
+// be stored.
+func TestSuggest_OffersWhatCouldBeSaved(t *testing.T) {
+	notes, ill := "notes", from(never("nuts", 0))
+	ill.Illness = true
+	h := &household{notes: &notes, found: []foodrule.Suggestion{
+		from(never("Fisch", 0, "fri")), // saved already
+		from(want("meat", 0, "mon")),   // against a saved rule
+		from(never("vegan", 0)), from(never("", 0)), from(never("meat", 0, "friday")), from(never(strings.Repeat("a", 61), 0)),
+		ill,
+		from(want("Pizza", dinner, "sun", "sat")),
+		from(want("pizza", dinner, "sat", "sun")),
+	}}
+	out, log, err := suggest(t, h, never("fish", 0, "fri"), never("meat", 0, "mon"))
+	require.NoError(t, err)
+	assert.Equal(t, foodrule.Suggestions{Allergy: true, Items: []foodrule.Suggestion{
+		{Rule: want("Pizza", dinner, "sat", "sun"), Quote: "words Pizza"},
+	}}, out)
+	assert.Equal(t, []airun.Kind{airun.KindNoteRules}, log.kinds)
+	assert.Len(t, h.slots, 3, "no meal that is not in use")
+	assert.Equal(t, []string{"ok "}, log.ends)
+
+	h.found = nil
+	for _, f := range strings.Split("abcdefghijklmn", "") {
+		h.found = append(h.found, from(never("food "+f, 0)))
+	}
+	out, _, err = suggest(t, h)
+	require.NoError(t, err)
+	assert.Len(t, out.Items, 10)
+	assert.False(t, out.Allergy)
+}
+
+func TestSuggest_AsksNoModelWithoutNotesOrProvider(t *testing.T) {
+	blank, notes := " \n", "no fish"
+	for _, n := range []*string{nil, &blank} {
+		h := &household{notes: n, noModel: true}
+		out, log, err := suggest(t, h)
+		require.NoError(t, err)
+		assert.Equal(t, foodrule.Suggestions{}, out)
+		assert.Zero(t, h.asked)
+		assert.Empty(t, log.kinds)
+	}
+	h := &household{notes: &notes, noModel: true}
+	_, log, err := suggest(t, h)
+	require.ErrorIs(t, err, domain.ErrAIProviderMissing)
+	assert.Zero(t, h.asked)
+	assert.Empty(t, log.kinds)
+}
+
+func TestSuggest_AFailedReadIsSaidAndLogged(t *testing.T) {
+	notes := "no fish"
+	for _, c := range []struct {
+		err, want error
+		run       string
+	}{
+		{domain.ErrNotesUnread, domain.ErrNotesUnread, "error error.food_rule.notes_unread"},
+		{domain.ErrAIProviderFailed, domain.ErrNotesUnread, "error error.ai.provider_error"},
+		{domain.ErrAIRateLimited, domain.ErrAIRateLimited, "error error.ai.rate_limited"},
+	} {
+		_, log, err := suggest(t, &household{notes: &notes, err: c.err})
+		key, _ := domain.MessageKey(err, "")
+		want, _ := domain.MessageKey(c.want, "")
+		assert.Equal(t, want, key)
+		assert.Equal(t, []string{c.run}, log.ends)
 	}
 }

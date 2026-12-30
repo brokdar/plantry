@@ -82,6 +82,7 @@ var sentinelStatus = map[error]int{
 	domain.ErrInvalidFoodRuleFood:       http.StatusBadRequest,
 	domain.ErrDuplicateFoodRule:         http.StatusBadRequest,
 	domain.ErrFoodRulesClash:            http.StatusBadRequest,
+	domain.ErrNotesUnread:               http.StatusBadGateway,
 	domain.ErrAvailabilityPresetUnknown: http.StatusBadRequest,
 	domain.ErrCellUnavailable:           http.StatusConflict,
 	domain.ErrCellOccupied:              http.StatusConflict,

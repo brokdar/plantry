@@ -126,9 +126,22 @@ func wishSystem(s State, instruction string) string {
 
 // Extract implements Extractor.
 func (e *LLMExtractor) Extract(ctx context.Context, s State, instruction string) (Constraints, error) {
+	raw, err := e.read(ctx, s, instruction)
+	switch {
+	case err != nil:
+		return Constraints{}, err
+	case raw == nil:
+		return Constraints{Ignored: []string{wishRuleWords[noteLang(s.Profile.Locale)].unread}}, nil
+	}
+	return ParseConstraints(s, instruction, raw), nil
+}
+
+// read is the model's set_constraints input for the text, nil when it made no
+// such call.
+func (e *LLMExtractor) read(ctx context.Context, s State, instruction string) (json.RawMessage, error) {
 	client, model, err := e.current(ctx)
 	if err != nil {
-		return Constraints{}, err
+		return nil, err
 	}
 	req := llm.Request{
 		Model:      model,
@@ -143,14 +156,14 @@ func (e *LLMExtractor) Extract(ctx context.Context, s State, instruction string)
 	}
 	resp, err := call(ctx, client, req)
 	if err != nil {
-		return Constraints{}, fmt.Errorf("%w: %w", failureSentinel(err), err)
+		return nil, fmt.Errorf("%w: %w", failureSentinel(err), err)
 	}
 	for _, b := range resp.Message.Content {
 		if b.Type == llm.ContentTypeToolUse && b.ToolUseName == wishToolName {
-			return ParseConstraints(s, instruction, b.ToolUseInput), nil
+			return b.ToolUseInput, nil
 		}
 	}
-	return Constraints{Ignored: []string{wishRuleWords[noteLang(s.Profile.Locale)].unread}}, nil
+	return nil, nil
 }
 
 // ParseConstraints validates a set_constraints input for the wish instruction against the state: a
