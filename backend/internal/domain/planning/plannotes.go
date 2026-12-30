@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,9 @@ type noteWords struct {
 	notLight, notHearty, mealPart          string
 	maxP, minP                             string
 	stillOpen                              string
+	notSaved, notSavedRule, dayRepeat      string // a run that saved nothing
+	keptRepeat, keptRepeatPart, capped     string
+	noMain, overCookDays, sideRole         string // what a model's plan left open
 	modelPlan, modelBroke, modelEmpty      string
 	why                                    map[string]string
 	sameWhy                                [6]string
@@ -73,6 +77,11 @@ var noteTexts = map[string]noteWords{
 		protein: "Protein below target (no suitable food fit these days): ", proteinP: "%s %s of %s g",
 		notLight: "Not light: ", notHearty: "Not hearty: ", mealPart: "%s %s %s kcal", maxP: "%s (max %s)", minP: "%s (min %s)",
 		stillOpen: "Still open in this plan: %s.",
+		notSaved:  "Nothing was saved: %s.", notSavedRule: "A hard rule is still open, so nothing was saved: %s.",
+		dayRepeat:  "%s would be the main at both meals of the day and no other main or cold plate fits",
+		keptRepeat: "Dish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): %s.", keptRepeatPart: "%s on %s",
+		capped: "%s: portions lowered from %s to %s (%s; at most %s portions of a dish per person).",
+		noMain: "%s has no main dish, only %s.", overCookDays: "The plan cooks on %d days, your wish allows %d.", sideRole: "%s is another kind of side than %s.",
 		modelPlan: "The model's plan %s; this is the heuristic plan instead.", modelBroke: "broke %s", modelEmpty: "left meals empty",
 		why: map[string]string{
 			excludeNever:    "it holds something you never eat",
@@ -109,6 +118,11 @@ var noteTexts = map[string]noteWords{
 		protein: "Eiweiß unter dem Ziel (kein passendes Lebensmittel passte an diesen Tagen): ", proteinP: "%s %s von %s g",
 		notLight: "Nicht leicht: ", notHearty: "Nicht deftig: ", mealPart: "%s %s %s kcal", maxP: "%s (höchstens %s)", minP: "%s (mindestens %s)",
 		stillOpen: "In diesem Plan noch offen: %s.",
+		notSaved:  "Es wurde nichts gespeichert: %s.", notSavedRule: "Eine feste Regel ist noch verletzt, darum wurde nichts gespeichert: %s.",
+		dayRepeat:  "%s wäre bei beiden Mahlzeiten des Tages das Hauptgericht, und weder ein anderes Hauptgericht noch ein kalter Teller passt",
+		keptRepeat: "Abwechslung der Gerichte: Kein anderes Gericht passt, darum gibt es diese kurz nach dem letzten Mal wieder (der Plan hatte vorher genauso viele Wiederholungen): %s.", keptRepeatPart: "%s am %s",
+		capped: "%s: Portionen von %s auf %s gesenkt (%s; höchstens %s Portionen eines Gerichts pro Person).",
+		noMain: "%s hat kein Hauptgericht, nur %s.", overCookDays: "Der Plan kocht an %d Tagen, dein Wunsch erlaubt %d.", sideRole: "%s ist eine andere Art Beilage als %s.",
 		modelPlan: "Der Plan des Modells %s; das hier ist stattdessen der berechnete Plan.", modelBroke: "hielt nicht alles ein: %s", modelEmpty: "ließ Mahlzeiten leer",
 		why: map[string]string{
 			excludeNever:    "es enthält etwas, das du nie isst",
@@ -122,6 +136,50 @@ var noteTexts = map[string]noteWords{
 		sameWhy: [6]string{"jeder Vorrat der Woche ist voll", "jedes Hauptgericht muss gekocht werden", "ein anderes Gericht hieße mehr als %s am Tag zu kochen", "es gibt keine passenden Lebensmittel für einen kalten Teller", "einmal|%d-mal", "die Woche darf an keinem weiteren Tag kochen"},
 		slots:   map[string]string{"breakfast": "Frühstück", "lunch": "Mittagessen", "dinner": "Abendessen", "snack": "Snack"},
 	},
+}
+
+// NotSaved is what a run's note says stopped it from saving (noteWords.notSaved,
+// notSavedRule) and the language of the note, "" when it says no such thing.
+func NotSaved(notes string) (why, lang string) {
+	for lang, w := range noteTexts {
+		for _, text := range []string{w.notSavedRule, w.notSaved} {
+			before, after, _ := strings.Cut(text, "%s")
+			if _, rest, ok := strings.Cut(notes, before); ok {
+				return strings.TrimSuffix(strings.TrimSpace(rest), after), lang
+			}
+		}
+	}
+	return "", ""
+}
+
+// KeptRepeat is a dish a saved replan still repeats too soon.
+type KeptRepeat struct {
+	Name string
+	Date time.Time
+}
+
+// keptRepeatParts finds the dishes of a varietyKeptNote per language.
+var keptRepeatParts = map[string]*regexp.Regexp{
+	"en": regexp.MustCompile(`"([^"]+)" on (\d+ \w+ \d{4})`),
+	"de": regexp.MustCompile(`„([^“]+)“ am (\d+\.\d+\.\d{4})`),
+}
+
+// KeptRepeats reads the dishes of a varietyKeptNote in a run's notes.
+func KeptRepeats(notes string) (out []KeptRepeat) {
+	for lang, w := range noteTexts {
+		before, _, _ := strings.Cut(w.keptRepeat, "%s")
+		_, rest, ok := strings.Cut(notes, before)
+		if !ok {
+			continue
+		}
+		rest, _, _ = strings.Cut(rest, "\n")
+		for _, m := range keptRepeatParts[lang].FindAllStringSubmatch(rest, -1) {
+			if d, err := time.Parse(wishRuleWords[lang].date, m[2]); err == nil {
+				out = append(out, KeptRepeat{m[1], d})
+			}
+		}
+	}
+	return out
 }
 
 // noteLang is the language of the notes: German for the locale "de", else

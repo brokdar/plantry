@@ -350,17 +350,51 @@ func TestLLMChooser_UnresolvedViolationsArePersisted(t *testing.T) {
 	assert.Contains(t, r.Notes, "The model's plan broke cooking times per day")
 }
 
+// A saved model plan with meals nothing can fill says what the model left open
+// in the household's words; the checker's lines stay in the run log.
+func TestLLMChooser_WhatTheModelLeftOpenIsToldInWords(t *testing.T) {
+	for locale, want := range map[string]string{
+		"en": "Sun lunch has no main dish, only Side 1.",
+		"de": "So Mittagessen hat kein Hauptgericht, nur Side 1.",
+	} {
+		t.Run(locale, func(t *testing.T) {
+			e := newLLMEnv(t)
+			e.deps.Choosers[airun.ChooserHeuristic] = failingChooser{err: errors.New("no heuristic plan")}
+			e.exec(`UPDATE user_profile SET cook_days = 95, locale = ? WHERE id = 1`, locale) // no Saturday, the first day
+			e.exec(`DELETE FROM foods WHERE name IN ('Vollkornbrot', 'Gouda Käse', 'Gurke')`)
+			p := e.validPlan()
+			p.Sessions = p.Sessions[1:]
+			p.Sessions[0]["food_id"] = e.sides[0]
+			p.Plates = slices.DeleteFunc(p.Plates, func(pl map[string]any) bool { return pl["date"] == sat })
+			for _, pl := range p.Plates {
+				if pl["date"] == sun {
+					pl["components"] = []map[string]any{{"food_id": e.sides[0], "portions": 1, "session_key": "s1"}}
+				}
+			}
+
+			id := e.gen(submit(t, "tu_1", p), submit(t, "tu_2", p), submit(t, "tu_3", p))
+
+			r := e.run(id)
+			assert.Equal(t, "partial", r.Status)
+			assert.Contains(t, r.Notes, want)
+			assert.NotContains(t, r.Notes, "Warning, not resolved")
+			assert.NotContains(t, r.Notes, "slot_id")
+		})
+	}
+}
+
 // A plan whose only hard issue is an empty cell (nothing can fill the meal)
 // is partial without the open-rule key.
 func TestOpenRules_AnEmptyCellIsNotAnOpenRule(t *testing.T) {
-	assert.Empty(t, planning.OpenRulesForTest([]planning.Issue{{Code: planning.CodeMissingPlate, Date: "2026-11-23"}}))
-	got := planning.OpenRulesForTest([]planning.Issue{
+	assert.Empty(t, planning.OpenRulesForTest([]planning.Issue{{Code: planning.CodeMissingPlate, Date: "2026-11-23"}}, "en"))
+	open := []planning.Issue{
 		{Code: planning.CodeTooManyCookOccasions, Date: "2026-11-22"},
 		{Code: planning.CodeTooManyCookOccasions, Date: "2026-11-24"},
 		{Code: planning.CodeMissingPlate, Date: "2026-11-23"},
 		{Code: planning.CodeKcalBelowFloor, Date: "2026-11-25"},
-	})
-	assert.Equal(t, "cooking times per day (2026-11-22, 2026-11-24); day energy minimum (2026-11-25)", got)
+	}
+	assert.Equal(t, "cooking times per day (Sun, Tue); day energy minimum (Wed)", planning.OpenRulesForTest(open, "en"))
+	assert.Equal(t, "Kochzeiten pro Tag (So, Di); Tagesminimum (Mi)", planning.OpenRulesForTest(open, "de"))
 }
 
 // B7-AC4: an unknown food id is an H7 violation that is repaired.

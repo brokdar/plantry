@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import { ApiError } from "@/lib/api/client"
@@ -71,6 +71,13 @@ beforeEach(() => {
   } as never)
 })
 
+/** Renders the form to the end, the profile included. Its first render is slow,
+ *  and otherwise it runs on the clock of the first find. */
+const open = (ui: React.ReactElement) =>
+  act(async () => {
+    renderWithRouter(ui)
+  })
+
 const field = (name: string) => screen.findByRole("combobox", { name })
 const rows = () =>
   within(screen.getByTestId("allergen-fields"))
@@ -87,7 +94,7 @@ const click = (name: string) =>
 
 describe("IngredientEditor allergens", () => {
   test("starts from the user's words, not from what follows from them", async () => {
-    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await open(<IngredientEditor ingredient={ketchup} />)
 
     const celery = await field("celery")
     expect(celery).toHaveTextContent("Automatic")
@@ -106,7 +113,7 @@ describe("IngredientEditor allergens", () => {
   })
 
   test("lactose follows dairy while it is edited, and no row moves", async () => {
-    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await open(<IngredientEditor ingredient={ketchup} />)
 
     await screen.findByTestId("allergen-celery")
     await choose("dairy", "Doesn't contain")
@@ -125,9 +132,7 @@ describe("IngredientEditor allergens", () => {
 
   test("sends only what changed, null for a word taken back", async () => {
     const onSuccess = vi.fn()
-    renderWithRouter(
-      <IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />
-    )
+    await open(<IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />)
     await screen.findByTestId("allergen-celery")
     await choose("celery", "Contains")
     await choose("dairy", "Automatic")
@@ -145,9 +150,7 @@ describe("IngredientEditor allergens", () => {
 
   test("sends nothing when no allergen changed", async () => {
     const onSuccess = vi.fn()
-    renderWithRouter(
-      <IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />
-    )
+    await open(<IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />)
     await choose("dairy", "Doesn't contain")
     await choose("dairy", "Contains")
     await click("Save")
@@ -156,7 +159,7 @@ describe("IngredientEditor allergens", () => {
   })
 
   test("the others wait behind a disclosure, which keeps what was set", async () => {
-    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await open(<IngredientEditor ingredient={ketchup} />)
 
     await screen.findByTestId("allergen-celery")
     expect(screen.queryByRole("combobox", { name: "egg" })).toBeNull()
@@ -174,7 +177,7 @@ describe("IngredientEditor allergens", () => {
   })
 
   test("a changed name says it is read when saving", async () => {
-    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await open(<IngredientEditor ingredient={ketchup} />)
     await screen.findByTestId("allergen-celery")
     await userEvent.type(screen.getByLabelText("Name"), " mit Sellerie")
     expect(await field("gluten")).toHaveAccessibleDescription(
@@ -185,7 +188,7 @@ describe("IngredientEditor allergens", () => {
 
   test("a new ingredient gets its words after it was created", async () => {
     const onSuccess = vi.fn()
-    renderWithRouter(<IngredientEditor onSuccess={onSuccess} />)
+    await open(<IngredientEditor onSuccess={onSuccess} />)
     await userEvent.type(await screen.findByLabelText("Name"), "Ketchup")
     await choose("celery", "Contains")
     await click("Save")
@@ -199,7 +202,7 @@ describe("IngredientEditor allergens", () => {
 
   test("Save and scan next keeps the words too", async () => {
     const onSavedNext = vi.fn()
-    renderWithRouter(<IngredientEditor onSavedNext={onSavedNext} />)
+    await open(<IngredientEditor onSavedNext={onSavedNext} />)
     await userEvent.click(await screen.findByText("Scanned"))
     await choose("celery", "Contains")
     await click("Save and scan next")
@@ -210,7 +213,7 @@ describe("IngredientEditor allergens", () => {
   test("a new ingredient saved without its words says so and is not done", async () => {
     vi.mocked(setAllergens).mockRejectedValue(new ApiError(500, "error.server"))
     const onSuccess = vi.fn()
-    renderWithRouter(
+    await open(
       <>
         <IngredientEditor onSuccess={onSuccess} />
         <Toaster />
@@ -237,7 +240,7 @@ describe("IngredientEditor allergens", () => {
       allergen_words: { soy: true },
     })
     const onSuccess = vi.fn()
-    renderWithRouter(
+    await open(
       <IngredientEditor
         ingredient={{ ...ketchup, barcode: "4000000000017" }}
         onSuccess={onSuccess}
@@ -258,7 +261,7 @@ describe("IngredientEditor allergens", () => {
 
   test("a product from the lookup keeps the allergens set before it", async () => {
     const onSuccess = vi.fn()
-    renderWithRouter(<IngredientEditor onSuccess={onSuccess} />)
+    await open(<IngredientEditor onSuccess={onSuccess} />)
     await choose("celery", "Contains")
     await userEvent.click(screen.getByText("Scanned"))
     expect(screen.getByLabelText("Name")).toHaveValue("Ketchup")
@@ -270,7 +273,7 @@ describe("IngredientEditor allergens", () => {
 
   test("a failure after them leaves the allergens saved, and a change back counts", async () => {
     vi.mocked(setNoCook).mockRejectedValue(new ApiError(500, "error.server"))
-    renderWithRouter(<IngredientEditor ingredient={ketchup} />)
+    await open(<IngredientEditor ingredient={ketchup} />)
     await screen.findByTestId("allergen-celery")
     await choose("Needs no cooking", "Yes")
     await choose("celery", "Contains")
@@ -287,7 +290,7 @@ describe("IngredientEditor allergens", () => {
   test("a new ingredient gets its allergens before the rest", async () => {
     vi.mocked(setNoCook).mockResolvedValue(ketchup)
     const onSuccess = vi.fn()
-    renderWithRouter(<IngredientEditor onSuccess={onSuccess} />)
+    await open(<IngredientEditor onSuccess={onSuccess} />)
     await userEvent.type(await screen.findByLabelText("Name"), "Ketchup")
     await choose("Needs no cooking", "Yes")
     await choose("celery", "Contains")
@@ -303,9 +306,7 @@ describe("IngredientEditor allergens", () => {
       new ApiError(500, "error.server")
     )
     const onSuccess = vi.fn()
-    renderWithRouter(
-      <IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />
-    )
+    await open(<IngredientEditor ingredient={ketchup} onSuccess={onSuccess} />)
     await screen.findByTestId("allergen-celery")
     await choose("celery", "Contains")
     await click("Save")

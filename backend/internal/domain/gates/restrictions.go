@@ -18,10 +18,9 @@ var restrictionWords = []struct {
 	code     string
 	keywords []string
 }{
-	{"nuts", []string{
-		"=nut", "=nuts", "-nut", "-nuts", "tree nut", "nuss", "nuesse", "schalenfrucht", "schalenfruechte", "mandel", "almond", "walnut", "walnuss",
-		"hazelnut", "haselnuss", "cashew", "pistazie", "pistachio", "pecan", "pekan", "paranuss", "brazil nut", "macadamia", "pinienkern", "pine nut", "marzipan", "nougat",
-	}},
+	{"nuts", append([]string{
+		"=nut", "=nuts", "-nut", "-nuts", "tree nut", "nuss", "nuesse", "schalenfrucht", "schalenfruechte", "brazil nut", "pine nut",
+	}, diet.TreeNuts...)},
 	{"peanut", []string{"erdnuss", "erdnuesse", "peanut", "groundnut", "arachis"}},
 	{"dairy", []string{"milch", "milk", "dairy", "casein", "kasein", "whey", "molke", "kaese", "cheese", "sahne", "cream", "butter", "joghurt", "yogurt", "yoghurt", "quark"}},
 	{"lactose", []string{"lactose", "laktose", "lactos", "laktos", "milchzucker", "milk sugar"}},

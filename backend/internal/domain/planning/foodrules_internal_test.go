@@ -108,6 +108,9 @@ func TestFoodsNamed(t *testing.T) {
 		{"Paprika", "Pepper, black", false},
 		{"black pepper", "Black pepper", true},
 		{"Chili (hot & red)", "Chili, hot & red", true},
+		{"Nudeln", "Spaghetti", true},
+		{"spaghetti", "Pasta", false},
+		{"rice", "Rice noodles", false},
 		{"&&&", "Steak", false},
 	} {
 		s := State{Foods: map[int64]FoodFacts{1: {ID: 1, Name: "Pan", Ingredients: []string{"Salt", c.food}}, 2: {ID: 2, Name: c.food}}}
@@ -115,6 +118,12 @@ func TestFoodsNamed(t *testing.T) {
 		assert.Equal(t, c.want, got[1] && got[2], "%s: %s", c.rule, c.food)
 		assert.Equal(t, got[1], got[2])
 	}
+}
+
+// A quote about one pasta is not used by a rule for all of it: the note names it.
+func TestFoodRule_InReadsNoMembers(t *testing.T) {
+	assert.True(t, FoodRule{Food: "Nudeln"}.in("keine Bandnudeln"))
+	assert.False(t, FoodRule{Food: "Nudeln"}.in("keine Spaghetti"))
 }
 
 // A rule leaves no meal empty that the plan without it fills, even one nothing

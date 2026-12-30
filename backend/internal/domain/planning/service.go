@@ -28,7 +28,7 @@ import (
 
 // HeuristicVersion is the run log's prompt_version of heuristic runs: bump
 // it when the heuristic changes what it picks.
-const HeuristicVersion = "h71" // h71: the household's standing food rules (State.WithStandingRules) hold in every run beside a wish's, a dish one of them wants comes again within the variety weeks when no other matches, so does one on a meal they leave no fresh dish, the last dishes a ruled meal can eat are left for it, the day's last cooking time goes to a dish its later meals may eat, and a batch carried to the next week keeps to them; without one it picks as before; h70: the food rules of a wish (State.WithFoodRules): no meal holds what a never keeps off it, a want goes first in the choice of a dish after the limits, a meal the rules leave without a dish gets a cold plate, and the words of a wish a model read are not searched for "no fish" any more; without a wish it picks as before; h69: a household that cooks on set days of the week (Profile.CookDays) leaves a lunch or dinner empty only when no batch that keeps can feed it: the cooking days cook the dishes the days after them and the next week's first days need (planner.unfed, the best of the forced reruns), the week's dish limit gives way before a meal stays empty, also for the next week's meals (carryAhead), a side that keeps shorter ends no batch, frozen portions feed too, what spoils first is eaten first, no later pass swaps the dish the next week needs, the last resort keeps the meat days, and a breakfast or snack of a day without cooking is made without heat before it eats the batch; every other household picks as before, only no dish that cannot be frozen is eaten from the freezer; h68: a lunch or dinner slot may ask for the same dish for 2 to 5 days in a row (State.SameDish): one batch, cooked at the dinner before the run or at its first meal, feeds the run as long as the dish keeps, dishes that keep for it come before taste, its meals do not count for the weekly dish limit, and it goes on into the next week where portions are cooked ahead; a week the wish leaves with a broken hard rule, a day under its minimum energy or an empty meal is planned once more without it and the better one kept; without the setting, the default, it picks as before; h67: a slot may take no batch of a lunch or dinner dish (State.NoBatch): its lunch or dinner is cooked in its own cell or made without heat, its breakfast or snack holds no lunch or dinner dish; batches, the next week's portions, the cooking days of the week and the minutes of a batch cooking day count only the meals a batch may feed, and a meal that may eat a batch leaves the day's last cooking time to one that may not (planner.yields); with every slot taking batches, the default, it picks as before, only the portions a household with cooking days cooks for the next week can go to another batch, above all with two cooking times a day: they are added to the finished plan (carryAhead; before: during the walk), and only for meals that no portion already cooked feeds; h66: with plan.max_dish_meals_per_day under 3 a dish is on at most that many meals of a day where nothing ranked higher pays for it (spreadDishes: the walk again with a batch's portions on different days and a breakfast recipe instead of a day's dish at breakfast or snack, kept only without another cooking time, hard issue, main repeated over the variety weeks, kitchen minute or meal over the week's dish limit, and the finished plan only where it also has no meat, fish or legume hint more and no day or week further from its energy, protein, carbs and fat goals than the plan without the limit); at 3, the default, it picks as before; h65: the kitchen may give each day its own minutes (Profile.MinutesByDay): every cook of the day, a batch too, is weighed against them; without them it picks as before. The week may cook on a set number of days (plan.max_cook_days_per_week): of the open days that can cook the ones that feed the whole week, then those with the most minutes, then the most evenly spread may cook, the others have no cooking time like a day the household does not cook on (planner.closeDays), a meal on a day too short for every recipe (Chef on) eats a batch that can grow before it stays empty, and a wish's cooking days count the window's days only (before: a batch of last week took one); at 7 it picks as before; h64: a recipe is at least what its known ingredients make it (meat beside an ingredient of unknown class is meat, cheese beside one is no vegan dish), so one that breaks the diet that way is never placed, and one with meat counts a meat day and no longer ranks behind the recipes of known class; a library without such a recipe plans as before; h63: an existing batch the household must not eat any more (State.barred: a listed allergen, a never item, the diet type, no meat days) feeds no meal, and the note says why; without such a batch it picks as before; h62: a day the household does not cook on (the kitchen's cooking days, Profile.CookDays) has no cooking time: its meals eat batches of a cooking day, which grow within their keep days, or dishes made without heat, else stay empty with a note that names the setting and what is missing; default households pick as before; h61: a recipe holding an allergen the restriction chips list (by any stored name of its ingredients, gates.IngredientAllergens) is never placed, like one holding a never item, cold fills (cookCold) included, and a never item is found among every ingredient, to-taste lines included (food.Detailed.Ingredients; before: the weighed leaves only); h60: a recipe made without heat (NoHeat: the user's "needs no cooking", else a cooking time of 0) takes no cooking time of its day: without batch cooking a breakfast or snack that would take one from lunch and dinner, and any meal on a day that may not cook again and that no batch feeds, are made from such a recipe (cookCold) instead of staying empty, and nothing else is picked differently (while a plan is generated any other cook made without heat still takes the cooking time, State.coldCounts); its preparation still counts in the kitchen minutes; h59: the week's protein is an issue only under its minimum (Policy.WeekProteinMin: 95 % of the target, never under the reference value; before: under 100 %), so a pass that may open no new issue can now keep a change that leaves the week between the two; the top-ups, the week fit and the meat guard still work towards the whole target; h58: the kitchen minutes count a recipe's preparation time (its whole time when none is recorded) unless the kitchen counts preparation and cooking together, for the soft preference of a main and for GATE-2 alike (before: always both), and the day is planned within its minutes: a main, its side, a light meal cooked ahead, an added side or recipe and a variety swap count what the day already cooks, and a day left over is walked again with its later cooks reserved (before: each cook alone); h57: a breakfast or snack never takes a cooking time the day's lunch and dinner need (with batch cooking it cooks a main whose batch feeds them, else it waits for what they leave), and a week without leftovers says why meals stay empty; h56: the variety rule counts the weeks already planned before the window (State.EarlierMeals: before, only the last keep days were read, so next week cooked this week's first dishes again) a main eaten or planned longest ago comes first when all are recent, and a library too small for the variety weeks keeps its mains apart for the days it has mains for (keptDays), the meat and fish guard adds no variety repeat and of equal swaps takes the dish eaten or planned longest ago; h55: the week fit makes room for a protein food (a quarter portion or a side off, the day's verified protein add on), judges a refused change again only when no other is left, takes the largest gain once no kind has a fair share to give and never grows a light meal; h54: a window generate fits the finished week to the calorie and macro goals as a whole (fitWeek); h53: a protein goal given as a share of calories closes day gaps like a g per kg goal; h52: more lunches and dinners inside their slot band (PL7) and days inside theirs (PL3): the portions are fitted once more after the last pass (refitBands), a day is lifted inside the meals' bands first, a side or filler goes to a meal with room, a main too light to fill its meals ranks after the others (mainReach); h51: a cell no recipe can be cooked on (every one over its slot allowance) stays empty and is named, also a breakfast, instead of refusing the plan as too few recipes; h50: a vegetable side too big for its plate comes as half a portion beside a main at its floor portion (a day that passes its band by it loses the side of one plate, dropSidesOverBand); h49: a light slot takes a standalone recipe before a main (oats cooked ahead beside the dinner before, a batch of one feeds no lunch or dinner, a main's batch leaves breakfasts to it) and the variety rule relaxes a standalone repeat on its own; h48: a fresh side keeps the plate within its share of the day (a smaller portion of it before none) and a guard swap that takes the cook plate of a batch moves the batch's cook to its earliest remaining plate; h47: one taste store (the taste score ranks mains and sides, the tag-hit like score is gone); h46: a quarter portion is taken back from a lifted dish when the round-up carried a day past its band top, a cell eats a batch the plan cooks anyway before a cook would repeat a dish (H8; planner-10/-22/-13 of the R6 chat check); h45: a side pick counts only the minutes cooked in its cell (a leftover main costs none), a quick side never lowers the kcal of a day under its floor; h44: a wish's maximum minutes and the Chef's weekday allowance count the whole plate (main and every cooked side, also those added by plate fit, add-ons or swaps), a quick or no-cook side is chosen when the main leaves little time (R5 chat regression); h43: fish meals count placed plates (a batch feeds several), a fish batch stops growing at the fish limit, the meat guard never takes fish past it (family trial week); h42: fillers prorate the meat limit and count against fish limits; h41: a fish or meat filler counts against the week fish and meat limits and a cold-cured one (smoked salmon, ham) joins only a cold dish (final trial); h40: a guard swap or alternative never cooks over the slot time allowance with the Chef on (GATE-2), a fish main past two fish meals a week ranks last (R5 fixes); h39: the week guard keeps the new dish, a left-out one is named in the note (Chef R3 fixes); h38: a trial recipe cooks in one session per window (Chef C4); h37: week themes lean 40-60 % of the cook sessions (Chef D3); h36: H8 counts GATE-2-blocked mains only for weekend cooks, the variety repair keeps GATE-2 (CP2); h35: Chef on blocks a recipe over the slot time allowance (GATE-2); h34: staples first, never items excluded (Chef D2); h33: taste score and monotony soft caps (Chef D1)
+const HeuristicVersion = "h72" // h72: a food rule for a kind of food ("pasta", "nuts") means its members too (diet.NamesFood); without a rule it picks as before; h71: the household's standing food rules (State.WithStandingRules) hold in every run beside a wish's, a dish one of them wants comes again within the variety weeks when no other matches, so does one on a meal they leave no fresh dish, the last dishes a ruled meal can eat are left for it, the day's last cooking time goes to a dish its later meals may eat, and a batch carried to the next week keeps to them; without one it picks as before; h70: the food rules of a wish (State.WithFoodRules): no meal holds what a never keeps off it, a want goes first in the choice of a dish after the limits, a meal the rules leave without a dish gets a cold plate, and the words of a wish a model read are not searched for "no fish" any more; without a wish it picks as before; h69: a household that cooks on set days of the week (Profile.CookDays) leaves a lunch or dinner empty only when no batch that keeps can feed it: the cooking days cook the dishes the days after them and the next week's first days need (planner.unfed, the best of the forced reruns), the week's dish limit gives way before a meal stays empty, also for the next week's meals (carryAhead), a side that keeps shorter ends no batch, frozen portions feed too, what spoils first is eaten first, no later pass swaps the dish the next week needs, the last resort keeps the meat days, and a breakfast or snack of a day without cooking is made without heat before it eats the batch; every other household picks as before, only no dish that cannot be frozen is eaten from the freezer; h68: a lunch or dinner slot may ask for the same dish for 2 to 5 days in a row (State.SameDish): one batch, cooked at the dinner before the run or at its first meal, feeds the run as long as the dish keeps, dishes that keep for it come before taste, its meals do not count for the weekly dish limit, and it goes on into the next week where portions are cooked ahead; a week the wish leaves with a broken hard rule, a day under its minimum energy or an empty meal is planned once more without it and the better one kept; without the setting, the default, it picks as before; h67: a slot may take no batch of a lunch or dinner dish (State.NoBatch): its lunch or dinner is cooked in its own cell or made without heat, its breakfast or snack holds no lunch or dinner dish; batches, the next week's portions, the cooking days of the week and the minutes of a batch cooking day count only the meals a batch may feed, and a meal that may eat a batch leaves the day's last cooking time to one that may not (planner.yields); with every slot taking batches, the default, it picks as before, only the portions a household with cooking days cooks for the next week can go to another batch, above all with two cooking times a day: they are added to the finished plan (carryAhead; before: during the walk), and only for meals that no portion already cooked feeds; h66: with plan.max_dish_meals_per_day under 3 a dish is on at most that many meals of a day where nothing ranked higher pays for it (spreadDishes: the walk again with a batch's portions on different days and a breakfast recipe instead of a day's dish at breakfast or snack, kept only without another cooking time, hard issue, main repeated over the variety weeks, kitchen minute or meal over the week's dish limit, and the finished plan only where it also has no meat, fish or legume hint more and no day or week further from its energy, protein, carbs and fat goals than the plan without the limit); at 3, the default, it picks as before; h65: the kitchen may give each day its own minutes (Profile.MinutesByDay): every cook of the day, a batch too, is weighed against them; without them it picks as before. The week may cook on a set number of days (plan.max_cook_days_per_week): of the open days that can cook the ones that feed the whole week, then those with the most minutes, then the most evenly spread may cook, the others have no cooking time like a day the household does not cook on (planner.closeDays), a meal on a day too short for every recipe (Chef on) eats a batch that can grow before it stays empty, and a wish's cooking days count the window's days only (before: a batch of last week took one); at 7 it picks as before; h64: a recipe is at least what its known ingredients make it (meat beside an ingredient of unknown class is meat, cheese beside one is no vegan dish), so one that breaks the diet that way is never placed, and one with meat counts a meat day and no longer ranks behind the recipes of known class; a library without such a recipe plans as before; h63: an existing batch the household must not eat any more (State.barred: a listed allergen, a never item, the diet type, no meat days) feeds no meal, and the note says why; without such a batch it picks as before; h62: a day the household does not cook on (the kitchen's cooking days, Profile.CookDays) has no cooking time: its meals eat batches of a cooking day, which grow within their keep days, or dishes made without heat, else stay empty with a note that names the setting and what is missing; default households pick as before; h61: a recipe holding an allergen the restriction chips list (by any stored name of its ingredients, gates.IngredientAllergens) is never placed, like one holding a never item, cold fills (cookCold) included, and a never item is found among every ingredient, to-taste lines included (food.Detailed.Ingredients; before: the weighed leaves only); h60: a recipe made without heat (NoHeat: the user's "needs no cooking", else a cooking time of 0) takes no cooking time of its day: without batch cooking a breakfast or snack that would take one from lunch and dinner, and any meal on a day that may not cook again and that no batch feeds, are made from such a recipe (cookCold) instead of staying empty, and nothing else is picked differently (while a plan is generated any other cook made without heat still takes the cooking time, State.coldCounts); its preparation still counts in the kitchen minutes; h59: the week's protein is an issue only under its minimum (Policy.WeekProteinMin: 95 % of the target, never under the reference value; before: under 100 %), so a pass that may open no new issue can now keep a change that leaves the week between the two; the top-ups, the week fit and the meat guard still work towards the whole target; h58: the kitchen minutes count a recipe's preparation time (its whole time when none is recorded) unless the kitchen counts preparation and cooking together, for the soft preference of a main and for GATE-2 alike (before: always both), and the day is planned within its minutes: a main, its side, a light meal cooked ahead, an added side or recipe and a variety swap count what the day already cooks, and a day left over is walked again with its later cooks reserved (before: each cook alone); h57: a breakfast or snack never takes a cooking time the day's lunch and dinner need (with batch cooking it cooks a main whose batch feeds them, else it waits for what they leave), and a week without leftovers says why meals stay empty; h56: the variety rule counts the weeks already planned before the window (State.EarlierMeals: before, only the last keep days were read, so next week cooked this week's first dishes again) a main eaten or planned longest ago comes first when all are recent, and a library too small for the variety weeks keeps its mains apart for the days it has mains for (keptDays), the meat and fish guard adds no variety repeat and of equal swaps takes the dish eaten or planned longest ago; h55: the week fit makes room for a protein food (a quarter portion or a side off, the day's verified protein add on), judges a refused change again only when no other is left, takes the largest gain once no kind has a fair share to give and never grows a light meal; h54: a window generate fits the finished week to the calorie and macro goals as a whole (fitWeek); h53: a protein goal given as a share of calories closes day gaps like a g per kg goal; h52: more lunches and dinners inside their slot band (PL7) and days inside theirs (PL3): the portions are fitted once more after the last pass (refitBands), a day is lifted inside the meals' bands first, a side or filler goes to a meal with room, a main too light to fill its meals ranks after the others (mainReach); h51: a cell no recipe can be cooked on (every one over its slot allowance) stays empty and is named, also a breakfast, instead of refusing the plan as too few recipes; h50: a vegetable side too big for its plate comes as half a portion beside a main at its floor portion (a day that passes its band by it loses the side of one plate, dropSidesOverBand); h49: a light slot takes a standalone recipe before a main (oats cooked ahead beside the dinner before, a batch of one feeds no lunch or dinner, a main's batch leaves breakfasts to it) and the variety rule relaxes a standalone repeat on its own; h48: a fresh side keeps the plate within its share of the day (a smaller portion of it before none) and a guard swap that takes the cook plate of a batch moves the batch's cook to its earliest remaining plate; h47: one taste store (the taste score ranks mains and sides, the tag-hit like score is gone); h46: a quarter portion is taken back from a lifted dish when the round-up carried a day past its band top, a cell eats a batch the plan cooks anyway before a cook would repeat a dish (H8; planner-10/-22/-13 of the R6 chat check); h45: a side pick counts only the minutes cooked in its cell (a leftover main costs none), a quick side never lowers the kcal of a day under its floor; h44: a wish's maximum minutes and the Chef's weekday allowance count the whole plate (main and every cooked side, also those added by plate fit, add-ons or swaps), a quick or no-cook side is chosen when the main leaves little time (R5 chat regression); h43: fish meals count placed plates (a batch feeds several), a fish batch stops growing at the fish limit, the meat guard never takes fish past it (family trial week); h42: fillers prorate the meat limit and count against fish limits; h41: a fish or meat filler counts against the week fish and meat limits and a cold-cured one (smoked salmon, ham) joins only a cold dish (final trial); h40: a guard swap or alternative never cooks over the slot time allowance with the Chef on (GATE-2), a fish main past two fish meals a week ranks last (R5 fixes); h39: the week guard keeps the new dish, a left-out one is named in the note (Chef R3 fixes); h38: a trial recipe cooks in one session per window (Chef C4); h37: week themes lean 40-60 % of the cook sessions (Chef D3); h36: H8 counts GATE-2-blocked mains only for weekend cooks, the variety repair keeps GATE-2 (CP2); h35: Chef on blocks a recipe over the slot time allowance (GATE-2); h34: staples first, never items excluded (Chef D2); h33: taste score and monotony soft caps (Chef D1)
 
 // runTimeout bounds one generation (D9). Saving has its own budget, so a
 // proposal ready late in the run is still written.
@@ -871,10 +871,7 @@ func (s *Service) keepCooks(ctx context.Context, res plate.MealResult, w window.
 // movedNotes is a run note per batch the save moved, in plain words
 // ("Lasagne now cooked Thursday lunch"), from the state the chooser saw.
 func movedNotes(st State, moved []plate.AlsoChanged) string {
-	lang := "en"
-	if st.Profile.Locale == "de" {
-		lang = "de"
-	}
+	lang := noteLang(st.Profile.Locale)
 	notes := make([]string, 0, len(moved))
 	for _, m := range moved {
 		name := fmt.Sprintf("#%d", m.SessionID)
@@ -887,7 +884,7 @@ func movedNotes(st State, moved []plate.AlsoChanged) string {
 		if err != nil {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf(texts[lang][textCookMoved], name, weekdays[lang][d.Weekday()], slotName(st, m.SlotID)))
+		notes = append(notes, fmt.Sprintf(texts[lang][textCookMoved], name, weekdays[lang][d.Weekday()], slotWord(st, m.SlotID, lang)))
 	}
 	return joinNotes(notes...)
 }
@@ -1288,6 +1285,17 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	finishPlan := func(ch Chooser, last Proposal) (prop Proposal, runLog map[string]any) {
 		prop, capNotes := capPortions(base, last)
 		chooserNotes, orig := prop.Notes, prop
+		own := orig.Own
+		if !orig.OwnSet {
+			own = orig.Notes
+		}
+		// The model's own sentence goes through the reply rewriter the chat uses.
+		own = plainwords.Reply(own)
+		if j.side != nil && !isHeuristic(ch) {
+			// The chooser's own lines are for the model: the note says them in the household's words.
+			prop.Notes = joinNotes(slices.Concat([]string{own}, capNotes, newRepairer(cin, prop).openNotes(lang))...)
+			return prop, map[string]any{"chooser_notes": chooserNotes}
+		}
 		// The week's meat stays within its budget and holds a fish meal whenever a
 		// verified swap exists, whatever the chooser left. A model's plan also gets
 		// its quantities finished in Go (portions, a side, add-ons), the way the
@@ -1338,23 +1346,13 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			}
 			// The saved note says what the plan is, computed from it; the lines
 			// of the passes stay in the run log.
-			own := prop.Own
-			if !prop.OwnSet {
-				own = orig.Notes
-			}
-			// The model's own sentence goes through the reply rewriter the chat uses.
-			own = plainwords.Reply(own)
 			prop.Notes = joinNotes(append([]string{own}, savedPlanNotes(cin, orig, prop)...)...)
 			runLog = map[string]any{"chooser_notes": chooserNotes, "changes": append(slices.Clone(capNotes), finishNotes...)}
-			// A plan that still breaks a hard rule keeps the chooser's warnings: they are true of it.
-			if len(openHard(Merge(base, j.target, prop), j.target)) > 0 {
-				var warn []string
-				for _, l := range strings.Split(chooserNotes, "\n") {
-					if strings.HasPrefix(l, "Warning, not resolved") {
-						warn = append(warn, l)
-					}
-				}
-				prop.Notes = joinNotes(append([]string{prop.Notes}, warn...)...)
+			// A plan that still breaks a hard rule says what the model left open and
+			// the finishing did not change (a cold plate it added has its own line).
+			if !isHeuristic(ch) && len(openHard(Merge(base, j.target, prop), j.target)) > 0 {
+				left := newRepairer(cin, orig).openNotes(lang)
+				prop.Notes = joinNotes(append([]string{prop.Notes}, slices.DeleteFunc(newRepairer(cin, prop).openNotes(lang), func(l string) bool { return !slices.Contains(left, l) })...)...)
 			}
 		} else if len(capNotes) > 0 {
 			prop.Notes = joinNotes(append([]string{prop.Notes}, capNotes...)...)
@@ -1489,7 +1487,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 				closeStatus, closeStage = "error", "checking"
 				return RunEnd{
 					Status: airun.StatusError, ErrorKey: keyDayRepeat,
-					Notes: prop.Notes + " Nothing was saved: " + food.Quote(foodName(Merge(base, j.target, prop), other)) + " would be the main at both meals of the day and no other main or cold plate fits.",
+					Notes: joinNotes(prop.Notes, fmt.Sprintf(noteTexts[lang].notSaved, fmt.Sprintf(noteTexts[lang].dayRepeat, wishRuleWords[lang].say(base.Foods[other].Name)))),
 				}
 			}
 		}
@@ -1500,7 +1498,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	if j.scope.Kind == ScopeDay && j.side == nil {
 		if why := emptyDayMeals(Merge(base, j.target, prop), j.target, j.scope.Date, startOpen, fillsRan); why != "" {
 			closeStatus, closeStage = "error", "checking"
-			return RunEnd{Status: airun.StatusError, ErrorKey: keyDayMealEmpty, Notes: "Nothing was saved: " + why + "."}
+			return RunEnd{Status: airun.StatusError, ErrorKey: keyDayMealEmpty, Notes: fmt.Sprintf(noteTexts[lang].notSaved, why)}
 		}
 	}
 	// B-3: removing the day's plates re-anchors the batches they cooked for
@@ -1512,7 +1510,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 			closeStatus, closeStage = "error", "checking"
 			return RunEnd{
 				Status: airun.StatusError, ErrorKey: keyHardRuleOpen,
-				Notes: "A hard rule is still open, so nothing was saved: " + openRules(moved) + ".",
+				Notes: fmt.Sprintf(noteTexts[lang].notSavedRule, openRulesIn(moved, lang)),
 			}
 		}
 	}
@@ -1549,7 +1547,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 		closeStatus, closeStage = "error", "checking"
 		return RunEnd{
 			Status: airun.StatusError, ErrorKey: keyHardRuleOpen,
-			Notes: "A hard rule is still open, so nothing was saved: " + openRules(still) + ".",
+			Notes: fmt.Sprintf(noteTexts[lang].notSavedRule, openRulesIn(still, lang)),
 		}
 	}
 	for _, is := range still {
@@ -1622,7 +1620,7 @@ func (s *Service) generate(ctx context.Context, runID int64, j job) RunEnd {
 	end := RunEnd{Status: airun.StatusOK, Notes: joinNotes(prop.Notes, movedNotes(base, moved)), RepairAttempts: prop.RepairAttempts}
 	if len(violations) > 0 {
 		end.Status = airun.StatusPartial
-		if openRules(violations) != "" {
+		if openRulesIn(violations, lang) != "" {
 			end.ErrorKey = keyHardRuleOpen
 		}
 		// The day minimum (floorNote) and the breaks of kept meals have a line.
@@ -1681,10 +1679,6 @@ func startVarietyRepeats(st State, t Target) int {
 	return n
 }
 
-// openRules names the hard rules a saved plan still breaks, each once with the
-// days it breaks it on. An empty cell (missing_plate) is not named: it is the
-// plan still being built, or a meal nothing can fill.
-//
 // varietyOnlyKept: the open hard issues are dish-variety repeats only, no
 // more than the plan had before the run (S1): the week is saved.
 func varietyOnlyKept(still []Issue, startH8 int) bool {
@@ -1694,42 +1688,39 @@ func varietyOnlyKept(still []Issue, startH8 int) bool {
 // varietyKeptNote names each dish a saved replan still repeats too soon (S1):
 // no more than the plan repeated before the run.
 func varietyKeptNote(s State, h8 []Issue) string {
+	lang := noteLang(s.Profile.Locale)
+	w, rw := noteTexts[lang], wishRuleWords[lang]
 	var parts []string
 	for _, is := range h8 {
-		part := food.Quote(foodName(s, int64(anyF(is.Params["food_id"]))))
+		part := rw.say(foodName(s, int64(anyF(is.Params["food_id"]))))
 		if is.Date != "" {
-			part += " on " + is.Date
+			part = fmt.Sprintf(w.keptRepeatPart, part, dateOf(is.Date).Format(rw.date))
 		}
 		if !slices.Contains(parts, part) {
 			parts = append(parts, part)
 		}
 	}
-	return "Dish variety: no other dish fits, so these repeat a dish eaten or cooked shortly before (the plan had as many repeats before): " + strings.Join(parts, ", ") + "."
+	return fmt.Sprintf(w.keptRepeat, strings.Join(parts, ", "))
 }
 
-func openRules(violations []Issue) string {
-	return ruleDays(violations, func(code string) string { return PlainText(code).Label }, func(date string) string { return date })
-}
-
-// openRulesIn is openRules in the words of a note, with its day names.
+// openRulesIn names the hard rules a plan still breaks in the words of a note,
+// each once with the days it breaks it on. An empty cell (missing_plate) is not
+// named: it is the plan still being built, or a meal nothing can fill.
 func openRulesIn(violations []Issue, lang string) string {
-	return ruleDays(violations, func(code string) string { return ruleLabel(code, lang) }, func(date string) string { return noteDay(dateOf(date), lang) })
-}
-
-// ruleDays lists the rules of the violations, each with its days.
-func ruleDays(violations []Issue, labelOf, dayName func(string) string) string {
 	days := map[string][]string{}
 	var order []string
 	for _, is := range violations {
 		if is.Code == CodeMissingPlate {
 			continue
 		}
-		label := labelOf(is.Code)
+		label := ruleLabel(is.Code, lang)
 		if _, ok := days[label]; !ok {
 			order = append(order, label)
 		}
-		if is.Date != "" && !slices.Contains(days[label], dayName(is.Date)) {
-			days[label] = append(days[label], dayName(is.Date))
+		if is.Date != "" {
+			if day := noteDay(dateOf(is.Date), lang); !slices.Contains(days[label], day) {
+				days[label] = append(days[label], day)
+			}
 		}
 		if _, ok := days[label]; !ok {
 			days[label] = nil
