@@ -693,8 +693,10 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		onPlate[c.FoodID] = true
 	}
 	var oldComp *Component
+	var oldRole food.Role
 	if old >= 0 {
 		oldComp = &p.Components[old]
+		oldRole = s.Foods[oldComp.FoodID].Role
 	}
 	kind := x.mealOf(p.SlotID)
 	// An omnivore household eats any class (unknown too, as H5 warns only);
@@ -722,7 +724,7 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		dietOff := !fitsDiet(f.DietClass, household)
 		off := dietOff || f.Never
 		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
-		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
+		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind, oldRole) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue
@@ -866,14 +868,17 @@ func (s State) cookedBy(ss plate.CookSession, p Plate) bool {
 	return cd < pd || (cd == pd && s.SlotOrder[ss.CookSlotID] <= s.SlotOrder[p.SlotID])
 }
 
-func fitsPosition(f FoodFacts, what string, kind mealKind) bool {
+// fitsPosition reports whether f may be offered for what on a meal of kind.
+// A light meal's plate takes any recipe as its main (isMain), but only a main,
+// a standalone dish or one of the role it replaces (oldRole) is offered.
+func fitsPosition(f FoodFacts, what string, kind mealKind, oldRole food.Role) bool {
 	role := f.Role
 	if !f.Composed() {
 		role = f.LeafRole
 	}
 	switch what {
 	case AltMeal, AltMain:
-		return f.Composed() && isMain(f.Role, kind)
+		return f.Composed() && isMain(f.Role, kind) && (varietyRole(f.Role) || f.Role == oldRole)
 	case AltSide:
 		return sideRole(role) && (f.Composed() || f.NoCook)
 	case AltAdd:
