@@ -3,11 +3,16 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/flavor"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodevent"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/recipechange"
 )
 
@@ -52,7 +57,7 @@ type recipeInput struct {
 func recipeTools(svc Services) []Tool {
 	var out []Tool
 	if svc.Recipes.Changes != nil {
-		out = append(out, toolCreateVariant(svc.Recipes.Changes), toolEditRecipe(svc.Recipes.Changes))
+		out = append(out, toolCreateVariant(svc.Recipes.Changes), toolEditRecipe(svc))
 	}
 	if svc.Recipes.Attributes != nil {
 		out = append(out, toolSetAttributes(svc.Recipes.Attributes))
@@ -102,7 +107,8 @@ func toolCreateVariant(rc RecipeChanger) Tool {
 	}
 }
 
-func toolEditRecipe(rc RecipeChanger) Tool {
+func toolEditRecipe(svc Services) Tool {
+	rc := svc.Recipes.Changes
 	return Tool{
 		Name: editRecipeName,
 		Description: "Change a recipe itself, only when the user explicitly asks; otherwise " + createVariantName + ". " +
@@ -123,6 +129,13 @@ func toolEditRecipe(rc RecipeChanger) Tool {
 			if pv.Check.Blocked() {
 				return changeOutput(recipechange.Result{Check: pv.Check}, diff), ToolEffectNone, nil
 			}
+			refused, err := editBreaksRule(ctx, svc, in, pv)
+			if err != nil {
+				return nil, ToolEffectNone, err
+			}
+			if refused != nil {
+				return mustJSON(refused), ToolEffectNone, nil
+			}
 			if len(pv.ConfirmedDates) > 0 && !in.Confirmed {
 				diff["needs_confirmation"], diff["confirmed_dates"] = true, pv.ConfirmedDates
 				return changeOutput(recipechange.Result{Check: pv.Check}, diff), ToolEffectNone, nil
@@ -134,6 +147,54 @@ func toolEditRecipe(rc RecipeChanger) Tool {
 			return changeOutput(res, diff), ToolEffectNone, nil
 		},
 	}
+}
+
+// editBreaksRule tries the edit on the weeks that hold the recipe and rolls it back.
+// It returns the refusal when a planned meal from today on would then break a food
+// rule of the household, before the user is asked to confirm the edit; nil when none
+// would.
+func editBreaksRule(ctx context.Context, svc Services, in recipeInput, pv recipechange.Preview) (map[string]any, error) {
+	w, ok := windowFrom(ctx)
+	if !ok || svc.Tx == nil || svc.State == nil || len(pv.ConfirmedDates) == 0 {
+		return nil, nil
+	}
+	today := todayFrom(ctx)
+	st, err := svc.State(ctx, w, today)
+	if err != nil {
+		return nil, fmt.Errorf("read the plan before the change: %w", err)
+	}
+	if len(planning.StandingRules(st)) == 0 {
+		return nil, nil
+	}
+	ws := windowsFor(w, pv.ConfirmedDates)
+	acc := acceptedIn(ctx, svc, ws...)
+	var before planning.Evaluation
+	var hard []planning.Issue
+	err = svc.Tx.InTx(ctx, func(ctx context.Context) error {
+		var err error
+		if before, err = evalWindows(ctx, svc, ws, false, nil); err != nil {
+			return fmt.Errorf("read the plan before the change: %w", err)
+		}
+		if _, err = svc.Recipes.Changes.EditPreviewed(ctx, in.RecipeID, in.Recipe, pv); err != nil {
+			return err
+		}
+		after, err := evalWindows(ctx, svc, ws, false, nil)
+		if err != nil {
+			return fmt.Errorf("read the plan after the change: %w", err)
+		}
+		hard = slices.DeleteFunc(brokenHard(before, after, acc), func(is planning.Issue) bool {
+			return is.Code != planning.CodeFoodRule || is.Date < today.Format(time.DateOnly)
+		})
+		return errDryRun
+	})
+	if !errors.Is(err, errDryRun) {
+		return nil, err
+	}
+	if len(hard) == 0 {
+		return nil, nil
+	}
+	why, whyDE := hardWhyIn(ctx, svc, w, hard[0], before, acc)
+	return refusedWhole("changing the recipe "+food.Quote(pv.Before.Name), "das Rezept "+deQuote(pv.Before.Name)+" ändern", why, whyDE), nil
 }
 
 func toolSetAttributes(as AttributeSetter) Tool {

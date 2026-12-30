@@ -6,12 +6,19 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/agent"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodevent"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/recipechange"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 )
 
@@ -27,7 +34,7 @@ func newZanderEnv(t *testing.T) zanderEnv {
 	t.Helper()
 	z := zanderEnv{planToolEnv: newPlanToolEnv(t)}
 	z.ruled, z.other = z.twoDinners()
-	fish := z.insert(`INSERT INTO foods (name, kind, source) VALUES ('Zanderfilet', 'leaf', 'manual')`)
+	fish := z.insert(`INSERT INTO foods (name, kind, source, kcal_100g, protein_100g, fat_100g, carbs_100g) VALUES ('Zanderfilet', 'leaf', 'manual', 84, 19, 1, 0)`)
 	of := func(name, role string) int64 {
 		id := z.insert(`INSERT INTO foods (name, kind, role, reference_portions, freezable) VALUES (?, 'composed', ?, 4, 1)`, name, role)
 		z.sql(`INSERT INTO food_components (parent_id, child_id, amount, unit, grams) VALUES (?, ?, 600, 'g', 600)`, id, fish)
@@ -40,6 +47,49 @@ func newZanderEnv(t *testing.T) zanderEnv {
 		{Want: true, Food: "vegetarian", SlotID: z.slotID("lunch"), Weekdays: []string{"mon"}},
 	}))
 	return z
+}
+
+// withZander is the edit_recipe call that adds zander to the main of the rule's day.
+func (z zanderEnv) withZander(confirmed bool) string {
+	return fmt.Sprintf(`{"recipe_id":%d,"confirmed":%t,"recipe":{"name":"Pan","ingredients":["600 g Zanderfilet"],"steps":["Fry."],"changes":["With fish."]}}`, z.ruled.Components[0].FoodID, confirmed)
+}
+
+// withFish counts the recipes that hold zander.
+func (z zanderEnv) withFish() (n int) {
+	require.NoError(z.t, z.db.QueryRow(`SELECT count(*) FROM food_components c JOIN foods f ON f.id = c.child_id WHERE f.name = 'Zanderfilet'`).Scan(&n))
+	return n
+}
+
+// recipeTools are the recipe tools beside the plan the fixture has.
+func (z zanderEnv) recipeTools() *agent.ToolSet {
+	foods, tx := sqlite.NewFoodRepo(z.db), sqlite.NewTxRunner(z.db)
+	rc := recipechange.NewService(foods, sqlite.NewFoodOriginRepo(z.db), food.NewMatcher(foods, nil, nil),
+		sqlite.NewRecipeChangeRepo(z.db), profile.NewService(sqlite.NewProfileRepo(z.db)),
+		foodevent.NewService(tx, sqlite.NewFoodEventRepo(z.db), nil, nil))
+	rc.Now = func() time.Time { return planToday }
+	ts, err := agent.NewToolSet(agent.Services{Recipes: agent.RecipeTools{Changes: rc}, State: testsvc.PlanState(z.db), Tx: tx})
+	require.NoError(z.t, err)
+	return ts
+}
+
+// A recipe on no meal of the rule may change, after the question for its planned
+// meals.
+func TestFoodRules_EditRecipeElsewhere(t *testing.T) {
+	t.Parallel()
+	z := newZanderEnv(t)
+	z.ruled.Components[0].FoodID = z.dish // planned the day after only
+	ts, before := z.recipeTools(), z.withFish()
+	call := func(confirmed bool) map[string]any {
+		ctx, _ := z.chat()
+		out, _, _, err := ts.Execute(ctx, "edit_recipe", json.RawMessage(z.withZander(confirmed)))
+		require.NoError(t, err)
+		var res map[string]any
+		require.NoError(t, json.Unmarshal(out, &res))
+		return res
+	}
+	assert.Equal(t, true, call(false)["needs_confirmation"])
+	assert.Equal(t, true, call(true)["saved"])
+	assert.Equal(t, before, z.withFish())
 }
 
 // Every way the assistant puts a food on the plan is refused where a standing
@@ -65,15 +115,25 @@ func TestFoodRules_EveryWriteToolRefuses(t *testing.T) {
 		"routine": func(z zanderEnv, empty int64) (string, string) {
 			return "apply_preset", applyPresetJSON(z.routine("Fischtag", empty, z.dish, 0), z.ruled.DateString())
 		},
+		"edit a planned recipe": func(z zanderEnv, _ int64) (string, string) {
+			return "edit_recipe", z.withZander(false)
+		},
+		"edit a planned recipe, confirmed": func(z zanderEnv, _ int64) (string, string) {
+			return "edit_recipe", z.withZander(true)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			z := newZanderEnv(t)
 			tool, in := input(z, z.emptyOtherSlot(z.ruled))
 			ctx, _ := z.chat()
-			dump := z.planDump()
+			dump, zander := z.planDump(), z.withFish()
 
-			out, _, ch, err := z.ts.Execute(ctx, tool, json.RawMessage(in))
+			ts := z.ts
+			if tool == "edit_recipe" {
+				ts = z.recipeTools()
+			}
+			out, _, ch, err := ts.Execute(ctx, tool, json.RawMessage(in))
 			require.NoError(t, err)
 			var res map[string]any
 			require.NoError(t, json.Unmarshal(out, &res))
@@ -85,6 +145,8 @@ func TestFoodRules_EveryWriteToolRefuses(t *testing.T) {
 			assert.Contains(t, skipped[0].(map[string]any)["why_de"], "ohne „Zander“ (")
 			assert.Nil(t, ch)
 			assert.Equal(t, dump, z.planDump(), "the plan is as it was")
+			assert.Equal(t, zander, z.withFish(), "and the recipes")
+			assert.NotContains(t, res, "needs_confirmation")
 		})
 	}
 }
