@@ -147,6 +147,7 @@ var hardLabelDE = map[string]string{
 	planning.CodeDietIncompatible:      "ein Lebensmittel passt nicht zur Ernährungsweise",
 	planning.CodeAllergen:              "ein Lebensmittel enthält etwas, das bei den Allergien steht",
 	planning.CodeNeverFood:             "ein Lebensmittel enthält etwas, das du nie isst",
+	planning.CodeFoodRule:              "eine Essensregel gilt für diese Mahlzeit",
 	planning.CodeKcalBelowFloor:        "der Tag läge unter seinem Mindestwert",
 	planning.CodeVarietyRepeat:         "ein Hauptgericht wurde zu kürzlich gekocht oder gegessen",
 	planning.CodeTrialRepeat:           "ein Rezept auf Probe würde in der Woche ein zweites Mal gekocht",
@@ -491,6 +492,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 	type skip struct {
 		idx                      int
 		what, whatDE, why, whyDE string
+		code                     string
 	}
 	var skipped []skip
 	var safe []int
@@ -507,7 +509,7 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 		if hs := brokenHard(r.before, r.after, acc); len(hs) > 0 {
 			en, de := hardWhyIn(ctx, svc, w, hs[0], r.before, acc)
 			wEN, wDE := refusedPart(ctx, svc, w, op, r)
-			skipped = append(skipped, skip{i, wEN, wDE, en, de})
+			skipped = append(skipped, skip{i, wEN, wDE, en, de, hs[0].Code})
 			continue
 		}
 		safe = append(safe, i)
@@ -518,13 +520,13 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 			break
 		}
 		last := safe[len(safe)-1]
-		why, whyDE := "together with the other changes it would leave a day under its minimum", "zusammen mit den anderen Änderungen würde ein Tag unter seinen Mindestwert fallen"
+		why, whyDE, code := "together with the other changes it would leave a day under its minimum", "zusammen mit den anderen Änderungen würde ein Tag unter seinen Mindestwert fallen", ""
 		if err == nil {
 			en, de := hardWhyIn(ctx, svc, w, broken(r)[0], r.before, acc)
-			why, whyDE = en+" together with the other changes", de+" zusammen mit den anderen Änderungen"
+			why, whyDE, code = en+" together with the other changes", de+" zusammen mit den anderen Änderungen", broken(r)[0].Code
 		}
 		wEN, wDE := refusedPart(ctx, svc, w, in.Ops[last], applyRun{})
-		skipped = append(skipped, skip{last, wEN, wDE, why, whyDE})
+		skipped = append(skipped, skip{last, wEN, wDE, why, whyDE, code})
 		safe = safe[:len(safe)-1]
 	}
 
@@ -576,6 +578,9 @@ func runGuarded(ctx context.Context, svc Services, w window.Window, in applyInpu
 		tell += "and offers offers[0]; apply nothing more unasked"
 	} else {
 		tell += "and that no checked alternative exists: name none, promise none; apply nothing more unasked"
+	}
+	if slices.ContainsFunc(skipped, func(s skip) bool { return s.code == planning.CodeFoodRule }) {
+		tell += "; " + planning.FoodRuleLimit
 	}
 	switch {
 	case in.DryRun && len(safe) > 0:
@@ -909,6 +914,9 @@ func hardFigures(is planning.Issue) (en, de string) {
 	case planning.CodeNeverFood:
 		return fmt.Sprintf(" (%v contains %v, which is never eaten)", is.Params["name"], is.Params["never"]),
 			fmt.Sprintf(" (%v enthält %v, das nie gegessen wird)", is.Params["name"], is.Params["never"])
+	case planning.CodeFoodRule:
+		return fmt.Sprintf(" (%v does not keep to the rule: %v)", is.Params["name"], is.Params["food_rule"]),
+			fmt.Sprintf(" (%v passt nicht zu deiner Regel: %v)", is.Params["name"], is.Params["food_rule_de"])
 	}
 	keys := make([]string, 0, len(is.Params))
 	for k := range is.Params {

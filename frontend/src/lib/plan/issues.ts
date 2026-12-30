@@ -8,7 +8,7 @@ import {
 
 import type { Board } from "./board"
 import { formatDate, type Formatter } from "./format"
-import { hintKey } from "./hints"
+import { hintKey, ruleInWords } from "./hints"
 
 /** H2: the one day-wide rule whose cause is known, the day's cooking
  *  meals. */
@@ -32,6 +32,8 @@ function issueKey(issue: Issue): string {
   // One meal may hold several foods or allergens the household must not eat.
   if (issue.code === "allergen" || issue.code === "never_food")
     return `${key}|${issue.params.food_id ?? ""}|${issue.params.allergen ?? ""}`
+  if (issue.code === "food_rule")
+    return `${key}|${issue.params.food_id}|${issue.params.food_rule}`
   return key
 }
 
@@ -45,7 +47,7 @@ export function issueText(issue: Issue, f: Formatter): string {
   }
   const last = issue.params.last_eaten
   return f.t(`plan.issue.${issue.code}`, {
-    ...issue.params,
+    ...ruleInWords(issue.params, f),
     ...(typeof last === "string" && {
       last_eaten: formatDate(last, f, { day: "numeric", month: "long" }),
     }),

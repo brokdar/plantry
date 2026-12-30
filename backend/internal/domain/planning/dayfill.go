@@ -48,7 +48,7 @@ const (
 )
 
 // fillEmptyMeals fills the short run's empty planned meals by KR7's fallbacks,
-// and the meals of any run a wish's food rules left without a dish.
+// and the meals of any run the food rules left without a dish.
 // startOpen are the hard issues open before the run (SF1 (a)): only a day
 // under its minimum that already was under it at the start may stay so.
 func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal, []string) {
@@ -56,13 +56,13 @@ func fillEmptyMeals(in ChooseInput, prop Proposal, startOpen []Issue) (Proposal,
 	skip := idSet(in.Exclude)
 	var notes []string
 	for _, c := range emptyMeals(Merge(in.State, in.Target, prop), in.Target) {
-		// Of a week only the meals the rules of a wish left without a dish.
-		ruled := in.State.ruledAt(c) || in.noRepeat[idOf(c)]
+		// Of a week only the meals the food rules left without a dish.
+		merged := Merge(in.State, in.Target, prop)
+		x := newIndex(merged, in.Target)
+		ruled := (in.noRepeat[idOf(c)] && x.timeLeft(c)) || len(x.emptiedBy(c)) > 0
 		if week && !ruled {
 			continue
 		}
-		merged := Merge(in.State, in.Target, prop)
-		x := newIndex(merged, in.Target)
 		why := "no dish fits this meal"
 		capped := capUsed(merged, in.Target, c.Date)
 		if capped {

@@ -15,6 +15,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/feedback"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/flavor"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/preset"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
@@ -69,6 +70,8 @@ type BuilderDeps struct {
 	// Never lists the foods the household never eats (the kitchen's never
 	// items); nil: none.
 	Never func(ctx context.Context) (map[int64]bool, error)
+	// FoodRules lists the household's standing food rules; nil: none.
+	FoodRules func(ctx context.Context) ([]foodrule.Rule, error)
 	// Version, when set, lets Build reuse the State it built last for the
 	// same arguments while the data has not changed (see Versioner).
 	Version Versioner
@@ -376,6 +379,13 @@ func (b *Builder) read(ctx context.Context, w window.Window, today, from, to tim
 		}
 	}
 	slices.Sort(s.Garnish)
+	if b.d.FoodRules != nil {
+		rules, err := b.d.FoodRules(ctx)
+		if err != nil {
+			return State{}, fmt.Errorf("food rules: %w", err)
+		}
+		s = s.WithStandingRules(rules)
+	}
 	return s, nil
 }
 
@@ -733,6 +743,7 @@ func (b *Builder) ApplyRoutines(ctx context.Context, s *State, t Target, eaters 
 		if err := b.addFoods(ctx, s, map[int64]*food.Food{}, ids, nil, prof); err != nil {
 			return nil, err
 		}
+		*s = s.WithFoodRules(nil) // the rules name the new foods too
 	}
 	return out, nil
 }
@@ -795,4 +806,23 @@ func (b *Builder) ThemeLibrary(ctx context.Context, t theme.Theme, today time.Ti
 		}
 	}
 	return n, nil
+}
+
+// RuleDishes counts, per rule, the library's recipes it means: those a never keeps
+// off its meals, a side too, or the dishes that meet a want.
+func (b *Builder) RuleDishes(ctx context.Context, rules []foodrule.Rule, today time.Time) ([]int, error) {
+	w := window.Window{Start: dateOnly(today), End: dateOnly(today).AddDate(0, 0, window.Length-1)}
+	s, err := b.Build(ctx, w, today, w.Start, w.End)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, len(rules))
+	for i, r := range rules {
+		for id := range s.foodsNamed(FoodRule{Want: r.Want, Food: r.Food}) {
+			if f := s.Foods[id]; (f.isDish() || (!r.Want && f.Composed())) && !f.Archived {
+				out[i]++
+			}
+		}
+	}
+	return out, nil
 }

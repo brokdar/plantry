@@ -10,6 +10,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
@@ -122,6 +123,9 @@ type Deps struct {
 	// Never lists the food ids the household never eats (the kitchen's
 	// never items); nil: none.
 	Never func(ctx context.Context) (map[int64]bool, error)
+	// FoodRules lists the household's standing food rules, for the check like
+	// the generator's; nil: none.
+	FoodRules func(ctx context.Context) ([]foodrule.Rule, error)
 	// Progress is nil while no generation runner is wired: running_run_id
 	// is then always null.
 	Progress Progress

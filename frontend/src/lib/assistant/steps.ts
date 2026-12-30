@@ -6,7 +6,7 @@ import type {
   StepFact,
   StepIssue,
 } from "@/lib/domain/assistantEvents"
-import { hintLine } from "@/lib/plan/hints"
+import { hintLine, ruleInWords } from "@/lib/plan/hints"
 import { formatDate, type Formatter } from "@/lib/plan/format"
 
 /** A tool call of the assistant's turn. `running` and `stopped` have no
@@ -160,7 +160,7 @@ export interface CheckLine {
 /** The rule in words, from the checker's own issue (the same texts the
  *  board's hints use). */
 export function issueText(issue: StepIssue, f: Formatter): string {
-  const params = issue.params ?? {}
+  const params = ruleInWords(issue.params ?? {}, f)
   if (issue.rule.startsWith("S")) {
     return hintLine(
       {

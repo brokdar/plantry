@@ -34,6 +34,7 @@ type noteWords struct {
 	emptyMeal                              string
 	keptAllergen, keptNever, keptCookDay   string
 	keptDiet, keptMeat, keptWeekCook       string
+	keptFoodRule                           string
 	keptNoBatch, keptNoMain, keptLate      string
 	restBarred, restAllergen, restNever    string
 	belowTarget, belowPart, floor, floorP  string
@@ -60,6 +61,7 @@ var noteTexts = map[string]noteWords{
 		keptNever:    "%s: %s is or holds %s, which you never eat. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptCookDay:  "%s: %s is cooked on a day you do not cook on. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptDiet:     "%s: %s does not suit your diet. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
+		keptFoodRule: "%s: %s goes against your food rule: %s. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
 		keptWeekCook: "Cooking days this week: %d, the limit is %d. The plan does not change a routine or kept meal, so the latest ones show it (%s): change one or keep it.",
 		keptMeat:     "Meat days this week: %d, your limit is %d (%s). The plan does not change a routine or kept meal, so the week shows it: change one or keep it.",
 		keptNoBatch:  "%s has leftovers of %s, although \"Takes leftovers\" is off for this meal. The plan does not change a routine or kept meal, so the meal shows it: change it or keep it.",
@@ -95,6 +97,7 @@ var noteTexts = map[string]noteWords{
 		keptNever:    "%s: %s ist oder enthält %s, das du nie isst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptCookDay:  "%s: %s wird an einem Tag gekocht, an dem du nicht kochst. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptDiet:     "%s: %s passt nicht zu deiner Ernährung. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
+		keptFoodRule: "%s: %s passt nicht zu deiner Essensregel: %s. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",
 		keptWeekCook: "Kochtage diese Woche: %d, vorgesehen sind höchstens %d. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigen es die spätesten an (%s): ändere eine oder behalte es so.",
 		keptMeat:     "Fleischtage diese Woche: %d, vorgesehen sind höchstens %d (%s). Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Woche es an: ändere eine oder behalte es so.",
 		keptNoBatch:  "%s: Hier stehen Reste von %s, obwohl „Reste erlaubt“ für diese Mahlzeit aus ist. Der Plan ändert keine Routine- oder behaltene Mahlzeit, darum zeigt die Mahlzeit es an: ändere sie oder behalte sie.",

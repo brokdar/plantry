@@ -11,6 +11,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
@@ -209,7 +210,8 @@ func TestFoodRules_OnlyTheMealsOfARuleStayEmpty(t *testing.T) {
 	assert.NotContains(t, plan(FoodRule{Weekdays: []string{"fri"}, Food: "fish"}).Notes, "Freitag ist ein Fleischtag")
 }
 
-// Random rules over the planner's fixtures: no meal of the plan breaks a never.
+// Random rules over the planner's fixtures, a wish's and the household's in turn:
+// no meal of the plan breaks a never.
 func TestFoodRules_NoMealEverBreaksANever(t *testing.T) {
 	testhelper.Slow(t, "plans 32 households under 8 sets of rules each")
 	r := rand.New(rand.NewSource(1))
@@ -237,11 +239,22 @@ func TestFoodRules_NoMealEverBreaksANever(t *testing.T) {
 			ham.Macros.Kcal, ham.Macros.Protein, ham.Macros.Fat, ham.Macros.Carbs = 300, 25, 12, 25
 			in.State.Foods[90], in.State.NoCook = ham, append(in.State.NoCook, 90)
 			free, _ := pwPlan(t, in)
-			in = pwRuled(in, rules...)
-			broken += len(newIndex(Merge(in.State, in.Target, free), in.Target).ruleBreaks())
+			if n%2 == 1 { // the household's own rules, not a wish's
+				var own []foodrule.Rule
+				for _, r := range rules {
+					own = append(own, foodrule.Rule{Weekdays: r.Weekdays, SlotID: map[string]int64{"breakfast": pwBreakfast, "lunch": pwLunch, "dinner": pwDinner}[r.Slot], Want: r.Want, Food: r.Food})
+				}
+				in.State = in.State.WithStandingRules(own)
+			} else {
+				in = pwRuled(in, rules...)
+			}
+			breaks := func(prop Proposal) []Issue {
+				x := newIndex(Merge(in.State, in.Target, prop), in.Target)
+				return append(x.ruleBreaks(), x.ruleIssues()...)
+			}
+			broken += len(breaks(free))
 			prop, _ := pwPlan(t, in)
-			breaks := newIndex(Merge(in.State, in.Target, prop), in.Target).ruleBreaks()
-			assert.Empty(t, breaks, fmt.Sprintf("%s, %d: %+v", v.name, n, rules))
+			assert.Empty(t, breaks(prop), fmt.Sprintf("%s, %d: %+v", v.name, n, rules))
 		}
 	}
 	assert.Greater(t, broken, 100, "the plans without the rules break them")

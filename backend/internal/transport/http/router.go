@@ -38,6 +38,7 @@ type Handlers struct {
 	Today         *handlers.TodayHandler
 	Profile       *handlers.ProfileHandler
 	Kitchen       *handlers.KitchenHandler
+	FoodRules     *handlers.FoodRuleHandler
 	Taste         *handlers.TasteHandler
 	Themes        *handlers.ThemeHandler
 	Finds         *handlers.FindsHandler
@@ -341,6 +342,10 @@ func NewRouter(logger *slog.Logger, staticHandler http.Handler, h Handlers) http
 			api.Post("/taste/propose", h.Taste.Propose)
 			api.Put("/taste/never/{id}", h.Taste.AddNever)
 			api.Delete("/taste/never/{id}", h.Taste.RemoveNever)
+		}
+		if h.FoodRules != nil {
+			api.Get("/food-rules", h.FoodRules.List)
+			api.Put("/food-rules", h.FoodRules.Replace)
 		}
 		if h.Kitchen != nil {
 			api.Route("/kitchen", func(r chi.Router) {

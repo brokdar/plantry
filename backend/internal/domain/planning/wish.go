@@ -13,6 +13,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/plate"
 )
@@ -310,7 +311,7 @@ func (t *wishText) used(quote string) bool {
 // for "Pilze").
 func (t *wishText) food(raw string) string {
 	raw = strings.TrimSpace(raw)
-	if c := foodClass(raw); c != "" {
+	if c := foodrule.ClassOf(raw); c != "" {
 		return c
 	}
 	out := raw
@@ -333,24 +334,6 @@ func polite(text string) bool {
 	})
 }
 
-// foodClass is the class a word names, in English or German, "" for none.
-func foodClass(word string) string {
-	word = diet.Fold(word)
-	switch {
-	case word == foodMeat || word == "fleisch":
-		return foodMeat
-	case word == foodFish || word == "fisch":
-		return foodFish
-	case strings.Contains(word, " "):
-		return ""
-	case strings.HasPrefix(word, "vegetari"):
-		return string(diet.Vegetarian)
-	case strings.HasPrefix(word, "vegan"):
-		return string(diet.Vegan)
-	}
-	return ""
-}
-
 // maxUnused and maxQuote bound the user's words the note repeats.
 const maxUnused, maxQuote = 5, 80
 
@@ -358,7 +341,7 @@ const maxUnused, maxQuote = 5, 80
 // meal of the plan, a never of a diet (which bars nothing a cook would name), and
 // a want of something the household does not eat.
 func (s State) refusedRule(r FoodRule, w ruleWords) string {
-	p := s.planRule(r)
+	p := s.planRule(r, foldedNames{})
 	if len(p.cells) == 0 {
 		return w.noMeal
 	}

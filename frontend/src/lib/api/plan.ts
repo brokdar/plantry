@@ -160,6 +160,7 @@ export const KNOWN_ISSUE_CODES = [
   "diet_incompatible",
   "allergen",
   "never_food",
+  "food_rule",
   "meat_days_exceeded",
   "diet_unknown",
   "variety_repeat",
@@ -210,8 +211,8 @@ export interface Edited {
   issues: EditIssues
 }
 
-/** The soft rules the board shows as hints (S2 to S9; S10 only reaches
- *  the assistant's steps). */
+/** The soft rules the board shows as hints (S2 to S9 and S13; S10 only
+ *  reaches the assistant's steps). */
 export type SoftRule =
   | "S2"
   | "S3"
@@ -223,6 +224,7 @@ export type SoftRule =
   | "S8"
   | "S9"
   | "S10"
+  | "S13"
 
 /** POST /api/plan/issues/accept: the user keeps a break of a rule. `issue`
  *  is one of `Plan.issues`, `Plan.soft` or an edit's `issues`, as sent, and

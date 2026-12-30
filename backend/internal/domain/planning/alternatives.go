@@ -560,6 +560,8 @@ func dropWords(candidates int, dropped map[string]int, blocked map[string]Issue,
 				fits = "a breakfast or snack recipe fits, no lunch or dinner dish"
 			}
 			out = append(out, fmt.Sprintf("%s: %d dropped; %s", PlainText(CodeNoBatchMeal).Label, n, fits))
+		case "H5." + CodeFoodRule:
+			out = append(out, fmt.Sprintf("%s: %d dropped; the user's rule there is: %v", PlainText(CodeFoodRule).Label, n, is.Params["food_rule"]))
 		case "S6." + CodeMealNotLight:
 			out = append(out, fmt.Sprintf("light: %d would keep the meal over its cap of %.0f kcal; the lightest plate is %.0f kcal", n, lightMax, lightBest))
 		case "S6b." + CodeMealNotHearty:
@@ -720,7 +722,7 @@ func (s State) altCandidates(x *index, p Plate, old int, req AltRequest) []altCa
 		dietOff := !fitsDiet(f.DietClass, household)
 		off := dietOff || f.Never
 		ruled := f.NeverItem != "" || len(s.Profile.heldAllergens(f)) > 0
-		if onPlate[id] || f.Archived || s.barredAt(f, p.Cell()) || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
+		if onPlate[id] || f.Archived || (f.Never && !ruled) || !fitsPosition(f, req.What, kind) || (off && (!req.Blocked || (!f.Never && !f.BreaksDiet(s.Profile.DietType)))) ||
 			(req.Constraints.Diet != "" && !fitsDiet(f.DietClass, diet.Class(req.Constraints.Diet))) ||
 			!req.Constraints.matches(f, words) {
 			continue

@@ -333,17 +333,26 @@ func applyPresetGuarded(ctx context.Context, svc Services, p *preset.Preset, req
 	whatEN := "applying the routine " + food.Quote(p.Name) + " on " + day
 	whatDE := "die Routine " + deQuote(p.Name) + " am " + deDay(day) + " anwenden"
 	why, whyDE := hardWhyIn(ctx, svc, w, hard[0], before, acc)
+	return nil, refusedWhole(whatEN, whatDE, why, whyDE, hard[0].Code), nil
+}
+
+// refusedWhole is the result of a call that is one change and was refused, in the
+// shape of a refused apply_changes call; code is the issue it was refused for.
+func refusedWhole(whatEN, whatDE, why, whyDE, code string) map[string]any {
 	entry := map[string]any{"op": 1, "what": whatEN, "why": why, "why_de": whyDE}
 	for k, v := range refusedFact(whatEN, whatDE, why, whyDE) {
 		entry[k] = v
 	}
-	refused = map[string]any{
+	refused := map[string]any{
 		"dry_run": false, "saved": false, "applied": []any{}, "refused": why,
 		"skipped": []map[string]any{entry},
 		"next":    "nothing was saved (left out: " + whatEN + " (" + why + ")); the program tells what was left out and why, and that no checked alternative exists: name none, promise none; apply nothing more unasked",
 	}
+	if code == planning.CodeFoodRule {
+		refused["next"] = fmt.Sprint(refused["next"], "; ", planning.FoodRuleLimit)
+	}
 	refused["saved"], refused["status"] = saveStatus(refused)
-	return nil, refused, nil
+	return refused
 }
 
 func presetSummary(p *preset.Preset) map[string]any {

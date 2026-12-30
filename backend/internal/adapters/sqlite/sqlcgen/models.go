@@ -360,6 +360,15 @@ type FoodPortion struct {
 	Grams  float64
 }
 
+type FoodRule struct {
+	ID       int64
+	Position int64
+	Weekdays string
+	SlotID   sql.NullInt64
+	Want     int64
+	Food     string
+}
+
 type FoodTag struct {
 	FoodID int64
 	Tag    string

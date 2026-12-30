@@ -219,6 +219,7 @@ The authoritative DDL is the migrations; this is the shape as of migration 00033
 | `food_portions` | Per-food unit-to-grams table, `(food_id, unit)`. |
 | `food_instructions`, `food_tags`, `variant_groups` | Steps, tags, and groups of variant recipes. |
 | `time_slots` | `name_key`, `icon`, `sort_order`, `active`. Not seeded; the user defines them. |
+| `food_rules` | The household's standing food rules (00094): `weekdays`, `slot_id` (deleted with the slot), `want`, `food`, `position`. |
 | `plates` | One plate per cell: `date`, `slot_id`, `eaters` (REAL, > 0), `note`. `(date, slot_id)` is unique; `AUTOINCREMENT` since 00030. |
 | `plate_components` | Either a composed component (`portions` per eater, `cook_session_id` required) or a leaf (`amount`, `unit`, `grams`, `grams_source`, no session). `sort_order` orders them. A CHECK enforces the two shapes. |
 | `cook_sessions` | "Food X is cooked at (`cook_date`, `cook_slot_id`) producing `portions`", with `frozen_portions` (<= portions) and `note`. Nothing records that it was cooked (no ledger). `AUTOINCREMENT`. Plate components eat from it. |

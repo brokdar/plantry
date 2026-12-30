@@ -225,6 +225,13 @@ type planner struct {
 	// reserve holds, per cook cell, the cooks an earlier run of the walk put
 	// on the cell's day after its own (planWithinMinutes).
 	reserve map[cellID][]reserved
+	// again are the dishes a food rule wants although they were eaten lately, for
+	// the meal pickMain looked at last (wantRank).
+	again map[int64]bool
+	// meatWants are the wants only meat meets; meatDue memoises meatDaysAt.
+	meatWants []planFoodRule
+	meatDue   map[int]bool
+	meatDueAt meatKey
 }
 
 func newPlanner(in ChooseInput) *planner {
@@ -236,6 +243,9 @@ func newPlanner(in ChooseInput) *planner {
 		avoid: idSet(in.Avoid), avoidBatch: idSet(in.AvoidBatches), exclude: idSet(in.Exclude), routineFoods: nil,
 	}
 	h.routineFoods = h.x.routineFoods()
+	if s.Profile.MeatDaysPerWeekMax != nil {
+		h.meatWants = s.onlyMeat()
+	}
 	h.meatLimitG = DGEMeatMaxG
 	if b, ok := MeatBudgetOf(s, in.Target); ok {
 		h.meatLimitG = b.LimitG
@@ -742,7 +752,7 @@ func (s *State) feedsUntil(f FoodFacts, from, c plate.CellKey) bool {
 // eatAnyway fills c from a batch even if that adds a meat day past the
 // limit, when the day's cooking cap leaves nothing else.
 func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
-	if h.s.ruledAt(c) {
+	if len(h.s.foodRules) > 0 {
 		// What a want asks for gives way before any limit does.
 		h.wantsOff = true
 		sup, grow := h.supplyFor(c, eaters), false
@@ -760,7 +770,7 @@ func (h *planner) eatAnyway(c plate.CellKey, eaters float64) bool {
 	place := func(sup *supply, grow bool) bool {
 		h.allowMeat = false
 		if h.supplyOverMeat(sup, c) {
-			if h.s.ruledAt(c) {
+			if h.s.wishAt(c) {
 				return false // a wish breaks no limit: the meal stays empty
 			}
 			h.notes = append(h.notes, fmt.Sprintf(h.text(textMeatOver), h.weekday(c.Date), *h.s.Profile.MeatDaysPerWeekMax))
@@ -892,7 +902,7 @@ func (h *planner) feeds(sup *supply, c plate.CellKey, eaters float64) bool {
 // mains apart for (H8, keptDays).
 func (h *planner) cookRepeats(c plate.CellKey) bool {
 	id, ok := h.pickMain(c)
-	return ok && (h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, h.keptDays()))
+	return ok && !h.again[id] && (h.usedDish[h.s.dish(id)] > 0 || h.recent(id, c.Date, h.keptDays()))
 }
 
 // keptDays is how many days the library can keep its mains apart for when
@@ -1226,8 +1236,11 @@ func (h *planner) pickNew(c plate.CellKey) (id int64, ok bool) {
 func (h *planner) cook(c plate.CellKey) error {
 	main, ok := h.pickNew(c)
 	// Rules that leave no dish are told of the finished plan (foodRuleNotes).
-	ruled := h.s.ruledAt(c) || h.in.noRepeat[idOf(c)]
-	if !ok && ruled && h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
+	ruled := false
+	if !ok && len(h.s.foodRules) > 0 {
+		ruled = len(newIndex(Merge(h.s, h.in.Target, h.prop), h.in.Target).emptiedBy(c)) > 0
+	}
+	if !ok && (ruled || h.in.noRepeat[idOf(c)]) && h.s.Settings.BatchCooking && h.eatAnyway(c, h.eaters(c.Date)) {
 		return nil
 	}
 	if !ok && hasRecipes(h.s) {
@@ -1517,7 +1530,7 @@ func (h *planner) cover(c plate.CellKey, cook plate.CookSession, keep int, freez
 	}
 	useBy := cook.CookDate.AddDate(0, 0, keep)
 	freezeBy := cook.CookDate.AddDate(0, 0, h.s.Settings.FreezerKeepDays)
-	meat := maps.Clone(h.meatDays)
+	meat := maps.Clone(h.meatDaysAt(h.s.Foods[cook.FoodID], c))
 	if omni && h.s.Window.Contains(c.Date) {
 		meat[dayOf(c.Date)] = true
 	}
@@ -1683,15 +1696,19 @@ func (h *planner) pickMain(c plate.CellKey) (int64, bool) {
 		// what the household likes better, but not one too light or with too
 		// little protein for its days: it is on that many of them.
 		runWeak, runKey := 0.0, 0.0
-		missesWant, wantedLater := wantRank(f)
+		starves, missesWant, wantedLater := wantRank(f)
 		if runs {
 			runWeak = max(tooLight, b2f(f.Macros.Protein < runProtein*f.Macros.Kcal))
 			runKey = -float64(len(h.runSpan(f, c, runSlot, h.s.runDays(runSlot))))
 		}
+		used, kept, recent := float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), b2f(h.recent(f.ID, c.Date, span))
+		if h.again[f.ID] {
+			used, kept, recent = 0, 0, 0
+		}
 		cands = append(cands, candidate{id: f.ID, keys: []float64{
 			// A household that cooks on few days keeps its meat days (H5)
 			// before the meal the cook is forced for.
-			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), float64(h.usedDish[h.s.dish(f.ID)]), b2f(h.recent(f.ID, c.Date, keptSpan)), missesWant, wantedLater, b2f(h.recent(f.ID, c.Date, span)), b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
+			b2f(h.s.fewDays() && h.isForced(c) && (!h.reachesForced(f, c) || h.overMeat(f, c))), b2f(h.s.tooSlow(f, c)), b2f(overDay(f)), b2f(atCap), b2f(h.overMeat(f, c)), b2f(heavy), b2f(lightFirst && f.Role != food.RoleStandalone), starves, used, kept, missesWant, wantedLater, recent, b2f(h.avoid[f.ID]), b2f(!f.NutritionComplete), b2f(f.Role != food.RoleMain), runWeak, runKey,
 			newKey, exploreOrder, b2f(!diet.Valid(f.DietClass)), themeKey, b2f(!f.Staple), float64(overMonotony(f, expo)), dge.overFish(f), -tasteKey(f), tooLight, last, b2f(!f.Favorite), math.Round(fit / dgeFitBucket), b2f(h.nearFamily(f, c)), dge.fish(f), dge.legume(f), dge.meat(f), fit,
 		}})
 	}
@@ -2238,7 +2255,8 @@ func (h *planner) overMeat(f FoodFacts, c plate.CellKey) bool {
 	if limit == nil || f.DietClass != diet.Omnivore || h.meatDays[dayOf(c.Date)] || !h.s.Window.Contains(c.Date) {
 		return false
 	}
-	return len(h.meatDays)+1 > *limit
+	days := h.meatDaysAt(f, c)
+	return !days[dayOf(c.Date)] && len(days)+1 > *limit
 }
 
 // kcalShare is one meal's share of the daily kcal target on the cell's day:

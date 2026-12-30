@@ -22,6 +22,7 @@ describe("KNOWN_ISSUE_CODES", () => {
         "diet_incompatible",
         "allergen",
         "never_food",
+        "food_rule",
         "meat_days_exceeded",
         "diet_unknown",
         "variety_repeat",
