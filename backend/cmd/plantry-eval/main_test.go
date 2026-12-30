@@ -13,6 +13,7 @@ import (
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/eval"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // UPDATE_GOLDEN=1 rewrites testdata/*.golden.
@@ -35,6 +36,7 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 // B9-AC3: two scripted LLM runs with different -prompt-version labels write
 // two JSONL reports, and -compare prints the per-component diff.
 func TestCompareGolden(t *testing.T) {
+	testhelper.Slow(t, "plans three scenarios twice, one of them through every repair; internal/eval race-checks the parallel runs")
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "b.jsonl")
 
@@ -80,10 +82,10 @@ func replacePath(s, path string) string {
 
 func TestHeuristicRun(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "eval.jsonl")
-	stdout, err := runCLI(t, "-chooser", "heuristic", "-runs", "1", "-scenarios", "single_batch_cooker,away_thu_fri", "-out", out)
+	stdout, err := runCLI(t, "-chooser", "heuristic", "-runs", "1", "-scenarios", "explore_quota,away_thu_fri", "-out", out)
 	require.NoError(t, err)
 	assert.Contains(t, stdout, "Report 0123456789ab heuristic/"+planning.HeuristicVersion+"/")
-	assert.Contains(t, stdout, "single_batch_cooker")
+	assert.Contains(t, stdout, "explore_quota")
 	assert.Contains(t, stdout, "away_thu_fri")
 	assert.NotContains(t, stdout, "FAIL")
 	b, err := os.ReadFile(out)
@@ -95,9 +97,9 @@ func TestHeuristicRun(t *testing.T) {
 // and run; without it nothing is left behind.
 func TestKeepDB(t *testing.T) {
 	keep := filepath.Join(t.TempDir(), "dbs")
-	_, err := runCLI(t, "-runs", "2", "-scenarios", "single_batch_cooker", "-out", filepath.Join(t.TempDir(), "e.jsonl"), "-keep-db", keep)
+	_, err := runCLI(t, "-runs", "2", "-scenarios", "explore_quota", "-out", filepath.Join(t.TempDir(), "e.jsonl"), "-keep-db", keep)
 	require.NoError(t, err)
-	for _, name := range []string{"single_batch_cooker-1.db", "single_batch_cooker-2.db"} {
+	for _, name := range []string{"explore_quota-1.db", "explore_quota-2.db"} {
 		st, err := os.Stat(filepath.Join(keep, name))
 		require.NoError(t, err)
 		assert.Positive(t, st.Size())

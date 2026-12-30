@@ -18,6 +18,7 @@ import (
 	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/window"
+	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 )
 
 // The scenarios of spec §8.4 plus the confirmed-cook repros.
@@ -62,6 +63,7 @@ func TestLibrary(t *testing.T) {
 // B9-AC1: the heuristic plans every scenario without a hard violation and
 // meets the scenario's expectations (spec §8.4 CI).
 func TestHeuristicHasNoHardViolations(t *testing.T) {
+	testhelper.Slow(t, "plans every scenario of the eval set; the parallel runs stay race-checked by TestReplanScenarios and TestScriptedLLMPromptHasScenarioDates")
 	scs, err := LoadScenarios()
 	require.NoError(t, err)
 	recs, err := Run(context.Background(), Config{Chooser: airun.ChooserHeuristic, Runs: 1, Parallel: runtime.NumCPU()}, scs)
@@ -144,9 +146,14 @@ func TestFrozenSpare(t *testing.T) {
 // Only the scenarios that reach a distinct branch run (a plain week, a
 // re-plan, nothing to fill, a partial end, both error ends): the heuristic
 // test already sweeps all of them, and every extra scenario costs a seeded
-// database and a full plan.
+// database and a full plan. Under -short (the race run) the two error ends stay
+// out: they cost most and run the same goroutines as the others.
 func TestScriptedLLMPromptHasScenarioDates(t *testing.T) {
-	scs, err := LoadScenarios("family_daily", "replan_one_day", "away_thu_fri", "confirmed_cook_no_surplus", "unreachable_floor", "light_two_meals_floor")
+	scenarios := []string{"family_daily", "replan_one_day", "away_thu_fri", "confirmed_cook_no_surplus"}
+	if !testing.Short() {
+		scenarios = append(scenarios, "unreachable_floor", "light_two_meals_floor")
+	}
+	scs, err := LoadScenarios(scenarios...)
 	require.NoError(t, err)
 	recs, err := Run(context.Background(), Config{Chooser: airun.ChooserLLM, Runs: 1, Parallel: runtime.NumCPU()}, scs)
 	require.NoError(t, err)
