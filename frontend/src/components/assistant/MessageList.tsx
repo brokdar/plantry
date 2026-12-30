@@ -260,7 +260,7 @@ export function MessageList({
           recipeChanges,
           statements,
         }) => (
-          <div key={m.id} className="space-y-2">
+          <div key={m.id} tabIndex={-1} className="space-y-2 outline-none">
             {text !== "" && (
               <Message
                 role={

@@ -79,7 +79,11 @@ export function FoodRuleChip({ offer }: { offer: FoodRuleOffer }) {
             variant="outline"
             className="pointer-coarse:h-11"
             disabled={save.isPending}
-            onClick={() => setDismissed(true)}
+            onClick={() => {
+              // The chip goes: the focus stays at the reply it stood under.
+              box.current?.parentElement?.focus()
+              setDismissed(true)
+            }}
           >
             {t("assistant.food_rule.dismiss")}
           </Button>

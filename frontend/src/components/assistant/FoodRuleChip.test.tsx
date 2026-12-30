@@ -114,10 +114,16 @@ describe("FoodRuleChip", () => {
     expect(button("Keep as a rule")).toBeEnabled()
   })
 
-  it("goes away with No, thanks, and saves nothing", async () => {
-    await open()
+  it("goes away with No, thanks, saves nothing and leaves the focus at the reply", async () => {
+    renderWithRouter(
+      <div tabIndex={-1} data-testid="reply">
+        <FoodRuleChip offer={offer} />
+      </div>
+    )
+    await screen.findByTestId("assistant-food-rule")
     await userEvent.click(button("No, thanks"))
     expect(chip()).toBeNull()
+    expect(screen.getByTestId("reply")).toHaveFocus()
     expect(putFoodRules).not.toHaveBeenCalled()
   })
 
