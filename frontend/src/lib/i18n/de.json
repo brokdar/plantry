@@ -476,6 +476,22 @@
       "notes_effect_chef": "Der Chat liest diese Hinweise. Der automatische Wochenplan liest sie nicht, und eine Allergie, die hier steht, wird nicht geprüft. Trag Allergien unter „Du & Haushalt“ ein, Lebensmittel, die ihr nie esst, unter „Geschmack“ und Kochtage unter „Küche“.",
       "notes_old_long": "Dieser Text hat mehr als {{max}} Zeichen. Er bleibt gespeichert, aber der Assistent liest nur den Anfang. Kürze ihn, wenn du ihn änderst.",
       "notes_blocked": "Noch nicht gespeichert: Kürze den Text auf {{max}} Zeichen.",
+      "note_rules": {
+        "find": "Essensregeln in den Hinweisen finden",
+        "unsaved": "Deine Änderungen werden zuerst gespeichert, dann gelesen.",
+        "reading": "Deine Hinweise werden gelesen …",
+        "found_one": "{{count}} Regel gefunden. Sie gilt erst, wenn du sie hinzufügst.",
+        "found_other": "{{count}} Regeln gefunden. Eine Regel gilt erst, wenn du sie hinzufügst.",
+        "none": "Keine neue Essensregel gefunden. Eine Regel sagt, was ihr nie esst oder euch wünscht, zum Beispiel „freitags kein Fisch“.",
+        "quote": "Dein Hinweis: „{{quote}}“",
+        "add": "Als Regel hinzufügen",
+        "add_label": "Als Regel hinzufügen: {{rule}}",
+        "added": "Hinzugefügt",
+        "added_label": "Hinzugefügt: {{rule}}",
+        "added_note": "Jeder neue Plan hält sich an eure Essensregeln. Deine Hinweise bleiben, wie sie sind. Ändern oder entfernen kannst du Regeln unter „Geschmack“.",
+        "maybe_allergy": "Wegen einer Allergie? Dann trag sie unter „Du & Haushalt“ ein, eine Essensregel schützt nicht davor.",
+        "allergy": "In deinen Hinweisen steht eine Allergie oder Unverträglichkeit. Was damit zu tun haben kann, wird nicht als Essensregel angeboten, denn eine Regel schützt nicht davor. Trag sie unter „Allergien und Einschränkungen“ ein."
+      },
       "daily_label": "Tagesvorschlag",
       "daily_effect_on": "Plantry schlägt jeden Tag ein neues Rezept vor.",
       "daily_effect_off": "Plantry schlägt nicht jeden Tag ein Rezept vor.",
@@ -615,6 +631,7 @@
         "classify": "Einordnen",
         "import_fallback": "Import",
         "lookup": "Nachschlagen",
+        "note_rules": "Regeln aus Hinweisen",
         "untracked": "Sonstiges",
         "chef_attributes": "Rezeptmerkmale",
         "chef_match": "Zutatenabgleich",
@@ -1611,7 +1628,8 @@
       "slot_unknown": "Die Mahlzeit von Regel {{rule}} gibt es nicht mehr. Wähle eine andere.",
       "invalid_food": "Regel {{rule}} braucht ein Essen mit höchstens 60 Zeichen. Vegetarisch und vegan kannst du nur wünschen, nicht ausschließen.",
       "duplicate": "Die Regeln {{other}} und {{rule}} sind gleich.",
-      "clash": "Die Regeln {{other}} und {{rule}} widersprechen sich: Eine wünscht, was die andere ausschließt."
+      "clash": "Die Regeln {{other}} und {{rule}} widersprechen sich: Eine wünscht, was die andere ausschließt.",
+      "notes_unread": "Deine Hinweise konnten nicht gelesen werden. Es wurde nichts geändert. Versuch es noch einmal."
     },
     "slot": {
       "in_use": "Diese Mahlzeitzeit wird von Tellern verwendet und kann nicht gelöscht werden.",

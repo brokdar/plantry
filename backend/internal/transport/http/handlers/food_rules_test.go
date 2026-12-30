@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/fake"
+	"github.com/jaltszeimer/plantry/backend/internal/adapters/sqlite"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/airun"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/foodrule"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/llm"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/profile"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper"
 	"github.com/jaltszeimer/plantry/backend/internal/testhelper/testsvc"
 	transport "github.com/jaltszeimer/plantry/backend/internal/transport/http"
@@ -153,4 +161,78 @@ func TestEditIssues_AMealAgainstAFoodRuleIsReportedAndKeepable(t *testing.T) {
 	board = a.boardIssues()
 	require.Len(t, board, 2, "two rules on one meal are two issues: %v", board)
 	assert.NotEqual(t, true, board[0].(map[string]any)["accepted"], "a changed rule asks again")
+}
+
+// askNotes is the API over a household with the notes and a model that answers
+// with input; nil: no provider.
+func askNotes(t *testing.T, notes string, client llm.Client) (*planAPI, func() (int, map[string]any)) {
+	t.Helper()
+	a := newRulesAPI(t)
+	rules := testsvc.FoodRules(a.db)
+	recorder := airun.NewRecorder(sqlite.NewAIRunRepo(a.db), slog.New(slog.DiscardHandler), time.Now)
+	if client != nil {
+		client = recorder.Meter(client, "anthropic") // as main.go does
+	}
+	a.router = transport.NewRouter(slog.New(slog.DiscardHandler), http.NotFoundHandler(), transport.Handlers{
+		FoodRules: handlers.NewFoodRuleHandler(rules, testsvc.PlanningDeps(a.db).Builder.RuleDishes, time.Now).WithSuggest((&foodrule.Suggester{
+			Rules: rules, Profile: profile.NewService(sqlite.NewProfileRepo(a.db)), Now: time.Now,
+			Reader:   planning.NewLLMExtractor(llm.StaticResolver(client, "claude-haiku-5-5")),
+			Recorder: recorder,
+		}).Suggest),
+	})
+	_, err := a.db.Exec(`UPDATE user_profile SET system_prompt = ? WHERE id = 1`, notes)
+	require.NoError(t, err)
+	return a, func() (int, map[string]any) { return a.do(http.MethodPost, "/api/food-rules/suggest", "") }
+}
+
+func answers(input string) llm.Client {
+	return fake.NewFromScript(&fake.Script{Turns: []fake.Turn{{StopReason: "tool_use", Message: fake.ScriptedMessage{Content: []fake.ScriptedBlock{
+		{Type: "tool_use", ToolUseID: "tu", ToolName: "set_constraints", ToolInput: json.RawMessage(input)},
+	}}, Usage: fake.ScriptedUsage{InputTokens: 1_000_000}}}})
+}
+
+// The rules in the stored notes come back as a PUT takes them, with the words
+// they come from; nothing is saved, and the run is logged.
+func TestFoodRules_Suggest(t *testing.T) {
+	a, ask := askNotes(t, "Freitags kein Fisch, abends Linsen. Nie Eier. Lena hat eine Nussallergie, also keine Nüsse.", answers(`{"food_rules":[
+		{"rule":"never","food":"fish","weekdays":["fri"],"words":"Freitags kein Fisch"},
+		{"rule":"want","food":"lentils","slot":"dinner","words":"abends Linsen"},
+		{"rule":"never","food":"Eier","words":"Nie Eier"},
+		{"rule":"never","food":"Nüsse","words":"keine Nüsse"}]}`))
+	code, body := ask()
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, map[string]any{"allergy": true, "items": []any{
+		map[string]any{"weekdays": []any{"fri"}, "slot_id": nil, "rule": "never", "food": "fish", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": false},
+		map[string]any{"weekdays": []any{}, "slot_id": float64(a.dinner), "rule": "want", "food": "Linsen", "dishes": 1.0, "quote": "Freitags kein Fisch, abends Linsen.", "allergen": false},
+		map[string]any{"weekdays": []any{}, "slot_id": nil, "rule": "never", "food": "Eier", "dishes": 0.0, "quote": "Nie Eier.", "allergen": true},
+	}}, body)
+	_, saved := a.do(http.MethodGet, "/api/food-rules", "")
+	assert.Equal(t, []any{}, saved["items"])
+	var run string
+	require.NoError(t, a.db.QueryRow(`SELECT kind || ' ' || status || ' ' || prompt_version || ' ' || cost_usd FROM ai_runs`).Scan(&run))
+	assert.Equal(t, "note_rules ok "+planning.WishVersion+" 0.1", run, "one million tokens at the model's price")
+
+	code, body = a.do(http.MethodPut, "/api/food-rules", `{"items":[{"weekdays":["fri"],"rule":"never","food":"fish"}]}`)
+	require.Equal(t, http.StatusOK, code, body)
+	_, body = ask()
+	assert.Len(t, body["items"], 2, "a saved rule is not offered again")
+}
+
+func TestFoodRules_SuggestNothingOrNoAnswer(t *testing.T) {
+	_, ask := askNotes(t, "", nil)
+	code, body := ask()
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, map[string]any{"items": []any{}, "allergy": false}, body)
+
+	_, ask = askNotes(t, "No fish", nil)
+	code, body = ask()
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Equal(t, "error.ai.provider_missing", body["message_key"])
+
+	for _, broken := range []llm.Client{answers(`[1]`), fake.NewFromScript(&fake.Script{})} { // garbage, a failed call
+		_, ask = askNotes(t, "No fish", broken)
+		code, body = ask()
+		assert.Equal(t, http.StatusBadGateway, code)
+		assert.Equal(t, "error.food_rule.notes_unread", body["message_key"])
+	}
 }

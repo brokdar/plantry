@@ -1,3 +1,7 @@
+import { rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import {
   API,
   apiRequest,
@@ -11,6 +15,7 @@ import {
   seedLeafFood,
   seedPlateWithComponent,
   seedSlot,
+  setSetting,
   test,
   uid,
 } from "./helpers"
@@ -233,5 +238,97 @@ test("a food rule written on a phone holds after a reload, marks the meal that b
     await cleanupSlot(slot.id)
     await cleanupFood(bake.id)
     await cleanupFood(kohlrabi.id)
+  }
+})
+
+test("a food rule found in the notes is saved only when tapped, on a phone", async ({
+  page,
+}) => {
+  const tag = uid()
+  const original = await getProfile()
+  const ctx = await apiRequest.newContext({ baseURL: API })
+  const rules = async () =>
+    (await (await ctx.get("/api/food-rules")).json()) as { items: object[] }
+  const before = await rules()
+  const script = join(tmpdir(), `plantry-note-rules-${tag}.json`)
+  const food = `Kohlrabi${tag}`
+  const sentence = `Never ${food} on Fridays`
+  try {
+    await writeFile(
+      script,
+      JSON.stringify({
+        turns: [
+          {
+            for_tool: "set_constraints",
+            stop_reason: "tool_use",
+            message: {
+              content: [
+                {
+                  type: "tool_use",
+                  tool_use_id: "tu_notes",
+                  tool_name: "set_constraints",
+                  tool_input: {
+                    food_rules: [
+                      {
+                        rule: "never",
+                        food,
+                        weekdays: ["fri"],
+                        words: `no ${food} on Fridays`,
+                      },
+                      { rule: "never", food: "nuts", words: "so no nuts" },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    )
+    await setSetting("ai.fake_script", script)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/settings/assistant")
+    // The tap saves the notes first: the server reads the stored ones.
+    await page
+      .getByLabel("Notes to your assistant")
+      .fill(`Please no ${food} on Fridays. Tom has a nut allergy, so no nuts.`)
+    const read = page.waitForResponse((r) =>
+      r.url().endsWith("/api/food-rules/suggest")
+    )
+    await page
+      .getByRole("button", { name: "Find food rules in these notes" })
+      .click()
+    expect((await read).ok()).toBeTruthy()
+
+    await expect(page.getByTestId("note-rules-status")).toHaveText(
+      /^1 rule found/
+    )
+    const row = page.getByTestId("note-rule")
+    await expect(row).toContainText(
+      `${sentence}Your note: “Please no ${food} on Fridays.”`
+    )
+    await expect(page.getByTestId("note-rules-allergy")).toBeVisible()
+    expect(await rules()).toEqual(before)
+
+    await row
+      .getByRole("button", { name: `Add as a rule: ${sentence}` })
+      .click()
+    await expect(
+      row.getByRole("button", { name: `Added: ${sentence}` })
+    ).toBeVisible()
+    await page
+      .getByTestId("note-rules-added")
+      .getByRole("link", { name: /Taste/ })
+      .click()
+    await expect(
+      page.getByTestId("food-rule").filter({ hasText: sentence })
+    ).toBeVisible()
+    expect((await rules()).items).toHaveLength(before.items.length + 1)
+  } finally {
+    await ctx.delete("/api/settings/ai.fake_script")
+    await ctx.put("/api/food-rules", { data: before })
+    await ctx.dispose()
+    await restore(original)
+    await rm(script, { force: true })
   }
 })

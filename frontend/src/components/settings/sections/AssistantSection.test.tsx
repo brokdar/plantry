@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -26,6 +32,11 @@ vi.mock("@/lib/api/chef", () => ({
   retryChefSite: vi.fn(),
 }))
 
+vi.mock("@/lib/api/food-rules", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api/food-rules")>()),
+  suggestFoodRules: vi.fn(),
+}))
+
 vi.mock("@/lib/api/profile", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/profile")>()),
   getProfile: vi.fn(),
@@ -38,6 +49,7 @@ import {
   listChefSites,
   startLibraryLabelling,
 } from "@/lib/api/chef"
+import { suggestFoodRules } from "@/lib/api/food-rules"
 import { getProfile, updateProfile, type Profile } from "@/lib/api/profile"
 import {
   clearSetting,
@@ -357,6 +369,55 @@ describe("AssistantSection", () => {
     expect(notes).toBeValid()
     fireEvent.change(notes, { target: { value: long + "b" } })
     expect(screen.getByText(/^Not saved yet/)).toBeInTheDocument()
+  })
+
+  it("finds food rules in notes only with a provider, once they are saved", async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...mockProfile,
+      system_prompt: "No fish",
+    })
+    vi.mocked(suggestFoodRules).mockResolvedValue({ items: [], allergy: false })
+    const find = { name: "Find food rules in these notes" }
+    // To the end, so no find waits for a slow first render.
+    const open = () =>
+      act(async () => {
+        renderSection()
+      })
+    await open()
+    const notes = await screen.findByLabelText("Notes to your assistant")
+    await waitFor(() => expect(notes).toHaveValue("No fish"))
+    expect(screen.queryByRole("button", find)).toBeNull()
+    cleanup()
+
+    serveSettings([{ key: "ai.provider", value: "fake", source: "db" }])
+    let saved!: () => void
+    vi.mocked(updateProfile).mockImplementation(
+      (input) =>
+        new Promise((resolve) => {
+          saved = () => resolve({ ...mockProfile, ...input } as Profile)
+        })
+    )
+    const user = userEvent.setup()
+    await open()
+    const button = await screen.findByRole("button", find)
+    await user.type(
+      screen.getByLabelText("Notes to your assistant"),
+      " on Fridays"
+    )
+    expect(screen.getByTestId("note-rules-status")).toHaveTextContent(
+      "Your changes are saved first"
+    )
+    await user.click(button)
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1))
+    expect(suggestFoodRules).not.toHaveBeenCalled()
+    saved()
+    await waitFor(() => expect(suggestFoodRules).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateProfile).mock.calls[0]![0]).toMatchObject({
+      system_prompt: "No fish on Fridays",
+    })
+
+    await user.clear(screen.getByLabelText("Notes to your assistant"))
+    expect(screen.queryByRole("button", find)).toBeNull()
   })
 
   it("turns the daily suggestion off", async () => {

@@ -114,6 +114,8 @@ var (
 	ErrInvalidFoodRuleFood = errors.New("invalid food rule food")
 	ErrDuplicateFoodRule   = errors.New("duplicate food rule")
 	ErrFoodRulesClash      = errors.New("food rules contradict each other")
+	// ErrNotesUnread: no model could read the household's notes for food rules.
+	ErrNotesUnread = errors.New("notes unread")
 	// ErrAvailabilitySlotUnknown and ErrAvailabilityPresetUnknown name a
 	// slot or preset in a request body that does not exist (400, not 404).
 	ErrAvailabilitySlotUnknown   = errors.New("availability slot unknown")
@@ -284,6 +286,7 @@ var messageKeys = []struct {
 	{ErrInvalidFoodRuleFood, "error.food_rule.invalid_food"},
 	{ErrDuplicateFoodRule, "error.food_rule.duplicate"},
 	{ErrFoodRulesClash, "error.food_rule.clash"},
+	{ErrNotesUnread, "error.food_rule.notes_unread"},
 	{ErrAvailabilitySlotUnknown, "error.availability.slot_unknown"},
 	{ErrAvailabilityPresetUnknown, "error.availability.preset_unknown"},
 	{ErrCellUnavailable, "error.plate.cell_unavailable"},

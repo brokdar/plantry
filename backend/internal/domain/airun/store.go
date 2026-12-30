@@ -17,6 +17,8 @@ const (
 	KindDiscovery      Kind = "discovery"
 	KindImportFallback Kind = "import_fallback"
 	KindLookup         Kind = "lookup"
+	// KindNoteRules reads food rules out of the household's notes.
+	KindNoteRules Kind = "note_rules"
 	// KindUntracked marks a metered call made without a started run.
 	KindUntracked Kind = "untracked"
 
@@ -33,7 +35,7 @@ const (
 // this is the only guard: the store rejects an invalid kind.
 func (k Kind) Valid() bool {
 	switch k {
-	case KindGenerate, KindRegenerate, KindChat, KindDiscovery, KindImportFallback, KindLookup, KindUntracked,
+	case KindGenerate, KindRegenerate, KindChat, KindDiscovery, KindImportFallback, KindLookup, KindNoteRules, KindUntracked,
 		KindChefAttributes, KindChefMatch, KindChefImportCheck, KindChefFind, KindChefHelp, KindChefLibraryReview:
 		return true
 	}

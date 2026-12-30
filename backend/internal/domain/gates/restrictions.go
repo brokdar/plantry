@@ -61,6 +61,15 @@ var chipSuffixes = []string{
 	"intolerant", "frei", "free",
 }
 
+// illnessStems, in folded text, speak of an allergy or intolerance in a sentence,
+// or of what is only avoided for one (gluten, lactose).
+var illnessStems = []string{"allerg", "intoleran", "vertraeg", "vertrag", "tolerate", "anaphyla", "gluten", "coeliac", "celiac", "zoeliakie", "lactose", "laktose"}
+
+// NamesIllness reports whether a text speaks of an allergy or intolerance.
+func NamesIllness(text string) bool {
+	return containsAny(diet.Fold(text), illnessStems)
+}
+
 // RestrictionAllergens lists the allergen codes a restriction chip names, in
 // AllergenCodes order: "peanuts" and "Erdnüsse" are peanut, "Milch" dairy,
 // "lactose intolerance" lactose, "Zöliakie" gluten. A chip naming none

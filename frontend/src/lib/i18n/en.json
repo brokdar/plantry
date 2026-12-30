@@ -476,6 +476,22 @@
       "notes_effect_chef": "The chat reads these notes. The automatic weekly plan does not read them, and an allergy written here is not checked. Set allergies under You & household, foods you never eat under Taste and cooking days under Kitchen.",
       "notes_old_long": "This text is over {{max}} characters. It stays saved, but the assistant reads only its beginning. Shorten it when you change it.",
       "notes_blocked": "Not saved yet: shorten the text to {{max}} characters.",
+      "note_rules": {
+        "find": "Find food rules in these notes",
+        "unsaved": "Your changes are saved first, then read.",
+        "reading": "Reading your notes…",
+        "found_one": "{{count}} rule found. It only counts once you add it.",
+        "found_other": "{{count}} rules found. A rule only counts once you add it.",
+        "none": "No new food rule found. A rule says what you never eat or want to eat, for example “no fish on Fridays”.",
+        "quote": "Your note: “{{quote}}”",
+        "add": "Add as a rule",
+        "add_label": "Add as a rule: {{rule}}",
+        "added": "Added",
+        "added_label": "Added: {{rule}}",
+        "added_note": "Every new plan keeps to your food rules. Your notes stay as they are. You can change or remove rules under Taste.",
+        "maybe_allergy": "Because of an allergy? Then enter it under “You & household”; a food rule is no protection.",
+        "allergy": "Your notes mention an allergy or intolerance. What may be about it is not offered as a food rule, because a rule is no protection. Enter it under “Allergies and restrictions”."
+      },
       "daily_label": "Daily suggestion",
       "daily_effect_on": "Plantry suggests one new recipe each day.",
       "daily_effect_off": "Plantry doesn't suggest a recipe each day.",
@@ -615,6 +631,7 @@
         "classify": "Classify",
         "import_fallback": "Import",
         "lookup": "Lookup",
+        "note_rules": "Rules from notes",
         "untracked": "Other",
         "chef_attributes": "Recipe attributes",
         "chef_match": "Ingredient matching",
@@ -1584,7 +1601,8 @@
       "slot_unknown": "The meal of rule {{rule}} no longer exists. Choose another one.",
       "invalid_food": "Rule {{rule}} needs a food of at most 60 characters. Vegetarian and vegan can only be wanted, not ruled out.",
       "duplicate": "Rules {{other}} and {{rule}} are the same.",
-      "clash": "Rules {{other}} and {{rule}} contradict each other: one wants what the other rules out."
+      "clash": "Rules {{other}} and {{rule}} contradict each other: one wants what the other rules out.",
+      "notes_unread": "Your notes couldn't be read. Nothing was changed. Please try again."
     },
     "slot": {
       "in_use": "This time slot is used by plates and cannot be deleted.",

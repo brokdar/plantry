@@ -40,6 +40,24 @@ export function listFoodRules(): Promise<FoodRulesResponse> {
   return apiFetch("/food-rules")
 }
 
+/** A rule the household's notes state, in the words of the notes. */
+export interface SuggestedFoodRule extends StoredFoodRule {
+  quote: string
+  /** A never of an allergen group at every meal of every day: there may be an allergy behind it. */
+  allergen: boolean
+}
+
+interface FoodRuleSuggestions {
+  items: SuggestedFoodRule[]
+  /** One was left out because the notes speak of an allergy. */
+  allergy: boolean
+}
+
+/** Reads the stored notes to the assistant for rules. It saves none. */
+export function suggestFoodRules(): Promise<FoodRuleSuggestions> {
+  return apiFetch("/food-rules/suggest", { method: "POST" })
+}
+
 /** Saves the whole list in its order, or refuses it and changes nothing. */
 export function putFoodRules(rules: FoodRule[]): Promise<FoodRulesResponse> {
   return apiFetch("/food-rules", {

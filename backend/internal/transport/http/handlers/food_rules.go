@@ -18,11 +18,19 @@ type FoodRuleHandler struct {
 	// dishes counts the library's dishes each rule means (planning.Builder.RuleDishes).
 	dishes func(ctx context.Context, rules []foodrule.Rule, today time.Time) ([]int, error)
 	now    func() time.Time
+	// suggest reads the household's notes for rules (foodrule.Suggester).
+	suggest func(ctx context.Context) (foodrule.Suggestions, error)
 }
 
 // NewFoodRuleHandler creates a FoodRuleHandler.
 func NewFoodRuleHandler(svc *foodrule.Service, dishes func(context.Context, []foodrule.Rule, time.Time) ([]int, error), now func() time.Time) *FoodRuleHandler {
 	return &FoodRuleHandler{svc: svc, dishes: dishes, now: now}
+}
+
+// WithSuggest sets what Suggest answers with.
+func (h *FoodRuleHandler) WithSuggest(suggest func(context.Context) (foodrule.Suggestions, error)) *FoodRuleHandler {
+	h.suggest = suggest
+	return h
 }
 
 type foodRuleItem struct {
@@ -49,10 +57,18 @@ func (h *FoodRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	dishes, err := h.dishes(r.Context(), rules, h.now())
+	out, err := h.responses(r.Context(), rules)
 	if err != nil {
 		writeServerError(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+func (h *FoodRuleHandler) responses(ctx context.Context, rules []foodrule.Rule) ([]foodRuleResponse, error) {
+	dishes, err := h.dishes(ctx, rules, h.now())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]foodRuleResponse, len(rules))
 	for i, rule := range rules {
@@ -64,7 +80,41 @@ func (h *FoodRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 			out[i].SlotID = &rule.SlotID
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	return out, nil
+}
+
+// suggestedRuleResponse is a rule read in the notes, with the words it comes from.
+type suggestedRuleResponse struct {
+	foodRuleResponse
+	Quote string `json:"quote"`
+	// Allergen is true for a never of an allergen group at every meal of every day.
+	Allergen bool `json:"allergen"`
+}
+
+// Suggest handles POST /api/food-rules/suggest: the food rules the stored notes
+// to the assistant state and the household does not have. It saves none. allergy
+// says that one was left out because the notes speak of an allergy.
+func (h *FoodRuleHandler) Suggest(w http.ResponseWriter, r *http.Request) {
+	found, err := h.suggest(r.Context())
+	if err != nil {
+		status, key := toHTTPFor(w, err, "food_rule")
+		writeError(w, status, key)
+		return
+	}
+	rules := make([]foodrule.Rule, len(found.Items))
+	for i, s := range found.Items {
+		rules[i] = s.Rule
+	}
+	items, err := h.responses(r.Context(), rules)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	out := make([]suggestedRuleResponse, len(items))
+	for i, it := range items {
+		out[i] = suggestedRuleResponse{foodRuleResponse: it, Quote: found.Items[i].Quote, Allergen: found.Items[i].Allergen}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "allergy": found.Allergy})
 }
 
 // Replace handles PUT /api/food-rules: the whole list in its order, saved

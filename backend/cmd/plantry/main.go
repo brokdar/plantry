@@ -390,6 +390,14 @@ func run() error {
 	// Set once the plan read model exists: a run that saved its plan drops
 	// the acceptances whose break it closed.
 	var settleAccepted func(ctx context.Context, today time.Time) error
+	wishReader := planning.NewLLMExtractor(llmResolver).WithEffort(func(ctx context.Context) string {
+		v, err := settingsSvc.Get(ctx, settingsdom.KeyAIReasoningEffortGenerate)
+		if err != nil {
+			slog.WarnContext(ctx, "plan.effort.setting", "error", err)
+			return ""
+		}
+		return v.Raw
+	})
 	planningSvc := planning.NewService(planning.Deps{
 		Builder:     planBuilder,
 		Finds:       readyFinds,
@@ -406,15 +414,8 @@ func run() error {
 			airun.ChooserHeuristic: planning.Heuristic{},
 		},
 		// PL2: a model only reads the wish into constraints; the heuristic plans.
-		Extractor: planning.NewLLMExtractor(llmResolver).WithEffort(func(ctx context.Context) string {
-			v, err := settingsSvc.Get(ctx, settingsdom.KeyAIReasoningEffortGenerate)
-			if err != nil {
-				slog.WarnContext(ctx, "plan.effort.setting", "error", err)
-				return ""
-			}
-			return v.Raw
-		}),
-		Logger: logger,
+		Extractor: wishReader,
+		Logger:    logger,
 	})
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), planningShutdownWait)
@@ -753,11 +754,13 @@ func run() error {
 		Today:        handlers.NewTodayHandler(planViewSvc).WithClock(clock.Now),
 		Profile:      handlers.NewProfileHandler(profileSvc),
 		Kitchen:      handlers.NewKitchenHandler(profileSvc, kitchenSvc),
-		FoodRules:    handlers.NewFoodRuleHandler(foodRuleSvc, planBuilder.RuleDishes, clock.Now),
-		Taste:        handlers.NewTasteHandler(tasteSvc).WithKitchen(kitchenSvc, foodSvc, profileSvc),
-		Themes:       handlers.NewThemeHandler(themeSvc),
-		Finds:        handlers.NewFindsHandler(findSvc, settingsSvc.ChefEnabled),
-		Sites:        handlers.NewSitesHandler(settingsSvc, findRepo),
+		FoodRules: handlers.NewFoodRuleHandler(foodRuleSvc, planBuilder.RuleDishes, clock.Now).WithSuggest((&foodrule.Suggester{
+			Rules: foodRuleSvc, Profile: profileSvc, Reader: wishReader, Recorder: runRecorder, Now: clock.Now,
+		}).Suggest),
+		Taste:  handlers.NewTasteHandler(tasteSvc).WithKitchen(kitchenSvc, foodSvc, profileSvc),
+		Themes: handlers.NewThemeHandler(themeSvc),
+		Finds:  handlers.NewFindsHandler(findSvc, settingsSvc.ChefEnabled),
+		Sites:  handlers.NewSitesHandler(settingsSvc, findRepo),
 		LibraryReview: handlers.NewLibraryReviewHandler(libreview.NewService(libreview.Deps{
 			Store: reviewRepo, Tx: txRunner, Now: clock.Now,
 			Enabled: func(ctx context.Context) (bool, error) {

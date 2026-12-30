@@ -293,3 +293,26 @@ func TestIngredientAllergens(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesIllness(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Lena hat eine Nussallergie":   true,
+		"Tom ist Allergiker":           true,
+		"Milchunverträglichkeiten":     true,
+		"two nut allergies":            true,
+		"Opa hat Zöliakie":             true,
+		"kein Gluten bitte":            true,
+		"lactose intolerant":           true,
+		"Tom verträgt keine Milch":     true,
+		"Eier nicht vertragen":         true,
+		"Tom doesn't tolerate milk":    true,
+		"Gefahr einer Anaphylaxie":     true,
+		"Freitags kein Fisch":          false,
+		"alle essen gern Milchreis":    false,
+		"we are free on Fridays, Frei": false,
+	} {
+		if got := NamesIllness(text); got != want {
+			t.Errorf("NamesIllness(%q) = %v", text, got)
+		}
+	}
+}
