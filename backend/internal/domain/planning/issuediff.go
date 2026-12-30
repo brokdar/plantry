@@ -69,25 +69,28 @@ func DiffIssues(before, after []Issue) IssueDiff {
 // protein, carbs and fat) that a change opens or makes worse by a real step:
 // what a suggestion must not do to a week unasked.
 func WeekBreaks(d IssueDiff) []Issue {
-	week := func(is Issue) bool {
-		switch is.Code {
-		case CodeWeekKcalBelowBand, CodeWeekKcalAboveBand, CodeWeekProteinLow, CodeWeekCarbsRange, CodeWeekFatRange:
-			return true
-		}
-		return false
-	}
 	var out []Issue
 	for _, is := range d.New {
-		if week(is) {
+		if weekFigure(is) {
 			out = append(out, is)
 		}
 	}
 	for _, c := range d.Worsened {
-		if week(c.After) {
+		if weekFigure(c.After) {
 			out = append(out, c.After)
 		}
 	}
 	return out
+}
+
+// weekFigure reports an issue of the week's average energy, protein, carbs or
+// fat.
+func weekFigure(is Issue) bool {
+	switch is.Code {
+	case CodeWeekKcalBelowBand, CodeWeekKcalAboveBand, CodeWeekProteinLow, CodeWeekCarbsRange, CodeWeekFatRange:
+		return true
+	}
+	return false
 }
 
 // Badness is how bad an open issue is, larger is worse, from the numbers in

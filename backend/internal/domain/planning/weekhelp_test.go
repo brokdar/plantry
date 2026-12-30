@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jaltszeimer/plantry/backend/internal/domain/availability"
+	"github.com/jaltszeimer/plantry/backend/internal/domain/diet"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/food"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/nutrition"
 	"github.com/jaltszeimer/plantry/backend/internal/domain/planning"
@@ -192,14 +194,188 @@ func TestHelpWeek_LabelToRead(t *testing.T) {
 	assert.Equal(t, []planning.LabelCheck{{Name: "Granola", Allergens: []string{"nuts"}}}, h.Ways[0].CheckLabel)
 }
 
+// The library's protein is told when at most half of the mains have it.
 func TestHelpWeek_LibraryProtein(t *testing.T) {
-	low := week7(map[int]verdictDay{0: {1800, 40}, 1: {1800, 40}}) // 5 of 7 dishes have the 70 g in 1800 kcal
-	s := addMain(helpState(low...), roast, 600, 60)
+	low := verdictDay{1800, 40}
+	s := helpState(low, low, low, low, fitDay, fitDay, fitDay) // 3 of 7 dishes have the 70 g in 1800 kcal
 	s.Profile.DietType = profile.DietVegan
-	f := s.Foods[roast]
-	f.DietClass = "omnivore"
-	s.Foods[roast] = f // not eaten here: does not count
-	assert.Equal(t, []planning.WeekCause{{Code: planning.CauseLibraryProtein, Params: map[string]any{"enough": 5, "mains": 7}}}, helpWeek(s, nil).Causes)
+	for id, class := range map[int64]diet.Class{roast: "omnivore", quark: "unknown"} {
+		addMain(s, id, 600, 60)
+		f := s.Foods[id]
+		f.DietClass = class
+		s.Foods[id] = f // not known to be eaten here: does not count
+	}
+	want := func(enough, mains int) []planning.WeekCause {
+		return []planning.WeekCause{{Code: planning.CauseLibraryProtein, Params: map[string]any{"enough": enough, "mains": mains}}}
+	}
+	assert.Equal(t, want(3, 7), helpWeek(s, nil).Causes)
+	addMain(s, 60, 600, 60)
+	assert.Equal(t, want(4, 8), helpWeek(s, nil).Causes)
+	addMain(s, 61, 600, 60)
+	assert.Empty(t, helpWeek(s, nil).Causes, "5 of 9: the library is not short of it")
+}
+
+// Without an energy goal no day is judged, whatever the protein goal.
+func TestHelpWeek_NoEnergyGoal(t *testing.T) {
+	s := helpState(week7(map[int]verdictDay{0: {1500, 40}})...)
+	s.Profile.KcalTarget, s.Profile.ProteinGPerKg = nil, f64(1.6)
+	h := helpWeek(s, nil)
+	assert.Empty(t, h.Ways)
+	assert.Empty(t, h.Causes)
+}
+
+func kinds(h planning.WeekHelp) []string {
+	out := []string{}
+	for _, w := range h.Ways {
+		out = append(out, w.Kind)
+	}
+	return out
+}
+
+// A dish the household must not eat, by a rule newer than the plan, gets no
+// other portion, neither a larger nor a smaller one.
+func TestHelpWeek_NoPortionOfAForbiddenDish(t *testing.T) {
+	dish := func(change func(f *planning.FoodFacts)) func(s *planning.State) {
+		return func(s *planning.State) {
+			f := s.Foods[100]
+			change(&f)
+			s.Foods[100] = f
+		}
+	}
+	for name, forbid := range map[string]func(s *planning.State){
+		"allergen": func(s *planning.State) {
+			s.Profile.Allergens = map[string]string{"nuts": "nuts"}
+			dish(func(f *planning.FoodFacts) { f.Allergens = map[string]string{"nuts": "walnuts"} })(s)
+		},
+		"never item": dish(func(f *planning.FoodFacts) { f.Never, f.NeverItem = true, "dish" }),
+		"diet": func(s *planning.State) {
+			s.Profile.DietType = profile.DietVegan
+			dish(func(f *planning.FoodFacts) { f.DietClass = "omnivore" })(s)
+		},
+		"food rule": func(s *planning.State) {
+			dish(func(f *planning.FoodFacts) { f.Name = "Liver" })(s)
+			*s = s.WithFoodRules([]planning.FoodRule{{Food: "liver", Standing: true}})
+		},
+	} {
+		for _, kcal := range []float64{1500, 2060} {
+			t.Run(fmt.Sprintf("%s %.0f", name, kcal), func(t *testing.T) {
+				s := helpState(week7(map[int]verdictDay{0: {kcal, 75}})...)
+				require.Equal(t, []string{planning.WeekWayPortion}, kinds(helpWeek(s, nil)))
+				forbid(&s)
+				assert.NotContains(t, kinds(helpWeek(s, nil)), planning.WeekWayPortion)
+			})
+		}
+	}
+}
+
+// Nobody eats at an away cell, whatever still lies there.
+func TestHelpWeek_NoWayOnAnAwayCell(t *testing.T) {
+	s := addQuark(helpState(week7(map[int]verdictDay{0: {1500, 75}})...))
+	require.Equal(t, breakfast, helpWeek(s, nil).Ways[0].SlotID)
+	setMode(&s, cell(sat, breakfast), availability.ModeNone)
+	for _, w := range helpWeek(s, nil).Ways {
+		assert.NotEqual(t, breakfast, w.SlotID, "%+v", w)
+	}
+	for _, slot := range []int64{lunch, dinner} {
+		setMode(&s, cell(sat, slot), availability.ModeNone)
+	}
+	assert.Empty(t, helpWeek(s, nil).Ways)
+}
+
+// A pot cooked before today does not grow: a larger portion, or a meal more, is
+// only there when the pot has it left.
+func TestHelpWeek_ACookedPotDoesNotGrow(t *testing.T) {
+	pot := func(portions float64, today string) planning.State {
+		s := helpState(week7(map[int]verdictDay{1: {1500, 75}})...)
+		s.Today = day(today)
+		s.Sessions = slices.DeleteFunc(s.Sessions, func(x planning.Session) bool { return x.FoodID == 101 })
+		s.Sessions = append(s.Sessions, persistedSession(90, 101, sat, dinner, portions, false))
+		for i := range s.Plates {
+			if s.Plates[i].Date.Equal(day(sun)) {
+				s.Plates[i].Components[0].SessionID = 90
+			}
+		}
+		return s
+	}
+	assert.Equal(t, []string{planning.WeekWayPortion}, kinds(helpWeek(pot(3, sat), nil)), "still to be cooked")
+	assert.Equal(t, []string{planning.WeekWayPortion}, kinds(helpWeek(pot(3.25, sun), nil)), "a quarter is left")
+	assert.NotContains(t, kinds(helpWeek(pot(3, sun), nil)), planning.WeekWayPortion)
+
+	// Monday's meal joining Saturday's pot, which exactly feeds Sunday.
+	s := pot(3, sun)
+	for id, d := range map[int64]verdictDay{101: {1800, 105}, 102: {1800, 55}} {
+		f := s.Foods[id]
+		f.Macros = addMain(s, 60, d.kcal/3, d.protein/3).Foods[60].Macros
+		delete(s.Foods, 60)
+		s.Foods[id] = f
+	}
+	s.Settings.VarietyWeeks = 0
+	s.Settings.MaxDishMealsPerWeek = 7
+	joins := func(h planning.WeekHelp) bool {
+		return slices.ContainsFunc(h.Ways, func(w planning.WeekWay) bool { return w.Ops[0].SessionID != nil })
+	}
+	assert.False(t, joins(helpWeek(s, nil)))
+	s.Today = day(sat)
+	assert.True(t, joins(helpWeek(s, nil)), "still to be cooked")
+}
+
+// A side cooked with a meal is a dish of its cooking time like the others: two
+// are the most.
+func TestHelpWeek_NoThirdDishOnACookingTime(t *testing.T) {
+	s := helpState(week7(map[int]verdictDay{0: {1600, 53}})...)
+	beans := recipe(potatoes, "Beans", food.RoleSideProtein, "vegan", 150)
+	beans.Macros = nutrition.Macros{Kcal: 150, Protein: 14, Fat: 4, Carbs: 14}
+	s.Foods[potatoes] = beans
+	s.Foods[broccoli] = recipe(broccoli, "Broccoli", food.RoleSideVeg, "vegan", 20)
+	h := helpWeek(s, nil)
+	require.Equal(t, []string{planning.WeekWayAdd}, kinds(h))
+	require.Equal(t, "Beans", h.Ways[0].Food)
+	for i := range s.Plates {
+		if p := &s.Plates[i]; p.Date.Equal(day(sat)) {
+			sid := 90 + p.SlotID
+			s.Sessions = append(s.Sessions, persistedSession(sid, broccoli, sat, p.SlotID, 1, false))
+			p.Components = append(p.Components, planning.Component{ID: 900 + sid, FoodID: broccoli, Portions: f64(1), SessionID: sid, Position: plate.PositionSide})
+		}
+	}
+	assert.NotContains(t, kinds(helpWeek(s, nil)), planning.WeekWayAdd)
+}
+
+// A figure of the week that is out of its range gets no worse, not even by a
+// step too small to be told.
+func TestHelpWeek_AnOpenWeekFigureGetsNoWorse(t *testing.T) {
+	days := week7(map[int]verdictDay{0: {2060, 80}})
+	assert.Equal(t, []string{planning.WeekWayPortion}, kinds(helpWeek(helpState(days...), nil)))
+	for i := range days[1:] {
+		days[i+1].protein = 63.5 // the day is fine, the week needs 66.5 g
+	}
+	_, week, _ := verdicts(helpState(days...), nil)
+	require.Equal(t, planning.FigureLow, figure(t, week.Verdict, planning.QuantityProtein).State)
+	assert.Empty(t, helpWeek(helpState(days...), nil).Ways, "a gram a day less")
+}
+
+// At most 25 candidates of a kind are tried for a day.
+func TestHelpWeek_TriesTheBest25(t *testing.T) {
+	week := func(blockers int64) planning.State {
+		s := helpState(week7(map[int]verdictDay{0: {1800, 55}})...)
+		// One meat day a week, and Sunday is it: meat on Saturday breaks the rule.
+		s.Profile.MeatDaysPerWeekMax = intp(1)
+		f := s.Foods[101]
+		f.DietClass = "omnivore"
+		s.Foods[101] = f
+		for i := range blockers {
+			addMain(s, 200+i, 600, 60)
+			f := s.Foods[200+i]
+			f.DietClass = "omnivore"
+			s.Foods[200+i] = f
+		}
+		// Breakfast and lunch are the user's own: one meal to change.
+		for i := range s.Plates {
+			s.Plates[i].Confirmed = s.Plates[i].SlotID != dinner
+		}
+		return addMain(s, 300, 600, 60)
+	}
+	assert.Equal(t, []string{planning.WeekWayMain}, kinds(helpWeek(week(24), nil)))
+	assert.Empty(t, helpWeek(week(25), nil).Ways)
 }
 
 func TestHelpWeek_MealsEmpty(t *testing.T) {
