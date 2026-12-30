@@ -138,7 +138,7 @@ func toolFindAlternatives(svc Services) Tool {
 			}
 			out := map[string]any{"alternatives": planning.Compact(alts)}
 			for i, a := range alts {
-				if l := altLabels(st, a); len(l) > 0 {
+				if l := opLabels(st, a.Ops); len(l) > 0 {
 					out["alternatives"].([]any)[i].(map[string]any)["check_label"] = l
 					out["check_label_note"] = labelNote
 				}

@@ -55,11 +55,11 @@ func planLabels(st planning.State, ids []int64) []dishLabels {
 	return out
 }
 
-// altLabels are the ingredients to check of the foods an alternative puts on
-// the plate: the dish and a side swapped along with it.
-func altLabels(st planning.State, a planning.Alternative) []labelOut {
+// opLabels are the ingredients to check of the foods a change puts on the plan:
+// a dish, and a side swapped or added along with it.
+func opLabels(st planning.State, ops []planning.OptionOp) []labelOut {
 	var ings []food.LeafName
-	for _, op := range a.Ops {
+	for _, op := range ops {
 		for _, in := range st.Foods[op.FoodID].Named {
 			if !slices.ContainsFunc(ings, func(l food.LeafName) bool { return l.ID == in.ID }) {
 				ings = append(ings, in)
@@ -67,4 +67,25 @@ func altLabels(st planning.State, a planning.Alternative) []labelOut {
 		}
 	}
 	return labelsOf(ings, gates.HouseholdAllergens(st.Profile.Restrictions))
+}
+
+// labelledWay is a way of find_ways with the ingredients to check of what it
+// and its fix put on the plan.
+type labelledWay struct {
+	planning.Way
+	CheckLabel []labelOut `json:"check_label,omitempty"`
+}
+
+// labelledWays gives ways their labels to check; any reports that one has some.
+func labelledWays(st planning.State, ways []planning.Way) (out []labelledWay, any bool) {
+	out = make([]labelledWay, len(ways))
+	for i, w := range ways {
+		ops := w.Ops
+		if w.Fix != nil {
+			ops = slices.Concat(ops, w.Fix.Ops)
+		}
+		out[i] = labelledWay{w, opLabels(st, ops)}
+		any = any || len(out[i].CheckLabel) > 0
+	}
+	return out, any
 }

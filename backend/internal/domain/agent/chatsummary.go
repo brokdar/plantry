@@ -83,12 +83,11 @@ func chatFacts(st planning.State) string {
 		if f.DietClass != "" {
 			class = " | " + string(f.DietClass)
 		}
-		// Names only, the lines are never cut: find_foods says which allergen.
 		check := ""
 		if i := slices.IndexFunc(labels, func(d dishLabels) bool { return d.FoodID == id }); i >= 0 {
 			names := make([]string, len(labels[i].Ingredients))
 			for j, in := range labels[i].Ingredients {
-				names[j] = in.Name
+				names[j] = in.Name + " (" + strings.Join(in.Allergens, ", ") + ")"
 			}
 			check = " | check_label " + strings.Join(names, ", ")
 		}

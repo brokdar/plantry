@@ -42,8 +42,10 @@ type weekLever struct {
 	Day    string `json:"day"`
 	Effect string `json:"effect"`
 	// Would says what a lever that needs a yes breaks.
-	Would string              `json:"would,omitempty"`
-	Ops   []planning.OptionOp `json:"ops"`
+	Would string `json:"would,omitempty"`
+	// CheckLabel are the ingredients to check of what the lever puts on the plan.
+	CheckLabel []labelOut          `json:"check_label,omitempty"`
+	Ops        []planning.OptionOp `json:"ops"`
 }
 
 func toolFindWeekWays(svc Services) Tool {
@@ -102,7 +104,7 @@ func toolFindWeekWays(svc Services) Tool {
 				if !real || len(brokenHard(cur, run.after, by)) > 0 {
 					return weekLever{}, cur, false
 				}
-				return weekLever{What: way.What, Day: dayLabelStr(tg.date), Effect: effect, Ops: way.Ops, Would: weekLeverBreaks(by.diff(cur.Issues, run.after.Issues), st)}, run.after, true
+				return weekLever{What: way.What, Day: dayLabelStr(tg.date), Effect: effect, Ops: way.Ops, CheckLabel: opLabels(st, way.Ops), Would: weekLeverBreaks(by.diff(cur.Issues, run.after.Issues), st)}, run.after, true
 			}
 			// heldWay is what a held lever was checked from, and after how many levers.
 			type heldWay struct {
@@ -180,6 +182,9 @@ func toolFindWeekWays(svc Services) Tool {
 			}
 			if len(held) > 0 {
 				out["needs_a_yes"] = held
+			}
+			if slices.ContainsFunc(slices.Concat(levers, held), func(l weekLever) bool { return len(l.CheckLabel) > 0 }) {
+				out["check_label_note"] = labelNote
 			}
 			also := weekAlsoOpen(base, by, st)
 			if len(also) > 0 {

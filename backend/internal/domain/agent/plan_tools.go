@@ -122,7 +122,7 @@ func toolGetPlan(svc Services) Tool {
 	}
 }
 
-// foodIDs are the foods on the cells, in their order.
+// foodIDs are the foods on the cells and of the sessions, in their order.
 func (o *planOut) foodIDs() (ids []int64) {
 	for _, c := range o.Cells {
 		if c.Plate != nil {
@@ -130,6 +130,9 @@ func (o *planOut) foodIDs() (ids []int64) {
 				ids = append(ids, pc.FoodID)
 			}
 		}
+	}
+	for _, s := range o.Sessions {
+		ids = append(ids, s.FoodID) // cooked in the range, maybe eaten outside it
 	}
 	return ids
 }
@@ -166,7 +169,7 @@ type planOut struct {
 	Issues   []planIssueOut   `json:"issues"`
 	// FoodRules are the household's standing food rules in words.
 	FoodRules []string `json:"food_rules,omitempty"`
-	// CheckLabel are the dishes on the cells with an ingredient only its label
+	// CheckLabel are the plan's dishes with an ingredient only its label
 	// can judge for the household's allergens, each once.
 	CheckLabel     []dishLabels `json:"check_label,omitempty"`
 	CheckLabelNote string       `json:"check_label_note,omitempty"`
@@ -641,12 +644,23 @@ func toolRegenerate(svc Services) Tool {
 				return nil, ToolEffectNone, err
 			}
 			out.Week = weekEffect(weekBefore, weekOf(ctx, svc, w))
-			if stAfter, ok := windowState(ctx, svc, w); ok && haveBefore {
+			if stAfter, ok := windowState(ctx, svc, w); ok {
 				scoped := map[string]bool{}
+				var foods []int64
 				for _, c := range out.Changed {
 					scoped[c.Date] = true
+					if c.Plate != nil {
+						for _, pc := range c.Plate.Components {
+							foods = append(foods, pc.FoodID)
+						}
+					}
 				}
-				out.OtherDays = otherCookingDays(stBefore, stAfter, scoped)
+				if haveBefore {
+					out.OtherDays = otherCookingDays(stBefore, stAfter, scoped)
+				}
+				if out.CheckLabel = planLabels(stAfter, foods); len(out.CheckLabel) > 0 {
+					out.CheckLabelNote = labelNote
+				}
 			}
 			out.Saved = regenerateSaved
 			if v.Status == airun.StatusPartial {
@@ -765,6 +779,9 @@ type regenerateOut struct {
 	// OtherDays says, per day outside the plates the run wrote, how its cooking
 	// changed (a batch now for fewer or more meals, moved or gone).
 	OtherDays []string `json:"other_days,omitempty"`
+	// CheckLabel are the dishes on the changed plates as in planOut.
+	CheckLabel     []dishLabels `json:"check_label,omitempty"`
+	CheckLabelNote string       `json:"check_label_note,omitempty"`
 }
 
 // regenerateSaved is the saved sentence of a finished regenerate run: the new

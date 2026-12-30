@@ -210,9 +210,14 @@ func toolFindWays(svc Services) Tool {
 					}
 				}
 			}
-			out := map[string]any{"next": nextStep(ways, offers, res, in.ToLimit), "goal": goal, "before": res.Before, "ways": nonNil(ways)}
+			labelled, check := labelledWays(st, ways)
+			out := map[string]any{"next": nextStep(ways, offers, res, in.ToLimit), "goal": goal, "before": res.Before, "ways": labelled}
 			if len(offers) > 0 {
-				out["offer"] = offers
+				offered, checkOffer := labelledWays(st, offers)
+				out["offer"], check = offered, check || checkOffer
+			}
+			if check {
+				out["check_label_note"] = labelNote
 			}
 			for k, v := range map[string]float64{"max_kcal": res.MaxKcal, "min_kcal": res.MinKcal, "floor_kcal": res.FloorKcal, "band_low": res.BandLow, "band_high": res.BandHigh} {
 				if v > 0 {
@@ -421,13 +426,6 @@ func fixNote(w planning.Way) string {
 		return ""
 	}
 	return fmt.Sprintf(". The day still ends under its range; the program offers the fix %s (the day would then hold %.0f kcal); apply fix.ops only when the user says yes", w.Fix.What, w.Fix.DayKcal)
-}
-
-func nonNil(w []planning.Way) []planning.Way {
-	if w == nil {
-		return []planning.Way{}
-	}
-	return w
 }
 
 // checkWay runs a way through the check apply_changes uses (its ops, light
